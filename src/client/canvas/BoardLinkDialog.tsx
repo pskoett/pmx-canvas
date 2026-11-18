@@ -167,7 +167,9 @@ export function BoardLinkDialog({
                   <li key={board.id}>
                     <button type="button" onClick={() => void create(board.id)}>
                       <span>{board.name}</span>
-                      <small>{board.nodeCount} nodes</small>
+                      <small>
+                        {board.nodeCount} card{board.nodeCount === 1 ? '' : 's'}
+                      </small>
                     </button>
                   </li>
                 ))}

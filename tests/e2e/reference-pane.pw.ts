@@ -272,7 +272,7 @@ const CASES: ReferenceCase[] = [
   {
     type: 'group',
     create: (request) => postId(request, '/api/canvas/group', { title: 'Ref Group' }),
-    painted: (node) => expect(node.getByText('Drop nodes here')).toBeInViewport(),
+    painted: (node) => expect(node.getByText('Drop cards here')).toBeInViewport(),
   },
 ];
 

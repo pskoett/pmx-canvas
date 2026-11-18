@@ -98,7 +98,7 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
                       </span>
                     </span>
                     <span class="board-switcher-item-meta">
-                      {entry.nodeCount} {entry.nodeCount === 1 ? 'node' : 'nodes'}
+                      {entry.nodeCount} {entry.nodeCount === 1 ? 'card' : 'cards'}
                     </span>
                   </button>
                   <BoardPinButton board={entry} />

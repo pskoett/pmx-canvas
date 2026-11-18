@@ -172,7 +172,7 @@ export function HtmlNode({
             ? 'html-node-frame html-node-frame-expanded'
             : 'html-node-frame'
       }
-      title={typeof node.data.title === 'string' ? node.data.title : 'HTML node'}
+      title={typeof node.data.title === 'string' ? node.data.title : 'HTML card'}
       sandbox="allow-scripts"
       allow=""
       tabIndex={autoFocus ? 0 : undefined}

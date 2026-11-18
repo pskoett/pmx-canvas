@@ -62,7 +62,7 @@ describe('SelectionBar', () => {
     });
     const { getByText, getByRole, queryByRole } = render(<SelectionBar />);
 
-    expect(getByText(/1 node selected/)).toBeTruthy();
+    expect(getByText(/1 card selected/)).toBeTruthy();
     expect(getByRole('button', { name: 'Pin as context' })).toBeTruthy();
     expect(queryByRole('button', { name: 'Group' })).toBeNull();
     expect(queryByRole('button', { name: 'Connect' })).toBeNull();
@@ -74,7 +74,7 @@ describe('SelectionBar', () => {
     });
     const { getByText, getByRole } = render(<SelectionBar />);
 
-    expect(getByText(/3 nodes selected/)).toBeTruthy();
+    expect(getByText(/3 cards selected/)).toBeTruthy();
     expect(getByRole('button', { name: 'Group' })).toBeTruthy();
     expect(getByRole('button', { name: 'Connect' })).toBeTruthy();
   });

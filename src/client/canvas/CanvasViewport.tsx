@@ -98,7 +98,7 @@ function renderNodeContent(node: CanvasNodeState) {
     case 'group':
       return <GroupNode node={node} />;
     default:
-      return <div>Unknown node type</div>;
+      return <div>Unknown card type</div>;
   }
 }
 
@@ -945,7 +945,7 @@ export function CanvasViewport({
             style={{ left: `${draggingEdge.value.cursorX + 14}px`, top: `${draggingEdge.value.cursorY + 14}px` }}
           >
             <span class="edge-hint-main">
-              {draggingEdge.value.targetId ? 'release to connect' : 'drag onto a node'}
+              {draggingEdge.value.targetId ? 'release to connect' : 'drag onto a card'}
             </span>
             <span class="edge-hint-keys">
               esc cancels · L labels{draggingEdge.value.withLabel ? ' · label on' : ''}

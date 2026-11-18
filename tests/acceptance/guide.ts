@@ -86,6 +86,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Hints are styled and legible; no hidden essential controls, horizontal overflow or title-chip collisions.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
+      'Human-facing counts, hints and actions call canvas objects cards, while API node names stay unchanged.',
       'Blue pins, violet read marks and amber review warnings are visible in every theme.',
       'Chart tooltip values remain readable at 4.5:1 contrast in all nine themes and reference widths.',
       'The startup screen uses the saved or session theme before the app loads, including the host color scheme override.',
@@ -119,7 +120,11 @@ export const GUIDE: GuideRow[] = [
       'light theme marks context-pinned nodes in its own pin blue',
       'off by default; independent toggles persist on reload',
     ],
-    unit: ['tests/client/tool-rail-tooltip.test.tsx', 'tests/client/top-bar-more.test.tsx'],
+    unit: [
+      'tests/client/tool-rail-tooltip.test.tsx',
+      'tests/client/top-bar-more.test.tsx',
+      { file: 'tests/client/quality-wave.test.tsx', name: 'human card wording' },
+    ],
     ownerChecks: ['Judge legibility and visual balance by eye inside the authenticated Amp embedded pane.'],
   },
   {

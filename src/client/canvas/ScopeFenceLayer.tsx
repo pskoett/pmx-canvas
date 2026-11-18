@@ -28,7 +28,7 @@ export function ScopeFenceLayer() {
       aria-hidden="true"
     >
       <span class="scope-fence-pill scope-fence-pill-top" style={{ transform: `scale(${counterScale})` }}>
-        Agent scope · {fenced.length} node{fenced.length === 1 ? '' : 's'}
+        Agent scope · {fenced.length} card{fenced.length === 1 ? '' : 's'}
       </span>
       <span class="scope-fence-pill scope-fence-pill-bottom" style={{ transform: `scale(${counterScale})` }}>
         writes outside are blocked · reads allowed

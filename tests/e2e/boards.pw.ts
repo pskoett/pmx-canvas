@@ -1193,7 +1193,7 @@ test('board menu dismisses on canvas and card clicks; README and link actions st
   const menu = page.getByRole('menu', { name: 'Boards', exact: true });
   await switcher.click();
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: /Linked destination/ })).toContainText('0 nodes');
+  await expect(menu.getByRole('menuitem', { name: /Linked destination/ })).toContainText('0 cards');
   expect(await menu.evaluate((element) => getComputedStyle(element).backgroundColor)).toMatch(/^rgb\(/);
   for (const width of [600, 390]) {
     await page.setViewportSize({ width, height: 700 });
@@ -1216,7 +1216,7 @@ test('board menu dismisses on canvas and card clicks; README and link actions st
   await page.mouse.move(10, 10);
   await card.focus();
   const more = card.getByRole('button', { name: 'More actions' });
-  const actions = page.getByRole('menu', { name: 'Node actions' });
+  const actions = page.getByRole('menu', { name: 'Card actions' });
   await card.press('Shift+F10');
   await expect(actions.getByRole('menuitem', { name: 'Focus', exact: true })).toBeFocused();
   const designation = actions.getByRole('menuitem', { name: 'Set as README', exact: true });
@@ -1428,16 +1428,16 @@ test('Home rail asks for a new board before adding Markdown and cancellation cha
     await expect(prompt).toBeHidden();
     expect(await boards(request)).toMatchObject({ boards: before.boards, activeBoardId: before.activeBoardId });
     await rail.getByRole('button', { name: /^Search & commands/ }).click();
-    await expect(page.getByPlaceholder('Search nodes, run actions, jump to…')).toBeVisible();
+    await expect(page.getByPlaceholder('Search cards, run actions, jump to…')).toBeVisible();
     await expect(page.getByText('New markdown note', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Auto-arrange', { exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(page.getByPlaceholder('Search nodes, run actions, jump to…')).toBeHidden();
+    await expect(page.getByPlaceholder('Search cards, run actions, jump to…')).toBeHidden();
     await page.keyboard.press('Control+k');
-    await expect(page.getByPlaceholder('Search nodes, run actions, jump to…')).toBeVisible();
+    await expect(page.getByPlaceholder('Search cards, run actions, jump to…')).toBeVisible();
     await expect(page.getByText('New markdown note', { exact: true })).toHaveCount(0);
     await page.keyboard.press('Control+k');
-    await expect(page.getByPlaceholder('Search nodes, run actions, jump to…')).toBeHidden();
+    await expect(page.getByPlaceholder('Search cards, run actions, jump to…')).toBeHidden();
     await markdown.click();
     await expect(prompt).toBeVisible();
     expect(await boards(request)).toMatchObject({ boards: before.boards, activeBoardId: before.activeBoardId });

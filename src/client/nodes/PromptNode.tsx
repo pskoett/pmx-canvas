@@ -69,7 +69,7 @@ function ContextBadge({ count }: { count: number }) {
         flexShrink: 0,
       }}
     >
-      {'\u2726'} {count} context node{count !== 1 ? 's' : ''} attached
+      {'\u2726'} {count} context card{count !== 1 ? 's' : ''} attached
     </div>
   );
 }

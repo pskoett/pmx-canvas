@@ -716,9 +716,9 @@ export function HomeGraphView() {
                 ) : !graph ? (
                   'Loading memory…'
                 ) : tray.length ? (
-                  'No linked nodes in this view. Choose a node in No connections below.'
+                  'No linked boards or cards in this view. Choose one in No connections below.'
                 ) : (
-                  'No matching nodes.'
+                  'No matching boards or cards.'
                 ))}
             </div>
           )}
@@ -820,8 +820,8 @@ export function HomeGraphView() {
       )}
       <div class="home-memory-legend" aria-label="Legend">
         <span>
-          Click nodes to drill · drag nodes to rearrange · lines for evidence · drag background to pan · scroll to zoom
-          · Fit shows extent · search reveals at readable size
+          Click boards or cards to drill · drag to rearrange · lines for evidence · drag background to pan · scroll to
+          zoom · Fit shows extent · search reveals at readable size
         </span>
         <span class="memory-context-legend">⌖ In context</span>
       </div>

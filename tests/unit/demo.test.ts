@@ -19,7 +19,7 @@ import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from '.
  * can be re-laid-out without touching the test.
  */
 
-/** The 15 public node types: everything node.add accepts, plus the two structured-viewer routes. */
+/** Public types: everything node.add accepts, plus the two structured-viewer routes. */
 const PUBLIC_NODE_TYPES = new Set<string>([...NODE_TYPES, 'json-render', 'graph']);
 const GRAPH_TYPES = describeCanvasSchema().graph.graphTypes;
 const EDGE_TYPES = ['flow', 'depends-on', 'relation', 'references'];
@@ -56,6 +56,13 @@ describe('demo canvas seed', () => {
     expect([...types].filter((type) => !PUBLIC_NODE_TYPES.has(type))).toEqual([]);
     expect(types.has('prompt')).toBe(false);
     expect(types.has('response')).toBe(false);
+  });
+
+  test('type reference prose counts all public creation routes', async () => {
+    seedDemoCanvas();
+    const prose = `The ${PUBLIC_NODE_TYPES.size} public card types`;
+    expect(JSON.stringify(canvasState.getLayout())).toContain(prose);
+    expect(await Bun.file('docs/design/Types1.dc.html').text()).toContain(prose);
   });
 
   test('shows every canonical and Tufte graph type exactly once', () => {

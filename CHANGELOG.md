@@ -11,6 +11,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Changed
 
+- The workbench calls canvas objects cards, and the demo reference correctly lists 16 public card types.
 - Home reads identify the last opened board without opening it or reading its contents.
 - Automatically named boards now use "Untitled board" or "Demo board" instead of a timestamp.
 - Home keeps only library controls, and creating a Markdown note asks for a board name first.

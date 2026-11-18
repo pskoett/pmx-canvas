@@ -116,7 +116,7 @@ function GhostInfo({ intent }: { intent: ClientIntent }) {
 
 function GhostBox({ intent, rect }: { intent: ClientIntent; rect: Rect }) {
   const NodeIcon = isKnownNodeType(intent.nodeType) ? getNodeIcon(intent.nodeType) : null;
-  const typeLabel = isKnownNodeType(intent.nodeType) ? TYPE_LABELS[intent.nodeType] : 'Node';
+  const typeLabel = isKnownNodeType(intent.nodeType) ? TYPE_LABELS[intent.nodeType] : 'Card';
   return (
     <div
       class={`intent-ghost intent-ghost-box is-${intent.phase}${intent.auto ? ' is-auto' : ''}`}

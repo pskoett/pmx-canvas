@@ -706,7 +706,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
           <div style={{ color: 'var(--c-dim)', fontStyle: 'italic', padding: '12px' }}>Loading…</div>
         )}
         {loaded && !rendered && (
-          <div style={{ color: 'var(--c-dim)', fontStyle: 'italic', padding: '12px' }}>Empty node</div>
+          <div style={{ color: 'var(--c-dim)', fontStyle: 'italic', padding: '12px' }}>Empty card</div>
         )}
       </div>
       {node.data.source && typeof node.data.source === 'object' && 'attachmentId' in node.data.source && (

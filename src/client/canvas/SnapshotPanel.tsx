@@ -257,7 +257,7 @@ export function SnapshotPanel({
                     <span class="snapshot-item-time">{timeLabel(snap.createdAt)}</span>
                   </div>
                   <div class="snapshot-item-meta">
-                    snapshot at session start · {snap.nodeCount} node{snap.nodeCount !== 1 ? 's' : ''}
+                    snapshot at session start · {snap.nodeCount} card{snap.nodeCount !== 1 ? 's' : ''}
                     {diff && diff !== 'loading' && (
                       <span class="snapshot-item-diff">
                         {' '}
@@ -289,7 +289,7 @@ export function SnapshotPanel({
                   <span class="snapshot-item-time">{timeLabel(snap.createdAt)}</span>
                 </div>
                 <div class="snapshot-item-meta">
-                  {snap.nodeCount} node{snap.nodeCount !== 1 ? 's' : ''}
+                  {snap.nodeCount} card{snap.nodeCount !== 1 ? 's' : ''}
                   {snap.edgeCount > 0 ? ` · ${snap.edgeCount} edge${snap.edgeCount !== 1 ? 's' : ''}` : ''}
                   {' · '}
                   {timeAgo(snap.createdAt)}

@@ -34,13 +34,13 @@ for (const mode of ['src', 'srcdoc']) {
     const openMenu = async (id: string) => {
       await card(id).focus();
       await page.keyboard.press('Shift+F10');
-      await expect(page.getByRole('menu', { name: 'Node actions' })).toBeVisible();
+      await expect(page.getByRole('menu', { name: 'Card actions' })).toBeVisible();
     };
     const copy = async (id: string) => {
       await openMenu(id);
       await page.getByRole('menuitem', { name: 'Copy JSON', exact: true }).focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('menu', { name: 'Node actions' })).toHaveCount(0);
+      await expect(page.getByRole('menu', { name: 'Card actions' })).toHaveCount(0);
     };
     for (const id of created.slice(0, 2)) {
       await expect(card(id).locator('.viewer-fallback')).toHaveCount(0);
@@ -66,7 +66,7 @@ for (const mode of ['src', 'srcdoc']) {
     expect(state.nodes.find((node: { id: string }) => node.id === created[1]).data.primitiveData.flags).toEqual(flags);
     await openMenu(created[1]);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu', { name: 'Node actions' })).toHaveCount(0);
+    await expect(page.getByRole('menu', { name: 'Card actions' })).toHaveCount(0);
     await openMenu(created[2]);
     await expect(page.getByRole('menuitem', { name: 'Copy JSON', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');

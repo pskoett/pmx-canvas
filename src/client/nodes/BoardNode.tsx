@@ -37,7 +37,7 @@ export function BoardNode({ node }: { node: CanvasNodeState }) {
         <strong class="board-node-title">{target?.name ?? String(node.data.title || 'Linked board')}</strong>
         <div class="board-node-meta">
           {target
-            ? `Board · ${target.nodeCount} nodes${target.pin ? ' · pinned, so it travels with you' : ''}`
+            ? `Board · ${target.nodeCount} card${target.nodeCount === 1 ? '' : 's'}${target.pin ? ' · pinned, so it travels with you' : ''}`
             : 'The linked board is no longer available.'}
         </div>
         {target?.summary && <p class="board-node-summary">{target.summary}</p>}

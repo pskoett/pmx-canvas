@@ -166,7 +166,7 @@ export function ContextNode({
           </span>
         )}
         <BarHint
-          label="Point the agent at this node"
+          label="Point the agent at this card"
           body="Sets it as the agent's current AX focus."
           align="end"
           fitWithin=".node-content"

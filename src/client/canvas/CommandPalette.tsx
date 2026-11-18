@@ -180,7 +180,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         label: title,
         description:
           node.type === 'group'
-            ? `group · ${childCount} node${childCount === 1 ? '' : 's'}`
+            ? `group · ${childCount} card${childCount === 1 ? '' : 's'}`
             : content.length > 60
               ? `${TYPE_LABELS[node.type].toLowerCase()} · ${content.slice(0, 60)}…`
               : content
@@ -453,8 +453,8 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search nodes, run actions, jump to…"
-            aria-label="Search nodes, run actions, jump to"
+            placeholder="Search cards, run actions, jump to…"
+            aria-label="Search cards, run actions, jump to"
           />
           <kbd class="command-palette-esc">esc</kbd>
         </div>
@@ -470,7 +470,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
             </div>
           )}
           {filtered.length === 0 && libraryState !== 'loading' && (
-            <div class="command-palette-empty">No matching nodes, boards, or actions</div>
+            <div class="command-palette-empty">No matching cards, boards, or actions</div>
           )}
           {filtered.map((item, i) => {
             const Icon = item.icon;

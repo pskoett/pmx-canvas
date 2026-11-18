@@ -30,11 +30,19 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
+**Wording decision (2026-11-18).** People see "card" in canvas labels, counts,
+search, hints and accessible names. "Node" remains the API term, including type
+names, fields, MCP tools and routes. Home Map and Graph name boards and cards
+explicitly rather than calling both nodes. There are 16 public card types: the
+14 basic `node.add` types plus `json-render` and `graph` on their dedicated routes.
+The demo generator and Types1 reference include both structured viewers.
+
 **Home follow-up (2026-11-12).** The Home rail keeps Home, Markdown note,
 Search & commands and Settings. Board editing tools reappear on an open board.
 Markdown note uses the existing New board text prompt (Board name, Cancel, Create)
 and creates a new board with one note only after submission, even with existing
-boards. Cancel leaves Home and the library unchanged. This is the approved
+boards. Empty or whitespace-only names use Untitled board; Cancel and Escape leave
+Home and the library unchanged. This is the approved
 exception to the navigation-only rail in Home.dc.html. No new styling is introduced.
 Automatic names are Untitled board and Demo board. Duplicate names remain distinct
 boards; this change does not add disambiguation labels. Home hides the top bar's

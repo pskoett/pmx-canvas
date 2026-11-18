@@ -472,7 +472,7 @@ export function HomeMapView() {
               ) : generated.hidden.size ? (
                 'Folders collapsed. Expand a folder to see its boards.'
               ) : (
-                'No matching nodes.'
+                'No matching boards.'
               )}
             </div>
           )}

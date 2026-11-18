@@ -62,7 +62,7 @@ describe('session receipt: context', () => {
       changedSinceRead: [],
     });
     const { getByRole } = render(<SessionReceipt onOpenSnapshots={() => {}} />);
-    const lens = getByRole('switch', { name: 'Dim untouched nodes' });
+    const lens = getByRole('switch', { name: 'Dim untouched cards' });
     expect(lens.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(lens);
     expect([...(activityLensNodeIds.value ?? [])].sort()).toEqual(['a', 'c']);

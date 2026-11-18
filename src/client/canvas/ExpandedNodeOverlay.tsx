@@ -74,7 +74,7 @@ function renderContent(node: CanvasNodeState, expanded: boolean) {
     case 'html':
       return <HtmlNode node={node} expanded={expanded} />;
     default:
-      return <div>Unknown node type</div>;
+      return <div>Unknown card type</div>;
   }
 }
 
@@ -351,7 +351,7 @@ export function ExpandedNodeOverlay() {
               </BarHint>
             )}
             {canPresent && (
-              <BarHint label="Present this HTML node fullscreen">
+              <BarHint label="Present this HTML card fullscreen">
                 <button type="button" class="expanded-action-btn expanded-action-primary" onClick={handlePresent}>
                   Present
                 </button>

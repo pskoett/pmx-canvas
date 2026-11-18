@@ -471,7 +471,7 @@ test('renders every canvas node type in the browser', async ({ page, request }) 
   await expect(node('All Types Webpage')).toContainText('Local webpage renderer description.');
   await expect(node('All Types Prompt')).toContainText('Prompt renderer question');
   await expect(node('All Types Response')).toContainText('Response renderer answer');
-  await expect(node('All Types Group')).toContainText('Drop nodes here');
+  await expect(node('All Types Group')).toContainText('Drop cards here');
 
   await expect(
     node('All Types HTML').frameLocator('iframe').getByRole('heading', { name: 'HTML Renderer' }),
@@ -567,7 +567,7 @@ test('right-drag pans over blank canvas and node content without moving or creat
   await expect(page.locator('.context-menu')).toHaveCount(0);
   await title.dblclick();
   await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
-  await page.getByPlaceholder('Node title').fill('Renamed from menu');
+  await page.getByPlaceholder('Card title').fill('Renamed from menu');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(title).toHaveText('Renamed from menu');
   await expect.poll(async () => (await currentCanvasState(request)).nodes[0].data.title).toBe('Renamed from menu');
@@ -6191,13 +6191,13 @@ test('plain title-bar click selects only that node; shift-click adds; drag moves
 
   // A plain click on the title bar selects the node and offers "Pin as context".
   await titleIcon('Sel A').click();
-  await expect(bar).toContainText('1 node selected');
+  await expect(bar).toContainText('1 card selected');
   await expect(bar.getByRole('button', { name: 'Pin as context' })).toBeVisible();
 
   // Shift-click on two more title bars grows the selection to three (the 0.6.4 script).
   await titleIcon('Sel B').click({ modifiers: ['Shift'] });
   await titleIcon('Sel C').click({ modifiers: ['Shift'] });
-  await expect(bar).toContainText('3 nodes selected');
+  await expect(bar).toContainText('3 cards selected');
   await bar.getByRole('button', { name: 'Pin as context' }).click();
   await expect
     .poll(async () => {
@@ -6209,17 +6209,17 @@ test('plain title-bar click selects only that node; shift-click adds; drag moves
   // A plain click replaces a multi-selection rather than adding to it.
   await titleIcon('Sel A').click({ modifiers: ['Shift'] });
   await titleIcon('Sel B').click({ modifiers: ['Shift'] });
-  await expect(bar).toContainText('2 nodes selected');
+  await expect(bar).toContainText('2 cards selected');
   await titleIcon('Sel C').click();
-  await expect(bar).toContainText('1 node selected');
+  await expect(bar).toContainText('1 card selected');
   await expect(nodeByTitle('Sel C')).toHaveClass(/\bselected\b/);
 
   // A group frame's edge row behaves the same way.
   await page.locator('.canvas-node[data-node-type="group"] .group-name').click();
-  await expect(bar).toContainText('1 node selected');
+  await expect(bar).toContainText('1 card selected');
   await expect(page.locator('.canvas-node[data-node-type="group"]')).toHaveClass(/\bselected\b/);
   await titleIcon('Sel A').click({ modifiers: ['Shift'] });
-  await expect(bar).toContainText('2 nodes selected');
+  await expect(bar).toContainText('2 cards selected');
 
   // A drag moves the node and leaves the selection alone.
   await page.keyboard.press('Escape');
@@ -6675,7 +6675,7 @@ test('scope fence: granted from the selection, drawn around the fenced nodes, en
     .click({ modifiers: ['Shift'] });
   await expect(page.locator('.selection-bar')).toBeVisible();
   await panel.getByRole('button', { name: /Fence to selection \(2\)/ }).click();
-  await expect(panel.locator('[data-testid="session-scope"]')).toContainText('Scoped to 2 nodes');
+  await expect(panel.locator('[data-testid="session-scope"]')).toContainText('Scoped to 2 cards');
 
   // The fence is drawn around exactly those nodes.
   const fence = page.locator('.scope-fence');
@@ -6695,7 +6695,7 @@ test('scope fence: granted from the selection, drawn around the fenced nodes, en
   expect(encloses(aBox)).toBe(true);
   expect(encloses(bBox)).toBe(true);
   expect(encloses(farBox)).toBe(false);
-  await expect(fence.locator('.scope-fence-pill-top')).toHaveText('Agent scope · 2 nodes');
+  await expect(fence.locator('.scope-fence-pill-top')).toHaveText('Agent scope · 2 cards');
 
   // The agent is held to it: an outside write is refused, an inside one lands.
   const blocked = await request.patch(`/api/canvas/node/${far.id}`, { data: { title: 'Agent touched far' } });
@@ -6724,7 +6724,7 @@ test('scope fence: granted from the selection, drawn around the fenced nodes, en
     .locator('.group-edge-row')
     .click({ position: { x: 240, y: 6 }, modifiers: ['Shift'] });
   await panel.getByRole('button', { name: /Fence to selection \(1\)/ }).click();
-  await expect(panel.locator('[data-testid="session-scope"]')).toContainText('Scoped to 3 nodes');
+  await expect(panel.locator('[data-testid="session-scope"]')).toContainText('Scoped to 3 cards');
   await expect(page.locator('.scope-fence')).toHaveAttribute('data-fenced-count', '3');
   expect((await request.patch(`/api/canvas/node/${b.id}`, { data: { title: 'Fence B (agent)' } })).ok()).toBe(true);
   expect((await request.patch(`/api/canvas/node/${far.id}`, { data: { title: 'nope' } })).status()).toBe(403);
@@ -7503,7 +7503,7 @@ test('edge creation: Connect tool drags an edge from a node body, the target lig
   await page.mouse.move(aBox!.x + 120, aBox!.y + 90);
   await page.mouse.down();
   await page.mouse.move(aBox!.x + 300, aBox!.y + 100, { steps: 6 });
-  await expect(page.locator('[data-testid="edge-hint"]')).toContainText('drag onto a node');
+  await expect(page.locator('[data-testid="edge-hint"]')).toContainText('drag onto a card');
   await page.mouse.move(bBox!.x + 120, bBox!.y + 90, { steps: 6 });
   await expect(page.locator('[data-testid="edge-hint"]')).toContainText('release to connect');
   await expect(b).toHaveClass(/is-edge-target/);
@@ -7809,7 +7809,7 @@ test('groups v2: membership only on release with the pill, esc keeps it out, col
 
   const frame = page.locator('.canvas-node.group-node').filter({ hasText: 'State layer' });
   await expect(frame.locator('.group-name')).toHaveText('State layer');
-  await expect(frame.locator('.group-count')).toHaveText('0 nodes');
+  await expect(frame.locator('.group-count')).toHaveText('0 cards');
   const looseNode = page.locator('.canvas-node').filter({ hasText: 'Loose note' });
 
   // Drag the loose node over the frame and press Esc: the pill disappears and
@@ -7847,7 +7847,7 @@ test('groups v2: membership only on release with the pill, esc keeps it out, col
           .children,
     )
     .toEqual([loose.id]);
-  await expect(frame.locator('.group-count')).toHaveText('1 node');
+  await expect(frame.locator('.group-count')).toHaveText('1 card');
 
   // Drag it fully out: the inverse pill, and it leaves on release.
   await grab();
@@ -7878,14 +7878,14 @@ test('groups v2: membership only on release with the pill, esc keeps it out, col
     .locator('.canvas-node.group-node')
     .filter({ has: page.locator('.group-name', { hasText: /^Group$/ }) })
     .first();
-  await expect(made.locator('.group-count')).toHaveText('2 nodes');
+  await expect(made.locator('.group-count')).toHaveText('2 cards');
   expect(second.id).toBeTruthy();
 
   await fitCanvas(page);
   await made.getByRole('button', { name: 'Collapse group' }).click();
   const chip = page.locator('[data-testid="group-chip"]');
   await expect(chip).toBeVisible();
-  await expect(chip.locator('.group-chip-count')).toHaveText('2 nodes');
+  await expect(chip.locator('.group-chip-count')).toHaveText('2 cards');
   await expect(page.locator('.canvas-node').filter({ hasText: 'Loose note' })).toBeHidden();
   await expect(page.locator('.canvas-node').filter({ hasText: 'Second note' })).toBeHidden();
   await chip.getByRole('button', { name: /Expand group/ }).click();
@@ -7924,7 +7924,7 @@ test('groups v2: membership only on release with the pill, esc keeps it out, col
   await expect(page.locator('.canvas-node').filter({ hasText: 'Loose note' })).toHaveCount(1);
   await expect(page.locator('.canvas-node').filter({ hasText: 'Second note' })).toHaveCount(1);
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(made.locator('.group-count')).toHaveText('2 nodes');
+  await expect(made.locator('.group-count')).toHaveText('2 cards');
 
   // Delete removes the selection from the keyboard; Backspace does the same for the focused node.
   await page
@@ -8017,7 +8017,7 @@ test('ungroup is the same action for the human and the agent: dissolve, children
   await page.keyboard.press('ControlOrMeta+z');
   await expect(
     page.locator('.canvas-node.group-node').filter({ hasText: 'H group' }).locator('.group-count'),
-  ).toHaveText('2 nodes');
+  ).toHaveText('2 cards');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(chips).toHaveCount(2);
   await expect(page.locator('.canvas-node').filter({ hasText: 'G A' })).toBeHidden();
@@ -8534,7 +8534,7 @@ test.describe('workspace beta settings', () => {
       ids.push(id);
     }
     await request.post('/api/canvas/context-pins', { data: { nodeIds: ids } });
-    await expect(pill).toContainText('2 nodes in context');
+    await expect(pill).toContainText('2 cards in context');
     await expect(page.getByLabel('Steer the agent', { exact: true })).toBeHidden();
     await request.post('/api/canvas/ax/presence', {
       data: { source: 'context-pill-test', agentId: 'context-pill-agent', attached: true },
@@ -8546,12 +8546,12 @@ test.describe('workspace beta settings', () => {
       await expect(pill).toBeHidden();
       await expect(page.getByLabel('Steer the agent', { exact: true })).toBeVisible();
       await setWorkspaceFeatures(request, { agentSessions: false });
-      await expect(pill).toContainText('2 nodes in context');
+      await expect(pill).toContainText('2 cards in context');
       await expect(page.getByLabel('Steer the agent', { exact: true })).toBeHidden();
     }
     await fitCanvas(page);
     for (const id of ids) await page.locator(`[data-node-id="${id}"] .md-card-content`).click({ modifiers: ['Shift'] });
-    await expect(page.locator('.selection-bar')).toContainText('2 nodes selected');
+    await expect(page.locator('.selection-bar')).toContainText('2 cards selected');
     for (const width of [1920, 1280, 1024, 900, 761, 600, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(
@@ -8588,7 +8588,7 @@ test.describe('workspace beta settings', () => {
     await expect(pill).toBeHidden();
     expect((await (await request.get('/api/canvas/pinned-context')).json()).nodeIds).toEqual([]);
     await request.post('/api/canvas/context-pins', { data: { nodeIds: [ids[0]] } });
-    await expect(pill).toContainText('1 node in context');
+    await expect(pill).toContainText('1 card in context');
     await page.getByRole('button', { name: /PMX Canvas.*Home/ }).click();
     await expect(page.getByTestId('home-view')).toBeVisible();
     await expect(pill).toBeHidden();

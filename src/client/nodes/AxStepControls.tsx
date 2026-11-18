@@ -107,7 +107,7 @@ function FlowLoopControls({ node, flow }: { node: CanvasNodeState; flow: AxFlowS
       {running ? (
         <BarHint
           label="Stop the loop now"
-          body="The stop is persisted on this node, so it survives a refresh and no further step is opened."
+          body="The stop is persisted on this card, so it survives a refresh and no further step is opened."
           side="up"
           fitWithin=".node-content, .expanded-overlay-panel"
         >

@@ -539,7 +539,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                 <span key={kind} class="group-kind-dot" aria-hidden="true" />
               ))}
               <span class="group-chip-count">
-                {groupChildren.length} node{groupChildren.length === 1 ? '' : 's'}
+                {groupChildren.length} card{groupChildren.length === 1 ? '' : 's'}
               </span>
             </div>
           </div>
@@ -621,7 +621,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                   <span class="group-name">{title}</span>
                 )}
                 <span class="group-count">
-                  {groupChildren.length} {groupChildren.length === 1 ? 'node' : 'nodes'}
+                  {groupChildren.length} {groupChildren.length === 1 ? 'card' : 'cards'}
                 </span>
               </span>
               <span class="group-edge-spacer" />

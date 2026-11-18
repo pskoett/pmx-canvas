@@ -237,7 +237,7 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
     <div
       ref={root}
       role="menu"
-      aria-label={menu.kind === 'node' ? 'Node actions' : menu.kind === 'edge' ? 'Edge actions' : 'Canvas actions'}
+      aria-label={menu.kind === 'node' ? 'Card actions' : menu.kind === 'edge' ? 'Edge actions' : 'Canvas actions'}
       class="context-menu"
       style={{
         position: 'fixed',
@@ -515,7 +515,7 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
           height: 420,
           placeholder: 'https://example.com',
           titleFallback: 'Webpage',
-          errorMessage: 'Could not create webpage node. Enter a valid http(s) URL.',
+          errorMessage: 'Could not create webpage card. Enter a valid http(s) URL.',
         });
       },
     },
@@ -531,7 +531,7 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
           height: 500,
           placeholder: 'src/server/server.ts',
           titleFallback: 'File',
-          errorMessage: 'Could not create file node. Check the path and try again.',
+          errorMessage: 'Could not create file card. Check the path and try again.',
         });
       },
     },
@@ -547,7 +547,7 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
           height: 360,
           placeholder: 'artifacts/architecture.png',
           titleFallback: 'Image',
-          errorMessage: 'Could not create image node. Check the image source and try again.',
+          errorMessage: 'Could not create image card. Check the image source and try again.',
         });
       },
     },
@@ -590,7 +590,7 @@ function buildNodeMenuItems(node: CanvasNodeState): MenuItem[] {
     items.push({
       label: 'Rename…',
       action: () => {
-        void askText('Rename node', 'Node title', {
+        void askText('Rename card', 'Card title', {
           initial: typeof node.data.title === 'string' ? node.data.title : '',
           confirm: 'Save',
         }).then((title) => {
@@ -784,7 +784,7 @@ function buildNodeMenuItems(node: CanvasNodeState): MenuItem[] {
     });
     if (childIds.length > 0) {
       items.push({
-        label: `Ungroup (${childIds.length} node${childIds.length !== 1 ? 's' : ''})`,
+        label: `Ungroup (${childIds.length} card${childIds.length !== 1 ? 's' : ''})`,
         // Dissolve — the same op an agent's ungroup runs.
         action: () => {
           removeNode(node.id);

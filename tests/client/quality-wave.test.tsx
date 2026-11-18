@@ -4,10 +4,16 @@ import { CommandPalette } from '../../src/client/canvas/CommandPalette.tsx';
 import { ConnectionBanner, degradedState } from '../../src/client/canvas/ConnectionBanner.tsx';
 import { EmptyState } from '../../src/client/canvas/EmptyState.tsx';
 import { SelectionBar } from '../../src/client/canvas/SelectionBar.tsx';
+import { TopBar } from '../../src/client/canvas/TopBar.tsx';
+import { ContextPinBar } from '../../src/client/canvas/ContextChip.tsx';
+import { BoardLinkDialog } from '../../src/client/canvas/BoardLinkDialog.tsx';
+import { BoardNode } from '../../src/client/nodes/BoardNode.tsx';
+import { GroupNode } from '../../src/client/nodes/GroupNode.tsx';
 import {
   alignSelection,
   arrangeSelection,
   connectionStatus,
+  contextPinnedNodeIds,
   distributeSelection,
   hasInitialServerLayout,
   nodes,
@@ -20,7 +26,7 @@ import {
 import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/presence-store.ts';
 import type { CanvasNodeState } from '../../src/client/types.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
-import { activeBoardId, browsingMemory } from '../../src/client/state/boards-store.ts';
+import { activeBoardId, boardList, browsingMemory } from '../../src/client/state/boards-store.ts';
 
 // rail-chrome-v2 phase 7a: empty state (11), palette (7), selection bar (13),
 // degraded connection (14).
@@ -63,6 +69,8 @@ afterAll(() => {
 
 beforeEach(() => {
   activeBoardId.value = 'quality-test-board';
+  boardList.value = [];
+  contextPinnedNodeIds.value = new Set();
   browsingMemory.value = false;
   workspaceSettings.value = null;
   calls = [];
@@ -82,8 +90,45 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   activeBoardId.value = null;
+  boardList.value = [];
+  contextPinnedNodeIds.value = new Set();
   browsingMemory.value = false;
   workspaceSettings.value = null;
+});
+
+describe('human card wording', () => {
+  for (const surface of ['top bar', 'context', 'board card', 'board chooser', 'group'] as const) {
+    test(`${surface} calls canvas objects cards`, () => {
+      boardList.value = [
+        {
+          id: 'other',
+          name: 'Reference board',
+          folder: null,
+          nodeCount: 3,
+          createdAt: '2026-11-18T00:00:00.000Z',
+          lastOpenedAt: null,
+        },
+      ];
+      contextPinnedNodeIds.value = new Set(['a', 'b']);
+      const group = { ...node('g', 0, 0, 500, 400, 'group'), data: { children: [] } };
+      const content =
+        surface === 'top bar' ? (
+          <TopBar />
+        ) : surface === 'context' ? (
+          <ContextPinBar />
+        ) : surface === 'board card' ? (
+          <BoardNode node={{ ...node('link', 0, 0, 320, 200, 'board'), data: { boardId: 'other' } }} />
+        ) : surface === 'board chooser' ? (
+          <BoardLinkDialog onClose={() => {}} />
+        ) : (
+          <GroupNode node={group} />
+        );
+      const { container } = render(content);
+      expect(container.textContent).toContain(
+        surface === 'context' ? '2 cards in context' : surface === 'group' ? 'Drop cards here' : '3 cards',
+      );
+    });
+  }
 });
 
 describe('selection geometry', () => {

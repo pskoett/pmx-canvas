@@ -213,7 +213,7 @@ test('See change stacks marked words, keeps later human edits, and reopens its b
   await avatar.click();
   await expect(popover).toContainText('2 edited');
   await expect(page.locator('.agent-chip-touches')).toBeHidden();
-  await popover.getByRole('switch', { name: 'Dim untouched nodes' }).click();
+  await popover.getByRole('switch', { name: 'Dim untouched cards' }).click();
   await expect(page.locator('.canvas-node.lens-dimmed')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(popover).toHaveCount(0);
@@ -263,7 +263,7 @@ test('See change stacks marked words, keeps later human edits, and reopens its b
   await receipt.hover({ position: { x: 20, y: 20 } });
   await page.mouse.wheel(0, 1000);
   await expect(receipt.getByRole('button', { name: 'History', exact: true })).toBeInViewport();
-  await expect(receipt.getByRole('switch', { name: 'Dim untouched nodes' })).toBeInViewport();
+  await expect(receipt.getByRole('switch', { name: 'Dim untouched cards' })).toBeInViewport();
   await receipt.getByRole('button', { name: 'Undo this card' }).scrollIntoViewIfNeeded();
   await expect(receipt.getByRole('button', { name: 'Undo this card' })).toBeInViewport();
   await page.setViewportSize({ width: 600, height: 900 });

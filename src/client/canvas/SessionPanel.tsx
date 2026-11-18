@@ -63,7 +63,7 @@ const WORK_STATUS_TEXT: Record<WorkItemStatus, string> = {
 // Each chip explains itself on hover — the row vocabulary is jargon otherwise.
 const TIMELINE_FILTERS: Array<{ id: TimelineFilter; label: string; hint: string }> = [
   { id: 'all', label: 'All', hint: 'Everything below in one feed, newest first' },
-  { id: 'update', label: 'Updates', hint: 'Board edits agents made — nodes, edges, pins, work items' },
+  { id: 'update', label: 'Updates', hint: 'Board edits agents made — cards, edges, pins, work items' },
   { id: 'steer', label: 'Steer', hint: 'Instructions sent to agents — by you from the composer, or agent-to-agent' },
   { id: 'assistant', label: 'Assistant', hint: 'Messages agents posted for you to read' },
   { id: 'event', label: 'Events', hint: 'Run telemetry — tool runs, approvals, failures, policy notes' },
@@ -261,7 +261,7 @@ function ScopeRow() {
       {fence ? (
         <>
           <span class="session-scope-text">
-            Scoped to <strong>{fence.nodeIds.length}</strong> node{fence.nodeIds.length === 1 ? '' : 's'} · writes
+            Scoped to <strong>{fence.nodeIds.length}</strong> card{fence.nodeIds.length === 1 ? '' : 's'} · writes
             outside are blocked
           </span>
           <button type="button" class="session-scope-action" disabled={busy} onClick={() => apply(null)}>
@@ -272,7 +272,7 @@ function ScopeRow() {
         <>
           <span class="session-scope-text">Unscoped — the agent may write anywhere</span>
           <BarHint
-            label={selected === 0 ? 'Select nodes on the canvas first' : 'Fence the agent to the selected nodes'}
+            label={selected === 0 ? 'Select cards on the canvas first' : 'Fence the agent to the selected cards'}
             align="end"
           >
             <button

@@ -285,7 +285,7 @@ function SessionTouches({ session, popover = false }: { session: AgentPresence; 
           <span class="session-receipt-lens-track" aria-hidden="true">
             <span class="session-receipt-lens-knob" />
           </span>
-          Dim untouched nodes
+          Dim untouched cards
         </button>
       </>
     );
@@ -431,7 +431,7 @@ export function TopBar() {
   const pinTarget = activeBoard();
   const countsLabel = hasSynced
     ? [
-        `${nodeCount} node${nodeCount !== 1 ? 's' : ''}`,
+        `${nodeCount} card${nodeCount !== 1 ? 's' : ''}`,
         ...(edgeCount > 0 ? [`${edgeCount} edge${edgeCount !== 1 ? 's' : ''}`] : []),
         ...(traceNodeCount > 0
           ? [`${traceNodeCount} trace${traceNodeCount !== 1 ? 's' : ''}`]

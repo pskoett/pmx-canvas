@@ -62,7 +62,7 @@ export function SelectionBar() {
   return (
     <div class="selection-bar" role="toolbar" aria-label="Selection" ref={barRef}>
       <span class="selection-bar-count">
-        {count} node{count !== 1 ? 's' : ''} selected
+        {count} card{count !== 1 ? 's' : ''} selected
       </span>
       {many && (
         <>

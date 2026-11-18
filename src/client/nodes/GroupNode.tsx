@@ -14,5 +14,5 @@ export function GroupNode({ node }: GroupNodeProps) {
   const childIds = (node.data.children as string[]) ?? [];
   const liveChildren = childIds.filter((id) => nodes.value.has(id));
   if (liveChildren.length > 0) return null;
-  return <div class="group-empty-hint">Drop nodes here — release while the frame lights up to add them</div>;
+  return <div class="group-empty-hint">Drop cards here — release while the frame lights up to add them</div>;
 }

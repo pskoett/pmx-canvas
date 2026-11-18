@@ -26,7 +26,7 @@ export function ContextPinBar() {
   return (
     <div class="context-pin-bar" role="region" aria-label="Pinned context">
       <IconPin size={14} />
-      <span>{plural(count, 'node')} in context</span>
+      <span>{plural(count, 'card')} in context</span>
       <BarHint label="Clear all context pins" side="up" align="end">
         <button type="button" aria-label="Clear all context pins" onClick={clearContextPins}>
           <IconClose size={12} />

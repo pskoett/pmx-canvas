@@ -787,13 +787,13 @@ test('pin reconciliation preserves retired membership without exposing it in the
   await request.post('/api/canvas/context-pins', { data: { nodeIds: [id, activeId] } });
   await setWorkspaceFeatures(request, { knowledgeLifecycle: false });
   await expect(app.getByTestId('context-chip')).toContainText('1 card');
-  await expect(app.getByRole('region', { name: 'Pinned context', exact: true })).toContainText('1 node in context');
+  await expect(app.getByRole('region', { name: 'Pinned context', exact: true })).toContainText('1 card in context');
   expect((await (await request.get('/api/canvas/pinned-context')).json()).nodeIds).toEqual([activeId]);
   expect(
     (await request.post(`/api/canvas/node/${id}/lifecycle/restore`, { data: { evidence: 'Reactivated source' } })).ok(),
   ).toBe(true);
   await expect(app.getByTestId('context-chip')).toContainText('2 cards');
-  await expect(app.getByRole('region', { name: 'Pinned context', exact: true })).toContainText('2 nodes in context');
+  await expect(app.getByRole('region', { name: 'Pinned context', exact: true })).toContainText('2 cards in context');
 });
 
 for (const snapshot of [false, true]) {

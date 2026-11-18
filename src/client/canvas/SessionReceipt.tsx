@@ -217,7 +217,7 @@ function ReceiptContext({
         <span class="session-receipt-lens-track" aria-hidden="true">
           <span class="session-receipt-lens-knob" />
         </span>
-        Dim untouched nodes
+        Dim untouched cards
       </button>
     </div>
   );
