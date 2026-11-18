@@ -129,7 +129,8 @@ subscriptions, including on hosts that do not use this capability.
 > rule in force at the time ([`api-stability.md`](api-stability.md) has since
 > retired it). 0.7 adds the `canvas_board` composite
 > (23 tools: 17 composites plus 6 standalones). The current import workflow
-> adds `canvas_import` (24 tools: 18 composites plus 6 standalones). **Prefer the composites.**
+> adds `canvas_import`; `canvas_help` brings the current surface to 25 tools:
+> 18 composites plus 7 standalones. **Prefer the composites.**
 
 ## Knowledge lifecycle data
 

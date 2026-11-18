@@ -142,6 +142,9 @@ describe('MCP public surface freeze', () => {
       new URL('../../skills/pmx-canvas/references/workbench-workflows.md', import.meta.url),
     ).text();
     const composites = tools.filter((tool) => tool.inputSchema.properties?.action);
+    const docs = await Bun.file(new URL('../../docs/mcp.md', import.meta.url)).text();
+    expect(docs).toContain(`**${tools.length} tools**`);
+    expect(docs).toContain(`${composites.length} composites plus ${tools.length - composites.length} standalones.`);
     expect(reference).toContain(`Prefer the ${composites.length} composite MCP tools`);
     expect(reference).toContain(
       `**${tools.length} tools**: the ${composites.length} composites below plus ${tools.length - composites.length} standalones`,
