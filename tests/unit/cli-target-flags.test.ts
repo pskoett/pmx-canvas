@@ -90,6 +90,14 @@ describe('agent CLI global target flags', () => {
     return { code: proc.exitCode ?? -1, stdout, stderr };
   }
 
+  test('--help lists watch once with its semantic stream options', async () => {
+    const result = await runRealCli(['--help']);
+    expect(result.code).toBe(0);
+    const entries = result.stdout.match(/^\s+watch\b.*$/gm);
+    expect(entries).toHaveLength(1);
+    expect(entries![0]).toContain('[--json] [--events ...]');
+  });
+
   test('a leading global flag routes to the agent command via the real CLI entry', async () => {
     canvasState.withSuppressedRecording(() => canvasState.clear());
     const result = await runRealCli(['--port', String(serverPort), 'node', 'list']);

@@ -20,6 +20,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- CLI help lists the watch command only once.
 - The command palette now offers all nine themes instead of toggling only Harbor and Daylight.
 - Creating a board with an empty name now opens Untitled board and keeps the requested Markdown note.
 - Manual release workflow runs now validate without publishing to npm.
