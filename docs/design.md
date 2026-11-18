@@ -30,6 +30,11 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
+**Palette theme choice (2026-11-18).** The existing action-row design offers
+"Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,
+on Home as well as boards. Each choice applies and saves that theme and ends
+the current URL theme override, like the rail picker. No new control style.
+
 **Wording decision (2026-11-18).** People see "card" in canvas labels, counts,
 search, hints and accessible names. "Node" remains the API term, including type
 names, fields, MCP tools and routes. Home Map and Graph name boards and cards

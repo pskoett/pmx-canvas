@@ -27,6 +27,7 @@ import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/pre
 import type { CanvasNodeState } from '../../src/client/types.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
 import { activeBoardId, boardList, browsingMemory } from '../../src/client/state/boards-store.ts';
+import { CANVAS_THEMES, CANVAS_THEME_META } from '../../src/shared/themes.ts';
 
 // rail-chrome-v2 phase 7a: empty state (11), palette (7), selection bar (13),
 // degraded connection (14).
@@ -293,8 +294,7 @@ describe('command palette', () => {
     });
     rerender(<CommandPalette onClose={() => {}} onToggleMinimap={() => {}} />);
     const onHome = [...container.querySelectorAll('.command-palette-item')].map((el) => el.textContent);
-    expect(onHome).toHaveLength(1);
-    expect(onHome[0]).toContain('Toggle theme');
+    expect(onHome).toEqual(CANVAS_THEMES.map((theme) => `Theme: ${CANVAS_THEME_META[theme].label}`));
   });
 });
 

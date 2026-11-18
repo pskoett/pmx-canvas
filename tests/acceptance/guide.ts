@@ -90,6 +90,7 @@ export const GUIDE: GuideRow[] = [
       'Blue pins, violet read marks and amber review warnings are visible in every theme.',
       'Chart tooltip values remain readable at 4.5:1 contrast in all nine themes and reference widths.',
       'The startup screen uses the saved or session theme before the app loads, including the host color scheme override.',
+      'The command palette offers all nine themes on Home and boards, and explicit picks replace session overrides and persist.',
     ],
     touches: [
       'src/client/canvas/TopBar.tsx',
@@ -111,6 +112,7 @@ export const GUIDE: GuideRow[] = [
       'rail popovers anchor beside their trigger',
       'populated multi-agent bars keep view controls reachable',
       'desktop theme picker lists every registered theme',
+      'command palette selects every registered theme on Home and an open board',
       'startup screen uses the saved or session theme before the app loads',
       'the Settings menu opens anchored to its button',
       'every main Settings item describes itself',

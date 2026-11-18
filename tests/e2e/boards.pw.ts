@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { CANVAS_THEMES, CANVAS_THEME_META } from '../../src/shared/themes.js';
 
 let HUMAN: Record<string, string>;
 
@@ -54,6 +55,27 @@ async function note(
   });
   return ((await response.json()) as { id: string }).id;
 }
+
+test('command palette selects every registered theme on Home and an open board', async ({ page, request }) => {
+  for (const onHome of [true, false]) {
+    if (!onHome) await note(request, 'Theme reference');
+    await page.goto('/workbench?theme=harbor');
+    for (const theme of CANVAS_THEMES) {
+      await page.keyboard.press('Control+k');
+      const search = page.getByRole('textbox', { name: 'Search cards, run actions, jump to' });
+      await search.fill('Theme:');
+      const options = page.getByRole('button', { name: /^Theme:/ });
+      await expect(options).toHaveCount(CANVAS_THEMES.length);
+      await page.getByRole('button', { name: `Theme: ${CANVAS_THEME_META[theme].label}`, exact: true }).click();
+      await expect(search).toBeHidden();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect.poll(async () => (await (await request.get('/api/canvas/state')).json()).theme).toBe(theme);
+    }
+    // Reload without the session override: the final explicit choice was saved.
+    await page.goto('/workbench');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'volt');
+  }
+});
 
 for (const returnBeforePoll of [false, true]) {
   test(`obsolete Markdown renders never flash a failed preview while switching boards (round trip=${returnBeforePoll})`, async ({

@@ -17,7 +17,7 @@ import { agentSessionsEnabled } from '../state/workspace-settings';
 import { TYPE_LABELS, type CanvasNodeState } from '../types';
 import { invalidateTokenCache } from '../theme/tokens';
 import { clearThemeOverride } from '../state/theme-override';
-import { canvasThemeScheme } from '../../shared/themes.js';
+import { CANVAS_THEMES, CANVAS_THEME_META } from '../../shared/themes.js';
 import { getNodeIcon, IconArrange, IconFitAll, IconMinimap, IconMoon, IconNodeMarkdown, IconSteer } from '../icons';
 import { activeBoardId, browsingMemory, openMemoryTarget } from '../state/boards-store';
 import { requestJson } from '../state/intent-bridge';
@@ -273,24 +273,25 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
           onClose();
         },
       },
-      {
-        label: 'Toggle theme (Harbor/Daylight)',
+    ];
+    for (const theme of CANVAS_THEMES) {
+      actions.push({
+        label: `Theme: ${CANVAS_THEME_META[theme].label}`,
         availableOnHome: true,
         icon: IconMoon,
         iconTone: 'muted',
         action: () => {
-          const next = canvasThemeScheme(canvasTheme.value) === 'dark' ? 'daylight' : 'harbor';
           // An explicit pick ends any ?theme= session override, same as the
           // toolbar picker — otherwise the session stays sticky-overridden.
           clearThemeOverride();
-          document.documentElement.setAttribute('data-theme', next);
+          document.documentElement.setAttribute('data-theme', theme);
           invalidateTokenCache();
-          canvasTheme.value = next;
-          void saveCanvasTheme(next);
+          canvasTheme.value = theme;
+          void saveCanvasTheme(theme);
           onClose();
         },
-      },
-    ];
+      });
+    }
 
     for (const a of actions) {
       if (onHome && !a.availableOnHome) continue;
