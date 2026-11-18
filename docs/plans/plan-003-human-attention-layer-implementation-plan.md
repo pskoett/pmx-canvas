@@ -1,10 +1,17 @@
 ---
 title: Human Attention Layer Implementation Plan
-status: draft
+status: implemented-and-superseded
 date: 2026-04-18
 ---
 
 # Human Attention Layer Implementation Plan
+
+**Status checked 2026-11-18:** shared semantic reduction, the SSE attention bridge,
+toast, history and card pulses are implemented in `src/shared/semantic-attention.ts`,
+`src/client/state/attention-bridge.ts` and the attention components. Coverage lives
+in `tests/unit/semantic-attention.test.ts` and `tests/unit/attention-bridge.test.ts`.
+Later visual decisions in [`docs/design.md`](../design.md) supersede this plan's
+focus-field and styling instructions.
 
 **Source-path update (2026-11-12):** the original single-stylesheet plan below is historical. Workbench component styles now live in fragments under `src/client/theme/`, assembled in the order in `scripts/build-canvas-css.ts`. `global.css` keeps fonts, themes and the reset; use the owning fragment for new styles. See [the stylesheet source map](../design.md#token-system).
 

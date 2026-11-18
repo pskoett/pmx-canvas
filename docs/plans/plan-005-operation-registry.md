@@ -1,10 +1,17 @@
 # Plan 005 — Operation Registry: one definition site per canvas operation
 
-**Status:** In progress (branch `refactor/v0.2-operation-registry`)
+**Status:** Implemented on main, checked 2026-11-18
 **Date:** 2026-06-12
 **Motivation:** docs/tech-debt-assessment-2026-06.md item 1. Every operation is hand-written 5–6 times (CanvasStateManager/canvas-operations, PmxCanvas SDK, HTTP handler, MCP tool, CLI command, plus Local/Remote CanvasAccess in src/mcp/canvas-access.ts). Documented bug classes caused by this: fix applied to one of two mutation paths (LRN-20260606-006), enum guard not updated for new member (LRN-20260607-005), shared readJson hardening killing the batch bare-array shape (LRN-20260608-002).
 
-## Confirmed live drift this refactor erases
+The registry and HTTP/MCP invokers are in `src/server/operations/`; its index
+registers node, edge, viewport, group, query, snapshot, structured-viewer, AX and
+batch operations. `tests/unit/operation-parity.test.ts` verifies the shared
+contracts. The slices and drift below describe the original migration, not a
+live branch or current defects. SDK methods remain explicit facades, sharing
+synchronous cores where required.
+
+## Original drift this refactor erased
 
 - `PmxCanvas.addNode` uses `fileMode: 'path'` while `handleCanvasAddNode` uses `fileMode: 'auto'`.
 - Node-update merge logic exists in three diverging versions: `handleCanvasUpdateNode` has webpage `titleSource`, html top-level `html`/`axCapabilities`, group children, `refresh:true` delegation; `PmxCanvas.updateNode` and batch `node.update` have none of these.

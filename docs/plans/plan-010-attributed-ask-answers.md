@@ -1,9 +1,15 @@
 # Plan 010 — Attributed ask answers
 
-**Status:** Proposed, scheduled for 0.8 with author on every node
+**Status:** Implemented on main, checked 2026-11-18
 **Date:** 2026-09-26
 **Source:** [Product vision, move 7](../product-vision-2026-09.md#7-trust-that-is-not-a-label-s-then-m), decided 2026-09-26 (replaces the 2026-09-24 human-only decision).
 **Done when:** an approval answered by an agent is shown and returned as that agent's, one answered in the workbench as the human's, and an agent answering its own ask is marked as a self-answer.
+
+Current evidence: `src/server/workbench-auth.ts` validates the workbench token;
+AX answers persist `resolvedBy` and `selfAnswer`; `SessionPanel.tsx` renders the
+answerer. `tests/unit/attribution-revisions.test.ts` checks human, other-agent,
+self-answer and system identities, and `tests/client/session-surfaces.test.tsx`
+checks visible self-answer attribution. The version schedule below is historical.
 
 ## Why attribution, not a lock
 

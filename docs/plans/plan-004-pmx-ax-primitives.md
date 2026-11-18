@@ -1,10 +1,21 @@
 ---
 title: PMX-AX Core Primitives and Host Adapter Plan
-status: draft
+status: partially-implemented
 date: 2026-06-07
 ---
 
 # PMX-AX Core Primitives and Host Adapter Plan
+
+**Status checked 2026-11-18:** the core interaction boundary, capabilities, work,
+gates, timeline and delivery are implemented in `src/server/ax-interaction.ts`,
+`ax-state-manager.ts` and `operations/ops/ax-*.ts`; the client and HTML bridge
+use that core. `tests/unit/ax-interaction.test.ts` and `ax-parity.test.ts` cover
+the core boundary and adapter separation. The unchecked lists below are the
+original plan, not a current backlog. Full host-specific behavior and native
+adapter parity are not established by this source review; use
+[`ax-host-adapter-contract.md`](../ax-host-adapter-contract.md) and the acceptance
+guide for current contracts and verification. Compatibility language below is
+historical and is superseded by [`api-stability.md`](../api-stability.md).
 
 ## Summary
 

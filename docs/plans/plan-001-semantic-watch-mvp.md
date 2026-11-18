@@ -1,10 +1,15 @@
 ---
 title: Semantic Watch CLI MVP
-status: draft
+status: implemented
 date: 2026-04-18
 ---
 
 # Semantic Watch CLI MVP
+
+**Status checked 2026-11-18:** the command is in `src/cli/watch.ts`, with the shared reducer in
+`src/shared/semantic-attention.ts`. `tests/unit/cli-watch.test.ts` and
+`tests/unit/semantic-attention.test.ts` cover its output and semantic changes.
+The proposal below records the original scope, not pending implementation.
 
 ## Summary
 

@@ -1,10 +1,17 @@
 ---
 title: Human Attention Layer Design Spec
-status: draft
+status: superseded
 date: 2026-04-18
 ---
 
 # Human Attention Layer Design Spec
+
+**Status checked 2026-11-18:** the attention toast, history and semantic bridge
+exist in `src/client/canvas/AttentionToast.tsx`, `AttentionHistory.tsx` and
+`src/client/state/attention-bridge.ts`. Current appearance and meaning colors,
+including the replacement of the old focus field, are owned by
+[`docs/design.md`](../design.md) and its artboards. This is the historical design,
+not an outstanding draft or the current visual target.
 
 ## Summary
 

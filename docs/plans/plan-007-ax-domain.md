@@ -2,7 +2,7 @@
 
 The consolidation and deprecation steps below describe the historical v0.3 migration. New changes follow the current [no-deprecation-window policy](../api-stability.md#no-deprecation-window); they do not add legacy aliases.
 
-**Status:** Proposed
+**Status:** Implemented on main, checked 2026-11-18
 **Date:** 2026-06-13
 **Depends on:** plan-005 (operation registry — slices 1–4 merged), plan-006 (MCP tool consolidation — wave 1 merged).
 **Motivation:** Retires the remaining hard parts of three tech-debt items at once, all of which converge on the AX domain:
@@ -10,7 +10,16 @@ The consolidation and deprecation steps below describe the historical v0.3 migra
 - **Item 3** (CanvasStateManager split): AX state lives as `_axState` inside the 2,498-line `CanvasStateManager`; node deletion silently orphans AX items; the snapshot-vs-audit contract is undocumented as code.
 - **Item 2** (tool consolidation) — wave 2: the AX tools are the biggest single win (25 → 5 composites, including 9 gate tools → 1), but blocked until AX ops are registry-backed.
 
-## The AX state contract (authoritative)
+Current evidence: `src/server/ax-state-manager.ts` owns the extracted partition;
+`CanvasStateManager.removeNode` records orphan audit notes; registry modules
+`operations/ops/ax-{state,work,timeline,await}.ts` and the five AX composites
+implement the migrated surface. `tests/unit/ax-node-orphan.test.ts`,
+`ax-state-manager.test.ts`, `operation-parity.test.ts` and
+`mcp-tool-freeze.test.ts` cover those contracts. The migration steps below are
+historical; [`ax-state-contract.md`](../ax-state-contract.md) is the current
+partition contract.
+
+## The original AX state contract
 
 Three partitions, confirmed against the code. This contract is the spec for the split.
 
