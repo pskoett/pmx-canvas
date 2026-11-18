@@ -1,17 +1,18 @@
-# API Stability Contract (v0.2)
+# API stability contract
 
-**Status:** Accepted, effective from v0.2.0
-**Date:** 2026-06-12
+**Status:** Current policy for 0.x releases, including the no-deprecation-window decision
+**Reviewed:** 2026-11-18 against the operation registry and MCP surface freeze
 **Context:** docs/tech-debt-assessment-2026-06.md item 7 (breaking patch releases, no deprecation path) and Phase 2 of the direction proposal. See also docs/adr-001-bun-only-runtime.md for which surfaces are universal.
 
-The problem this fixes: 0.1.35 and 0.1.36 both changed HTTP contract behavior in patch releases. Consumers could not pin safely. From v0.2.0, they can.
+Introduced in v0.2.0 after 0.1.35 and 0.1.36 changed HTTP behavior in patch releases.
+Breaking changes belong at minor boundaries; the current policy has no compatibility window.
 
 ## Public surfaces
 
 These four surfaces are the contract. Anything not listed here is internal.
 
 1. **HTTP API:** all `/api/canvas/*` routes documented in `docs/http-api.md`: method, path, request shape, response shape, and status codes.
-2. **MCP surface:** tool names, tool input schemas (field names, types, required/optional status), and the fixed resource URIs (`canvas://layout`, `canvas://pinned-context`, and the rest of the frozen 14). Per-skill resources (`canvas://skills/<name>`) track the `skills/` directory and are explicitly not frozen by name.
+2. **MCP surface:** tool names, tool input schemas (field names, types, required/optional status), and the 15 fixed resource URIs, including `canvas://layout` and `canvas://pinned-context`. Per-skill resources (`canvas://skills/<name>`) track the `skills/` directory and are explicitly not frozen by name.
 3. **CLI:** the `pmx-canvas` subcommands and flags documented in `docs/cli.md` (including `serve`, `--mcp`, `--port`, `--theme`), their argument shapes, and their output formats where documented as machine-readable.
 4. **SDK:** the exports of the package entry (`src/server/index.ts` via the `exports` map): the `PmxCanvas` class surface, `createCanvas`, and the exported types and helpers. Bun runtime only, per ADR-001.
 
