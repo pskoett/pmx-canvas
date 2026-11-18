@@ -864,6 +864,14 @@ including ordinary DOM cards as well as lazy viewers.
 Trace cards retain their authored height across reloads. Their bounded body has no
 titlebar (Types1.dc.html), so ordinary DOM auto-fit must not add titlebar space to it.
 
+**Saved trace sizes (2026-11-18).** Do not normalize existing heights on load.
+A trace authored at 145 px and one auto-fitted from 110 to 145 px can round-trip
+to identical saved card records, including attribution and content revisions.
+Auto-fit did not record history or an original-height marker. `userResized`
+protects pointer resizing but its absence does not prove accidental growth:
+explicit API/SDK dimensions need not set it. Repair requires a known original
+size or an explicit choice for the affected cards, not a database migration.
+
 Static exports use the same embedded chart layout and named palettes, retain
 heading display, and match the live 37 px card header. Fonts and shared palette
 CSS are embedded for offline use. Saved positions, sizes and specs are unchanged;
