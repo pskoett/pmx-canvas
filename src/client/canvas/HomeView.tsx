@@ -55,8 +55,8 @@ function linkCount(board: BoardSummary): number {
 }
 
 export async function promptNewBoard(folder?: string | null): Promise<void> {
-  const name = await askText('New board', 'Board name', { confirm: 'Create' });
-  if (name) await createAndOpenBoard(name, folder);
+  const name = await askText('New board', 'Board name', { confirm: 'Create', allowEmpty: true });
+  if (name !== null) await createAndOpenBoard(name, folder);
 }
 
 const COLLAPSED_KEY = 'pmx-canvas-home-collapsed';

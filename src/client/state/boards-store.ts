@@ -231,7 +231,7 @@ export async function createAndOpenBoard(name: string, folder?: string | null): 
   const created = await requestJson<{ board?: BoardSummary } | null>('createBoard', '/api/canvas/boards', null, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, ...(folder ? { folder } : {}) }),
+    body: JSON.stringify({ name: name.trim() || 'Untitled board', ...(folder ? { folder } : {}) }),
   });
   if (created?.board && sequence === openRequestSequence && epoch === catalogEpoch) {
     const opening = openBoard(created.board.id);

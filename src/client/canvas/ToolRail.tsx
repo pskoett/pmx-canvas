@@ -285,8 +285,8 @@ export function ToolRail({
   const createMarkdown = async () => {
     let expectedBoardId: string | undefined;
     if (onHome) {
-      const name = await askText('New board', 'Board name', { confirm: 'Create' });
-      if (!name) return;
+      const name = await askText('New board', 'Board name', { confirm: 'Create', allowEmpty: true });
+      if (name === null) return;
       const created = await createAndOpenBoard(name);
       if (!created) return;
       expectedBoardId = created;

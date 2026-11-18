@@ -1369,6 +1369,36 @@ test('the logo opens Home by click and keyboard without losing board content', a
   await expect(page.getByTestId('home-view')).toBeVisible();
 });
 
+for (const entry of ['New board', 'Markdown note'] as const) {
+  test(`Home ${entry} accepts an empty name as Untitled board but cancellation creates nothing`, async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/workbench');
+    const trigger = page.getByRole('button', { name: entry, exact: true });
+    const prompt = page.getByRole('dialog', { name: 'New board', exact: true });
+    for (const cancel of ['Cancel', 'Escape']) {
+      await trigger.click();
+      if (cancel === 'Cancel') await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+      else await page.keyboard.press('Escape');
+      await expect(prompt).toBeHidden();
+      expect((await boards(request)).boards).toHaveLength(0);
+    }
+    for (const name of ['', '   ']) {
+      await trigger.click();
+      await prompt.getByRole('textbox').fill(name);
+      await prompt.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Board: Untitled board. Switch board' })).toBeVisible();
+      await expect(page.locator('.canvas-node')).toHaveCount(entry === 'Markdown note' ? 1 : 0);
+      if (entry === 'Markdown note') await expect(page.locator('.canvas-node')).toBeInViewport();
+      const library = await boards(request);
+      expect(library.boards.find((board) => board.id === library.activeBoardId)?.name).toBe('Untitled board');
+      await page.getByRole('button', { name: 'PMX Canvas — Home', exact: true }).click();
+    }
+    expect((await boards(request)).boards).toHaveLength(2);
+  });
+}
+
 test('Home rail asks for a new board before adding Markdown and cancellation changes nothing', async ({
   page,
   request,

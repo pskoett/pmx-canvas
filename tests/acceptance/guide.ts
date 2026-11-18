@@ -242,6 +242,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Folders, Home, selective copies & card moves',
     pass: [
       'Home keeps navigation, settings and a Markdown create that asks for a new board name; cancellation creates nothing, including with existing boards.',
+      'Submitting an empty or whitespace-only Home board name opens Untitled board; the Markdown path keeps its new note.',
       'Home hides canvas-only top-bar metadata and zoom; board keyboard shortcuts stay inactive except Cmd/Ctrl+K search, while Home navigation and Map/Graph zoom remain available.',
       'Home reads say no board open and name the last board without opening it; agent writes and explicit board reads remain available.',
       'Unnamed boards use Untitled board, demo uses Demo board, and duplicate names keep separate identities.',
@@ -274,6 +275,7 @@ export const GUIDE: GuideRow[] = [
       'src/cli/commands/boards.ts',
     ],
     e2e: [
+      'accepts an empty name as Untitled board but cancellation creates nothing',
       'Home rail asks for a new board before adding Markdown and cancellation changes nothing',
       'Home Markdown create never adds its note after newer navigation',
       'nested folders move boards, retain tree folding',

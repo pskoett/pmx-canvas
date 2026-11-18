@@ -19,6 +19,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Creating a board with an empty name now opens Untitled board and keeps the requested Markdown note.
 - Manual release workflow runs now validate without publishing to npm.
 - Trace cards no longer grow into neighboring cards when the board loads or reloads.
 - Chart tooltip values stay readable in dark themes.
