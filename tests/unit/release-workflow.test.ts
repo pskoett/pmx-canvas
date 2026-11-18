@@ -36,3 +36,13 @@ test('only a version tag push can publish, and both tag checks gate it', async (
     }
   }
 });
+
+test('Windows unit CI keeps its filesystem budget without temporary tracing', async () => {
+  const workflow = Bun.YAML.parse(await Bun.file('.github/workflows/test.yml').text()) as {
+    jobs: Record<string, { steps?: Array<{ name?: string; run?: string; env?: Record<string, string> }> }>;
+  };
+  const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
+  const windows = steps.find((step) => step.name === 'Unit tests (Windows filesystem budget)')!;
+  expect(windows.run).toBe('bun test tests/unit --timeout 30000');
+  expect(windows.env?.PMX_PERSISTENCE_TRACE).toBeUndefined();
+});
