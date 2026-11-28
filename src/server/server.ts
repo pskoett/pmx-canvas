@@ -41,9 +41,9 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { isWorkbenchToken, refuseStaleWorkbenchWrite, workbenchToken } from './workbench-auth.js';
 import { withCurrentActor } from './attribution.js';
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import * as marked from 'marked';
 import { renderWikiMarkdown, resolveWikiLinks, wikiReferences } from './wiki-links.js';
 import { wikiLinksFromData } from '../shared/memory-graph.js';
@@ -803,40 +803,30 @@ function isMarkdownFile(pathLike: string): boolean {
 }
 
 function resolveWorkspaceMarkdownPath(pathLike: string): string | null {
-  if (!pathLike || typeof pathLike !== 'string') return null;
-  const resolved = resolve(pathLike);
-  const workspaceRel = relative(activeWorkspaceRoot, resolved);
-  const insideWorkspace = !(workspaceRel.startsWith('..') || workspaceRel === '..');
-  if (!insideWorkspace) return null;
-  if (!isMarkdownFile(resolved)) return null;
-  return resolved;
+  const resolved = resolveWorkspaceArtifactPath(pathLike);
+  return resolved && isMarkdownFile(resolved) ? resolved : null;
 }
 
 function resolveWorkspaceArtifactPath(pathLike: string): string | null {
   if (!pathLike || typeof pathLike !== 'string') return null;
-  const resolved = resolve(pathLike);
-  // Containment must be checked on REAL paths: a lexical resolve() only stops
-  // `..` and absolute escapes, so a symlink INSIDE the workspace pointing at
-  // /etc/passwd or ~/.ssh/id_rsa would pass. Both sides are realpath'd — the
-  // root itself is commonly a symlink (macOS /tmp → /private/tmp), and
-  // comparing a real candidate against a symlinked root would reject
-  // legitimate files.
-  let realResolved = resolved;
-  let realRoot = activeWorkspaceRoot;
   try {
-    realResolved = realpathSync(resolved);
+    const candidate = resolve(activeWorkspaceRoot, pathLike);
+    // Canonicalize the nearest existing ancestor for new files. lstat sees
+    // dangling links too, so realpath rejects them rather than following a
+    // lexical fallback. Canonicalize the root as well (macOS /tmp is a link).
+    let ancestor = candidate;
+    while (!lstatSync(ancestor, { throwIfNoEntry: false })) {
+      const parent = dirname(ancestor);
+      if (parent === ancestor) return null;
+      ancestor = parent;
+    }
+    const resolved = resolve(realpathSync(ancestor), relative(ancestor, candidate));
+    const workspaceRel = relative(realpathSync(activeWorkspaceRoot), resolved);
+    if (workspaceRel === '..' || workspaceRel.startsWith(`..${sep}`) || isAbsolute(workspaceRel)) return null;
+    return resolved;
   } catch {
-    // Not yet on disk (callers handle existence themselves) — fall back to the
-    // lexical path, whose parent chain is still checked below.
+    return null;
   }
-  try {
-    realRoot = realpathSync(activeWorkspaceRoot);
-  } catch {
-    // Workspace root unreadable — keep the configured value.
-  }
-  const workspaceRel = relative(realRoot, realResolved);
-  const insideWorkspace = !(workspaceRel.startsWith('..') || workspaceRel === '..');
-  return insideWorkspace ? realResolved : null;
 }
 
 function escapeHtml(text: string): string {
@@ -2090,6 +2080,7 @@ function handleRead(pathLike: string): Response {
   if (!existsSync(safePath)) return responseText('File not found', 404);
   const stat = statSync(safePath);
   if (!stat.isFile()) return responseText('Not a file', 400);
+  if (stat.size > MAX_FRAME_DOCUMENT_BYTES) return responseText('Markdown file is too large', 413);
   const content = readFileSync(safePath, 'utf-8');
   return responseJson({
     path: safePath,
@@ -2460,6 +2451,8 @@ async function handleSave(req: Request): Promise<Response> {
   if (!safePath) return responseText('Invalid path', 400);
 
   const content = typeof body.content === 'string' ? body.content : '';
+  if (existsSync(safePath) && !statSync(safePath).isFile()) return responseText('Not a file', 400);
+  if (Buffer.byteLength(content) > MAX_FRAME_DOCUMENT_BYTES) return responseText('Markdown file is too large', 413);
   const normalized = content.replace(/\r\n?/g, '\n');
   writeFileSync(safePath, normalized, 'utf-8');
   return responseJson({

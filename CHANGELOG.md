@@ -20,6 +20,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Markdown and artifact paths use the configured workspace; Markdown reads and saves reject escaping symlinks, non-files and oversized content.
 - Streamed JSON move and copy patches can no longer reach the server's prototype chain.
 - File cards keep updating after editors save by replacing the file, and watcher errors no longer go unhandled.
 - Failed board changes no longer leave names, folders or the last-opened board half-updated.

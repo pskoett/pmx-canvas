@@ -590,6 +590,7 @@ export const GUIDE: GuideRow[] = [
       'Refusal history stays readable and reachable by pointer and keyboard after toast expiry or collapse, without losing the expanded draft.',
       'An already-open history does not steal focus when entering or leaving an expanded editor.',
       'A held card refuses agent edits; a refusal changes neither disk nor card.',
+      'Markdown and artifact paths resolve against the workspace and accept symlinked roots; Markdown reads and saves reject escaping or dangling symlinks, including missing leaves, non-files and content over 5 MiB.',
       'File cards keep following repeated atomic replacements, including replacements with unchanged modification times.',
     ],
     touches: ['src/client/nodes/MarkdownNode.tsx', 'src/server/file-watcher.ts', 'src/server/file-content.ts'],
@@ -602,6 +603,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/client/refused-write-toast.test.ts',
+      'tests/unit/server-file-access.test.ts',
       'tests/unit/file-watcher.test.ts',
     ],
   },
