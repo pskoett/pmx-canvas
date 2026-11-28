@@ -40,6 +40,63 @@ test('wheel commits survive consumer rerenders and use the latest callback', asy
   expect(commits[0].camera.scale).toBe(0.8);
 });
 
+test('a pan that starts before a wheel save lands is not rolled back by that save', async () => {
+  const viewport = signal<ViewportState>({ x: 0, y: 0, scale: 1 });
+  function Canvas() {
+    // Like CanvasViewport, a commit also moves the camera.
+    const move = (next: ViewportState) => {
+      viewport.value = next;
+    };
+    const ref = usePanZoom({ viewport, onViewportChange: move, onViewportCommit: move });
+    return <div ref={ref} data-testid="canvas" />;
+  }
+  const page = render(<Canvas />);
+  const canvas = page.getByTestId('canvas');
+  canvas.setPointerCapture = () => {};
+  const wheel = new Event('wheel', { bubbles: true, cancelable: true });
+  Object.assign(wheel, { deltaX: 0, deltaY: 100, deltaMode: 0, clientX: 0, clientY: 0, ctrlKey: false });
+  act(() => {
+    fireEvent(canvas, wheel);
+  });
+  expect(viewport.value).toEqual({ x: 0, y: 0, scale: 0.8 });
+  const pointer = (type: string, x: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { button: 2, pointerId: 1, clientX: x, clientY: 0 });
+    fireEvent(canvas, event);
+  };
+  act(() => {
+    pointer('pointerdown', 0);
+    pointer('pointermove', 60);
+  });
+  expect(viewport.value.x).toBe(60);
+  // Outlive the wheel's save delay while the pan is still held.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(viewport.value.x).toBe(60);
+  act(() => {
+    pointer('pointerup', 60);
+  });
+  expect(viewport.value).toEqual({ x: 60, y: 0, scale: 0.8 });
+
+  // A right-click that never drags still lets the wheel save land.
+  const saves: ViewportState[] = [];
+  function Menu() {
+    const ref = usePanZoom({ viewport, onViewportChange: () => {}, onViewportCommit: (next) => saves.push(next) });
+    return <div ref={ref} data-testid="menu" />;
+  }
+  cleanup();
+  const menu = render(<Menu />).getByTestId('menu');
+  menu.setPointerCapture = () => {};
+  act(() => {
+    fireEvent(menu, wheel);
+    for (const type of ['pointerdown', 'pointerup']) {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { button: 2, pointerId: 1, clientX: 0, clientY: 0 });
+      fireEvent(menu, event);
+    }
+  });
+  await waitFor(() => expect(saves).toHaveLength(1));
+});
+
 test('a gesture surface that mounts after the first render still receives gestures', async () => {
   const viewport = signal<ViewportState>({ x: 0, y: 0, scale: 1 });
   const shown = signal(false);

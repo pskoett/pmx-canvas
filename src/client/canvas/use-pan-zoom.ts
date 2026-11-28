@@ -178,6 +178,11 @@ export function usePanZoom({
         if (Math.hypot(e.clientX - press.x, e.clientY - press.y) <= RIGHT_DRAG_THRESHOLD) return;
         press.dragged = true;
       }
+      // A pending wheel save holds the pre-pan camera; the pan's release saves the newer one.
+      if (wheelCommitTimer.current !== null) {
+        window.clearTimeout(wheelCommitTimer.current);
+        wheelCommitTimer.current = null;
+      }
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
