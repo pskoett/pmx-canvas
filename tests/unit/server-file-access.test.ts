@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
@@ -81,7 +81,11 @@ describe('workspace Markdown file access', () => {
     expect(readFileSync(join(workspace, 'local.md'), 'utf-8')).toBe('first\nsecond');
     const response = await read('local.md');
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ content: 'first\nsecond', path: join(workspace, 'local.md') });
+    // The server reports the canonical path; macOS temp dirs sit behind the /var -> /private/var symlink.
+    expect(await response.json()).toMatchObject({
+      content: 'first\nsecond',
+      path: realpathSync(join(workspace, 'local.md')),
+    });
     expect((await read(join(workspace, 'local.md'))).status).toBe(200);
     expect((await save('../outside/new.md')).status).toBe(400);
   });
