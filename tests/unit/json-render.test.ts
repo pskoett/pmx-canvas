@@ -470,6 +470,32 @@ describe('json-render SpecStream', () => {
     expect(r.skipped).toBe(3);
   });
 
+  test('rejects unsafe move/copy sources without changing the prototype', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, 'toString')!;
+    try {
+      const result = applyJsonRenderStreamPatches(emptyStreamingSpec(), [
+        { op: 'move', from: '/__proto__/toString', path: '/x' },
+        JSON.stringify({ op: 'copy', from: '/constructor/prototype/toString', path: '/y' }),
+        { op: 'move', path: '/z' },
+      ]);
+      expect(Object.getOwnPropertyDescriptor(Object.prototype, 'toString')).toEqual(descriptor);
+      expect(result).toMatchObject({ applied: 0, skipped: 3 });
+      expect(result.spec).toEqual(emptyStreamingSpec());
+    } finally {
+      Object.defineProperty(Object.prototype, 'toString', descriptor);
+    }
+  });
+
+  test('still applies safe move and copy sources from object and JSONL patches', () => {
+    const result = applyJsonRenderStreamPatches(emptyStreamingSpec(), [
+      { op: 'add', path: '/state', value: { original: 'kept', moving: 17 } },
+      { op: 'copy', from: '/state/original', path: '/state/copied' },
+      JSON.stringify({ op: 'move', from: '/state/moving', path: '/state/moved' }),
+    ]);
+    expect(result).toMatchObject({ applied: 3, skipped: 0 });
+    expect(result.spec.state).toEqual({ original: 'kept', copied: 'kept', moved: 17 });
+  });
+
   test('rejects prototype-pollution paths and does not pollute Object.prototype', () => {
     const before = ({} as Record<string, unknown>).polluted;
     const r = applyJsonRenderStreamPatches(emptyStreamingSpec(), [

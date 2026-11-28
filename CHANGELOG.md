@@ -20,6 +20,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Streamed JSON move and copy patches can no longer reach the server's prototype chain.
 - File cards keep updating after editors save by replacing the file, and watcher errors no longer go unhandled.
 - Failed board changes no longer leave names, folders or the last-opened board half-updated.
 - Removed development commands that required the unavailable portless tool.

@@ -556,6 +556,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'No blank flashes or false timeouts on update, on or offscreen.',
       'A failed replacement retries once and keeps the last view; runtime drafts are not the server spec.',
+      'Streamed JSON move and copy patches reject unsafe source pointers without touching prototypes; valid sources still apply.',
     ],
     touches: [
       'src/client/nodes/Viewer*.tsx',
@@ -575,7 +576,11 @@ export const GUIDE: GuideRow[] = [
       'focus mode preserves JSON drafts',
       'retains painted content through repeated updates',
     ],
-    unit: ['tests/client/viewer-refresh.test.tsx', 'tests/client/viewer-runtime-state.test.ts'],
+    unit: [
+      'tests/client/viewer-refresh.test.tsx',
+      'tests/client/viewer-runtime-state.test.ts',
+      'tests/unit/json-render.test.ts',
+    ],
   },
   {
     id: '20',

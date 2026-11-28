@@ -961,6 +961,8 @@ function coerceStreamPatch(item: unknown): SpecStreamLine | null {
     return null;
   })();
   if (!patch || typeof patch.path !== 'string' || !isSafePatchPath(patch.path)) return null;
+  if ((patch.op === 'move' || patch.op === 'copy') && (typeof patch.from !== 'string' || !isSafePatchPath(patch.from)))
+    return null;
   return patch;
 }
 
