@@ -8,6 +8,7 @@
 
 import { watch, existsSync, statSync } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { canvasState } from './canvas-state.js';
 import { applyFileContentToNodeData, readFileNodeContent } from './file-content.js';
 import { createBoardLocal } from './board-local.js';
@@ -21,6 +22,7 @@ interface WatchedFile {
   nodeIds: Set<string>;
   watcher: FSWatcher;
   lastMtime: number;
+  lastIno: number;
 }
 
 const watcherSets = new Set<Map<string, WatchedFile>>();
@@ -60,19 +62,25 @@ export function watchFileForNode(nodeId: string, filePath: string): void {
   try {
     const stat = statSync(filePath);
     const watcher = watch(
-      filePath,
+      dirname(filePath),
       { persistent: false },
-      canvasState.bindBoard((eventType) => {
-        if (eventType !== 'change') return;
+      canvasState.bindBoard((_eventType, filename) => {
+        if (filename !== null && filename.toString() !== basename(filePath)) return;
         handleFileChange(filePath);
       }),
     );
+    watcher.on('error', (error) => {
+      logFileWatcherWarning('watch failed', error, { filePath });
+      watcher.close();
+      watched.delete(filePath);
+    });
 
     watched.set(filePath, {
       path: filePath,
       nodeIds: new Set([nodeId]),
       watcher,
       lastMtime: stat.mtimeMs,
+      lastIno: stat.ino,
     });
   } catch (error) {
     logFileWatcherWarning('watch setup failed', error, { nodeId, filePath });
@@ -111,17 +119,18 @@ function handleFileChange(filePath: string): void {
   const entry = watched.get(filePath);
   if (!entry) return;
 
-  // Debounce: check mtime to avoid duplicate events
+  // Atomic saves replace the inode, sometimes preserving the timestamp.
   try {
     if (!existsSync(filePath)) return;
     const stat = statSync(filePath);
-    if (stat.mtimeMs === entry.lastMtime) return;
-    entry.lastMtime = stat.mtimeMs;
+    if (stat.mtimeMs === entry.lastMtime && stat.ino === entry.lastIno) return;
 
     // Shared with node creation, so a file that becomes binary or crosses the
     // text cap updates the same fields here (and drops stale decoded text).
     const content = readFileNodeContent(filePath);
     if (content.kind === 'unavailable') return;
+    entry.lastMtime = stat.mtimeMs;
+    entry.lastIno = stat.ino;
 
     // Update all nodes watching this file
     for (const nodeId of entry.nodeIds) {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import {
   onFileNodeChanged,
@@ -69,6 +69,24 @@ describe('file watcher', () => {
     expect(node?.data.lineCount).toBe(3);
     expect(typeof node?.data.updatedAt).toBe('string');
     expect(changedNodeIds).toContain('file-node');
+  });
+
+  test('keeps watching repeated atomic replacements even with unchanged mtime', async () => {
+    workspaceRoot = createTestWorkspace('pmx-canvas-file-atomic-');
+    resetCanvasForTests(workspaceRoot);
+    const path = join(workspaceRoot, 'atomic.md');
+    const time = new Date('2026-01-01T00:00:00Z');
+    writeFileSync(path, 'original');
+    utimesSync(path, time, time);
+    canvasState.addNode(makeNode({ id: 'atomic', type: 'file', data: { path } }));
+    watchFileForNode('atomic', path);
+    for (const content of ['replacement one', 'replacement two']) {
+      writeFileSync(`${path}.tmp`, content);
+      utimesSync(`${path}.tmp`, time, time);
+      renameSync(`${path}.tmp`, path);
+      await waitFor(() => canvasState.getNode('atomic')?.data.fileContent === content);
+    }
+    expect(canvasState.getNode('atomic')?.data.fileContent).toBe('replacement two');
   });
 
   test('unwatchFileForNode stops updates for removed node subscriptions', async () => {

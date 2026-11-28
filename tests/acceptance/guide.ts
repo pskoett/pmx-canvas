@@ -585,6 +585,7 @@ export const GUIDE: GuideRow[] = [
       'Refusal history stays readable and reachable by pointer and keyboard after toast expiry or collapse, without losing the expanded draft.',
       'An already-open history does not steal focus when entering or leaving an expanded editor.',
       'A held card refuses agent edits; a refusal changes neither disk nor card.',
+      'File cards keep following repeated atomic replacements, including replacements with unchanged modification times.',
     ],
     touches: ['src/client/nodes/MarkdownNode.tsx', 'src/server/file-watcher.ts', 'src/server/file-content.ts'],
     e2e: [
@@ -594,7 +595,10 @@ export const GUIDE: GuideRow[] = [
       'a held B resync refuses A state',
       'real source editor keeps a refused draft',
     ],
-    unit: ['tests/client/refused-write-toast.test.ts'],
+    unit: [
+      'tests/client/refused-write-toast.test.ts',
+      'tests/unit/file-watcher.test.ts',
+    ],
   },
   {
     id: '21',
