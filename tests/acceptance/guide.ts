@@ -615,6 +615,7 @@ export const GUIDE: GuideRow[] = [
       'Drags and right-drag pans create no accidental cards; the recording shows concurrent edits and finalizes.',
       'A layout delivered during a held drag preserves the rendered drop and its saved position in hosted polling and SSE.',
       'Stalled animation frames abort recording within five seconds at startup or a camera step, without finalizing.',
+      'Wheel zoom commits survive intervening renders and reload into the same visible camera.',
     ],
     touches: [
       'src/client/canvas/Presentation.tsx',
@@ -636,8 +637,9 @@ export const GUIDE: GuideRow[] = [
       'right-drag pans over blank canvas and node content',
       'a paused title drag survives delayed stacking echoes',
       'layout delivered',
+      'wheel zoom survives rerenders and persists the rendered camera across reload',
     ],
-    unit: ['tests/unit/tour.test.ts', 'tests/client/presentation.test.ts'],
+    unit: ['tests/unit/tour.test.ts', 'tests/client/presentation.test.ts', 'tests/client/pan-zoom.test.tsx'],
   },
   {
     id: '22',

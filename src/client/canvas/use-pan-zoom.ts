@@ -1,6 +1,6 @@
 import type { Signal } from '@preact/signals';
 import { isPanModeActive } from '../state/canvas-store';
-import { useCallback, useEffect, useRef } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ViewportState } from '../types';
 
 const MIN_SCALE = 0.1;
@@ -32,12 +32,22 @@ interface PanZoomOptions {
  */
 export function usePanZoom({
   viewport,
-  onViewportChange,
-  onViewportCommit,
-  onBackgroundContextMenu,
-  onEdgeContextMenu,
+  onViewportChange: change,
+  onViewportCommit: commit,
+  onBackgroundContextMenu: backgroundMenu,
+  onEdgeContextMenu: edgeMenu,
   disabled = false,
 }: PanZoomOptions) {
+  // Consumer renders must not tear down an in-flight gesture or its save timer.
+  const callbacks = useRef({ change, commit, backgroundMenu, edgeMenu });
+  callbacks.current = { change, commit, backgroundMenu, edgeMenu };
+  const onViewportChange = useCallback((next: ViewportState) => callbacks.current.change(next), []);
+  const onViewportCommit = useCallback((next: ViewportState) => callbacks.current.commit(next), []);
+  const onBackgroundContextMenu = useCallback(
+    (event: MouseEvent, x: number, y: number) => callbacks.current.backgroundMenu?.(event, x, y),
+    [],
+  );
+  const onEdgeContextMenu = useCallback((event: MouseEvent, id: string) => callbacks.current.edgeMenu?.(event, id), []);
   const containerRef = useRef<HTMLDivElement>(null);
   const isPanning = useRef(false);
   const lastPointer = useRef({ x: 0, y: 0 });
@@ -259,8 +269,14 @@ export function usePanZoom({
     lastPinchDist.current = 0;
   }, [onViewportCommit, viewport]);
 
+  // Handlers are stable, so bind to the element itself: a surface that mounts
+  // later (Presentation's navigation layer) must still get its listeners.
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (containerRef.current !== el) setEl(containerRef.current);
+  });
+
   useEffect(() => {
-    const el = containerRef.current;
     if (!el) return;
 
     el.addEventListener('wheel', handleWheel, { passive: false });
@@ -285,7 +301,7 @@ export function usePanZoom({
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [handleWheel, handlePointerDown, handlePointerMove, handlePointerUp, handleTouchMove, handleTouchEnd]);
+  }, [el, handleWheel, handlePointerDown, handlePointerMove, handlePointerUp, handleTouchMove, handleTouchEnd]);
 
   useEffect(
     () => () => {

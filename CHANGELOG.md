@@ -20,6 +20,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Wheel zoom now saves the view even when the canvas rerenders during the gesture.
 - History shows failed snapshot actions with retry guidance instead of silence or a false no-change comparison.
 - Markdown and artifact paths use the configured workspace; Markdown reads and saves reject escaping symlinks, non-files and oversized content.
 - Streamed JSON move and copy patches can no longer reach the server's prototype chain.

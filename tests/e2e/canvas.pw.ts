@@ -502,6 +502,54 @@ test('double-clicking the canvas background opens creation actions without creat
   expect(state.nodes).toHaveLength(0);
 });
 
+test('wheel zoom survives rerenders and persists the rendered camera across reload', async ({
+  page,
+  request,
+}, info) => {
+  await request.post('/api/canvas/node', {
+    data: {
+      type: 'markdown',
+      title: 'Wheel checkpoint',
+      content: 'Keep this view',
+      x: 200,
+      y: 120,
+      width: 420,
+      height: 180,
+    },
+  });
+  await request.post('/api/canvas/viewport', { data: { x: 13, y: 29, scale: 0.9, recordHistory: false } });
+  await page.goto('/workbench');
+  const card = page.locator('.canvas-node').filter({ hasText: 'Wheel checkpoint' });
+  await expect(card).toBeVisible();
+  await expect.poll(async () => (await renderedCamera(page)).scale).toBeCloseTo(0.9);
+  await page.screenshot({ path: info.outputPath('wheel-before.png') });
+  await page.mouse.move(800, 500);
+  for (const [delta, scale] of [
+    [100, 0.72],
+    [-50, 0.792],
+    [100, 0.6336],
+  ]) {
+    await page.mouse.wheel(0, delta);
+    await expect.poll(async () => (await renderedCamera(page)).scale).toBeCloseTo(scale);
+    await expect
+      .poll(async () => {
+        const state = await (await request.get('/api/canvas/state')).json();
+        return state.viewport.scale as number;
+      })
+      .toBeCloseTo(scale);
+  }
+  const beforeReload = await card.boundingBox();
+  await page.screenshot({ path: info.outputPath('wheel-saved.png') });
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect.poll(async () => (await renderedCamera(page)).scale).toBeCloseTo(0.6336);
+  const afterReload = await card.boundingBox();
+  expect(afterReload!.x).toBeCloseTo(beforeReload!.x, 1);
+  expect(afterReload!.y).toBeCloseTo(beforeReload!.y, 1);
+  expect(afterReload!.width).toBeCloseTo(420 * 0.6336, 1);
+  await page.screenshot({ path: info.outputPath('wheel-reloaded.png') });
+});
+
 test('right-drag pans over blank canvas and node content without moving or creating nodes', async ({
   page,
   request,

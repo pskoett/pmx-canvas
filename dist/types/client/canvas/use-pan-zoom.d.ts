@@ -17,5 +17,5 @@ interface PanZoomOptions {
  * - Pointer drag on background in pan mode: pan
  * - Pinch (touch): zoom
  */
-export declare function usePanZoom({ viewport, onViewportChange, onViewportCommit, onBackgroundContextMenu, onEdgeContextMenu, disabled, }: PanZoomOptions): import("preact/src").RefObject<HTMLDivElement>;
+export declare function usePanZoom({ viewport, onViewportChange: change, onViewportCommit: commit, onBackgroundContextMenu: backgroundMenu, onEdgeContextMenu: edgeMenu, disabled, }: PanZoomOptions): import("preact/src").RefObject<HTMLDivElement>;
 export {};
