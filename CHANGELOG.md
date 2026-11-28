@@ -3,7 +3,7 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.14.0] - 2026-11-28
 
 ### Breaking
 
@@ -41,6 +41,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - The startup screen matches the selected theme before the canvas loads.
 - Switching boards while Markdown renders no longer shows a misleading change-refused warning.
 - Cmd/Ctrl+K opens library search on Home.
+- A card you are dragging stays under the pointer when a layout update arrives mid-drag.
 
 ## [0.13.0] - 2026-11-09
 

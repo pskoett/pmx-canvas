@@ -37,7 +37,7 @@ Replace the absolute project path and choose a dedicated port. Keep the installe
 ```toml
 [mcp_servers.canvas]
 command = "bunx"
-args = ["pmx-canvas@0.13.0", "--mcp"]
+args = ["pmx-canvas@0.14.0", "--mcp"]
 
 [mcp_servers.canvas.env]
 PMX_CANVAS_WORKSPACE_ROOT = "/absolute/path/to/project"
