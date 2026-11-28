@@ -207,9 +207,9 @@ It will:
 2. Require a successful Test workflow run for the exact tagged commit.
 3. Re-run build, typecheck, unit tests and release smoke (pack and clean-consumer checks).
    Browser E2E is covered by Test, not rerun by Publish.
-4. `npm publish --access public --provenance` using the `NPM_TOKEN`
-   secret. Provenance attestations are signed via sigstore and visible
-   on the npm package page.
+4. `npm publish --access public --provenance` using npm Trusted Publishing
+   (GitHub Actions OIDC), without an npm token secret. Provenance attestations
+   are signed via sigstore and visible on the npm package page.
 
 Watch it complete:
 
@@ -220,9 +220,19 @@ gh run watch
 If publish fails after npm has accepted the tarball, you cannot reuse
 the same version number. Bump the patch and re-tag.
 
-If this is the first release from your machine, run `bunx npm login`
-once so Bun can reuse your npm credentials. CI does not need this —
-it uses `NPM_TOKEN` directly.
+CI needs no local npm login or `NPM_TOKEN`. The package's Trusted Publisher
+must authorize GitHub owner `pskoett`, repository `pmx-canvas`, workflow
+`publish.yml`, no environment name, and the `npm publish` action. The job
+uses a GitHub-hosted runner with `id-token: write`; Node 24.22.1 bundles
+npm 11.19.1, above the OIDC minimum of npm 11.5.1.
+
+A new trust configuration must complete its first successful publish within
+2 days or it expires. A manual workflow run validates only and cannot activate
+the connection. After the first successful OIDC release, remove the unused
+GitHub `NPM_TOKEN` secret, revoke the old npm token, and select npm's publishing
+access option that requires 2FA and disallows bypass-2FA tokens. That option
+still permits Trusted Publishing. Local manual publishing requires a current
+interactive `npm login` session and 2FA.
 
 ## Sync consumer skill mirrors
 
@@ -307,17 +317,10 @@ with `ok: true`, the published tarball is intact end-to-end.
 - **Node 24 deprecation timeline**: GitHub Actions is migrating
   `actions/checkout`, `setup-node`, `upload-artifact` to Node 24 by
   June 2, 2026. The publish workflow already pins `@v5` of all three.
-- **npm token failures wear two disguises** (both hit the 0.5.0 publish,
-  after build/tests/provenance all succeeded):
-  - `404 Not Found - PUT …/pmx-canvas` on a package that exists = the
-    token was rejected (npm masks permission refusals as 404). Rotate the
-    `NPM_TOKEN` repo secret.
-  - `EOTP: This operation requires a one-time password` = the account
-    enforces 2FA on writes and the token doesn't have **Bypass 2FA**
-    ticked — CI cannot answer an OTP. A granular token needs that box
-    checked to publish from Actions.
-  - Both are fixed without re-tagging: update the secret, then
-    `gh run rerun <publish-run-id> --failed` re-publishes the same tag.
-  - npm restricts bypass-2FA tokens for direct publishing by **Jan 2027**
-    — migrate to Trusted Publishing (OIDC; `publish.yml` already has
-    `id-token: write`) and delete the token before then.
+- **OIDC publishing authentication failures**: check that the npm Trusted
+  Publisher matches the repository and `publish.yml`, permits `npm publish`,
+  and has not expired before its first publish. Check the job still has
+  `id-token: write`, runs on a GitHub-hosted runner, and uses npm 11.5.1 or
+  newer. Do not restore `NPM_TOKEN` as a workaround. A rerun uses the workflow
+  from the original commit, so rerunning an older token-based release does
+  not pick up the OIDC change.
