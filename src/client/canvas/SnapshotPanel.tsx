@@ -54,7 +54,8 @@ export function SnapshotPanel({
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState('');
   const [confirming, setConfirming] = useState<{ id: string; action: 'restore' | 'delete' } | null>(null);
-  const [diffs, setDiffs] = useState<Record<string, DiffSummary | 'loading'>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [diffs, setDiffs] = useState<Record<string, DiffSummary | 'loading' | 'error'>>({});
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -97,29 +98,34 @@ export function SnapshotPanel({
   const handleSave = useCallback(async () => {
     const name = nameInput.trim();
     if (!name) return;
+    setError(null);
     setSaving(true);
     const result = await saveSnapshot(name);
     setSaving(false);
     if (result.ok && result.snapshot) {
       setSnapshots((prev) => [result.snapshot!, ...prev]);
       setNameInput('');
-    }
+    } else setError('Could not save the snapshot. Retry Save.');
   }, [nameInput]);
 
   const handleRestore = useCallback(
     async (id: string) => {
+      setError(null);
       setConfirming(null);
       setRestoringId(id);
       const result = await restoreSnapshot(id);
       setRestoringId(null);
       if (result.ok) onClose();
+      else setError('Could not confirm the restore. Check the canvas before retrying Restore.');
     },
     [onClose],
   );
 
   const handleDelete = useCallback(async (id: string) => {
+    setError(null);
     const result = await deleteSnapshot(id);
     if (result.ok) setSnapshots((prev) => prev.filter((s) => s.id !== id));
+    else setError('Could not delete the snapshot. Retry Delete snapshot.');
     setConfirming(null);
   }, []);
 
@@ -130,7 +136,7 @@ export function SnapshotPanel({
       `/api/canvas/snapshots/${encodeURIComponent(id)}/diff`,
       {},
     );
-    setDiffs((prev) => ({ ...prev, [id]: summarizeDiff(body.diff) ?? { added: 0, removed: 0, modified: 0 } }));
+    setDiffs((prev) => ({ ...prev, [id]: summarizeDiff(body.diff) ?? 'error' }));
   }, []);
 
   if (!open) return null;
@@ -220,7 +226,11 @@ export function SnapshotPanel({
           ? 'Restoring replaces the current canvas. Save a snapshot first to keep your current state.'
           : 'Restoring replaces the current canvas. You can undo it if needed.'}
       </div>
-
+      {error && (
+        <div class="snapshot-error" role="alert">
+          ⚠ {error}
+        </div>
+      )}
       <div class="snapshot-list">
         {loading && <div class="snapshot-empty">Loading…</div>}
         {!loading && snapshots.length === 0 && (
@@ -258,13 +268,18 @@ export function SnapshotPanel({
                   </div>
                   <div class="snapshot-item-meta">
                     snapshot at session start · {snap.nodeCount} card{snap.nodeCount !== 1 ? 's' : ''}
-                    {diff && diff !== 'loading' && (
+                    {diff && diff !== 'loading' && diff !== 'error' && (
                       <span class="snapshot-item-diff">
                         {' '}
                         · since: {diff.added} added · {diff.removed} removed · {diff.modified} modified
                       </span>
                     )}
                   </div>
+                  {diff === 'error' && (
+                    <div class="snapshot-error" role="alert">
+                      ⚠ Could not compare this snapshot. Retry diff.
+                    </div>
+                  )}
                   <div class="snapshot-item-actions is-session">
                     <button
                       type="button"
@@ -272,7 +287,7 @@ export function SnapshotPanel({
                       disabled={diff === 'loading'}
                       onClick={() => void viewDiff(snap.id)}
                     >
-                      {diff === 'loading' ? 'Comparing…' : 'View diff'}
+                      {diff === 'loading' ? 'Comparing…' : diff === 'error' ? 'Retry diff' : 'View diff'}
                     </button>
                     {actions(snap, 'Restore pre-state')}
                   </div>

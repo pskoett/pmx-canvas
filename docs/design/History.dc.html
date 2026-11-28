@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>History failure states</title><script src="./support.js"></script></head>
+<body><x-dc><helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}.history-design{box-sizing:border-box;width:1080px;min-height:650px;padding:40px;background:#081524;color:#e6eef7;font:13px/1.5 'IBM Plex Sans',sans-serif}.history-design h1{font-size:20px}.history-design h2{font-size:12px}.history-design .examples{display:flex;gap:24px;align-items:flex-start}.history-design .drawer{box-sizing:border-box;width:300px;padding:12px;background:#0f1d31;border:1px solid #1b2c44}.history-design .item{padding:10px 12px;border:1px solid #1b2c44;border-radius:10px;margin-top:12px}.history-design .meta{font-size:11px;color:#8ea3bd}.history-design .error{padding:6px 8px;margin-top:6px;border:1px solid #f4c5424d;border-radius:6px;color:color-mix(in srgb,#f4c542 80%,#e6eef7);font-size:11px;overflow-wrap:anywhere}.history-design button,.history-design input{box-sizing:border-box;font-family:inherit;font-size:11px;background:#13243b;color:#e6eef7;border:1px solid #1b2c44;border-radius:6px;padding:5px 8px}.history-design .actions{display:flex;gap:6px;margin-top:8px}.history-design .actions button{flex:1}.history-design .diff{color:#4BBCFF}.history-design .title{color:#B388FF}.history-design input{width:190px}
+</style></helmet>
+<main class="history-design">
+<h1>History · failed requests stay visible and retryable</h1>
+<p>Existing 300 px right drawer. Plex meta text, 6 px warning radius, amber glyph + words. Mix the theme warning token with 20% text ink for readable light-theme errors. The drawer fits its canvas region at 600, 1024 and 1920 px.</p>
+<div class="examples">
+<section class="drawer"><h2>HISTORY · snapshots + sessions</h2><input value="Before changes" readonly> <button>Save</button><article class="item"><strong class="title">Agent session · Agent</strong><div class="meta">snapshot at session start · 2 cards</div><div class="error" role="alert">⚠ Could not compare this snapshot. Retry diff.</div><div class="actions"><button>Retry diff</button><button>Restore pre-state</button><button>×</button></div></article></section>
+<section class="drawer"><h2>Save failed · name retained</h2><input value="Before changes" readonly> <button>Save</button><div class="error" role="alert">⚠ Could not save the snapshot. Retry Save.</div><article class="item"><strong>Earlier checkpoint</strong><div class="meta">2 cards · 1 edge</div><div class="actions"><button>Restore</button><button>×</button></div></article></section>
+<section class="drawer"><h2>Comparison retry succeeded</h2><article class="item"><strong class="title">Agent session · Agent</strong><div class="meta">snapshot at session start · 2 cards</div><div class="meta diff">since: 2 added · 1 removed · 1 modified</div><div class="actions"><button>View diff</button><button>Restore pre-state</button><button>×</button></div></article><p class="meta">Only a successful comparison displays counts. Errors never become zero changes.</p></section>
+</div>
+<p class="error">⚠ Could not confirm the restore. Check the canvas before retrying Restore.</p>
+<p class="error">⚠ Could not delete the snapshot. Retry Delete snapshot.</p>
+<p>Restore and delete retain the row and drawer on failure. Retrying uses the existing confirmation, never an automatic destructive retry. Mutation errors stay above the scrolling list and clear on the next attempt.</p>
+</main></x-dc></body></html>

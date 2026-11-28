@@ -690,6 +690,7 @@ export const GUIDE: GuideRow[] = [
       'Persistence stays healthy through a daemon restart; refused work stays retryable.',
       'Old acknowledgements never repaint, mark saved or authorize writes; restore and restart never validate.',
       'Restored webpage snapshots ignore object-key order and fetch/sync times, while real content and metadata changes remain visible.',
+      'Failed snapshot comparisons never report zero changes; save, restore and delete errors stay visible above a scrolled history and retry without losing names or rows.',
     ],
     touches: [
       'src/server/backup.ts',
@@ -707,11 +708,13 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'human Source save retains its draft and authorship after daemon restart',
       'restores snapshots from the toolbar only after confirmation',
+      'snapshot failures stay visible and retry through the History drawer',
       'late board responses cannot repaint',
       'export a board from the top bar and open the file with no server',
     ],
     unit: [
       'tests/unit/backup.test.ts',
+      'tests/client/snapshot-panel.test.tsx',
       'tests/unit/snapshot-restore-node.test.ts',
       'tests/unit/cli-daemon.test.ts',
       {

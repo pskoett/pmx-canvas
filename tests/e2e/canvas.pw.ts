@@ -4371,6 +4371,106 @@ test('saves snapshots from the toolbar', async ({ page, request }) => {
     .toContain('Toolbar snapshot');
 });
 
+test('snapshot failures stay visible and retry through the History drawer', async ({ page, request }, testInfo) => {
+  const original = await (
+    await request.post('/api/canvas/node', {
+      data: { type: 'markdown', title: 'Original', content: 'Original body', x: 100, y: 100 },
+    })
+  ).json();
+  const removed = await (
+    await request.post('/api/canvas/node', {
+      data: { type: 'markdown', title: 'Removed', x: 550, y: 100 },
+    })
+  ).json();
+  const saved = await (
+    await request.post('/api/canvas/snapshots', {
+      data: { name: 'Before session · Audit agent · 12:00' },
+    })
+  ).json();
+  const snapshotId = saved.snapshot.id as string;
+  await request.patch(`/api/canvas/node/${original.id}`, { data: { title: 'Changed' } });
+  await request.delete(`/api/canvas/node/${removed.id}`);
+  for (const [index, title] of ['Added one', 'Added two'].entries()) {
+    await request.post('/api/canvas/node', {
+      data: { type: 'markdown', title, x: 100 + index * 450, y: 400 },
+    });
+  }
+  // Keep the session below the fold: a mutation failure must not scroll out of sight.
+  for (let index = 0; index < 8; index++) {
+    await request.patch(`/api/canvas/node/${original.id}`, { data: { title: `Changed ${index}` } });
+    await request.post('/api/canvas/snapshots', { data: { name: `Earlier checkpoint ${index}` } });
+  }
+  await request.patch(`/api/canvas/node/${original.id}`, { data: { title: 'Changed for retry' } });
+  let failure: 'diff' | 'save' | 'restore' | 'delete' | null = 'diff';
+  await page.route('**/api/canvas/snapshots**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const fail =
+      (failure === 'diff' && url.pathname.endsWith('/diff')) ||
+      (failure === 'save' && url.pathname.endsWith('/snapshots') && req.method() === 'POST') ||
+      (failure === 'restore' && url.pathname.endsWith(snapshotId) && req.method() === 'POST') ||
+      (failure === 'delete' && req.method() === 'DELETE');
+    if (fail) {
+      expect(req.headers()['x-pmx-workbench']).toBe('1');
+      await route.fulfill({ status: 503, json: { ok: false, error: 'Unavailable' } });
+    } else await route.continue();
+  });
+  await page.goto('/workbench');
+  await openSettingsItem(page, 'Snapshots');
+  const drawer = page.getByRole('dialog', { name: 'History', exact: true });
+  const session = drawer.getByTestId('history-session');
+  await expect(session).toBeVisible();
+  await session.scrollIntoViewIfNeeded();
+  await drawer.screenshot({ path: testInfo.outputPath('history-default.png') });
+  await session.getByRole('button', { name: 'View diff' }).click();
+  await expect(drawer.getByRole('alert')).toContainText('Could not compare');
+  await expect(drawer).not.toContainText('0 added');
+  await drawer.screenshot({ path: testInfo.outputPath('history-diff-error.png') });
+  failure = null;
+  await session.getByRole('button', { name: 'Retry diff' }).click();
+  await expect(session).toContainText('2 added · 1 removed · 1 modified');
+  await expect(drawer.getByRole('alert')).toHaveCount(0);
+  await drawer.screenshot({ path: testInfo.outputPath('history-recovered.png') });
+
+  failure = 'save';
+  await drawer.getByRole('textbox', { name: 'Snapshot name' }).fill('Retry checkpoint');
+  await drawer.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(drawer.getByRole('alert')).toContainText('Could not save');
+  await expect(drawer.getByRole('alert')).toBeInViewport();
+  await expect(drawer.getByRole('textbox')).toHaveValue('Retry checkpoint');
+  await drawer.screenshot({ path: testInfo.outputPath('history-save-error.png') });
+  failure = null;
+  await drawer.getByRole('button', { name: 'Save', exact: true }).click();
+  const manual = drawer.getByTestId('history-snapshot').filter({ hasText: 'Retry checkpoint' });
+  await expect(manual).toBeVisible();
+
+  failure = 'delete';
+  await manual.getByRole('button', { name: 'Delete snapshot' }).click();
+  await manual.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(drawer.getByRole('alert')).toContainText('Could not delete');
+  await expect(drawer.getByRole('alert')).toBeInViewport();
+  await expect(manual).toBeVisible();
+  await drawer.screenshot({ path: testInfo.outputPath('history-delete-error.png') });
+  failure = null;
+  await manual.getByRole('button', { name: 'Delete snapshot' }).click();
+  await manual.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(manual).toHaveCount(0);
+
+  failure = 'restore';
+  await session.getByRole('button', { name: 'Restore pre-state' }).click();
+  await session.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(drawer.getByRole('alert')).toContainText('Could not confirm the restore');
+  await expect(drawer.getByRole('alert')).toBeInViewport();
+  await expect(drawer).toBeVisible();
+  await drawer.screenshot({ path: testInfo.outputPath('history-restore-error.png') });
+  failure = null;
+  await session.getByRole('button', { name: 'Restore pre-state' }).click();
+  await session.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator(`[data-node-id="${original.id}"] .node-title`)).toHaveText('Original');
+  await expect(page.locator(`[data-node-id="${removed.id}"]`)).toBeVisible();
+});
+
 test('restores snapshots from the toolbar only after confirmation', async ({ page, request }) => {
   const createResponse = await request.post('/api/canvas/node', {
     data: {

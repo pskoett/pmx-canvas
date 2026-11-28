@@ -2,6 +2,13 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "History.dc.html": {
+      "h": 650,
+      "title": "History failure states",
+      "w": 1080,
+      "x": 9120,
+      "y": 6700
+    },
     "GuestName.dc.html": {
       "h": 648,
       "title": "Guest name entry and existing presence",
@@ -410,7 +417,8 @@
     "LinksOptions600.dc.html",
     "HeaderMarks.dc.html",
     "LinkAuthorship.dc.html",
-    "SeeChange.dc.html"
+    "SeeChange.dc.html",
+    "History.dc.html"
   ],
   "pages": [],
   "title": "PMX Canvas look-and-feel proposal"
