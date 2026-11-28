@@ -1250,22 +1250,26 @@ export function updateBoardInDB(
   const folder = patch.folder === undefined ? undefined : normalizeBoardFolder(patch.folder);
   const vocabulary =
     patch.relationVocabulary === undefined ? undefined : relationVocabularySchema.parse(patch.relationVocabulary);
-  if (!db.query<{ id: string }, [string]>('SELECT id FROM boards WHERE id = ?').get(id)) return false;
-  if (vocabulary !== undefined)
-    db.run('UPDATE boards SET relation_vocabulary = ? WHERE id = ?', [JSON.stringify(vocabulary), id]);
-  if (patch.name !== undefined) db.run('UPDATE boards SET name = ? WHERE id = ?', [patch.name, id]);
-  if (folder !== undefined) db.run('UPDATE boards SET folder = ? WHERE id = ?', [folder, id]);
-  if (patch.readmeNodeId !== undefined) {
-    db.run('UPDATE boards SET readme_node_id = ? WHERE id = ?', [patch.readmeNodeId, id]);
-  }
-  if (patch.mapPosition !== undefined)
-    db.run('UPDATE boards SET map_position = ? WHERE id = ?', [
-      patch.mapPosition ? JSON.stringify(patch.mapPosition) : null,
-      id,
-    ]);
-  if (patch.previousBoardId !== undefined)
-    db.run('UPDATE boards SET previous_board_id = ? WHERE id = ?', [patch.previousBoardId, id]);
-  return true;
+  return db
+    .transaction(() => {
+      if (!db.query<{ id: string }, [string]>('SELECT id FROM boards WHERE id = ?').get(id)) return false;
+      if (vocabulary !== undefined)
+        db.run('UPDATE boards SET relation_vocabulary = ? WHERE id = ?', [JSON.stringify(vocabulary), id]);
+      if (patch.name !== undefined) db.run('UPDATE boards SET name = ? WHERE id = ?', [patch.name, id]);
+      if (folder !== undefined) db.run('UPDATE boards SET folder = ? WHERE id = ?', [folder, id]);
+      if (patch.readmeNodeId !== undefined) {
+        db.run('UPDATE boards SET readme_node_id = ? WHERE id = ?', [patch.readmeNodeId, id]);
+      }
+      if (patch.mapPosition !== undefined)
+        db.run('UPDATE boards SET map_position = ? WHERE id = ?', [
+          patch.mapPosition ? JSON.stringify(patch.mapPosition) : null,
+          id,
+        ]);
+      if (patch.previousBoardId !== undefined)
+        db.run('UPDATE boards SET previous_board_id = ? WHERE id = ?', [patch.previousBoardId, id]);
+      return true;
+    })
+    .immediate();
 }
 
 /** Create and populate an inactive board as one SQLite transaction. */
@@ -1439,20 +1443,22 @@ export function getActiveBoardIdFromDB(db: Database): string | null {
 }
 
 export function setActiveBoardIdInDB(db: Database, id: string | null): void {
-  if (!id) {
-    db.run("DELETE FROM meta WHERE key = 'active_board'");
-    return;
-  }
-  const latestOpenedAt = db
-    .query<{ value: string }, []>('SELECT MAX(last_opened_at) AS value FROM boards')
-    .get()?.value;
-  const now = Date.now();
-  const openedAt = new Date(Math.max(now, latestOpenedAt ? Date.parse(latestOpenedAt) + 1 : now)).toISOString();
-  db.run(
-    "INSERT INTO meta (key, value) VALUES ('active_board', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    [id],
-  );
-  db.run('UPDATE boards SET last_opened_at = ? WHERE id = ?', [openedAt, id]);
+  db.transaction(() => {
+    if (!id) {
+      db.run("DELETE FROM meta WHERE key = 'active_board'");
+      return;
+    }
+    const latestOpenedAt = db
+      .query<{ value: string }, []>('SELECT MAX(last_opened_at) AS value FROM boards')
+      .get()?.value;
+    const now = Date.now();
+    const openedAt = new Date(Math.max(now, latestOpenedAt ? Date.parse(latestOpenedAt) + 1 : now)).toISOString();
+    db.run(
+      "INSERT INTO meta (key, value) VALUES ('active_board', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [id],
+    );
+    db.run('UPDATE boards SET last_opened_at = ? WHERE id = ?', [openedAt, id]);
+  }).immediate();
 }
 
 // ── Snapshot Persistence ────────────────────────────────────────

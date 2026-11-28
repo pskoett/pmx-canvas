@@ -20,6 +20,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Failed board changes no longer leave names, folders or the last-opened board half-updated.
 - Removed development commands that required the unavailable portless tool.
 - CLI help lists the watch command only once.
 - The command palette now offers all nine themes instead of toggling only Harbor and Daylight.

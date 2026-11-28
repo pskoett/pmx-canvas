@@ -259,6 +259,7 @@ export const GUIDE: GuideRow[] = [
       'Group moves include descendants, refuse unsafe bindings without partial changes, and never override newer navigation.',
       'Retrying an interrupted move response opens the original destination without duplicating it.',
       'Unsent prompt and reply drafts block a human move and remain available to edit.',
+      'Failed board metadata or activation writes roll back completely and remain retryable.',
     ],
     touches: [
       'src/client/canvas/HomeView.tsx',
@@ -293,7 +294,12 @@ export const GUIDE: GuideRow[] = [
       'an interrupted move reply retries the original request without a duplicate destination',
       'group moves refuse unsent prompt and reply drafts without losing their text',
     ],
-    unit: ['tests/unit/boards.test.ts', 'tests/unit/boards-api.test.ts', 'tests/client/boards.test.tsx'],
+    unit: [
+      'tests/unit/boards.test.ts',
+      'tests/unit/boards-api.test.ts',
+      'tests/client/boards.test.tsx',
+      { file: 'tests/unit/canvas-db-incremental-save.test.ts', name: 'atomic board writes' },
+    ],
   },
   {
     id: '07',

@@ -4,7 +4,16 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEmptyAxState } from '../../src/server/ax-state.js';
-import { createBoardInDB, loadStateFromDB, openCanvasDb, saveStateToDB } from '../../src/server/canvas-db.js';
+import {
+  createBoardInDB,
+  getActiveBoardIdFromDB,
+  getBoardFromDB,
+  loadStateFromDB,
+  openCanvasDb,
+  saveStateToDB,
+  setActiveBoardIdInDB,
+  updateBoardInDB,
+} from '../../src/server/canvas-db.js';
 import { removeTempDirWithRetry } from './helpers.js';
 import type { PersistedCanvasState } from '../../src/server/canvas-state.js';
 
@@ -55,6 +64,36 @@ beforeEach(() => {
 afterEach(() => {
   db.close();
   removeTempDirWithRetry(dir);
+});
+
+describe('atomic board writes', () => {
+  test('a failed metadata patch rolls back every field and can be retried', () => {
+    db.run(`CREATE TRIGGER reject_folder BEFORE UPDATE OF folder ON boards
+      BEGIN SELECT RAISE(ABORT, 'blocked folder'); END`);
+    expect(() => updateBoardInDB(db, boardId, { name: 'Renamed', folder: 'Shelf' })).toThrow('blocked folder');
+    expect(getBoardFromDB(db, boardId)).toMatchObject({ name: 'Board', folder: null });
+    db.run('DROP TRIGGER reject_folder');
+    expect(updateBoardInDB(db, boardId, { name: 'Renamed', folder: 'Shelf' })).toBe(true);
+    expect(getBoardFromDB(db, boardId)).toMatchObject({ name: 'Renamed', folder: 'Shelf' });
+  });
+
+  test('failed activation retains the previous board and opening times, then retries', () => {
+    const previous = createBoardInDB(db, 'Previous').id;
+    setActiveBoardIdInDB(db, previous);
+    const previousOpenedAt = getBoardFromDB(db, previous)!.lastOpenedAt;
+    db.run(`CREATE TRIGGER reject_open BEFORE UPDATE OF last_opened_at ON boards
+      BEGIN SELECT RAISE(ABORT, 'blocked activation'); END`);
+    expect(() => setActiveBoardIdInDB(db, boardId)).toThrow('blocked activation');
+    expect(getActiveBoardIdFromDB(db)).toBe(previous);
+    expect(getBoardFromDB(db, previous)!.lastOpenedAt).toBe(previousOpenedAt);
+    expect(getBoardFromDB(db, boardId)!.lastOpenedAt).toBeNull();
+    db.run('DROP TRIGGER reject_open');
+    setActiveBoardIdInDB(db, boardId);
+    expect(getActiveBoardIdFromDB(db)).toBe(boardId);
+    expect(getBoardFromDB(db, boardId)!.lastOpenedAt! > previousOpenedAt!).toBe(true);
+    setActiveBoardIdInDB(db, null);
+    expect(getActiveBoardIdFromDB(db)).toBeNull();
+  });
 });
 
 describe('saveStateToDB writes only what changed', () => {
