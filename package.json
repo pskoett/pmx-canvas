@@ -95,6 +95,9 @@
     "turndown": "^7.2.4",
     "zod": "^4.3.6"
   },
+  "overrides": {
+    "katex": "^0.18.2"
+  },
   "devDependencies": {
     "@ampcode/plugin": "0.0.0-20261027001613-g52e251f",
     "@biomejs/biome": "^2.5.2",
