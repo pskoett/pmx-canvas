@@ -253,6 +253,47 @@ describe('portable plugin MCP workspace connector', () => {
     }
   }, 15_000);
 
+  // 0.14.0 native finding: after the upstream MCP child exited under a live session, every board
+  // call and even canvas_connect_workspace answered "Not connected" until the host restarted MCP.
+  test.skipIf(process.platform === 'win32')(
+    'reconnects the bound workspace after its upstream MCP process exits',
+    async () => {
+      const children = () =>
+        execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
+          .split('\n')
+          .map((line) => line.trim().split(/\s+/))
+          .filter(([, ppid]) => ppid === String(transport.pid))
+          .map(([pid]) => pid);
+      const [upstreamPid] = children();
+      expect(upstreamPid).toBeDefined();
+      process.kill(Number(upstreamPid), 'SIGKILL');
+      // A request racing the exit fails once with "Connection closed" (not retried: a write may
+      // have run). Poll a read until the connector has noticed the exit and respawned upstream.
+      const deadline = Date.now() + 10_000;
+      while (children().includes(upstreamPid) && Date.now() < deadline) await Bun.sleep(50);
+      let listed = false;
+      while (!listed && Date.now() < deadline) {
+        listed = await client.listResources().then(
+          () => true,
+          () => false,
+        );
+        if (!listed) await Bun.sleep(50);
+      }
+      expect(listed).toBe(true);
+
+      const created = await client.callTool({
+        name: 'canvas_node',
+        arguments: { action: 'add', type: 'markdown', title: 'After upstream exit' },
+      });
+      expect(created.isError).not.toBe(true);
+      expect(children()).not.toContain(upstreamPid);
+      expect((await client.listResources()).resources.some((resource) => resource.uri === 'canvas://layout')).toBe(
+        true,
+      );
+    },
+    20_000,
+  );
+
   test('refuses tools and resources if a foreign workspace replaces the selected server', async () => {
     const connection = await client.callTool({
       name: 'canvas_connect_workspace',

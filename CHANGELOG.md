@@ -3,6 +3,13 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The plugin MCP connector reconnects its bound workspace after its PMX MCP process exits, instead of answering every board call with "Not connected" until the host restarts MCP.
+- A "Change refused" notice, such as "Reconnect before saving" after a server restart, no longer disappears when the workbench starts reconnecting.
+
 ## [0.14.0] - 2026-11-28
 
 ### Breaking

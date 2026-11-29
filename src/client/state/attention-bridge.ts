@@ -9,7 +9,10 @@ import {
   type SseMessage,
 } from '../../shared/semantic-attention.js';
 import {
+  attentionHistory,
   attentionHistoryOpen,
+  attentionHistoryUnread,
+  attentionToast,
   pushAttentionHistory,
   resetAttentionState,
   setAttentionPulse,
@@ -28,6 +31,8 @@ let pulseTimer: number | null = null;
 let pulseGeneration = 0;
 let lastSignature = '';
 let lastSignatureAt = 0;
+/** Feedback this client raised about its own requests (showToast), not derived from the event stream. */
+const localEntries = new WeakSet<AttentionEntry>();
 
 function scheduleTimer(callback: () => void, delayMs: number): number {
   return globalThis.setTimeout(callback, delayMs) as unknown as number;
@@ -325,6 +330,7 @@ function enqueueToast(entry: AttentionEntry): void {
 /** Show a transient toast from arbitrary client code (e.g. AX action feedback). */
 export function showToast(tone: AttentionTone, title: string, detail = '', nodeIds: string[] = []): void {
   const entry = makeEntry(tone, title, detail, nodeIds);
+  localEntries.add(entry);
   pushAttentionHistory(entry);
   enqueueToast(entry);
 }
@@ -367,6 +373,28 @@ export function resetAttentionBridge(): void {
   lastSignatureAt = 0;
   reducer = new SemanticWatchReducer();
   resetAttentionState();
+}
+
+/**
+ * A new event connection replaces stream-derived attention, but keeps this client's own feedback:
+ * a refusal raised just before a reconnect attempt ("Reconnect before saving") must stay readable.
+ */
+export function resetAttentionStream(): void {
+  const toast = attentionToast.value;
+  const keptToast = toast && localEntries.has(toast) ? toast : null;
+  const keptTimer = keptToast ? toastTimer : null;
+  if (keptToast) toastTimer = null;
+  const queued = toastQueue.filter((entry) => localEntries.has(entry));
+  const history = attentionHistory.value.filter((entry) => localEntries.has(entry));
+  const unread = Math.min(attentionHistoryUnread.value, history.length);
+  resetAttentionBridge();
+  toastQueue = queued;
+  attentionHistory.value = history;
+  attentionHistoryUnread.value = unread;
+  if (keptToast) {
+    setAttentionToast(keptToast);
+    toastTimer = keptTimer;
+  } else flushToastQueue();
 }
 
 export function syncAttentionFromSse(message: SseMessage): void {

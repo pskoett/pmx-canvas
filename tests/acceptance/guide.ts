@@ -788,6 +788,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Attention, intents & approvals',
     pass: [
       'The attention layer shows focus and its interpretation history.',
+      'A refusal the client raised stays visible and in history across an event-connection reset; stream-derived attention resets.',
       'Ghost intents are interactive, vetoable and settle into the linked mutation; unsignalled agent writes still ghost.',
       'Unattended approval counts down, auto-holds by policy and can be reopened.',
       'Approved and rejected gates stay final; undo restores a pending gate with a fresh answer window, and auto-holds preserve history.',
@@ -1115,6 +1116,7 @@ export const GUIDE: GuideRow[] = [
       'Explicit per-thread board bindings survive plugin reload without activating or editing a board.',
       'Missing boards, foreign workspaces and mismatched runtime versions never redirect a binding.',
       'The directory package bundles canonical PMX skills and its MCP bootstrap.',
+      'A bound MCP session respawns its exited upstream PMX MCP process against the same verified server instead of answering Not connected.',
       'Bound MCP writes, nested batches and waits retain their target while the human navigates another board.',
       'Context preparation records no read; receipt records only delivered map entries and safe cursor progress.',
       'Uncertain steering is not automatically resent, and later instructions remain reachable behind pending ones.',
@@ -1149,6 +1151,7 @@ export const GUIDE: GuideRow[] = [
     e2e: ['bound board writes stay off the human view and appear when that board is opened'],
     unit: [
       'tests/unit/amp-plugin.test.ts',
+      'tests/unit/agent-plugin-mcp.test.ts',
       'tests/unit/amp-delivery.test.ts',
       'tests/unit/amp-context-relevance.test.ts',
       'tests/unit/amp-advice.test.ts',

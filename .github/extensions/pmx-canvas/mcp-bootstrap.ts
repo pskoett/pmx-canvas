@@ -40,15 +40,76 @@ let binding: Promise<{ workspaceRoot: string; serverUrl: string }> | undefined;
 let boundWorkspace: string | undefined;
 let boundServerUrl: string | undefined;
 
+let reattaching: Promise<void> | undefined;
+
 async function connected(): Promise<Client> {
-  if (!upstream || !boundServerUrl || !boundWorkspace) {
+  if (!boundServerUrl || !boundWorkspace) {
     throw new McpError(ErrorCode.InvalidRequest, `Call ${connector} with your absolute project directory first.`);
   }
   const health = await probePmxServer(boundServerUrl, boundWorkspace);
   if (!health.ok) {
     throw new McpError(ErrorCode.InvalidRequest, `The bound PMX server is unavailable or belongs to another workspace: ${health.error}`);
   }
+  // The upstream MCP process can exit under a live session (host plugin reload, crash, OOM).
+  // Respawn it against the same verified server instead of answering "Not connected" forever.
+  if (!upstream && !closing) {
+    const [root, serverUrl] = [boundWorkspace, boundServerUrl];
+    await (reattaching ??= attachUpstream(root, serverUrl).finally(() => {
+      reattaching = undefined;
+    }));
+  }
+  if (!upstream) throw new McpError(ErrorCode.InvalidRequest, 'The PMX MCP session is closing.');
   return upstream;
+}
+
+async function attachUpstream(root: string, serverUrl: string) {
+  const runtime = runtimeCommand();
+  const transport = new StdioClientTransport({
+    command: runtime.command,
+    args: [...runtime.args, '--mcp'],
+    cwd: root,
+    env: {
+      ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+      PMX_CANVAS_URL: serverUrl,
+      PMX_CANVAS_WORKSPACE_ROOT: root,
+      PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
+    },
+    stderr: 'inherit',
+  });
+  const capabilities = server.getClientCapabilities() ?? {};
+  const client = new Client(
+    { name: 'pmx-canvas-plugin', version: runtimeVersion },
+    { capabilities },
+  );
+  if (capabilities.roots) client.setRequestHandler(ListRootsRequestSchema, () => server.listRoots());
+  if (capabilities.sampling) {
+    client.setRequestHandler(CreateMessageRequestSchema, (request) => server.createMessage(request.params));
+  }
+  if (capabilities.elicitation) {
+    client.setRequestHandler(ElicitRequestSchema, (request) => server.elicitInput(request.params));
+  }
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => server.sendToolListChanged());
+  client.setNotificationHandler(ResourceListChangedNotificationSchema, () => server.sendResourceListChanged());
+  client.setNotificationHandler(ResourceUpdatedNotificationSchema, (notification) => server.notification(notification));
+  client.onclose = () => {
+    if (upstream !== client) return;
+    upstream = undefined;
+    upstreamTransport = undefined;
+  };
+  try {
+    await client.connect(transport);
+    if (closing) throw new Error('MCP session closed while connecting the workspace.');
+    upstream = client;
+    upstreamTransport = transport;
+    await server.sendToolListChanged();
+    await server.sendResourceListChanged();
+  } catch (error) {
+    upstream = undefined;
+    upstreamTransport = undefined;
+    await client.close();
+    await transport.close();
+    throw error;
+  }
 }
 
 async function bindWorkspace(root: string) {
@@ -71,50 +132,8 @@ async function bindWorkspace(root: string) {
     const target = await ensurePmxServer(root);
     if (!target.ok || !target.baseUrl || !target.health) throw new Error(target.error ?? 'PMX Canvas is unavailable.');
     if (closing) throw new Error('MCP session closed while connecting the workspace.');
-    const runtime = runtimeCommand();
-    const transport = new StdioClientTransport({
-      command: runtime.command,
-      args: [...runtime.args, '--mcp'],
-      cwd: root,
-      env: {
-        ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-        PMX_CANVAS_URL: target.baseUrl,
-        PMX_CANVAS_WORKSPACE_ROOT: root,
-        PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
-      },
-      stderr: 'inherit',
-    });
-    const capabilities = server.getClientCapabilities() ?? {};
-    const client = new Client(
-      { name: 'pmx-canvas-plugin', version: runtimeVersion },
-      { capabilities },
-    );
-    if (capabilities.roots) client.setRequestHandler(ListRootsRequestSchema, () => server.listRoots());
-    if (capabilities.sampling) {
-      client.setRequestHandler(CreateMessageRequestSchema, (request) => server.createMessage(request.params));
-    }
-    if (capabilities.elicitation) {
-      client.setRequestHandler(ElicitRequestSchema, (request) => server.elicitInput(request.params));
-    }
-    client.setNotificationHandler(ToolListChangedNotificationSchema, () => server.sendToolListChanged());
-    client.setNotificationHandler(ResourceListChangedNotificationSchema, () => server.sendResourceListChanged());
-    client.setNotificationHandler(ResourceUpdatedNotificationSchema, (notification) => server.notification(notification));
-    try {
-      await client.connect(transport);
-      if (closing) throw new Error('MCP session closed while connecting the workspace.');
-      upstream = client;
-      upstreamTransport = transport;
-      boundServerUrl = target.baseUrl;
-      await server.sendToolListChanged();
-      await server.sendResourceListChanged();
-    } catch (error) {
-      upstream = undefined;
-      upstreamTransport = undefined;
-      boundServerUrl = undefined;
-      await client.close();
-      await transport.close();
-      throw error;
-    }
+    await attachUpstream(root, target.baseUrl);
+    boundServerUrl = target.baseUrl;
     return { workspaceRoot: root, serverUrl: target.baseUrl };
   })();
   try {
@@ -139,7 +158,7 @@ server.setRequestHandler(ListToolsRequestSchema, async (request) => ({
         additionalProperties: false,
       },
     },
-    ...(upstream ? (await (await connected()).listTools(request.params)).tools : catalog.tools),
+    ...(boundServerUrl ? (await (await connected()).listTools(request.params)).tools : catalog.tools),
   ],
 }));
 server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
@@ -161,9 +180,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   }
 });
 server.setRequestHandler(ListResourcesRequestSchema, async (request) =>
-  upstream ? await (await connected()).listResources(request.params) : { resources: [] });
+  boundServerUrl ? await (await connected()).listResources(request.params) : { resources: [] });
 server.setRequestHandler(ListResourceTemplatesRequestSchema, async (request) =>
-  upstream ? await (await connected()).listResourceTemplates(request.params) : { resourceTemplates: [] });
+  boundServerUrl ? await (await connected()).listResourceTemplates(request.params) : { resourceTemplates: [] });
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => await (await connected()).readResource(request.params));
 
 server.oninitialized = async () => {

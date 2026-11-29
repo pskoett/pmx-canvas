@@ -524,12 +524,15 @@ test('wheel zoom survives rerenders and persists the rendered camera across relo
   await expect.poll(async () => (await renderedCamera(page)).scale).toBeCloseTo(0.9);
   await page.screenshot({ path: info.outputPath('wheel-before.png') });
   await page.mouse.move(800, 500);
+  // Chromium treats injected wheel deltas as physical pixels and divides them by the
+  // device pixel ratio, so scale them to deliver the same CSS-pixel deltaY at any DPR.
+  const dpr = await page.evaluate(() => window.devicePixelRatio);
   for (const [delta, scale] of [
     [100, 0.72],
     [-50, 0.792],
     [100, 0.6336],
   ]) {
-    await page.mouse.wheel(0, delta);
+    await page.mouse.wheel(0, delta * dpr);
     await expect.poll(async () => (await renderedCamera(page)).scale).toBeCloseTo(scale);
     await expect
       .poll(async () => {

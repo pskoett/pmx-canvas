@@ -2,8 +2,13 @@ import { afterEach, beforeEach, expect, jest, test } from 'bun:test';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
 import { AttentionHistory } from '../../src/client/canvas/AttentionHistory.tsx';
 import { AttentionToast } from '../../src/client/canvas/AttentionToast.tsx';
-import { resetAttentionBridge, showToast, syncAttentionFromSse } from '../../src/client/state/attention-bridge.ts';
-import { attentionHistory } from '../../src/client/state/attention-store.ts';
+import {
+  resetAttentionBridge,
+  resetAttentionStream,
+  showToast,
+  syncAttentionFromSse,
+} from '../../src/client/state/attention-bridge.ts';
+import { attentionHistory, attentionToast } from '../../src/client/state/attention-store.ts';
 import { activeBoardId } from '../../src/client/state/boards-store.ts';
 
 beforeEach(resetAttentionBridge);
@@ -34,6 +39,44 @@ test('refusal reason is visible text and remains available in change history', (
   fireEvent.click(view.getByRole('button', { name: 'Collapse changes panel' }));
   expect(view.queryByRole('button', { name: /Change refused/ })).toBeNull();
   expect(attentionHistory.value[0]?.detail).toBe('Node is held by the human.');
+});
+
+// 0.14.0 aggregate failure: the SSE reconnect attempt that followed a refused save reset attention
+// 21 ms after the refusal toast appeared, so "Reconnect before saving" vanished unread.
+test('a connection reset keeps this client refusal but drops stream-derived attention', () => {
+  jest.useFakeTimers();
+  activeBoardId.value = 'A';
+  const node = (id: string) => ({
+    id,
+    type: 'markdown',
+    position: { x: id === 's' ? 0 : 500, y: 0 },
+    size: { width: 200, height: 100 },
+    zIndex: 1,
+    collapsed: false,
+    pinned: false,
+    data: { title: id },
+  });
+  const send = (edges: Array<{ id: string; from: string; to: string; type: string }>) =>
+    syncAttentionFromSse({
+      event: 'canvas-layout-update',
+      data: { boardId: 'A', layout: { nodes: [node('s'), node('x')], edges } },
+    });
+  send([]);
+  send([{ id: 'link', from: 's', to: 'x', type: 'references' }]);
+  expect(attentionToast.value?.tone).toBe('relationship');
+  resetAttentionStream();
+  expect(attentionToast.value).toBeNull();
+  expect(attentionHistory.value).toEqual([]);
+
+  showToast('remove', 'Change refused', 'Workbench connection changed. Reconnect before saving.');
+  resetAttentionStream();
+  const view = render(<AttentionToast />);
+  expect(view.getByText('Workbench connection changed. Reconnect before saving.')).toBeTruthy();
+  expect(attentionHistory.value.map((entry) => entry.title)).toEqual(['Change refused']);
+  act(() => {
+    jest.advanceTimersByTime(2800);
+  });
+  expect(view.queryByRole('button', { name: /Change refused/ })).toBeNull();
 });
 
 test('queued notices stay in history without covering the open panel', () => {

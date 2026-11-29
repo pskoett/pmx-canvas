@@ -63,7 +63,7 @@ import { activityLens, applySessionReceipt, dismissSessionReceipt, refreshTimeli
 import { initSessionThemeOverride, themeOverrideActive } from './theme-override';
 import { DEFAULT_POSITIONS, makeNodeState } from './node-factory';
 import { invalidateTokenCache } from '../theme/tokens';
-import { resetAttentionBridge, syncAttentionFromSse } from './attention-bridge';
+import { resetAttentionBridge, resetAttentionStream, syncAttentionFromSse } from './attention-bridge';
 import { dissolveIntent, resetIntents, settleIntent, upsertIntent } from './intent-store';
 import type { PmxAxIntent } from '../../shared/ax-intent.js';
 import type { AgentPresenceSnapshot } from '../../shared/agent-presence.js';
@@ -1373,7 +1373,7 @@ function startPollingTransport(): () => void {
         // from the previous window can't leak (H5 orphan class).
         savedLayout = restoreLayout();
         hasInitialServerLayout.value = false;
-        resetAttentionBridge();
+        resetAttentionStream();
         resetIntents();
       }
       // A poll may have captured pins before a newer human click or write acknowledgement.
@@ -1477,7 +1477,7 @@ export function connectSSE(): () => void {
   initSessionThemeOverride(applyCanvasTheme);
   savedLayout = restoreLayout();
   hasInitialServerLayout.value = false;
-  resetAttentionBridge();
+  resetAttentionStream();
   resetIntents();
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
