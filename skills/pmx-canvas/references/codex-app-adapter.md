@@ -4,6 +4,8 @@ Use this reference when PMX Canvas is running natively in the Codex app. The ada
 thin: PMX Canvas remains the state owner, Codex uses MCP for agent operations/context, and the Codex
 in-app Browser renders the live PMX workbench.
 
+Starting a browser session or seeing an adopted writer does not prove anyone is polling for steering. Without a reachable consumer, the composer can send a broadcast. Check the intended recipient before sending and verify the queued item's `target` matches that recipient before treating the send as addressed (`null` means broadcast).
+
 ## Adapter Identity
 
 - Host: Codex app
@@ -37,7 +39,7 @@ Replace the absolute project path and choose a dedicated port. Keep the installe
 ```toml
 [mcp_servers.canvas]
 command = "bunx"
-args = ["pmx-canvas@0.14.0", "--mcp"]
+args = ["pmx-canvas@0.14.1", "--mcp"]
 
 [mcp_servers.canvas.env]
 PMX_CANVAS_WORKSPACE_ROOT = "/absolute/path/to/project"

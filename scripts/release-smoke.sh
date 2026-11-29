@@ -44,6 +44,21 @@ JSON
 (
   cd "${CONSUMER_DIR}"
   "${BUN_BIN}" add "${TARBALL_PATH}" >/dev/null
+  "${BUN_BIN}" - <<'JS'
+const root = 'node_modules/pmx-canvas';
+const { version } = await Bun.file(`${root}/package.json`).json();
+for (const path of [
+  'plugins/pmx-canvas/plugin.json',
+  'plugins/pmx-canvas/runtime.json',
+  'plugins/pmx-canvas/com.github.copilot/extensions/pmx-canvas/runtime.json',
+  '.github/extensions/pmx-canvas/runtime.json',
+  'dist/amp-plugin/pmx-canvas/runtime.json',
+]) {
+  const pin = await Bun.file(`${root}/${path}`).json();
+  if (pin.version !== version) throw new Error(`${path}: expected ${version}, got ${pin.version}`);
+}
+console.log(`Packed plugin manifest and runtime pins match ${version}`);
+JS
   "${BUN_BIN}" -e "import { createCanvas } from 'pmx-canvas'; if (typeof createCanvas !== 'function') throw new Error('Expected createCanvas export.');"
   ./node_modules/.bin/pmx-canvas --help >/dev/null
   PMX_CANVAS_DISABLE_BROWSER_OPEN=1 ./node_modules/.bin/pmx-canvas --no-open --port="${PORT}" >"${SERVER_LOG}" 2>&1 &

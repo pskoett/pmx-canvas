@@ -2514,6 +2514,9 @@
     width: 312px;
     box-shadow: var(--e-2);
   }
+  .app-shell:has(.command-bar:not([hidden])) > .session-panel:not(.is-collapsed) {
+    bottom: calc(28px + var(--command-bar-height));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

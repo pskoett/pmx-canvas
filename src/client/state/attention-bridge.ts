@@ -386,7 +386,9 @@ export function resetAttentionStream(): void {
   if (keptToast) toastTimer = null;
   const queued = toastQueue.filter((entry) => localEntries.has(entry));
   const history = attentionHistory.value.filter((entry) => localEntries.has(entry));
-  const unread = Math.min(attentionHistoryUnread.value, history.length);
+  const unread = attentionHistory.value
+    .slice(0, attentionHistoryUnread.value)
+    .filter((entry) => localEntries.has(entry)).length;
   resetAttentionBridge();
   toastQueue = queued;
   attentionHistory.value = history;

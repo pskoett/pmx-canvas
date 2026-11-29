@@ -284,6 +284,8 @@ session opt-in. Reserve the lifecycle row's space only while its filters are vis
   session panels: at 1200 px or less the minimap sits above the measured composer/selection
   stack, with a 10 px gap even when the minimap magnifies on hover. Hidden composers reserve
   no space. Wider canvases keep the minimap in the bottom-right corner.
+  At workbench widths up to 1180 px, the expanded Session drawer ends 10 px above the
+  visible composer, including its pinned-context chips. Wider panels stay beside the canvas.
 - **Knowledge lifecycle OFF** hides Home Review, card Review, review-policy and category
   management, lifecycle filters, due marks and retired marks/dimming. Saved policies,
   categories and review records remain intact. Open lifecycle drafts are suspended without

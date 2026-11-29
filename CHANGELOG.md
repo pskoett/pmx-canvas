@@ -3,12 +3,20 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.14.1] - 2026-11-29
 
 ### Fixed
 
 - The plugin MCP connector reconnects its bound workspace after its PMX MCP process exits, instead of answering every board call with "Not connected" until the host restarts MCP.
 - A "Change refused" notice, such as "Reconnect before saving" after a server restart, no longer disappears when the workbench starts reconnecting.
+- The Updates badge counts only unread notices kept after a reconnect.
+- In narrow workbenches, the expanded Session panel no longer covers the steering composer's Send button.
+
+### Internal
+
+- Mermaid diagrams now render math with KaTeX 0.18.10 in the bundled workbench.
+- Wheel-zoom browser tests now send the same gesture at standard and high pixel densities.
+- Release smoke tests check that the installed plugin manifest and runtime pins match the package version.
 
 ## [0.14.0] - 2026-11-28
 

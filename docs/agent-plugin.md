@@ -35,6 +35,12 @@ Once the plugin directory is published in the GitHub repository, install it with
 copilot plugin install pskoett/pmx-canvas:plugins/pmx-canvas
 ```
 
+If Copilot lists the new version after an update but starts an older runtime, check `version`
+in the installed plugin's `plugin.json`, `runtime.json` (MCP), and
+`com.github.copilot/extensions/pmx-canvas/runtime.json` (native panel). All three should match
+the intended release. To compare without changing the install, start a fresh Copilot process
+with `--plugin-dir` pointing to `plugins/pmx-canvas` inside the matching npm package.
+
 In the Copilot app, enable the plugin and start a new project session. Open the **PMX Canvas**
 canvas. Ask the agent to connect PMX to the active project; it calls `canvas_connect_workspace`
 with the project's absolute directory before using board tools. Do not separately install its

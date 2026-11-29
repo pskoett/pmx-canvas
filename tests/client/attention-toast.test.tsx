@@ -71,12 +71,22 @@ test('a connection reset keeps this client refusal but drops stream-derived atte
   showToast('remove', 'Change refused', 'Workbench connection changed. Reconnect before saving.');
   resetAttentionStream();
   const view = render(<AttentionToast />);
+  const history = render(<AttentionHistory />);
   expect(view.getByText('Workbench connection changed. Reconnect before saving.')).toBeTruthy();
   expect(attentionHistory.value.map((entry) => entry.title)).toEqual(['Change refused']);
   act(() => {
     jest.advanceTimersByTime(2800);
   });
   expect(view.queryByRole('button', { name: /Change refused/ })).toBeNull();
+  fireEvent.click(history.getByRole('button', { name: /Recent updates.*1 new/ }));
+  fireEvent.click(history.getByRole('button', { name: 'Collapse changes panel' }));
+  act(() => {
+    send([]);
+    send([{ id: 'link', from: 's', to: 'x', type: 'references' }]);
+  });
+  expect(history.getByRole('button', { name: /Recent updates.*1 new/ })).toBeTruthy();
+  act(resetAttentionStream);
+  expect(history.getByRole('button', { name: 'Recent updates', exact: true })).toBeTruthy();
 });
 
 test('queued notices stay in history without covering the open panel', () => {

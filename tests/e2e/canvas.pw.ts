@@ -6915,6 +6915,36 @@ test('Copilot adapter and task-named MCP attach share one polling steering recip
   expect(await claims('mcp')).not.toContain('Continue the team overview');
 });
 
+test('steering Send delivers by pointer beside an expanded or collapsed Session panel', async ({ page, request }) => {
+  await setWorkspaceFeatures(request, { agentSessions: true });
+  for (const source of ['reviewer', 'editor']) {
+    await request.post('/api/canvas/ax/presence', { data: { source, attached: true } });
+  }
+  const queue = '/api/canvas/ax/delivery/pending?consumer=reviewer&addressedOnly=true&order=newest';
+  await request.get(queue);
+  await page.setViewportSize({ width: 908, height: 712 });
+  await page.goto('/workbench');
+  await page.getByLabel('Expand session panel').click();
+  await page.getByRole('button', { name: 'Steer which agent' }).click();
+  await page.getByRole('menuitemradio', { name: /^reviewer/ }).click();
+
+  for (const [width, collapsed] of [
+    [908, false],
+    [600, false],
+    [1181, false],
+    [908, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 712 });
+    if (collapsed) await page.getByLabel('Collapse session panel').click();
+    const message = `Review at ${width}px, collapsed=${collapsed}: ${crypto.randomUUID()}`;
+    await page.getByLabel('Steer the agent', { exact: true }).fill(message);
+    await page.getByTestId('command-bar').getByRole('button', { name: 'Send', exact: true }).click();
+    await expect
+      .poll(async () => (await (await request.get(queue)).json()).pending)
+      .toContainEqual(expect.objectContaining({ message, target: 'reviewer' }));
+  }
+});
+
 test('addressed steering: the composer lists connected agents, the picked one alone claims the message', async ({
   page,
   request,

@@ -86,6 +86,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Hints are styled and legible; no hidden essential controls, horizontal overflow or title-chip collisions.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
+      'A pointer click on Send queues addressed steering with the Session panel expanded or collapsed, including at 600 px.',
       'Human-facing counts, hints and actions call canvas objects cards, while API node names stay unchanged.',
       'Blue pins, violet read marks and amber review warnings are visible in every theme.',
       'Chart tooltip values remain readable at 4.5:1 contrast in all nine themes and reference widths.',
@@ -109,6 +110,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'narrow screens keep the rail chrome fully usable',
+      'steering Send delivers by pointer',
       'rail popovers anchor beside their trigger',
       'populated multi-agent bars keep view controls reachable',
       'desktop theme picker lists every registered theme',
@@ -788,7 +790,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Attention, intents & approvals',
     pass: [
       'The attention layer shows focus and its interpretation history.',
-      'A refusal the client raised stays visible and in history across an event-connection reset; stream-derived attention resets.',
+      'A refusal the client raised stays visible and in history across an event-connection reset; only retained unread entries count as new.',
       'Ghost intents are interactive, vetoable and settle into the linked mutation; unsignalled agent writes still ghost.',
       'Unattended approval counts down, auto-holds by policy and can be reopened.',
       'Approved and rejected gates stay final; undo restores a pending gate with a fresh answer window, and auto-holds preserve history.',
