@@ -20,6 +20,17 @@ export function CrossBoardReferences({ node }: { node: CanvasNodeState }) {
       }}
       onKeyDown={(event) => {
         if (
+          (event.key === 'Home' || event.key === 'End') &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey &&
+          !event.shiftKey
+        ) {
+          // A native End animation can finish after a subsequent Home key.
+          event.preventDefault();
+          event.currentTarget.scrollTop = event.key === 'Home' ? 0 : event.currentTarget.scrollHeight;
+        }
+        if (
           ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', ' '].includes(
             event.key,
           )

@@ -11,6 +11,8 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - A "Change refused" notice, such as "Reconnect before saving" after a server restart, no longer disappears when the workbench starts reconnecting.
 - The Updates badge counts only unread notices kept after a reconnect.
 - In narrow workbenches, the expanded Session panel no longer covers the steering composer's Send button.
+- On macOS, file cards now pick up atomic saves made immediately after watching starts, even if the editor preserves the file timestamp.
+- Home and End reliably jump to the first and last entries in a long cross-board reference list, even when pressed in quick succession.
 
 ### Internal
 

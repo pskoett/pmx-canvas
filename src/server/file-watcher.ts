@@ -7,7 +7,6 @@
  */
 
 import { watch, existsSync, statSync } from 'node:fs';
-import type { FSWatcher } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { canvasState } from './canvas-state.js';
 import { applyFileContentToNodeData, readFileNodeContent } from './file-content.js';
@@ -20,14 +19,14 @@ function logFileWatcherWarning(action: string, error: unknown, details?: Record<
 interface WatchedFile {
   path: string;
   nodeIds: Set<string>;
-  watcher: FSWatcher;
+  stop: () => void;
   lastMtime: number;
   lastIno: number;
 }
 
 const watcherSets = new Set<Map<string, WatchedFile>>();
 function stopWatching(watched: Map<string, WatchedFile>): void {
-  for (const entry of watched.values()) entry.watcher.close();
+  for (const entry of watched.values()) entry.stop();
   watched.clear();
 }
 const boardWatchers = createBoardLocal(
@@ -61,24 +60,30 @@ export function watchFileForNode(nodeId: string, filePath: string): void {
 
   try {
     const stat = statSync(filePath);
-    const watcher = watch(
-      dirname(filePath),
-      { persistent: false },
-      canvasState.bindBoard((_eventType, filename) => {
+    const changed = canvasState.bindBoard(() => handleFileChange(filePath));
+    let stop: () => void;
+    if (process.platform === 'darwin') {
+      // macOS may emit no directory event for a rename immediately after watch().
+      // Sample the path against the synchronous baseline, not an asynchronously attached inode.
+      const timer = setInterval(changed, 250).unref();
+      stop = () => clearInterval(timer);
+    } else {
+      const watcher = watch(dirname(filePath), { persistent: false }, (_eventType, filename) => {
         if (filename !== null && filename.toString() !== basename(filePath)) return;
-        handleFileChange(filePath);
-      }),
-    );
-    watcher.on('error', (error) => {
-      logFileWatcherWarning('watch failed', error, { filePath });
-      watcher.close();
-      watched.delete(filePath);
-    });
+        changed();
+      });
+      stop = () => watcher.close();
+      watcher.on('error', (error) => {
+        logFileWatcherWarning('watch failed', error, { filePath });
+        watcher.close();
+        watched.delete(filePath);
+      });
+    }
 
     watched.set(filePath, {
       path: filePath,
       nodeIds: new Set([nodeId]),
-      watcher,
+      stop,
       lastMtime: stat.mtimeMs,
       lastIno: stat.ino,
     });
@@ -94,7 +99,7 @@ export function unwatchFileForNode(nodeId: string, filePath?: string): void {
     if (filePath && path !== filePath) continue;
     entry.nodeIds.delete(nodeId);
     if (entry.nodeIds.size === 0) {
-      entry.watcher.close();
+      entry.stop();
       watched.delete(path);
     }
   }
@@ -121,8 +126,8 @@ function handleFileChange(filePath: string): void {
 
   // Atomic saves replace the inode, sometimes preserving the timestamp.
   try {
-    if (!existsSync(filePath)) return;
-    const stat = statSync(filePath);
+    const stat = statSync(filePath, { throwIfNoEntry: false });
+    if (!stat) return;
     if (stat.mtimeMs === entry.lastMtime && stat.ino === entry.lastIno) return;
 
     // Shared with node creation, so a file that becomes binary or crosses the

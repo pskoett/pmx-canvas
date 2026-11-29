@@ -2048,6 +2048,13 @@ test('high-degree reference footers leave card content and actions usable', asyn
       await expect.poll(() => references.evaluate((element) => element.scrollTop)).toBeGreaterThan(2500);
       await references.press('Home');
       await expect.poll(() => references.evaluate((element) => element.scrollTop)).toBe(0);
+      // The next key can arrive before Chromium would finish a native scroll animation.
+      await page.keyboard.press('End');
+      expect(await references.evaluate((element) => element.scrollTop + element.clientHeight)).toBe(
+        await references.evaluate((element) => element.scrollHeight),
+      );
+      await page.keyboard.press('Home');
+      expect(await references.evaluate((element) => element.scrollTop)).toBe(0);
       expect(await card.boundingBox()).toEqual(before);
     }
     const last = card.locator('.node-memory-link').last().getByRole('button');

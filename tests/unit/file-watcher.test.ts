@@ -80,13 +80,16 @@ describe('file watcher', () => {
     utimesSync(path, time, time);
     canvasState.addNode(makeNode({ id: 'atomic', type: 'file', data: { path } }));
     watchFileForNode('atomic', path);
+    // Save in the same turn as registration, before an asynchronous watcher can attach.
+    const notifications: string[] = [];
+    onFileNodeChanged(() => notifications.push(String(canvasState.getNode('atomic')?.data.fileContent)));
     for (const content of ['replacement one', 'replacement two']) {
       writeFileSync(`${path}.tmp`, content);
       utimesSync(`${path}.tmp`, time, time);
       renameSync(`${path}.tmp`, path);
       await waitFor(() => canvasState.getNode('atomic')?.data.fileContent === content);
     }
-    expect(canvasState.getNode('atomic')?.data.fileContent).toBe('replacement two');
+    expect(notifications).toEqual(['replacement one', 'replacement two']);
   });
 
   test('unwatchFileForNode stops updates for removed node subscriptions', async () => {
