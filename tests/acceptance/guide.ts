@@ -47,6 +47,8 @@ export const CORE_TOUCHES = [
   'src/server/server.ts',
   'src/server/browser-launcher.ts',
   'src/server/http-responses.ts',
+  'src/server/canvas-assets.ts',
+  'src/server/surface-routes.ts',
   'src/server/index.ts',
   'src/client/canvas/CanvasViewport.tsx',
   'src/client/canvas/CanvasNode.tsx',
