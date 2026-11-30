@@ -489,11 +489,8 @@ export class CanvasPersistence {
       } catch (error) {
         logCanvasStateWarning('finalize database failed', error, {});
       }
-      try {
-        this.db.close();
-      } catch (error) {
-        logCanvasStateWarning('close database failed', error, {});
-      }
+      // Default close can hold the file open until prepared statements are collected.
+      this.db.close(true);
       this.db = null;
     }
   }

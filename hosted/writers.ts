@@ -23,7 +23,7 @@ export function writerStore(directory: string) {
         ? db.query<{ name: string }, [string]>('SELECT name FROM writers WHERE digest = ?').get(digest(token))?.name
         : undefined;
     },
-    close: () => db.close(),
+    close: () => db.close(true),
   };
 }
 

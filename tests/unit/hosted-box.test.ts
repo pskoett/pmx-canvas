@@ -11,6 +11,8 @@ import { canvasState } from '../../src/server/canvas-state.js';
 import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 
 test('owner uploads and pins; a named MCP writer reads bytes and edits; restart retains both and revocation', async () => {
+  // A prior SDK test can leave a local workbench initialized without a listening server.
+  stopCanvasServer();
   const directory = mkdtempSync(join(tmpdir(), 'pmx-hosted-'));
   const config = {
     origin: 'https://pmx.example',
@@ -212,7 +214,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     await client.close();
     stopCanvasServer();
     writers.close();
-    amp.stop(true);
+    await amp.stop(true);
     rmSync(directory, { recursive: true, force: true });
   }
 });
