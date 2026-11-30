@@ -19,8 +19,8 @@ export declare const folderPropertiesSchema: z.ZodObject<{
     categoryId: z.ZodNullable<z.ZodString>;
     lifecycleOverride: z.ZodNullable<z.ZodObject<{
         decayType: z.ZodEnum<{
-            reality: "reality";
             decision: "decision";
+            reality: "reality";
             dependency: "dependency";
             relevance: "relevance";
         }>;
@@ -165,7 +165,7 @@ export declare class KnowledgeLifecycle {
         relationPresets: RelationPreset[];
     }): {
         category: {
-            decayType: "reality" | "decision" | "dependency" | "relevance";
+            decayType: "decision" | "reality" | "dependency" | "relevance";
             rate: "fast" | "medium" | "slow" | "durable";
             triggers: string[];
             revalidationMethod: string;
@@ -176,7 +176,7 @@ export declare class KnowledgeLifecycle {
         } | null;
         categorySourceFolder: string | null;
         lifecycle: {
-            decayType: "reality" | "decision" | "dependency" | "relevance";
+            decayType: "decision" | "reality" | "dependency" | "relevance";
             rate: "fast" | "medium" | "slow" | "durable";
             triggers: string[];
             revalidationMethod: string;
@@ -191,7 +191,7 @@ export declare class KnowledgeLifecycle {
         relationPresets: RelationPreset[];
     }): {
         category: {
-            decayType: "reality" | "decision" | "dependency" | "relevance";
+            decayType: "decision" | "reality" | "dependency" | "relevance";
             rate: "fast" | "medium" | "slow" | "durable";
             triggers: string[];
             revalidationMethod: string;
@@ -202,7 +202,7 @@ export declare class KnowledgeLifecycle {
         } | null;
         categorySourceFolder: string | null;
         lifecycle: {
-            decayType: "reality" | "decision" | "dependency" | "relevance";
+            decayType: "decision" | "reality" | "dependency" | "relevance";
             rate: "fast" | "medium" | "slow" | "durable";
             triggers: string[];
             revalidationMethod: string;

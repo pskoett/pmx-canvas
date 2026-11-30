@@ -2,8 +2,8 @@ import { z } from 'zod';
 /** The same policy contract validates workspace writes and browser drafts. */
 export declare const lifecycleSchema: z.ZodObject<{
     decayType: z.ZodEnum<{
-        reality: "reality";
         decision: "decision";
+        reality: "reality";
         dependency: "dependency";
         relevance: "relevance";
     }>;
@@ -19,8 +19,8 @@ export declare const lifecycleSchema: z.ZodObject<{
 }, z.core.$strict>;
 export declare const categorySchema: z.ZodObject<{
     decayType: z.ZodEnum<{
-        reality: "reality";
         decision: "decision";
+        reality: "reality";
         dependency: "dependency";
         relevance: "relevance";
     }>;
