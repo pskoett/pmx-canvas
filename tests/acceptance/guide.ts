@@ -81,6 +81,7 @@ export const CORE_TOUCHES = [
   'src/client/state/workbench-transport.ts',
   'src/client/theme/**',
   'src/server/canvas-state.ts',
+  'src/server/board-catalog.ts',
   'src/server/canvas-types.ts',
   'src/server/canvas-layout-events.ts',
   'src/server/canvas-persistence.ts',

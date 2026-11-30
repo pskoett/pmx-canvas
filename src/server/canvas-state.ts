@@ -12,16 +12,11 @@
  * the one-shot boot migration into SQLite was retired.
  */
 
+import { BoardCatalog, edgeWithoutStamp } from './board-catalog.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import {
-  prepareBoardMove,
-  type BoardMoveInput,
-  type BoardMovePreview,
-  type BoardMoveResult,
-  type MoveBoard,
-} from './board-move.js';
-import { boardMoveBoundary, recordCardRelocation } from './card-relocation.js';
+import type { BoardMoveInput } from './board-move.js';
+import { boardMoveBoundary } from './card-relocation.js';
 import { mutationHistory } from './mutation-history.js';
 import {
   DEFAULT_WORKSPACE_SETTINGS,
@@ -32,7 +27,6 @@ import {
 import { KnowledgeLifecycle, lifecycleSchema, type Lifecycle } from './knowledge-lifecycle.js';
 import { relationSourceEnd } from '../shared/relations.js';
 import { OperationError } from './operations/types.js';
-import { humanPresence } from './human-presence.js';
 import { tourSchema, type Tour } from '../shared/tour.js';
 import { existsSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,17 +44,12 @@ import {
   deleteSnapshotFromDB,
   renameSnapshotInDB,
   createBoardInDB,
-  createBoardWithStateInDB,
   invalidateLinksInDB,
   invalidateIncomingLinksInDB,
-  readContextBriefCursor,
-  advanceContextBriefCursor,
   deleteBoardFromDB,
   getBoardFromDB,
   listBoardsFromDB,
   readMetaFromDB,
-  updateBoardInDB,
-  setBoardPinInDB,
   writeMetaToDB,
   setActiveBoardIdInDB,
   type CanvasBoard,
@@ -69,20 +58,7 @@ import {
   type CanvasTheme,
   type AxTimelineQuery,
 } from './canvas-db.js';
-import {
-  copyBoardAttachments,
-  createImport,
-  getAttachment,
-  getImport,
-  listImports,
-  readAttachmentBytes,
-  storeAttachment,
-  updateImport,
-  type DocumentImport,
-  type DocumentImportStatus,
-  type ImportSection,
-  type Attachment,
-} from './document-import.js';
+import { updateImport, type DocumentImport } from './document-import.js';
 import { normalizeCanvasTheme } from './canvas-db.js';
 import {
   type CanvasPlacementRect,
@@ -190,12 +166,6 @@ function edgeStamp(edge: CanvasEdge): EdgeStamp {
   return Object.fromEntries(
     Object.entries({ revision, changedBy, changedAt, createdBy, createdAt }).filter(([, value]) => value !== undefined),
   ) as EdgeStamp;
-}
-
-/** The relation itself, without its authorship and revision fields. */
-function edgeWithoutStamp(edge: CanvasEdge): CanvasEdge {
-  const { revision: _r, changedBy: _cb, changedAt: _ca, createdBy: _crb, createdAt: _cra, ...rest } = edge;
-  return rest;
 }
 
 interface GroupNodesOptions {
@@ -419,6 +389,16 @@ class CanvasStateManager {
 
   private _theme: CanvasTheme = 'harbor';
   private readonly persistence = new CanvasPersistence();
+  private readonly catalog = new BoardCatalog(this.persistence, {
+    activeBoardId: () => this.activeBoardId,
+    liveBoard: (id) => this.liveBoards.get(id),
+    pinsChanged: () => this.notifyChange('pins'),
+    flushToDisk: () => this.flushToDisk(),
+    readBoard: (id, blobs) => this.readBoard(id, blobs),
+    normalizeNode: (node) => this.normalizeNode(node),
+    invalidateRelationTarget: (boardId, nodeId) => this.invalidateRelationTarget(boardId, nodeId),
+    createStoredCreation: (...args) => this.createStoredCreation(...args),
+  });
   private moveRuntimeBlockers: () => ReadonlyMap<string, string> = () => new Map();
 
   // ── Change listeners (for MCP resource notifications) ──────
@@ -988,197 +968,10 @@ class CanvasStateManager {
     const board = getBoardFromDB(this._db, this._activeBoardId);
     return board ? { ...board, nodeCount: this.nodes.size } : null;
   }
-
-  getHomeBoardContext(): CanvasLayout['boardContext'] {
-    if (this._activeBoardId) return undefined;
-    const last = this.listBoards().find((board) => board.lastOpenedAt !== null);
-    return {
-      status: 'no-board-open',
-      message: 'No board open.',
-      lastBoard: last ? { id: last.id, name: last.name } : null,
-    };
-  }
-
-  /** Synchronous, owner-controlled static creation. No board activation or runtime hydration. */
-  createStoredNode(
-    boardId: string,
-    requestId: string | undefined,
-    fingerprint: string,
-    build: (nodes: CanvasNodeState[]) => CanvasNodeState,
-  ): CanvasNodeState {
-    return this.createStoredCreation(boardId, requestId, fingerprint, (state, invalidate) => {
-      const next = this.stampStoredNode(this.normalizeNode(build(state.nodes)), state);
-      if (next.type === 'markdown') {
-        const catalog = listBoardsFromDB(this._db!).map((board) => ({
-          id: board.id,
-          name: board.name,
-          cards: (board.id === boardId
-            ? [...state.nodes, next]
-            : (loadStateFromDB(this._db!, board.id)?.nodes ?? [])
-          ).map((card) => ({ id: card.id, title: typeof card.data.title === 'string' ? card.data.title : card.id })),
-        }));
-        next.data.wikiLinks = resolveWikiLinks(String(next.data.content ?? ''), [], catalog);
-      }
-      state.nodes.push(next);
-      const links = next.type === 'markdown' ? wikiLinksFromData(next.data) : [];
-      if (links.length) {
-        invalidate(boardId, next.id);
-        const targets = new Map(
-          links.flatMap(({ target }) => (target?.cardId ? [[JSON.stringify(target), target] as const] : [])),
-        );
-        for (const target of targets.values()) invalidate(target.boardId, target.cardId!);
-      }
-      return next;
-    });
-  }
-
-  private stampStoredNode(node: CanvasNodeState, state: PersistedCanvasState): CanvasNodeState {
-    const now = new Date().toISOString();
-    const provenance = node.data.provenance as { sourceKind?: string } | undefined;
-    const imported =
-      node.data.contentOrigin === 'imported' ||
-      node.data.source !== undefined ||
-      (provenance !== undefined && provenance.sourceKind !== 'recipe');
-    return {
-      ...node,
-      createdBy: currentActor(),
-      lastEditedBy: currentActor(),
-      contentRevision: ++state.revisionState!.revision,
-      contentChangedAt: now,
-      freshnessStartedAt: imported ? undefined : now,
-    };
-  }
-
-  createStoredGroup(
-    boardId: string,
-    requestId: string | undefined,
-    fingerprint: string,
-    build: (nodes: CanvasNodeState[]) => CanvasNodeState,
-    childLayout?: 'grid' | 'column' | 'flow',
-  ): CanvasNodeState {
-    return this.createStoredCreation(boardId, requestId, fingerprint, (state) => {
-      const group = this.stampStoredNode(this.normalizeNode(build(state.nodes)), state);
-      const ids = group.data.children as string[];
-      const children = ids.map((id) => state.nodes.find((node) => node.id === id)!);
-      const affected = new Set(ids);
-      // A group can itself be a member; moving its frame moves its descendants too.
-      const move = (node: CanvasNodeState, position: { x: number; y: number }) => {
-        const dx = position.x - node.position.x,
-          dy = position.y - node.position.y;
-        const descendants = new Set<string>([node.id]);
-        for (const id of descendants) {
-          const child = state.nodes.find((item) => item.id === id)!;
-          affected.add(id);
-          if (child.type === 'group') for (const nested of child.data.children as string[]) descendants.add(nested);
-          child.position = { x: child.position.x + dx, y: child.position.y + dy };
-        }
-      };
-      if (childLayout) {
-        if (group.data.frameMode === 'manual') {
-          const positions = computeManualGroupLayout(children, group, childLayout);
-          for (const child of children) move(child, positions.get(child.id)!);
-        } else {
-          const packed = computePackedGroupLayout(children);
-          for (const child of children) move(child, packed.positions.get(child.id)!);
-          if (packed.bounds) {
-            group.position = { x: packed.bounds.x, y: packed.bounds.y };
-            group.size = { width: packed.bounds.width, height: packed.bounds.height };
-          }
-        }
-      }
-      // Detach from old parents before attaching. Refit only affected ancestors.
-      const parents = new Set<string>();
-      for (const child of children) {
-        if (typeof child.data.parentGroup === 'string') parents.add(child.data.parentGroup);
-        child.data = { ...child.data, parentGroup: group.id };
-      }
-      for (const parentId of parents) {
-        const parent = state.nodes.find((node) => node.id === parentId)!;
-        affected.add(parentId);
-        parent.data = {
-          ...parent.data,
-          children: (parent.data.children as string[]).filter((id) => !ids.includes(id)),
-        };
-      }
-      const refit = (parentId: string) => {
-        const parent = state.nodes.find((node) => node.id === parentId)!;
-        if (parent.data.frameMode === 'manual') return;
-        affected.add(parentId);
-        const bounds = computeGroupBounds(
-          state.nodes.filter((node) => (parent.data.children as string[]).includes(node.id)),
-        );
-        if (bounds) {
-          parent.position = { x: bounds.x, y: bounds.y };
-          parent.size = { width: bounds.width, height: bounds.height };
-        }
-        if (typeof parent.data.parentGroup === 'string') {
-          refit(parent.data.parentGroup);
-        }
-      };
-      for (const parentId of parents) refit(parentId);
-      for (const node of state.nodes.filter((item) => affected.has(item.id))) {
-        const held = humanPresence.lockedNodes().get(node.id);
-        if (held) throw new OperationError(`Node "${node.id}" is being edited by ${held} right now.`, 409);
-        // Group membership is semantic; geometry alone does not renew freshness.
-        if (ids.includes(node.id) || parents.has(node.id)) {
-          delete node.data.agentSummary;
-          delete node.data.summary;
-          node.contentRevision = ++state.revisionState!.revision;
-          node.lastEditedBy = currentActor();
-          node.contentChangedAt = new Date().toISOString();
-        }
-      }
-      state.nodes.push(group);
-      return group;
-    });
-  }
-
-  createStoredEdge(
-    boardId: string,
-    requestId: string | undefined,
-    fingerprint: string,
-    build: (nodes: CanvasNodeState[]) => CanvasEdge,
-  ): CanvasEdge {
-    return this.createStoredCreation(boardId, requestId, fingerprint, (state, invalidate) => {
-      const edge = build(state.nodes);
-      if (
-        (!edge.toBoardId && edge.from === edge.to) ||
-        state.edges.some(
-          (item) =>
-            item.from === edge.from &&
-            item.to === edge.to &&
-            item.toBoardId === edge.toBoardId &&
-            item.type === edge.type &&
-            item.kind === edge.kind,
-        )
-      )
-        throw new OperationError('Duplicate or self-edge.');
-      const targetBoard = edge.toBoardId ?? boardId;
-      const target =
-        targetBoard === boardId
-          ? state.nodes.find((node) => node.id === edge.to)
-          : this.readBoard(targetBoard)?.layout.nodes.find((node) => node.id === edge.to);
-      for (const id of [edge.from, edge.to]) {
-        const held = humanPresence.lockedNodes().get(id);
-        if (held) throw new OperationError(`Node "${id}" is being edited by ${held} right now.`, 409);
-      }
-      const sourceEnd = relationSourceEnd(edge);
-      const source = sourceEnd === 'to' ? target : state.nodes.find((node) => node.id === edge.from);
-      const stamped = {
-        ...edge,
-        sourceRevision: sourceEnd ? source?.contentRevision : undefined,
-        revision: ++state.revisionState!.revision,
-        createdBy: currentActor(),
-        changedBy: currentActor(),
-        createdAt: new Date().toISOString(),
-        changedAt: new Date().toISOString(),
-      };
-      state.edges.push(stamped);
-      invalidate(boardId, edge.from);
-      invalidate(targetBoard, edge.to);
-      return stamped;
-    });
-  }
+  readonly getHomeBoardContext = this.catalog.getHomeBoardContext.bind(this.catalog);
+  readonly createStoredNode = this.catalog.createStoredNode.bind(this.catalog);
+  readonly createStoredGroup = this.catalog.createStoredGroup.bind(this.catalog);
+  readonly createStoredEdge = this.catalog.createStoredEdge.bind(this.catalog);
 
   /** Stored creations share one durable receipt/commit boundary, never a temporary board switch. */
   private createStoredCreation<T extends CanvasNodeState | CanvasEdge>(
@@ -1392,50 +1185,14 @@ class CanvasStateManager {
       },
     };
   }
-
-  /** Every board in the workspace, most recently opened first. */
-  listBoards(): CanvasBoard[] {
-    if (!this._db) return [];
-    return listBoardsFromDB(this._db).map((board) => {
-      const live = this.liveBoards.get(board.id);
-      return live ? { ...board, nodeCount: live.nodes.size } : board;
-    });
-  }
-
-  storeAttachment(input: { boardId: string; name: string; mime: string; bytes: Uint8Array }): Attachment | null {
-    if (!this._db) return null;
-    if (input.boardId === this._activeBoardId) this.flushToDisk();
-    if (!getBoardFromDB(this._db, input.boardId)) return null;
-    return storeAttachment(this._db, input);
-  }
-  getAttachment(id: string): Attachment | null {
-    return this._db ? getAttachment(this._db, id) : null;
-  }
-  readAttachmentBytes(id: string): Uint8Array | null {
-    return this._db ? readAttachmentBytes(this._db, id) : null;
-  }
-  createDocumentImport(attachmentId: string, position: { x: number; y: number }): DocumentImport | null {
-    return this._db ? createImport(this._db, attachmentId, position) : null;
-  }
-  getDocumentImport(id: string): DocumentImport | null {
-    return this._db ? getImport(this._db, id) : null;
-  }
-  listDocumentImports(boardId?: string): DocumentImport[] {
-    return this._db ? listImports(this._db, boardId) : [];
-  }
-  updateDocumentImport(
-    id: string,
-    status: DocumentImportStatus,
-    fields?: {
-      sections?: ImportSection[];
-      warnings?: string[];
-      agentDescription?: string;
-      reason?: string;
-      committedNodeIds?: string[];
-    },
-  ): DocumentImport | null {
-    return this._db ? updateImport(this._db, id, status, fields) : null;
-  }
+  readonly listBoards = this.catalog.listBoards.bind(this.catalog);
+  readonly storeAttachment = this.catalog.storeAttachment.bind(this.catalog);
+  readonly getAttachment = this.catalog.getAttachment.bind(this.catalog);
+  readonly readAttachmentBytes = this.catalog.readAttachmentBytes.bind(this.catalog);
+  readonly createDocumentImport = this.catalog.createDocumentImport.bind(this.catalog);
+  readonly getDocumentImport = this.catalog.getDocumentImport.bind(this.catalog);
+  readonly listDocumentImports = this.catalog.listDocumentImports.bind(this.catalog);
+  readonly updateDocumentImport = this.catalog.updateDocumentImport.bind(this.catalog);
   commitDocumentImport(id: string, nodeIds: string[]): DocumentImport | null {
     if (!this._db) return null;
     this.boardState.save.cancel();
@@ -1449,373 +1206,57 @@ class CanvasStateManager {
     this._storageVersion = storageVersion;
     return result;
   }
-
-  getContextBriefCursor(boardId: string, consumer: string): number | null {
-    return this._db ? readContextBriefCursor(this._db, boardId, consumer) : null;
-  }
-
-  advanceContextBriefCursor(boardId: string, consumer: string, revision: number): void {
-    // A durable cursor must never get ahead of the board content it describes.
-    if (boardId === this._activeBoardId) this.flushToDisk();
-    if (this._db) advanceContextBriefCursor(this._db, boardId, consumer, revision);
-  }
-
-  /** Creates a board without opening it. */
-  createBoard(name: string, folder: string | null = null): CanvasBoard | null {
-    if (!this._db) return null;
-    return createBoardInDB(this._db, name, folder);
-  }
+  readonly getContextBriefCursor = this.catalog.getContextBriefCursor.bind(this.catalog);
+  readonly advanceContextBriefCursor = this.catalog.advanceContextBriefCursor.bind(this.catalog);
+  readonly createBoard = this.catalog.createBoard.bind(this.catalog);
 
   /** The host supplies runtime ownership, not another copy of board state. */
   setMoveRuntimeBlockers(read: () => ReadonlyMap<string, string>): void {
     this.moveRuntimeBlockers = read;
   }
 
-  moveSelectionToNewBoard(
-    input: BoardMoveInput,
-  ): { preview: BoardMovePreview } | { result: BoardMoveResult; replayed: boolean } {
-    const db = this._db;
-    if (!db) throw new OperationError('Moving cards requires persistent workspace storage.', 409);
-    const name = input.name.trim();
-    if (!name || name.length > 120) throw new OperationError('Board names must be 1–120 characters.');
-    if (!input.requestId.trim() || input.requestId.length > 200)
-      throw new OperationError('A move requires a requestId of 1–200 characters.');
-    const normalized = { ...input, name, nodeIds: [...new Set(input.nodeIds)].sort() };
-    const fingerprint = JSON.stringify({
-      sourceBoardId: input.sourceBoardId,
-      nodeIds: normalized.nodeIds,
-      name,
-      expectedRevision: input.expectedRevision,
-    });
-    let committed: PersistedCanvasState | undefined;
-    const perform = () => {
-      const previous = db
-        .query<{ fingerprint: string; result: string }, [string]>(
-          'SELECT fingerprint, result FROM board_moves WHERE request_id = ?',
-        )
-        .get(input.requestId);
-      if (previous && !input.preview) {
-        if (previous.fingerprint !== fingerprint)
-          throw new OperationError('requestId was already used for a different move.', 409);
-        return { result: JSON.parse(previous.result) as BoardMoveResult, replayed: true };
-      }
-      if (input.sourceBoardId !== this._activeBoardId)
-        throw new OperationError('The source board is no longer open. Preview the move again.', 409);
-      assertBoardStorageVersion(db, input.sourceBoardId, this._storageVersion);
-      const library = new Map<string, MoveBoard>();
-      for (const board of listBoardsFromDB(db)) {
-        const live = this.liveBoards.get(board.id);
-        const state =
-          live && (board.id === input.sourceBoardId || live.save.dirty)
-            ? this.boardExecution.run(live, () => this.persistedState(false))
-            : loadStateFromDB(db, board.id)!;
-        state.nodes = state.nodes.map((node) => this.persistence.resolveNodeDataBlobs(node));
-        library.set(board.id, { board, state });
-      }
-      const source = library.get(input.sourceBoardId)!;
-      const destinationId = `board-${randomUUID()}`;
-      const portalId = `board-portal-${randomUUID()}`;
-      const at = new Date().toISOString();
-      const plan = prepareBoardMove(
-        normalized,
-        library,
-        destinationId,
-        portalId,
-        listImports(db, input.sourceBoardId),
-        this.moveRuntimeBlockers(),
-        currentActor(),
-        at,
-      );
-      for (const id of plan.preview.affectedBoardIds) {
-        const policy = library.get(id)!.state.ax?.policy;
-        if (policy && (policy.scope || Object.keys(policy.agentScopes ?? {}).length))
-          plan.preview.blockers.push(`${id}: clear the scope fence before relocating board-owned cards/references`);
-      }
-      for (const [id, state] of plan.states) {
-        const original = library.get(id)?.state;
-        if (!original) continue;
-        const locked = humanPresence.lockedNodes(Date.now(), id);
-        for (const node of original.nodes)
-          if (
-            locked.has(node.id) &&
-            JSON.stringify(node) !== JSON.stringify(state.nodes.find((next) => next.id === node.id))
-          )
-            plan.preview.blockers.push(`${node.id}: being edited by ${locked.get(node.id)}`);
-      }
-      if (input.preview) return { preview: plan.preview };
-      if (plan.preview.blockers.length)
-        throw new OperationError('Move refused. Resolve the listed bindings, then preview again.', 409, {
-          blockers: plan.preview.blockers,
-        });
-      db.run(
-        'INSERT INTO boards (id, name, folder, created_at, relation_vocabulary, readme_node_id) VALUES (?, ?, ?, ?, ?, ?)',
-        [
-          destinationId,
-          name,
-          source.board.folder,
-          at,
-          JSON.stringify(source.board.relationVocabulary ?? null),
-          plan.preview.readmeNodeId,
-        ],
-      );
-      for (const [id, state] of plan.states) {
-        state.theme = this._theme;
-        saveStateToDB(db, id, this.persistence.externalizePersistedStateBlobs(state));
-        db.run(
-          'INSERT INTO board_move_boundaries VALUES (?, ?) ON CONFLICT(board_id) DO UPDATE SET request_id = excluded.request_id',
-          [id, input.requestId],
-        );
-      }
-      if (plan.preview.readmeNodeId) updateBoardInDB(db, input.sourceBoardId, { readmeNodeId: null });
-      for (const attachment of plan.preview.attachmentIds) {
-        db.run('UPDATE attachments SET board_id = ? WHERE id = ? AND board_id = ?', [
-          destinationId,
-          attachment,
-          input.sourceBoardId,
-        ]);
-        db.run('UPDATE document_imports SET board_id = ? WHERE attachment_id = ? AND board_id = ?', [
-          destinationId,
-          attachment,
-          input.sourceBoardId,
-        ]);
-      }
-      recordCardRelocation(db, input.requestId, input.sourceBoardId, destinationId, plan.preview.nodeIds);
-      const result: BoardMoveResult = {
-        sourceBoardId: input.sourceBoardId,
-        destinationBoardId: destinationId,
-        portalId,
-        nodeIds: plan.preview.nodeIds,
-        affectedBoardIds: [...plan.preview.affectedBoardIds, destinationId],
-      };
-      db.run('INSERT INTO board_moves VALUES (?, ?, ?, ?)', [input.requestId, fingerprint, JSON.stringify(result), at]);
-      committed = loadStateFromDB(db, input.sourceBoardId)!;
-      return { result, replayed: false };
-    };
-    const transaction = db.transaction(perform);
-    const result = input.preview ? transaction() : transaction.immediate();
-    if (committed) {
-      // This is not a board activation: retain the camera, runtime partition and
-      // mounted viewers. Only the committed nodes, relations and pins changed.
-      const retained = new Set(committed.nodes.map((node) => node.id));
-      const removed = [...this.nodes.keys()].filter((id) => !retained.has(id));
-      this.nodes.clear();
-      for (const node of committed.nodes) this.nodes.set(node.id, this.persistence.resolveNodeDataBlobs(node));
-      this.edges.clear();
-      for (const edge of committed.edges) this.edges.set(edge.id, edge);
-      this._contextPinnedNodeIds = new Set(committed.contextPins);
-      this._contextPinMeta = new Map(Object.entries(committed.contextPinMeta ?? {}));
-      this._storageVersion = committed.storageVersion!;
-      this._contentRevision = committed.revisionState!.revision;
-      this._revisionFloor = committed.revisionState!.floor;
-      this._deletionTombstones = [];
-      for (const id of removed) this.ax.revalidateAfterNodeRemoval(id);
-      mutationHistory.reset();
-      this.boardState.save.error = null;
-      this.notifyChange('nodes');
-      this.notifyChange('pins');
-      this.notifyChange('ax');
-      if (result.result) this.reconcileStoredBoards(result.result.affectedBoardIds);
-    }
-    return result;
-  }
-
-  updateBoard(
-    id: string,
-    patch: Pick<Parameters<typeof updateBoardInDB>[2], 'name' | 'folder' | 'mapPosition' | 'relationVocabulary'>,
-  ): boolean {
-    return this._db ? updateBoardInDB(this._db, id, patch) : false;
-  }
-
-  setBoardReadme(id: string, nodeId: string | null): boolean {
-    if (!this._db) return false;
-    const read = this.readBoard(id, false);
-    if (!read) return false;
-    if (nodeId && !read.layout.nodes.some((node) => node.id === nodeId && node.type === 'markdown')) return false;
-    return updateBoardInDB(this._db, id, { readmeNodeId: nodeId });
-  }
-
-  /**
-   * Pin a board into the agent's working set (vision move 0a). Workspace-level:
-   * survives board switches and restarts. A repeat pin keeps its first
-   * attribution, like card pins. False when the board does not exist.
-   */
-  pinBoard(id: string, reason?: string): boolean {
-    if (!this._db) return false;
-    const board = this.listBoards().find((entry) => entry.id === id);
-    if (!board) return false;
-    if (board.pin) return true;
-    const pinned = setBoardPinInDB(this._db, id, {
-      pinnedBy: currentActor(),
-      pinnedAt: new Date().toISOString(),
-      ...(reason ? { reason } : {}),
-    });
-    if (pinned) this.notifyChange('pins');
-    return pinned;
-  }
-
-  unpinBoard(id: string): boolean {
-    if (!this._db) return false;
-    const unpinned = setBoardPinInDB(this._db, id, null);
-    if (unpinned) this.notifyChange('pins');
-    return unpinned;
-  }
-
-  /** Bounded inactive-board creation; never replaces the state the human has open. */
-  createBoardFromBoard(input: {
-    sourceBoardId: string;
-    name: string;
-    folder?: string | null;
-    nodeIds?: string[];
-    includeReadme?: boolean;
-    includeStructure?: boolean;
-  }): CanvasBoard | null {
-    if (!this._db) return null;
-    const source = this.readBoard(input.sourceBoardId, true);
-    if (!source) return null;
-    const selected = new Set(input.nodeIds ?? []);
-    if (input.includeReadme && source.board.readmeNodeId) selected.add(source.board.readmeNodeId);
-    if (input.includeStructure) {
-      for (const node of source.layout.nodes) {
-        if (node.type === 'group') selected.add(node.id);
-      }
-    }
-    const copied = source.layout.nodes.filter(
-      (node) => selected.has(node.id) && !['prompt', 'response', 'trace', 'mcp-app'].includes(node.type),
+  moveSelectionToNewBoard(input: BoardMoveInput) {
+    return this.catalog.moveSelectionToNewBoard(
+      input,
+      { id: this.activeBoardId, storageVersion: this._storageVersion, theme: this.theme },
+      (id) => {
+        const board = this.liveBoards.get(id);
+        return board && (id === input.sourceBoardId || board.save.dirty)
+          ? this.boardExecution.run(board, () => this.persistedState(false))
+          : undefined;
+      },
+      this.moveRuntimeBlockers,
+      (committed, affected) => this.applyBoardMove(committed, affected),
     );
-    const ids = new Map(copied.map((node) => [node.id, randomUUID()]));
-    const referenceKeys = new Set([
-      'nodeId',
-      'nodeIds',
-      'sourceNodeId',
-      'targetNodeId',
-      'embeddedNodeId',
-      'embeddedNodeIds',
-      'embeddedGraphId',
-    ]);
-    const remap = (value: unknown, key = ''): unknown => {
-      if (typeof value === 'string') return referenceKeys.has(key) ? (ids.get(value) ?? null) : value;
-      if (Array.isArray(value)) return value.map((item) => remap(item, key)).filter((item) => item !== null);
-      if (value && typeof value === 'object') {
-        return Object.fromEntries(
-          Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, remap(item, key)]),
-        );
-      }
-      return value;
-    };
-    const actor = currentActor();
-    const nodes: CanvasNodeState[] = copied.map((node, index) => {
-      const data = remap(node.data) as Record<string, unknown>;
-      if (node.type === 'graph' || node.type === 'json-render') {
-        data.url = `/api/canvas/json-render/view?nodeId=${encodeURIComponent(ids.get(node.id)!)}`;
-      }
-      delete data.axStep;
-      delete data.axWorkStatus;
-      delete data.workItemId;
-      delete data.workItemBoardId;
-      delete data.liveWorkAvailable;
-      delete data.liveWorkSource;
-      delete data.approvalGateId;
-      delete data.parentGroup;
-      if (typeof node.data.parentGroup === 'string' && ids.has(node.data.parentGroup)) {
-        data.parentGroup = ids.get(node.data.parentGroup);
-      }
-      if (node.type === 'group')
-        data.children = Array.isArray(node.data.children)
-          ? node.data.children.flatMap((id) => (typeof id === 'string' && ids.has(id) ? [ids.get(id)!] : []))
-          : [];
-      return {
-        ...node,
-        id: ids.get(node.id)!,
-        pinned: false,
-        data,
-        createdBy: actor,
-        lastEditedBy: actor,
-        contentRevision: index + 1,
-        // The copy starts its own revision history; no read on it has carried links yet.
-        linksRevision: 0,
-      };
-    });
-    nodes.push({
-      id: randomUUID(),
-      type: 'board' as const,
-      position: { x: 40, y: Math.max(40, ...nodes.map((node) => node.position.y + node.size.height + 40)) },
-      size: { width: 360, height: 160 },
-      zIndex: 1,
-      collapsed: false,
-      pinned: false,
-      data: { title: source.board.name, boardId: source.board.id },
-      createdBy: actor,
-      lastEditedBy: actor,
-      contentRevision: nodes.length + 1,
-    });
-    const edges = source.layout.edges
-      .filter((edge) => ids.has(edge.from) && (edge.toBoardId || ids.has(edge.to)))
-      .map((source) => edgeWithoutStamp(source))
-      .map((edge) => ({
-        ...edge,
-        id: `${edge.id.startsWith('codegraph-') ? 'codegraph-' : edge.id.startsWith('boardmap-') ? 'boardmap-' : ''}${randomUUID()}`,
-        from: ids.get(edge.from)!,
-        to: edge.toBoardId ? edge.to : ids.get(edge.to)!,
-      }));
-    const state: PersistedCanvasState = {
-      version: 1,
-      theme: source.state.theme,
-      viewport: { x: 0, y: 0, scale: 1 },
-      nodes,
-      edges,
-      annotations: [],
-      contextPins: [],
-      ax: createEmptyAxState(),
-      revisionState: { revision: nodes.length, floor: 0, tombstones: [] },
-    };
-    const board = createBoardWithStateInDB(
-      this._db,
-      input.name,
-      input.folder ?? null,
-      this.persistence.externalizePersistedStateBlobs(state),
-      input.includeReadme && source.board.readmeNodeId ? (ids.get(source.board.readmeNodeId) ?? null) : null,
-      (boardId, nodeId) => this.invalidateRelationTarget(boardId, nodeId),
-    );
-    updateBoardInDB(this._db, board.id, {
-      previousBoardId: source.board.id,
-      relationVocabulary: source.board.relationVocabulary,
-    });
-    board.previousBoardId = source.board.id;
-    board.relationVocabulary = source.board.relationVocabulary;
-    const referencedAttachmentIds = new Set<string>();
-    for (const node of nodes) {
-      if (typeof node.data.attachmentId === 'string') referencedAttachmentIds.add(node.data.attachmentId);
-      const provenance = node.data.source;
-      if (provenance && typeof provenance === 'object') {
-        const sourceAttachmentId = (provenance as Record<string, unknown>).attachmentId;
-        if (typeof sourceAttachmentId === 'string') referencedAttachmentIds.add(sourceAttachmentId);
-      }
-      delete node.data.importId;
-    }
-    const attachmentIds = copyBoardAttachments(this._db, source.board.id, board.id, referencedAttachmentIds);
-    if (attachmentIds.size > 0) {
-      const createdImportAttachments = new Set<string>();
-      for (const row of this._db
-        .query<{ id: string; data: string }, [string]>('SELECT id,data FROM nodes WHERE board_id=?')
-        .all(board.id)) {
-        const data = JSON.parse(row.data) as Record<string, unknown>;
-        const old = typeof data.attachmentId === 'string' ? data.attachmentId : null;
-        const sourceData =
-          data.source && typeof data.source === 'object' ? (data.source as Record<string, unknown>) : null;
-        const sourceOld = typeof sourceData?.attachmentId === 'string' ? sourceData.attachmentId : null;
-        if (old && attachmentIds.has(old)) data.attachmentId = attachmentIds.get(old);
-        if (sourceOld && attachmentIds.has(sourceOld))
-          data.source = { ...sourceData, attachmentId: attachmentIds.get(sourceOld) };
-        delete data.importId;
-        this._db.run('UPDATE nodes SET data=? WHERE board_id=? AND id=?', [JSON.stringify(data), board.id, row.id]);
-        if (old && attachmentIds.has(old) && !createdImportAttachments.has(old)) {
-          createImport(this._db, attachmentIds.get(old)!, { x: 40, y: 260 });
-          createdImportAttachments.add(old);
-        }
-      }
-    }
-    return board;
   }
+  private applyBoardMove(committed: PersistedCanvasState, affected: string[]) {
+    // This is not a board activation: retain the camera, runtime partition and
+    // mounted viewers. Only the committed nodes, relations and pins changed.
+    const retained = new Set(committed.nodes.map((node) => node.id));
+    const removed = [...this.nodes.keys()].filter((id) => !retained.has(id));
+    this.nodes.clear();
+    for (const node of committed.nodes) this.nodes.set(node.id, this.persistence.resolveNodeDataBlobs(node));
+    this.edges.clear();
+    for (const edge of committed.edges) this.edges.set(edge.id, edge);
+    this._contextPinnedNodeIds = new Set(committed.contextPins);
+    this._contextPinMeta = new Map(Object.entries(committed.contextPinMeta ?? {}));
+    this._storageVersion = committed.storageVersion!;
+    this._contentRevision = committed.revisionState!.revision;
+    this._revisionFloor = committed.revisionState!.floor;
+    this._deletionTombstones = [];
+    for (const id of removed) this.ax.revalidateAfterNodeRemoval(id);
+    mutationHistory.reset();
+    this.boardState.save.error = null;
+    this.notifyChange('nodes');
+    this.notifyChange('pins');
+    this.notifyChange('ax');
+    this.reconcileStoredBoards(affected);
+  }
+  readonly updateBoard = this.catalog.updateBoard.bind(this.catalog);
+  readonly setBoardReadme = this.catalog.setBoardReadme.bind(this.catalog);
+  readonly pinBoard = this.catalog.pinBoard.bind(this.catalog);
+  readonly unpinBoard = this.catalog.unpinBoard.bind(this.catalog);
+  readonly createBoardFromBoard = this.catalog.createBoardFromBoard.bind(this.catalog);
 
   /** Deletes a board and its snapshots; deleting the open board returns to Home first. */
   deleteBoard(id: string): boolean {

@@ -11,14 +11,14 @@
  * `.pmx-canvas-snapshots/`, loose blob files) are no longer imported as of 0.4.0 —
  * the one-shot boot migration into SQLite was retired.
  */
-import { type BoardMoveInput, type BoardMovePreview, type BoardMoveResult } from './board-move.js';
+import type { BoardMoveInput } from './board-move.js';
 import { type WorkspaceSettings } from '../shared/workspace-settings.js';
 import { KnowledgeLifecycle, type Lifecycle } from './knowledge-lifecycle.js';
 import { type Tour } from '../shared/tour.js';
 import { type WikiBoard } from './wiki-links.js';
 import { type WikiLink } from '../shared/memory-graph.js';
-import { updateBoardInDB, type CanvasBoard, type ContextPinMeta, type PersistedCanvasState, type CanvasTheme, type AxTimelineQuery } from './canvas-db.js';
-import { type DocumentImport, type DocumentImportStatus, type ImportSection, type Attachment } from './document-import.js';
+import { type CanvasBoard, type ContextPinMeta, type PersistedCanvasState, type CanvasTheme, type AxTimelineQuery } from './canvas-db.js';
+import { type DocumentImport } from './document-import.js';
 import { type PmxAxActivityKind, type PmxAxElicitation, type PmxAxModeRequest, type PmxAxMode, type PmxAxCommandDescriptor, type PmxAxPolicy, type PmxAxFocusState, type PmxAxSource, type PmxAxState, type PmxAxWorkItem, type PmxAxWorkItemStatus, type PmxAxApprovalGate, type PmxAxReviewAnnotation, type PmxAxReviewKind, type PmxAxReviewSeverity, type PmxAxReviewStatus, type PmxAxReviewAnchorType, type PmxAxReviewRegion, type PmxAxEvent, type PmxAxEventKind, type PmxAxEvidence, type PmxAxEvidenceKind, type PmxAxSteeringMessage, type PmxAxHostCapability, type PmxAxTimelineSummary } from './ax-state.js';
 import { type ContextRead, type ContextReadConsumerSummary, type ContextReadInput, type NodeReadStatus } from './context-reads.js';
 import { type PersistedBlobRef, type CanvasSnapshot, type CanvasSnapshotListOptions, type CanvasSnapshotGcOptions, type CanvasSnapshotGcResult, type CanvasNodeState, type BoardContentRevision, type BoardContentDelta, type ViewportState, type CanvasEdge, type CanvasAnnotation, type CanvasLayout, type CanvasNodeUpdate, type CanvasChangeType, type MutationRecordInfo } from './canvas-types.js';
@@ -85,6 +85,7 @@ declare class CanvasStateManager {
     private get ax();
     private _theme;
     private readonly persistence;
+    private readonly catalog;
     private moveRuntimeBlockers;
     private _changeListeners;
     /**
@@ -160,12 +161,10 @@ declare class CanvasStateManager {
     /** The execution board, or the open board outside a scoped operation. */
     get activeBoardId(): string | null;
     getActiveBoard(): CanvasBoard | null;
-    getHomeBoardContext(): CanvasLayout['boardContext'];
-    /** Synchronous, owner-controlled static creation. No board activation or runtime hydration. */
-    createStoredNode(boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasNodeState): CanvasNodeState;
-    private stampStoredNode;
-    createStoredGroup(boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasNodeState, childLayout?: 'grid' | 'column' | 'flow'): CanvasNodeState;
-    createStoredEdge(boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasEdge): CanvasEdge;
+    readonly getHomeBoardContext: () => CanvasLayout["boardContext"];
+    readonly createStoredNode: (boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasNodeState) => CanvasNodeState;
+    readonly createStoredGroup: (boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasNodeState, childLayout?: "grid" | "column" | "flow") => CanvasNodeState;
+    readonly createStoredEdge: (boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasEdge) => CanvasEdge;
     /** Stored creations share one durable receipt/commit boundary, never a temporary board switch. */
     private createStoredCreation;
     /** Called inside a transaction: publish no storage clocks until it commits. */
@@ -178,60 +177,53 @@ declare class CanvasStateManager {
         state: PersistedCanvasState;
         layout: CanvasLayout;
     } | null;
-    /** Every board in the workspace, most recently opened first. */
-    listBoards(): CanvasBoard[];
-    storeAttachment(input: {
+    readonly listBoards: () => CanvasBoard[];
+    readonly storeAttachment: (input: {
         boardId: string;
         name: string;
         mime: string;
         bytes: Uint8Array;
-    }): Attachment | null;
-    getAttachment(id: string): Attachment | null;
-    readAttachmentBytes(id: string): Uint8Array | null;
-    createDocumentImport(attachmentId: string, position: {
+    }) => import("./document-import.js").Attachment | null;
+    readonly getAttachment: (id: string) => import("./document-import.js").Attachment | null;
+    readonly readAttachmentBytes: (id: string) => Uint8Array | null;
+    readonly createDocumentImport: (attachmentId: string, position: {
         x: number;
         y: number;
-    }): DocumentImport | null;
-    getDocumentImport(id: string): DocumentImport | null;
-    listDocumentImports(boardId?: string): DocumentImport[];
-    updateDocumentImport(id: string, status: DocumentImportStatus, fields?: {
-        sections?: ImportSection[];
+    }) => DocumentImport | null;
+    readonly getDocumentImport: (id: string) => DocumentImport | null;
+    readonly listDocumentImports: (boardId?: string) => DocumentImport[];
+    readonly updateDocumentImport: (id: string, status: import("./document-import.js").DocumentImportStatus, fields?: {
+        sections?: import("./document-import.js").ImportSection[];
         warnings?: string[];
         agentDescription?: string;
         reason?: string;
         committedNodeIds?: string[];
-    }): DocumentImport | null;
+    }) => DocumentImport | null;
     commitDocumentImport(id: string, nodeIds: string[]): DocumentImport | null;
-    getContextBriefCursor(boardId: string, consumer: string): number | null;
-    advanceContextBriefCursor(boardId: string, consumer: string, revision: number): void;
-    /** Creates a board without opening it. */
-    createBoard(name: string, folder?: string | null): CanvasBoard | null;
+    readonly getContextBriefCursor: (boardId: string, consumer: string) => number | null;
+    readonly advanceContextBriefCursor: (boardId: string, consumer: string, revision: number) => void;
+    readonly createBoard: (name: string, folder?: string | null) => CanvasBoard | null;
     /** The host supplies runtime ownership, not another copy of board state. */
     setMoveRuntimeBlockers(read: () => ReadonlyMap<string, string>): void;
     moveSelectionToNewBoard(input: BoardMoveInput): {
-        preview: BoardMovePreview;
+        preview: import("./board-move.js").BoardMovePreview;
     } | {
-        result: BoardMoveResult;
+        result: import("./board-move.js").BoardMoveResult;
         replayed: boolean;
     };
-    updateBoard(id: string, patch: Pick<Parameters<typeof updateBoardInDB>[2], 'name' | 'folder' | 'mapPosition' | 'relationVocabulary'>): boolean;
-    setBoardReadme(id: string, nodeId: string | null): boolean;
-    /**
-     * Pin a board into the agent's working set (vision move 0a). Workspace-level:
-     * survives board switches and restarts. A repeat pin keeps its first
-     * attribution, like card pins. False when the board does not exist.
-     */
-    pinBoard(id: string, reason?: string): boolean;
-    unpinBoard(id: string): boolean;
-    /** Bounded inactive-board creation; never replaces the state the human has open. */
-    createBoardFromBoard(input: {
+    private applyBoardMove;
+    readonly updateBoard: (id: string, patch: Pick<Parameters<typeof import("./canvas-db.js").updateBoardInDB>[2], "name" | "folder" | "mapPosition" | "relationVocabulary">) => boolean;
+    readonly setBoardReadme: (id: string, nodeId: string | null) => boolean;
+    readonly pinBoard: (id: string, reason?: string) => boolean;
+    readonly unpinBoard: (id: string) => boolean;
+    readonly createBoardFromBoard: (input: {
         sourceBoardId: string;
         name: string;
         folder?: string | null;
         nodeIds?: string[];
         includeReadme?: boolean;
         includeStructure?: boolean;
-    }): CanvasBoard | null;
+    }) => CanvasBoard | null;
     /** Deletes a board and its snapshots; deleting the open board returns to Home first. */
     deleteBoard(id: string): boolean;
     /**
