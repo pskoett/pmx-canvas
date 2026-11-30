@@ -4,7 +4,7 @@ One owner, one Bun process and one SQLite workspace. This edition starts empty. 
 
 ## Set up the deployment
 
-Until Stage C, deploy only to a **personal Box**. Check the owner namespace with `amp boxes show <namespace>/<box>` before deploying. On a workspace Box, members can run live threads against the machine and read operator data directly; the workbench login does not protect that access.
+Deploy only to a **personal Box**. Check the owner namespace with `amp boxes show <namespace>/<box>` before deploying. On a workspace Box, members can run live threads against the machine and read operator data directly; the workbench login does not protect that access.
 
 Deploy from the approved `main` commit using `.amp/box.yaml`. The URL must be reachable without an Amp browser session for remote MCP clients. Do not deploy with `--private`. PMX checks data requests itself. Before credentials are configured `/health` returns `configured: false` and the app returns 503.
 
@@ -14,12 +14,14 @@ On the owner's trusted terminal, issue a separate credential for each agent. Cap
 
 ```sh
 umask 077
-amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> > writer.token
+amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> <sponsoring-Amp-subject> > writer.token
 ```
 
 Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp?board=<board-id>`, sending `Authorization: Bearer <token>` on every request. Copy the `board` value from the open board's URL. The endpoint targets that board even when you navigate elsewhere. The board ID selects a target; it is not a credential or a permission grant. Revoke with the same command using `revoke <writer-name>` instead of `issue`, without the output redirection. Revocation applies to subsequent requests immediately and leaves other writers connected. Reissue only after revoking the old name. Browser sessions cannot authenticate MCP and writer tokens cannot authenticate the workbench, event stream or byte-download URLs.
 
 ## Use and check the pilot
+
+Tokens issued before sponsor binding have no verified sponsor and stop authenticating. Revoke and reissue them from the trusted Box terminal rather than treating an unbound credential as the owner.
 
 Until Stage D, **one writer edits at a time, including the owner**. Hand the board to one named agent, wait for it to finish, then refresh and check its last edit before editing yourself or handing it to another agent. Separate tokens identify and revoke writers; they do not lock the board or prevent lost updates.
 
@@ -27,13 +29,13 @@ Each Box tab opens its own board and remembers its camera for that board across 
 
 Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads `canvas://pinned-context`. Choosing **Ask agent to import** grants access to the original bytes for that import attempt. The agent can list import jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
 
-Hosted routes are explicitly enabled. Local path reads/writes, local file nodes and watches, command execution, artifact builds, WebView and the full local MCP surface are not exposed. This is not a second-user or concurrent-editor pilot.
+Hosted routes are explicitly enabled. Local path reads/writes, local file nodes and watches, command execution, artifact builds, WebView and the full local MCP surface are not exposed. Guests cannot edit ordinary cards.
 
 Boards and original upload bytes live in `$AMP_DEPLOYMENT_DATA_DIRECTORY/.pmx-canvas/canvas.db`; writer token hashes live in `writers.sqlite` beside `.pmx-canvas`. Disk survives restarts and redeploys, not Box deletion. Start with disposable data until recovery has been checked.
 
 Before relying on the Box, take a known file through upload, owner consent, agent read, attributed edit, browser reconnect, token revocation and a full Box stop/start. Compare downloaded bytes and saved edits. Measure actual remote round trips for a named workload (file size, board size, network, repeated samples), separately from local checks. Record what worked in real daily use before expanding the pilot.
 
-## Prepare named guest grants (no guest viewing yet)
+## Share a board with a named guest
 
 From the same trusted Box terminal used for `writers.ts`, run `./box-runtime/bun box-runtime/grants.ts` with one of these arguments:
 
@@ -47,7 +49,11 @@ From the same trusted Box terminal used for `writers.ts`, run `./box-runtime/bun
 
 Both scopes accept `read` or `comment`, never `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the stable Amp subject verified by sign-in, not a display name or email.
 
-Guests can authenticate against a granted board URL, but cannot receive board data, post comments, edit cards or use the owner’s agent connection. Do not invite guests before filtered reads and live delivery are implemented. Grants live in `grants.sqlite` beside `writers.sqlite`, not in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
+Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
+
+Everyone who can read the board sees every comment and reply. A comment grant allows posting to the owner or replying, not editing ordinary cards. The owner can open **View board comments** in the board switcher. Board and card pins are personal; a guest agent reading `canvas://pinned-context` gets its sponsor’s brief, not the owner's. Issue a separate writer token naming that guest as sponsor and target a granted board in the MCP URL. Removing a grant removes that agent’s access too.
+
+Comments and private pins live with the board in `canvas.db`. Grants live in `grants.sqlite` beside `writers.sqlite`, not in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
 
 ## Restore drill before storing valuable data
 

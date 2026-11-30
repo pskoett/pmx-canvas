@@ -1,0 +1,121 @@
+const byId = (id) => document.getElementById(id);
+const board = new URL(location.href).searchParams.get('board');
+const route = (path, extra = {}) => `/shared/${path}?${new URLSearchParams({ board, ...extra })}`;
+const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+const button = (label, click) => Object.assign(element('button', label), { onclick: click });
+let snapshot,
+  parent = null,
+  draftRequest;
+let frameState;
+const cameraKey = `pmx-shared-camera:${board}`;
+addEventListener('message', (e) => {
+  if (e.source !== byId('stage')?.contentWindow) return;
+  const c = e.data?.camera;
+  if (c && [c.x, c.y, c.scale].every(Number.isFinite) && c.scale > 0)
+    sessionStorage.setItem(cameraKey, [c.x, c.y, c.scale].join(','));
+});
+async function write(path, body) {
+  const response = await fetch(route(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  byId('status').textContent = response.ok ? 'Saved' : 'Not saved. Check your access and try again.';
+  return response.ok;
+}
+function pin(cardId, pinned) {
+  return write('pin', { cardId, pinned });
+}
+function draw(data) {
+  snapshot = data;
+  document.title = `${data.board.name} · PMX Canvas`;
+  document.querySelector('h1').textContent = data.board.name;
+  byId('boards').replaceChildren(...data.boards.map((b) => new Option(b.name, b.id, false, b.id === board)));
+  byId('boards').onchange = (e) => {
+    location.search = new URLSearchParams({ board: e.target.value });
+  };
+  byId('pinBoard').textContent = data.pins.boardPinned ? 'Unpin board' : 'Pin board';
+  byId('pinBoard').onclick = () => pin(null, !data.pins.boardPinned);
+  byId('download').href = route('export');
+  const world = byId('world');
+  const nextFrame = JSON.stringify([data.board, data.comments]);
+  if (frameState !== nextFrame) {
+    frameState = nextFrame;
+    byId('stage').src =
+      route('page', { v: crypto.randomUUID() }) +
+      '#' +
+      new URLSearchParams({ camera: sessionStorage.getItem(cameraKey) || '' });
+  }
+  const cards = data.board.nodes.map((n) => {
+    const card = element('article', '');
+    card.append(element('small', n.type), element('h3', n.title));
+    for (const link of n.links)
+      card.append(Object.assign(element('a', link.name), { href: `/?${new URLSearchParams({ board: link.id })}` }));
+    if (n.attachmentId)
+      card.append(Object.assign(element('a', 'Download attachment'), { href: route('bytes', { id: n.attachmentId }) }));
+    const pinned = data.pins.nodeIds.includes(n.id);
+    card.append(button(pinned ? 'Unpin card' : 'Pin card', () => pin(n.id, !pinned)));
+    card.hidden = !(n.title + ' ' + n.content).toLowerCase().includes(byId('find').value.toLowerCase());
+    return card;
+  });
+  world.replaceChildren(...cards);
+  byId('composer').hidden = data.permission !== 'comment';
+  byId('comments').replaceChildren(
+    ...data.comments.map((c) => {
+      const card = element('article', '');
+      const p = data.comments.find((previous) => previous.id === c.parent);
+      card.append(
+        element(
+          'small',
+          `${c.agent ? `${c.agent} for ` : ''}${c.subject}${p ? ` replying to ${p.subject}` : ' to owner'}`,
+        ),
+        element('p', c.body),
+      );
+      if (data.permission === 'comment')
+        card.append(
+          button('Reply', () => {
+            parent = c.id;
+            byId('reply').textContent = `Reply to ${c.subject}`;
+            document.querySelector('textarea').focus();
+          }),
+        );
+      return card;
+    }),
+  );
+}
+byId('find').oninput = () => {
+  byId('cards').open = true;
+  if (snapshot) draw(snapshot);
+};
+byId('composer').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = document.querySelector('textarea');
+  const body = input.value.trim();
+  if (!body) return;
+  if (!draftRequest || draftRequest.body !== body || draftRequest.parent !== parent)
+    draftRequest = { body, parent, requestId: crypto.randomUUID() };
+  if (await write('comment', draftRequest)) {
+    input.value = '';
+    parent = null;
+    draftRequest = null;
+    byId('reply').textContent = '';
+  }
+};
+// Like the owner workbench, use short responses through Box proxies that buffer SSE.
+async function refresh() {
+  let tag;
+  while (true) {
+    try {
+      const response = await fetch(route('poll', tag ? { since: tag } : {}));
+      if (!response.ok) throw new Error(String(response.status));
+      const update = await response.json();
+      if (update.data) draw(update.data);
+      tag = update.tag;
+    } catch {
+      document.querySelector('main').replaceChildren(element('p', 'Board unavailable. Reload to reconnect.'));
+      document.title = 'Shared board';
+      return;
+    }
+  }
+}
+refresh();

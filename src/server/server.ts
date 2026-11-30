@@ -267,6 +267,8 @@ function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
   const envWorkspaceRoot = process.env.PMX_CANVAS_WORKSPACE_ROOT?.trim();
   const workspaceRoot = options.workspaceRoot ?? (envWorkspaceRoot ? resolve(envWorkspaceRoot) : process.cwd());
   activeWorkspaceRoot = normalizeWorkspaceRoot(workspaceRoot);
+  // A headless SDK runtime projects only the local visible board. A new Box listener owns its own projection.
+  if (gate && runtime) disposeWorkbench();
   const workbench = getWorkbench(!!gate);
   if (options.autoOpenBrowser !== undefined) {
     workbench.setPrimaryWorkbenchAutoOpenEnabled(options.autoOpenBrowser);

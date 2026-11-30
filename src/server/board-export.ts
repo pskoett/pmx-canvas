@@ -19,6 +19,7 @@ import { buildJsonRenderViewerHtml, escapeInlineScriptSource, readJsonRenderBund
 import type { JsonRenderSpec } from '../json-render/server.js';
 import { getCanvasNodeTitle } from './canvas-serialization.js';
 import { canvasState, PMX_CANVAS_DIR, type CanvasEdge, type CanvasNodeState } from './canvas-state.js';
+import type { CanvasAnnotation } from './canvas-types.js';
 import { buildHtmlSurfaceDocument, buildMermaidSurfaceHtml } from './html-surface.js';
 import { validateLocalImageFile } from './image-source.js';
 
@@ -205,8 +206,11 @@ async function collect(
   includeFiles: boolean,
   withFrames: boolean,
   includeDerivedText = false,
+  read: {
+    board: { name: string };
+    state: { nodes: CanvasNodeState[]; edges: CanvasEdge[]; theme?: CanvasThemeName };
+  } | null = canvasState.readBoard(boardId),
 ): Promise<Collected | null> {
-  const read = canvasState.readBoard(boardId);
   if (!read) return null;
   const { board, state } = read;
   const theme = normalizeCanvasThemeName(state.theme ?? canvasState.theme);
@@ -480,6 +484,24 @@ export async function buildBoardExport(
 ): Promise<{ html: string; manifest: ExportManifest } | null> {
   const collected = await collect(boardId, includeFiles, true, includeDerivedText);
   if (!collected) return null;
+  return renderCollected(collected);
+}
+
+/** Hosted callers supply only already-authorized card data, never workspace paths or app configuration. */
+export async function renderSharedBoardPage(
+  id: string,
+  name: string,
+  nodes: CanvasNodeState[],
+  edges: CanvasEdge[],
+  theme: CanvasThemeName,
+  annotations: CanvasAnnotation[],
+  live: boolean,
+) {
+  const collected = await collect(id, false, true, true, { board: { name }, state: { nodes, edges, theme } });
+  return (await renderCollected(collected!, annotations, live)).html;
+}
+
+async function renderCollected(collected: Collected, annotations?: CanvasAnnotation[], live = false) {
   const { manifest, cards, edges: snapshotEdges, theme, needsJsonRender, needsMermaid } = collected;
 
   // Store each viewer bundle once; frames reference it by placeholder.
@@ -511,7 +533,8 @@ export async function buildBoardExport(
     title: manifest.boardName,
     theme,
     exportedAt,
-    board: { cards, edges },
+    live,
+    board: { cards, edges, annotations },
     assets,
   });
   return { html, manifest };
@@ -551,8 +574,10 @@ function exportPage(input: {
   title: string;
   theme: CanvasThemeName;
   exportedAt: string;
+  live: boolean;
   board: {
     cards: ExportCard[];
+    annotations?: CanvasAnnotation[];
     edges: Array<{ from: string; to: string; toBoardId?: string; label: string; style: string }>;
   };
   assets: Record<string, string>;
@@ -577,14 +602,14 @@ function exportPage(input: {
 </head>
 <body>
 <header class="bar">
-  <div class="name"><strong>${escapeHtml(input.title)}</strong><span>Exported ${escapeHtml(date)} from PMX Canvas · read-only</span></div>
+  <div class="name"><strong>${escapeHtml(input.title)}</strong><span>${input.live ? 'Shared board · live' : `Exported ${escapeHtml(date)} from PMX Canvas`} · read-only</span></div>
   <div class="tools">
     <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
     <button type="button" data-zoom="fit" aria-label="Fit board">Fit</button>
     <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
   </div>
 </header>
-<main id="stage" aria-label="Board"><div id="world"><svg id="edges" aria-hidden="true"></svg></div></main>
+<main id="stage" aria-label="Board"${input.live ? ' data-live' : ''}><div id="world"><svg id="edges" aria-hidden="true"></svg></div></main>
 <div id="overlay" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><header><strong id="overlay-title"></strong><button type="button" id="overlay-close" aria-label="Close">×</button></header><div id="overlay-body"></div></div></div>
 <script type="application/json" id="pmx-board">${scriptJson(input.board)}</script>
 <script type="application/json" id="pmx-assets">${scriptJson(input.assets)}</script>
@@ -724,7 +749,15 @@ for (const edge of board.edges) {
     svg.appendChild(t);
   }
 }
-const apply = () => { world.style.transform = 'matrix(' + view.scale + ',0,0,' + view.scale + ',' + view.x + ',' + view.y + ')'; };
+for(const a of board.annotations || []) {
+  if(!a.points.length)continue;
+  const mark=document.createElementNS(NS,a.type==='text'?'text':'polyline');
+  if(a.type==='text'){mark.textContent=a.text;mark.setAttribute('x',a.points[0].x);mark.setAttribute('y',a.points[0].y);mark.style.fill=a.color;mark.style.textAnchor='start';}
+  else {mark.setAttribute('points',a.points.map(p=>p.x+','+p.y).join(' '));mark.setAttribute('stroke',a.color);mark.setAttribute('stroke-width',a.width);mark.setAttribute('fill','none');}
+  svg.append(mark);
+}
+const live=stage.hasAttribute('data-live');
+const apply = () => { world.style.transform = 'matrix(' + view.scale + ',0,0,' + view.scale + ',' + view.x + ',' + view.y + ')'; if(live)parent.postMessage({camera:view},'*'); };
 const fit = () => {
   if (!board.cards.length) return apply();
   const minX = Math.min(...board.cards.map((c) => c.x)), minY = Math.min(...board.cards.map((c) => c.y));
@@ -785,5 +818,6 @@ function expand(card) {
 document.getElementById('overlay-close').addEventListener('click', close);
 overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-fit();
+const camera=live && new URLSearchParams(location.hash.slice(1)).get('camera')?.split(',').map(Number);
+if(camera && camera.length===3 && camera.every(Number.isFinite) && camera[2]>0){[view.x,view.y,view.scale]=camera;apply();}else fit();
 })();`;

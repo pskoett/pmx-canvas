@@ -7,6 +7,8 @@ import { startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js'
 import { boxAuth, type OwnerConfig } from './auth.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
+import { sharedBoard } from './shared-board.js';
+import { sharedHttp, sharedShell, viewerScript } from './shared-http.js';
 import { writerStore } from './writers.js';
 
 const readRoutes = new Set([
@@ -109,14 +111,35 @@ export function boxGate(
     };
     if (path === '/mcp') {
       const writer = writers.identify(req.headers.get('authorization'));
-      return writer
-        ? onBoard(url.searchParams.get('board'), () => hostedMcp(req, writer))
-        : new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
+      if (!writer)
+        return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
+      const board = url.searchParams.get('board');
+      if (writer.sponsor !== config.owner) {
+        if (!board || !grants.permission(writer.sponsor, board)) return new Response('Access denied', { status: 403 });
+        return hostedMcp(req, writer.name, sharedBoard(writer.sponsor, config.owner, grants, board));
+      }
+      return onBoard(board, () => hostedMcp(req, writer.name));
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
-    // No guest reaches an unprojected read (including bytes, streams or derivatives).
-    if (principal !== config.owner) return new Response('Guest viewing is not enabled.', { status: 403 });
+    if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
+      if (req.method === 'GET' && path === '/shared/view.js') return viewerScript();
+      if (req.method === 'GET' && (path === '/canvas/global.css' || /^\/canvas\/[\w/-]+\.woff2$/.test(path)))
+        return serve();
+      const id = url.searchParams.get('board');
+      if (!id) return new Response('Board unavailable.', { status: 403 });
+      const view = sharedBoard(principal, config.owner, grants, id);
+      try {
+        view.requireBoard();
+        if (req.method === 'GET' && ['/', '/shared', '/workbench'].includes(path))
+          return sharedShell(canvasState.theme);
+        return await sharedHttp(req, view, id, config.origin, async () => (await auth(req)) === principal);
+      } catch (error) {
+        if (error instanceof OperationError)
+          return new Response(error.message, { status: error.status, headers: { 'Cache-Control': 'no-store' } });
+        throw error;
+      }
+    }
     const board = req.headers.get('x-pmx-board');
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (path === '/api/canvas/boards') {

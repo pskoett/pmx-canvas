@@ -7,9 +7,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
+import { boardNotes } from '../../hosted/board-notes.js';
 import { writerStore } from '../../hosted/writers.js';
 import { canvasState } from '../../src/server/canvas-state.js';
-import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
+import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 
 test('owner uploads and pins; a named MCP writer reads bytes and edits; restart retains both and revocation', async () => {
   // A prior SDK test can leave a local workbench initialized without a listening server.
@@ -49,9 +50,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
   });
   const writers = writerStore(directory);
   const grants = boardGrants(directory);
-  const token = writers.issue('research'),
-    other = writers.issue('editing');
+  const token = writers.issue('research', config.owner),
+    other = writers.issue('editing', config.owner);
   const start = () => startBoxCanvasServer(directory, 0, boxGate(config, writers, grants, amp.url.origin))!;
+  initializeLocalWorkbench(); // A prior SDK user may have initialized the local event projection without listening.
   let base = start(),
     cookie = '',
     viewedBoard = '',
@@ -110,6 +112,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     const second = (await (await post('/api/canvas/boards', { name: 'Second board' })).json()).board.id;
     sub = 'verified-guest';
     grants.set(sub, `board:${boardId}`, 'comment');
+    const agent = writers.issue('guest-agent', sub);
+    expect((await request(`/mcp?board=${second}`, { headers: { authorization: `Bearer ${agent}` } })).status).toBe(403);
     expect((await login(second)).status).toBe(403);
     const guest = await login(boardId);
     expect(guest.status).toBe(303);
@@ -122,7 +126,36 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     for (const path of ['/', '/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll', '/api/workbench/events'])
       expect((await request(path)).status).toBe(403);
     expect((await post('/api/canvas/node', { type: 'markdown', content: 'Not allowed' })).status).toBe(403);
+    const shared = (path: string) => `/shared/${path}?board=${boardId}`;
+    const guestClient = new Client({ name: 'guest-test', version: '1' });
+    await guestClient.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
+        requestInit: { headers: { authorization: `Bearer ${agent}` } },
+      }),
+    );
+    expect((await guestClient.listTools()).tools.map((t) => t.name).sort()).toEqual([
+      'canvas_comment',
+      'canvas_get_layout',
+    ]);
+    expect((await request(`/?board=${boardId}`)).status).toBe(200);
+    const sharedComment = { body: 'Shared feedback', requestId: crypto.randomUUID() };
+    expect((await post(shared('comment'), sharedComment)).status).toBe(200);
+    expect((await post(shared('comment'), sharedComment)).status).toBe(200);
+    expect(JSON.stringify(await (await request(shared('snapshot'))).json())).not.toContain('Second board');
+    expect((await request(`/shared/export?board=${second}`)).status).toBe(403);
+    grants.set(sub, `board:${boardId}`, 'read');
+    expect((await post(shared('comment'), { ...sharedComment, requestId: crypto.randomUUID() })).status).toBe(403);
+    expect(await (await request(shared('export'))).text()).toContain('Shared feedback');
+    const stream = (await request(shared('events'))).body!.getReader();
+    expect(new TextDecoder().decode((await stream.read()).value)).toContain('Shared feedback');
+    const waiting = request(`${shared('poll')}&since=stale`);
     grants.revoke(sub, `board:${boardId}`);
+    expect((await waiting).status).toBe(403);
+    expect((await stream.read()).done).toBe(true);
+    expect((await request(`/mcp?board=${boardId}`, { headers: { authorization: `Bearer ${agent}` } })).status).toBe(
+      403,
+    );
+    await guestClient.close();
     expect((await login(boardId)).status).toBe(403);
     expect((await request('/api/canvas/state')).status).toBe(403);
     cookie = ownerCookie;
@@ -185,6 +218,34 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     const layout = await (await request('/api/canvas/state')).json();
     const note = layout.nodes.find((n: { data: { title: string } }) => n.data.title === args.title);
     expect(note.createdBy).toMatchObject({ actor: 'agent', agentId: 'research' });
+    const guestCookie = guest.headers
+      .getSetCookie()
+      .find((s) => s.startsWith('__Host-pmx-session='))!
+      .split(';')[0]!;
+    grants.set('verified-guest', `board:${boardId}`, 'read');
+    const asGuest = (path: string) => request(path, { headers: { cookie: guestCookie } });
+    canvasState.withBoard(boardId, () =>
+      canvasState.addNode({
+        ...note,
+        type: 'status',
+        id: 'foreign-task',
+        data: {
+          title: 'Private linked task',
+          detail: 'Private task detail',
+          workItemId: 'foreign-id',
+          workItemBoardId: second,
+        },
+      }),
+    );
+    const publicBoard = await (await asGuest(shared('snapshot'))).json();
+    expect(publicBoard.board.nodes.find((n: { id: string }) => n.id === 'foreign-task')).toMatchObject({
+      title: 'Locked board',
+      content: '',
+    });
+    expect(JSON.stringify(publicBoard)).not.toContain('Private task detail');
+    expect(await (await asGuest(shared('snapshot'))).text()).toContain('First revision');
+    expect(await (await asGuest(`${shared('bytes')}&id=${attachment.id}`)).text()).toBe('original upload');
+    expect(await (await asGuest(shared('brief'))).text()).not.toContain(nodeId);
     expect(
       (
         await client.callTool({
@@ -193,8 +254,41 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         })
       ).isError,
     ).not.toBe(true);
+    expect(await (await asGuest(`${shared('search')}&q=second%20revision`)).text()).toContain(note.id);
+    expect(await (await asGuest(shared('export'))).text()).toContain('Second revision');
     const snapshotFile = join(directory, 'before-revocation.db');
+    const notes = boardNotes(canvasState.databasePath!);
+    try {
+      const ownerLayout = await (await request('/api/canvas/state')).json();
+      const comment = notes.append(boardId, 'guest', null, null, 'Please review', 'request-1');
+      notes.append(boardId, config.owner, null, comment.id, 'Reviewed', 'request-2');
+      expect(notes.append(boardId, 'guest', null, null, 'Please review', 'request-1')).toEqual(comment);
+      expect(() => notes.append(second, 'guest', null, comment.id, 'Wrong board', 'request-3')).toThrow();
+      notes.pin('guest', boardId, null, true);
+      notes.pin('guest', boardId, note.id, true);
+      expect(notes.pins('guest', boardId)).toEqual({ boardPinned: true, nodeIds: [note.id] });
+      expect(notes.pins('other-guest', boardId)).toEqual({ boardPinned: false, nodeIds: [] });
+      const staleCard = ownerLayout.nodes.find((n: { id: string }) => n.id === note.id);
+      const saved = await post('/api/canvas/update', {
+        expectedBoardId: boardId,
+        updates: [{ id: note.id, position: { x: staleCard.position.x + 20, y: 90 } }],
+      });
+      expect(await saved.json()).toMatchObject({ ok: true, applied: 1, skipped: 0 });
+    } finally {
+      notes.close();
+    }
     canvasState.backupDatabaseTo(snapshotFile);
+    const copiedNotes = boardNotes(snapshotFile);
+    try {
+      expect(copiedNotes.comments(boardId).map(({ body }) => body)).toEqual([
+        'Shared feedback',
+        'Please review',
+        'Reviewed',
+      ]);
+      expect(copiedNotes.pins('guest', boardId).boardPinned).toBe(true);
+    } finally {
+      copiedNotes.close();
+    }
     writers.revoke('research');
     await expect(client.listTools()).rejects.toThrow();
     stopCanvasServer();
@@ -205,6 +299,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
     expect((await request('/mcp', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
     expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(400);
+    expect((await request(`/api/canvas/node/${nodeId}`, { method: 'DELETE' })).ok).toBe(true);
+    expect((await asGuest(`${shared('bytes')}&id=${attachment.id}`)).status).toBe(404);
     stopCanvasServer();
     const restored = join(directory, 'restored');
     mkdirSync(join(restored, '.pmx-canvas'), { recursive: true });
@@ -221,7 +317,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       try {
         await replacement.connect(
           new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
-            requestInit: { headers: { authorization: `Bearer ${fresh.issue('research')}` } },
+            requestInit: { headers: { authorization: `Bearer ${fresh.issue('research', config.owner)}` } },
           }),
         );
         expect(JSON.stringify(await replacement.readResource({ uri: 'canvas://pinned-context' }))).toContain(nodeId);

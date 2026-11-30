@@ -43,7 +43,7 @@ export function boardGrants(directory: string) {
         .get(subject, `board:${boardId}`);
       return row ? (levels[row.rank - 1] ?? null) : null;
     },
-    close: () => db.close(),
+    close: () => db.close(true),
   };
 }
 

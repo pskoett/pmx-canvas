@@ -7,12 +7,19 @@ const digest = (token: string) => createHash('sha256').update(token).digest('hex
 export function writerStore(directory: string) {
   const db = new Database(join(directory, 'writers.sqlite'), { create: true });
   db.exec('CREATE TABLE IF NOT EXISTS writers (name TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE)');
+  if (!db.query("SELECT 1 FROM pragma_table_info('writers') WHERE name='sponsor'").get())
+    db.exec('ALTER TABLE writers ADD COLUMN sponsor TEXT');
   return {
-    issue(name: string) {
+    issue(name: string, sponsor: string) {
       if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name))
         throw new Error('Use a lowercase writer name (1-63 letters, digits or hyphens).');
+      if (!sponsor.trim()) throw new Error('Expected a named Amp subject.');
       const token = randomBytes(32).toString('base64url');
-      if (!db.query('INSERT OR IGNORE INTO writers VALUES (?, ?)').run(name, digest(token)).changes)
+      if (
+        !db
+          .query('INSERT OR IGNORE INTO writers (name, digest, sponsor) VALUES (?, ?, ?)')
+          .run(name, digest(token), sponsor).changes
+      )
         throw new Error('Writer exists. Revoke it before reissuing.');
       return token;
     },
@@ -20,7 +27,11 @@ export function writerStore(directory: string) {
     identify(header: string | null) {
       const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header ?? '')?.[1];
       return token
-        ? db.query<{ name: string }, [string]>('SELECT name FROM writers WHERE digest = ?').get(digest(token))?.name
+        ? db
+            .query<{ name: string; sponsor: string }, [string]>(
+              'SELECT name, sponsor FROM writers WHERE digest = ? AND sponsor IS NOT NULL',
+            )
+            .get(digest(token))
         : undefined;
     },
     close: () => db.close(true),
@@ -28,13 +39,13 @@ export function writerStore(directory: string) {
 }
 
 if (import.meta.main) {
-  const [action, name] = process.argv.slice(2);
+  const [action, name, sponsor] = process.argv.slice(2);
   const directory = process.env.AMP_DEPLOYMENT_DATA_DIRECTORY;
-  if (!directory || !name || !['issue', 'revoke'].includes(action))
-    throw new Error('Usage in deployment: writers.ts issue|revoke <writer-name>');
+  if (!directory || !name || !['issue', 'revoke'].includes(action) || (action === 'issue' && !sponsor))
+    throw new Error('Usage in deployment: writers.ts issue <writer-name> <Amp-subject> | revoke <writer-name>');
   const writers = writerStore(directory);
   try {
-    if (action === 'issue') console.log(writers.issue(name));
+    if (action === 'issue') console.log(writers.issue(name, sponsor!));
     else writers.revoke(name);
   } finally {
     writers.close();

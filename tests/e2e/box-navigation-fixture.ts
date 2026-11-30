@@ -11,7 +11,7 @@ import { executeOperation } from '../../src/server/operations/index.js';
 const directory = process.argv[2]!;
 const { privateKey, publicKey } = await generateKeyPair('RS256');
 const key = { ...(await exportJWK(publicKey)), kid: 'fixture', alg: 'RS256' };
-const codes = new Map<string, string>();
+const codes = new Map<string, { nonce: string; subject: string }>();
 const issuer = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -20,20 +20,23 @@ const issuer = Bun.serve({
     if (url.pathname === '/oauth2/jwks') return Response.json({ keys: [key] });
     if (url.pathname === '/oauth2/authorize') {
       const code = crypto.randomUUID();
-      codes.set(code, url.searchParams.get('nonce')!);
+      codes.set(code, {
+        nonce: url.searchParams.get('nonce')!,
+        subject: new Bun.CookieMap(req.headers.get('cookie') ?? '').get('fixture-subject') ?? 'owner',
+      });
       const callback = new URL('/auth/callback', origin);
       callback.search = new URLSearchParams({ code, state: url.searchParams.get('state')! }).toString();
       return Response.redirect(callback);
     }
     if (req.method !== 'POST' || url.pathname !== '/oauth2/token') return new Response(null, { status: 404 });
     const code = String((await req.formData()).get('code'));
-    const nonce = codes.get(code);
-    if (!nonce) return new Response(null, { status: 403 });
+    const tx = codes.get(code);
+    if (!tx) return new Response(null, { status: 403 });
     codes.delete(code);
     return Response.json({
-      id_token: await new SignJWT({ nonce })
+      id_token: await new SignJWT({ nonce: tx.nonce })
         .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
-        .setSubject('owner')
+        .setSubject(tx.subject)
         .setAudience('fixture')
         .setIssuer(issuer.url.origin)
         .setExpirationTime('5m')
@@ -64,11 +67,47 @@ for (const name of ['Research', 'Review']) {
     type: 'markdown',
     title: `${name} note`,
     content: `Reading ${name}`,
+    width: 300,
+    height: 160,
     x: 100,
     y: 100,
   });
   boards.push(board.id);
 }
+grants.set('Alex', `board:${boards[0]}`, 'comment');
+grants.set('Robin', `board:${boards[0]}`, 'read');
+await executeOperation('node.add', {
+  targetBoardId: boards[0],
+  type: 'board',
+  title: 'Review',
+  data: { boardId: boards[1] },
+  width: 280,
+  height: 160,
+  x: 600,
+  y: 100,
+});
+canvasState.withBoard(boards[0]!, () => {
+  canvasState.addNode({
+    id: 'reference-card',
+    type: 'webpage',
+    position: { x: 100, y: 340 },
+    size: { width: 385, height: 145 },
+    zIndex: 0,
+    collapsed: false,
+    pinned: false,
+    data: { title: 'Reference', url: 'https://example.org', description: 'Reading list for the review' },
+  });
+  canvasState.addAnnotation({
+    id: 'annotation',
+    type: 'text',
+    text: 'Research sources',
+    points: [{ x: 100, y: 80 }],
+    bounds: { x: 100, y: 60, width: 125, height: 24 },
+    width: 2,
+    color: '#a9b9ca',
+    createdAt: new Date().toISOString(),
+  });
+});
 console.log(JSON.stringify({ origin, boards }));
 process.on('SIGTERM', () => {
   stopCanvasServer();
