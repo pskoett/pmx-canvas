@@ -1,9 +1,9 @@
-import { canvasState, type CanvasEdge, type CanvasNodeState, type CanvasNodeUpdate, type CanvasSnapshot } from './canvas-state.js';
+export { emitCanvasLayoutUpdate, setCanvasLayoutUpdateEmitter } from './canvas-layout-events.js';
+import { canvasState } from './canvas-state.js';
+import { type CanvasEdge, type CanvasNodeState, type CanvasNodeUpdate, type CanvasSnapshot } from './canvas-types.js';
 import { type GraphNodeInput, type JsonRenderNodeInput, type JsonRenderSpec } from '../json-render/server.js';
 export type CanvasArrangeMode = 'grid' | 'column' | 'flow';
 export type CanvasPinMode = 'set' | 'add' | 'remove';
-export declare function setCanvasLayoutUpdateEmitter(emitter: (() => void) | null): void;
-export declare function emitCanvasLayoutUpdate(): void;
 export interface CanvasFitViewOptions {
     width?: number;
     height?: number;
@@ -111,13 +111,6 @@ interface CanvasNodeLookupInput {
 export declare function hasStructuredNodeUpdateFields(input: Record<string, unknown>): boolean;
 export declare function buildStructuredNodeUpdate(node: CanvasNodeState, input: CanvasStructuredNodeUpdateInput): {
     data: Record<string, unknown>;
-};
-export declare function buildJsonRenderNodeUpdate(node: CanvasNodeState, input: {
-    title?: string;
-    spec: unknown;
-}): {
-    data: Record<string, unknown>;
-    spec: JsonRenderSpec;
 };
 export declare function buildGraphNodeUpdate(node: CanvasNodeState, input: CanvasGraphNodeUpdateInput): {
     data: Record<string, unknown>;
@@ -336,4 +329,3 @@ export declare function getClientViewportSize(): {
     height: number;
 } | null;
 export declare function fitCanvasView(options?: CanvasFitViewOptions): CanvasFitViewResult;
-export {};

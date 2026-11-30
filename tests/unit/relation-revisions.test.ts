@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { withCurrentActor } from '../../src/server/attribution.ts';
 import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
 import { contextReadFromPayload, pinnedBoardReads } from '../../src/server/context-reads.ts';
@@ -830,7 +830,7 @@ describe('connection changes are tracked apart from text', () => {
 
   test('saved wiki bindings invalidate both endpoints on changes, replay and target disappearance', async () => {
     await twoCards();
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     const source = canvasState.activeBoardId as string;
     const { board } = (await executeOperation('board.create', { name: 'Wiki target' })) as { board: { id: string } };
     await executeOperation('board.open', { id: board.id });
@@ -1036,7 +1036,7 @@ describe('connection changes are tracked apart from text', () => {
 
   test('undoing a node or style change never rolls a links revision or stamp back', async () => {
     await twoCards();
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     canvasState.addEdge({ id: 'e1', from: 'plan', to: 'risk', type: 'relation' });
     canvasState.updateNode('plan', { position: { x: 40, y: 40 } });
     canvasState.updateEdge('e1', { style: 'dashed' });
@@ -1115,7 +1115,7 @@ describe('connection changes are tracked apart from text', () => {
 
   test('a link keeps its author until a person changes it; undo restores it as it was (LinkAuthorship.dc.html)', async () => {
     await twoCards();
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     canvasState.addEdge({ id: 'e1', from: 'plan', to: 'risk', type: 'relation', label: 'supports' });
     const drawn = edge('e1');
     expect(drawn?.changedBy?.actor).toBe('agent');
@@ -1159,7 +1159,7 @@ describe('connection changes are tracked apart from text', () => {
 
   test('undoing a snapshot restore brings a link back with its author, not as the undoer’s', async () => {
     await twoCards();
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     await executeOperation('snapshot.save', { name: 'before the link' });
     canvasState.addEdge({ id: 'e1', from: 'plan', to: 'risk', type: 'relation', label: 'supports' });
     const drawn = edge('e1');

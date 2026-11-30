@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { sweepExpiredGates, startGateTtlSweeper, stopGateTtlSweeper } from '../../src/server/ax-gate-ttl.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
@@ -92,7 +92,7 @@ describe('approval gate TTL', () => {
   });
 
   test("an auto-hold is not the human's edit: it adds no undo history", () => {
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     canvasState.requestApproval({ title: 'Deploy?', ttlMs: 1_000 }, { source: 'mcp' });
     const before = mutationHistory.getSummaries().length;
     expect(sweepExpiredGates(Date.now() + 2_000)).toHaveLength(1);

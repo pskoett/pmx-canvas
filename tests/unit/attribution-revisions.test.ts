@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { currentActor, setCurrentActor, withCurrentActor } from '../../src/server/attribution.ts';
 import { executeOperation } from '../../src/server/operations/registry.ts';
@@ -87,7 +87,7 @@ describe('bounded attribution and content revisions', () => {
   });
 
   test('ordinary undo, clear, and restoring an old snapshot never hide a delta', () => {
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     canvasState.addNode(makeNode({ id: 'stable', type: 'markdown', data: { content: 'original' } }));
     const snapshot = canvasState.saveSnapshot('old')!;
     canvasState.updateNode('stable', { data: { content: 'new' } });
@@ -107,7 +107,7 @@ describe('bounded attribution and content revisions', () => {
   });
 
   test('restore and undo allocate fresh revisions and preserve creator provenance', () => {
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     setCurrentActor({ actor: 'agent', source: 'sdk', agentId: 'creator' });
     canvasState.addNode(makeNode({ id: 'card', type: 'markdown', data: { title: 'v1' } }));
     const creator = canvasState.getNode('card')!.createdBy;
@@ -123,7 +123,7 @@ describe('bounded attribution and content revisions', () => {
   });
 
   test('group membership changes and their one-step undo stamp semantic revisions', () => {
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     canvasState.addNode(makeNode({ id: 'group', type: 'group', data: { title: 'Group', children: [] } }));
     canvasState.addNode(makeNode({ id: 'child', type: 'markdown' }));
 
@@ -145,7 +145,7 @@ describe('bounded attribution and content revisions', () => {
   });
 
   test('release and group dissolution stamp every changed membership on apply and undo', () => {
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     canvasState.addNode(makeNode({ id: 'group', type: 'group', data: { title: 'Group', children: [] } }));
     canvasState.addNode(makeNode({ id: 'child', type: 'markdown' }));
     canvasState.groupNodes('group', ['child'], { preservePositions: true });

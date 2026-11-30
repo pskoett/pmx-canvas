@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { loadStateFromDB } from '../../src/server/canvas-db.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { AX_TIMELINE_RETENTION } from '../../src/server/ax-state.ts';
@@ -82,6 +82,38 @@ describe('canvas state manager', () => {
     }
   });
 
+  for (const channel of ['mutation', 'work item'] as const) {
+    test.each([
+      ['first', 'second'],
+      ['second', 'first'],
+    ])('%s then %s: independent ' + channel + ' subscribers', (first, second) => {
+      const calls: string[] = [];
+      const listen = (name: string) =>
+        channel === 'mutation'
+          ? canvasState.onMutation(() => calls.push(name))
+          : canvasState.onWorkItemsChanged(() => calls.push(name));
+      const notify = (id: string) =>
+        channel === 'mutation'
+          ? canvasState.addNode(makeNode({ id, type: 'markdown' }))
+          : canvasState.addWorkItem({ title: id });
+      const offFirst = listen(first),
+        offSecond = listen(second);
+      try {
+        notify('both');
+        expect(calls.splice(0)).toEqual([first, second]);
+        offFirst();
+        notify('one');
+        expect(calls.splice(0)).toEqual([second]);
+        offSecond();
+        notify('none');
+        expect(calls).toEqual([]);
+      } finally {
+        offFirst();
+        offSecond();
+      }
+    });
+  }
+
   test('workspace settings refuse writes without a database', () => {
     canvasState.close();
     expect(() => canvasState.updateWorkspaceSettings({ agentSessions: true })).toThrow('workspace database');
@@ -102,14 +134,16 @@ describe('canvas state manager', () => {
   });
 
   test('undo of a delete restores the node as it was at delete time, not as created', () => {
-    canvasState.onMutation((info) => {
-      mutationHistory.record({
-        description: info.description,
-        operationType: info.operationType,
-        forward: info.forward,
-        inverse: info.inverse,
-      });
-    });
+    onTestFinished(
+      canvasState.onMutation((info) => {
+        mutationHistory.record({
+          description: info.description,
+          operationType: info.operationType,
+          forward: info.forward,
+          inverse: info.inverse,
+        });
+      }),
+    );
     canvasState.addNode(makeNode({ id: 'ctx-undo', type: 'context', collapsed: true }));
     expect(canvasState.getNode('ctx-undo')?.collapsed).toBe(true);
     canvasState.updateNode('ctx-undo', { collapsed: false, position: { x: 640, y: 80 } });
@@ -280,14 +314,16 @@ describe('canvas state manager', () => {
   });
 
   test('records annotation removal for undo and redo', () => {
-    canvasState.onMutation((info) => {
-      mutationHistory.record({
-        description: info.description,
-        operationType: info.operationType,
-        forward: info.forward,
-        inverse: info.inverse,
-      });
-    });
+    onTestFinished(
+      canvasState.onMutation((info) => {
+        mutationHistory.record({
+          description: info.description,
+          operationType: info.operationType,
+          forward: info.forward,
+          inverse: info.inverse,
+        });
+      }),
+    );
     canvasState.addAnnotation({
       id: 'ann-history',
       type: 'freehand',

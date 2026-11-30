@@ -1,4 +1,4 @@
-import type { CanvasNodeState, CanvasNodeUpdate } from './canvas-state.js';
+import type { CanvasNodeState, CanvasNodeUpdate } from './canvas-types.js';
 /** Flat fields take precedence over nested aliases; absent axes remain absent. */
 export declare function resolveCreateGeometry(body: Record<string, unknown>): {
     x: number | undefined;

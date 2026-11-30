@@ -25,7 +25,7 @@ import type {
   CanvasSnapshot,
   CanvasSnapshotListOptions,
   ViewportState,
-} from './canvas-state.js';
+} from './canvas-types.js';
 import {
   createEmptyAxState,
   normalizeAxState,

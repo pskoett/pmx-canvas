@@ -4,7 +4,7 @@
  * `buildWorkboardSpec` is the pure spec builder (status columns of work-item
  * cards); `renderWorkboard` is the operation core (create-or-rebuild the
  * single `data.workboard === true` json-render node); `refreshWorkboardNodes`
- * is the live-refresh hook this module registers on `canvasState` so every
+ * is the state-owned live refresh so every
  * addWorkItem/updateWorkItem rebuilds the board from the fresh work-item list
  * through the SAME spec/update path the operation uses.
  *
@@ -13,6 +13,9 @@
  */
 import type { JsonRenderSpec } from '../json-render/server.js';
 import type { PmxAxWorkItem } from './ax-state.js';
+import type { createCanvasJsonRenderNode } from './canvas-operations.js';
+import type { canvasState } from './canvas-state.js';
+type WorkboardState = Pick<typeof canvasState, 'getLayout' | 'getWorkItems' | 'updateNode' | 'withSuppressedRecording'>;
 export declare const WORKBOARD_NODE_TITLE = "Work Board";
 export declare const WORKBOARD_NODE_SIZE: {
     width: number;
@@ -29,7 +32,7 @@ export declare function buildWorkboardSpec(workItems: PmxAxWorkItem[]): JsonRend
  * Operation core for `render.workboard`: rebuild the existing workboard node
  * in place, or create one (tagged `data.workboard: true`) when none exists.
  */
-export declare function renderWorkboard(input?: {
+export declare function renderWorkboard(canvasState: WorkboardState, createNode: typeof createCanvasJsonRenderNode, input: {
     x?: number;
     y?: number;
 }): {
@@ -40,7 +43,7 @@ export declare function renderWorkboard(input?: {
 };
 /**
  * Live refresh: rebuild every workboard node's spec from the current work-item
- * list. Registered below as the canvasState work-item change listener. Node
- * updates never touch work items, so this cannot recurse.
+ * list. Node updates never touch work items, so this cannot recurse.
  */
-export declare function refreshWorkboardNodes(): void;
+export declare function refreshWorkboardNodes(canvasState: WorkboardState): void;
+export {};

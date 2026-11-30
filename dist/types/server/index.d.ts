@@ -594,8 +594,8 @@ export declare class PmxCanvas extends EventEmitter {
         count: number;
         nodeIds: string[];
     };
-    listSnapshots(options?: Parameters<typeof listCanvasSnapshots>[0]): import("./canvas-state.js").CanvasSnapshot[];
-    saveSnapshot(name: string): import("./canvas-state.js").CanvasSnapshot | null;
+    listSnapshots(options?: Parameters<typeof listCanvasSnapshots>[0]): import("./canvas-types.js").CanvasSnapshot[];
+    saveSnapshot(name: string): import("./canvas-types.js").CanvasSnapshot | null;
     restoreSnapshot(id: string): Promise<{
         ok: boolean;
     }>;

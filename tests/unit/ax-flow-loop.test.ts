@@ -6,7 +6,7 @@
  * bounded loop in `ax-flow-loop.ts`: one advance per completion, the run cap,
  * Stop, and re-entrancy (the loop's own writes re-enter the same listener).
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { DEFAULT_NODE_AX_CAPABILITIES } from '../../src/server/ax-interaction.ts';
 import type { PmxAxWorkItemStatus } from '../../src/server/ax-state.ts';
 import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
@@ -326,13 +326,8 @@ describe('bounded flow loop', () => {
   });
 
   test('loop bookkeeping stays out of undo history', async () => {
-    // Differential, deliberately: `canvasState.onMutation` is a SINGLE slot that
-    // `server.ts` claims whenever a server starts, so whether completing a step
-    // records history at all depends on which test files ran first. Asserting an
-    // absolute "zero new entries" passed this file in isolation and failed in the
-    // full suite. What we actually care about is that the LOOP'S OWN writes add
-    // nothing — so complete a step with the loop disarmed, then armed, and
-    // require the two deltas to match.
+    // Observe actual history in both cases: the loop's derived writes must not add entries.
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     const idle = await materialize(THREE_STEPS, { enabled: true, maxRuns: 5 });
     const beforeIdle = mutationHistory.getSummaries().length;
     setStatus(idle.steps[0].workItemId, 'done');

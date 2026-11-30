@@ -19,15 +19,19 @@
  */
 import { AX_FLOW_LOOP_HARD_CAP, readAxFlow, type AxFlowLoopState, type AxFlowStamp } from '../shared/ax-flow.js';
 import type { PmxAxWorkItem } from './ax-state.js';
-import { emitCanvasLayoutUpdate } from './canvas-operations.js';
-import { canvasState, type CanvasNodeState } from './canvas-state.js';
-import { refreshWorkboardNodes } from './workboard.js';
+import { emitCanvasLayoutUpdate } from './canvas-layout-events.js';
+import type { canvasState, CanvasNodeState } from './canvas-state.js';
+
+type FlowState = Pick<
+  typeof canvasState,
+  'getLayout' | 'getWorkItems' | 'updateNode' | 'getNode' | 'updateWorkItem' | 'withSuppressedRecording'
+>;
 
 /** Re-entrancy guard: true while an advance pass is writing. */
 let advancing = false;
 
 /** Persist a new loop state on the anchor node (durable: this is what Stop writes). */
-function writeLoopState(node: CanvasNodeState, flow: AxFlowStamp, loop: AxFlowLoopState): void {
+function writeLoopState(canvasState: FlowState, node: CanvasNodeState, flow: AxFlowStamp, loop: AxFlowLoopState): void {
   const current = canvasState.getNode(node.id);
   if (!current) return;
   canvasState.updateNode(node.id, { data: { ...current.data, axFlow: { ...flow, loop } } });
@@ -37,12 +41,17 @@ function writeLoopState(node: CanvasNodeState, flow: AxFlowStamp, loop: AxFlowLo
  * Advance one flow by at most one step (or one run boundary). Returns true when
  * anything changed, so the caller knows whether to broadcast a layout update.
  */
-function advanceFlow(node: CanvasNodeState, flow: AxFlowStamp, byId: Map<string, PmxAxWorkItem>): boolean {
+function advanceFlow(
+  canvasState: FlowState,
+  node: CanvasNodeState,
+  flow: AxFlowStamp,
+  byId: Map<string, PmxAxWorkItem>,
+): boolean {
   const items = flow.steps.map((step) => byId.get(step.workItemId));
   if (items.some((item) => !item)) {
     // The flow was partially dismantled (work items cleared/deleted). Stop rather
     // than keep a loop armed against state it can no longer drive.
-    writeLoopState(node, flow, { ...flow.loop, running: false });
+    writeLoopState(canvasState, node, flow, { ...flow.loop, running: false });
     return true;
   }
   const statuses = items as PmxAxWorkItem[];
@@ -63,12 +72,12 @@ function advanceFlow(node: CanvasNodeState, flow: AxFlowStamp, byId: Map<string,
   const run = flow.loop.run + 1;
   if (run >= maxRuns) {
     // The cap is reached WITH this run recorded: no run `maxRuns + 1` is opened.
-    writeLoopState(node, flow, { running: false, run, maxRuns });
+    writeLoopState(canvasState, node, flow, { running: false, run, maxRuns });
     return true;
   }
   // Write the counter before re-opening the steps, so a crash mid-pass can never
   // replay a run for free.
-  writeLoopState(node, flow, { running: true, run, maxRuns });
+  writeLoopState(canvasState, node, flow, { running: true, run, maxRuns });
   for (const step of flow.steps) {
     canvasState.updateWorkItem(step.workItemId, { status: 'todo' }, { source: 'system' });
   }
@@ -80,7 +89,7 @@ function advanceFlow(node: CanvasNodeState, flow: AxFlowStamp, byId: Map<string,
  * Advance every running flow loop on the canvas. Safe to call on any work-item
  * change: flows that are not running, not ready, or already advanced are no-ops.
  */
-export function advanceAxFlowLoops(): void {
+export function advanceAxFlowLoops(canvasState: FlowState): void {
   if (advancing) return;
   advancing = true;
   try {
@@ -95,7 +104,7 @@ export function advanceAxFlowLoops(): void {
     // and must not fill undo history — same contract as the live workboard.
     canvasState.withSuppressedRecording(() => {
       for (const { node, flow } of anchors) {
-        if (advanceFlow(node, flow, byId)) changed = true;
+        if (advanceFlow(canvasState, node, flow, byId)) changed = true;
       }
     });
     if (changed) emitCanvasLayoutUpdate();
@@ -103,18 +112,3 @@ export function advanceAxFlowLoops(): void {
     advancing = false;
   }
 }
-
-// canvasState exposes ONE work-item listener slot, so this module owns the
-// composition: the live workboard refresh first (unchanged behaviour), then the
-// flow advance. Importing workboard also guarantees ordering — its own
-// registration runs while this module is still evaluating, so this one wins.
-canvasState.setWorkItemsChangedListener(() => {
-  refreshWorkboardNodes();
-  advanceAxFlowLoops();
-  // Task title/detail changes also repaint explicitly presented live cards.
-  if (
-    canvasState.getLayout().nodes.some((node) => node.type === 'status' && typeof node.data.workItemId === 'string')
-  ) {
-    emitCanvasLayoutUpdate();
-  }
-});

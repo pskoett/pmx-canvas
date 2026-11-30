@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
@@ -75,7 +75,7 @@ describe('snapshot.restore-node', () => {
     await executeOperation('node.update', { id: 'smb', content: '[[Restore reference]] revised' });
     const binding = [{ ref: 'Restore reference', target: { boardId: r1.id } }];
     expect(card('smb').data.wikiLinks).toEqual(binding);
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     await executeOperation('snapshot.restore-node', { id: snapshot.id, nodeId: 'smb' }, human);
     expect(card('smb').data.wikiLinks).toEqual(binding);
     mutationHistory.undo();
@@ -106,7 +106,7 @@ describe('snapshot.restore-node', () => {
     const snapshotId = await editedSinceSnapshot();
     const revision = card('smb').contentRevision ?? 0;
     // A bare test has no server to attach the history recorder.
-    canvasState.onMutation((info) => mutationHistory.record(info));
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     await executeOperation('snapshot.restore-node', { id: snapshotId, nodeId: 'smb' }, human);
     expect(card('smb').data.content).toBe('Eight of twelve.');
     expect(card('smb').position).toEqual({ x: 500, y: 500 });

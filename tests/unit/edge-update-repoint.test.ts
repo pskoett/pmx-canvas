@@ -3,7 +3,7 @@
  * nodes repoint by patching `path` (edges/pins survive), and the roster gets
  * pump-health truth (pendingSteers + lastClaimAt — attached ≠ polling).
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentPresence } from '../../src/server/agent-presence.ts';
@@ -66,16 +66,18 @@ describe('edge.update', () => {
     const { edgeId } = await addPair();
     await expect(executeOperation('edge.update', { id: 'edge-nope', label: 'x' })).rejects.toThrow(/not found/i);
 
-    // Single-slot listener (architecture rule 8): wire history exactly like
+    // Wire history exactly like
     // the server does, only for this test's mutation.
-    canvasState.onMutation((info) => {
-      mutationHistory.record({
-        description: info.description,
-        operationType: info.operationType,
-        forward: info.forward,
-        inverse: info.inverse,
-      });
-    });
+    onTestFinished(
+      canvasState.onMutation((info) => {
+        mutationHistory.record({
+          description: info.description,
+          operationType: info.operationType,
+          forward: info.forward,
+          inverse: info.inverse,
+        });
+      }),
+    );
     await executeOperation('edge.update', { id: edgeId, label: 'second' });
     expect(mutationHistory.undo()?.operationType).toBe('updateEdge');
     expect(canvasState.getEdges().find((edge) => edge.id === edgeId)?.label).toBe('first');

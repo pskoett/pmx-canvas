@@ -1,4 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { emitCanvasLayoutUpdate } from './canvas-layout-events.js';
+import { buildJsonRenderNodeUpdate } from './json-render-update.js';
+export { emitCanvasLayoutUpdate, setCanvasLayoutUpdateEmitter } from './canvas-layout-events.js';
 import { createHash } from 'node:crypto';
 import { basename, resolve } from 'node:path';
 import { agentPresence } from './agent-presence.js';
@@ -6,14 +9,14 @@ import { withCurrentActor } from './attribution.js';
 import { createBoardLocal } from './board-local.js';
 import { recomputeCodeGraph } from './code-graph.js';
 import { diffLayouts } from './mutation-history.js';
+import { canvasState } from './canvas-state.js';
 import {
-  canvasState,
   defaultBoardName,
   type CanvasEdge,
   type CanvasNodeState,
   type CanvasNodeUpdate,
   type CanvasSnapshot,
-} from './canvas-state.js';
+} from './canvas-types.js';
 import { applyFileContentToNodeData, readFileNodeContent } from './file-content.js';
 import { rewatchAllFileNodes, unwatchFileForNode, watchFileForNode } from './file-watcher.js';
 import {
@@ -58,16 +61,6 @@ import {
 
 export type CanvasArrangeMode = 'grid' | 'column' | 'flow';
 export type CanvasPinMode = 'set' | 'add' | 'remove';
-
-let canvasLayoutUpdateEmitter: (() => void) | null = null;
-
-export function setCanvasLayoutUpdateEmitter(emitter: (() => void) | null): void {
-  canvasLayoutUpdateEmitter = emitter;
-}
-
-export function emitCanvasLayoutUpdate(): void {
-  canvasLayoutUpdateEmitter?.();
-}
 
 export interface CanvasFitViewOptions {
   width?: number;
@@ -396,31 +389,6 @@ function mergeGraphInput(source: Record<string, unknown>, fallback: GraphNodeInp
     ...((pickNumber(source, 'height') ?? fallback?.height) !== undefined
       ? { height: pickNumber(source, 'height') ?? fallback?.height }
       : {}),
-  };
-}
-
-export function buildJsonRenderNodeUpdate(
-  node: CanvasNodeState,
-  input: { title?: string; spec: unknown },
-): { data: Record<string, unknown>; spec: JsonRenderSpec } {
-  if (node.type !== 'json-render') throw new Error(`Node "${node.id}" is not a json-render node.`);
-  const spec = normalizeAndValidateJsonRenderSpec(input.spec);
-  const title = input.title?.trim() || pickString(node.data, 'title') || inferJsonRenderNodeTitle(spec);
-  // Bump specVersion so the viewer URL changes: the iframe src is keyed on
-  // nodeId + ?v=specVersion, and the viewer only reads the spec at document
-  // load. Without the bump the src is byte-identical after a content update,
-  // the iframe never reloads, and the node renders stale forever (the live
-  // workboard's refresh depends on this).
-  const prevVersion = typeof node.data.specVersion === 'number' ? node.data.specVersion : 0;
-  return {
-    spec,
-    data: {
-      ...node.data,
-      ...createJsonRenderNodeData(node.id, title, spec, {
-        viewerType: 'json-render',
-        specVersion: prevVersion + 1,
-      }),
-    },
   };
 }
 

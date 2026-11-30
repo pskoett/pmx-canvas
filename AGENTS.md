@@ -111,11 +111,7 @@ Before reporting or acting on a performance or evaluation result:
 
 7. **No HTTP server port assumptions.** Default port is 4313 but can be changed via `--port` or `PMX_WEB_CANVAS_PORT` for server startup; when both are unset the server also falls back to `PMX_CANVAS_PORT` (0.4.0), so one variable can point the client and server at the same port. Amp orbs: the portal-assigned `PORT` env is honored after those (only when `AMP_ORB` is set), so an orb service command needs no port flag. `PMX_CANVAS_PORT` otherwise remains the agent CLI's client-side default target port. The server tries fallback ports if the preferred one is taken. **`PMX_CANVAS_WORKSPACE_ROOT`** pins the workspace root for both the MCP same-workspace lookup and the daemon `startCanvasServer` binds, overriding the launch `cwd` — set it when a host spawns `--mcp` from an incidental dir (e.g. `~/.copilot`) so the canvas targets the real project. When the preferred port is held by a *different*-workspace daemon, the MCP server now attaches to it (inherits its workspace) instead of silently splitting to a fallback port; use `PMX_CANVAS_ALLOW_WORKSPACE_SPLIT=1` to force a separate canvas.
 
-8. **Mutation listeners are single-slot.** `canvasState.onMutation` and
-   `setWorkItemsChangedListener` hold exactly ONE callback each — registering a second consumer
-   silently displaces the first. `server.ts` claims `onMutation` whenever a server starts, so
-   whether a side effect fires depends on whether anything booted a server first. Fan out inside
-   the existing registration; never add a competing one.
+8. **Canvas listeners have independent subscriptions.** Register with `onMutation`, `onWorkItemsChanged`, or `onContextRead`. Keep and call the returned unsubscribe function when the owner stops. Register runtime consumers at startup, never as an import side effect.
 
 9. **The viewport is a SCREEN-space translate, not a world-space camera.** The canvas renders
    `matrix(scale, 0, 0, scale, x, y)`, so `screen = world * scale + viewport`. To put a node at a
@@ -272,7 +268,7 @@ npm instead of waiting in the turn.
   show the important diff with the verification evidence. Do not require Peter to personally
   review these files as a separate gate:
   - `src/server/canvas-db.ts`: the SQLite schema and migrations of every user's `canvas.db`
-  - `src/server/canvas-state.ts`: the single source of truth and its single-slot listeners
+  - `src/server/canvas-state.ts`: the single source of truth and its mutation subscribers
   - `src/server/workbench-auth.ts`: what counts as a human write
   - `.github/workflows/`: CI and npm publishing
   - any breaking change to the public contract in `docs/api-stability.md`
@@ -414,7 +410,7 @@ See [API and product reference](docs/api-reference.md) for canvas types, MCP, AX
 
 ## Adding New Node Types
 
-1. Add the type string to the union in `src/server/canvas-state.ts` (`CanvasNodeState.type`),
+1. Add the type string to the union in `src/server/canvas-types.ts` (`CanvasNodeState.type`),
    plus `canvas-provenance.ts` (`CanvasNodeType`), `ax-interaction.ts`
    (`DEFAULT_NODE_AX_CAPABILITIES` — exhaustive record), `canvas-schema.ts` (create schema),
    `canvas-validation.ts` (`NODE_MIN_CREATE_SIZES` floor)

@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -136,7 +136,7 @@ test('remote relations invalidate the target clock without editing its content, 
   expect(read().lastEditedBy).toEqual(original.lastEditedBy);
   expect(canvasState.readBoard(target.id, false)!.state.revisionState!.tombstones).toEqual(revisionState.tombstones);
   expect(canvasState.readBoard(target.id, false)!.state.revisionState!.floor).toBe(revisionState.floor);
-  canvasState.onMutation((info) => mutationHistory.record(info));
+  onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
   let revision = read().linksRevision!;
   canvasState.updateEdge('remote', { label: 'supports' });
   expect(read().linksRevision!).toBeGreaterThan(revision);
@@ -243,7 +243,7 @@ test('remote target deletion and restoration invalidate the source without chang
   const read = () => canvasState.readBoard(source, false)!.state.nodes.find((node) => node.id === 'source')!;
   canvasState.switchBoard(target.id);
   canvasState.saveSnapshot('Target present');
-  canvasState.onMutation((info) => mutationHistory.record(info));
+  onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
   for (const change of [
     () => canvasState.removeNode('target'),
     () => mutationHistory.undo(),
@@ -1497,7 +1497,7 @@ test.each(['group', 'wiki', 'html'])('lifecycle-only edits and undo preserve unr
     canvasState.loadFromDisk({ clearExisting: true });
   }
   const before = canvasState.getLayout();
-  canvasState.onMutation((info) => mutationHistory.record(info));
+  onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
   const lifecycleOverride = { decayType: 'reality', rate: 'fast', triggers: [], revalidationMethod: 'Check source' };
   await executeOperation('node.lifecycle-set', { id: 'card', lifecycleOverride, expectedBoardId: board.id });
   const changed = canvasState.getLayout();

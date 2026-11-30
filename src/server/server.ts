@@ -12,6 +12,7 @@ import { mutationHistory } from './mutation-history.js';
 import { normalizeCanvasTheme, type CanvasTheme } from './canvas-db.js';
 import {
   addCanvasNode,
+  emitCanvasLayoutUpdate,
   cancelCodeGraphRecompute,
   setCanvasLayoutUpdateEmitter,
   startBoardRuntime,
@@ -126,6 +127,7 @@ export function openPrimaryWorkbenchPath(pathLike: string, workspaceRoot = proce
   return `${base}/workbench`;
 }
 
+const subscriptions: Array<() => void> = [];
 let runtime: WorkbenchRuntime | null = null;
 
 function getWorkbench() {
@@ -138,6 +140,14 @@ function getWorkbench() {
   agentPresence.setEmitter(emitPrimaryWorkbenchEvent);
   humanPresence.setEmitter(emitPrimaryWorkbenchEvent);
   wireSessionReceipts(emitPrimaryWorkbenchEvent);
+  subscriptions.push(
+    canvasState.onWorkItemsChanged(() => {
+      if (
+        canvasState.getLayout().nodes.some((node) => node.type === 'status' && typeof node.data.workItemId === 'string')
+      )
+        emitCanvasLayoutUpdate();
+    }),
+  );
   canvasState.setMoveRuntimeBlockers(workbench.moveRuntimeBlockers);
   setWebviewRunner({
     status: () => getCanvasAutomationWebViewStatus(),
@@ -179,7 +189,9 @@ export function initializeLocalWorkbench() {
 }
 
 function disposeWorkbench() {
+  setCanvasLayoutUpdateEmitter(null);
   if (!runtime) return;
+  for (const unsubscribe of subscriptions.splice(0)) unsubscribe();
   runtime.dispose();
   runtime = null;
   setOperationEventEmitter(null);
@@ -245,21 +257,25 @@ export function startCanvasServer(options: CanvasServerOptions = {}): string | n
 
   // A recorded agent read changes what the workbench marks as read; tell the
   // browser only (an MCP notification would make a read cause more reads).
-  canvasState.setContextReadListener((boardId) => {
-    workbench.emitPrimaryWorkbenchEvent('context-status-changed', { boardId });
-    // The live session lens counts reads (AgentContext.dc.html).
-    agentPresence.noteRead();
-  });
+  subscriptions.push(
+    canvasState.onContextRead((boardId) => {
+      workbench.emitPrimaryWorkbenchEvent('context-status-changed', { boardId });
+      // The live session lens counts reads (AgentContext.dc.html).
+      agentPresence.noteRead();
+    }),
+  );
 
   // Ensure direct HTTP server usage records undo/redo history, not just PmxCanvas.start().
-  canvasState.onMutation((info) => {
-    mutationHistory.record({
-      description: info.description,
-      operationType: info.operationType,
-      forward: info.forward,
-      inverse: info.inverse,
-    });
-  });
+  subscriptions.push(
+    canvasState.onMutation((info) => {
+      mutationHistory.record({
+        description: info.description,
+        operationType: info.operationType,
+        forward: info.forward,
+        inverse: info.inverse,
+      });
+    }),
+  );
 
   // ── Canvas persistence: set workspace root and load saved state ──
   canvasState.setWorkspaceRoot(activeWorkspaceRoot);
@@ -557,7 +573,6 @@ export function stopCanvasServer(): void {
   intentRegistry.reset();
   closeAllMcpAppSessions();
   cancelCodeGraphRecompute();
-  setCanvasLayoutUpdateEmitter(null);
   // Queued behind any start still in flight, so the view that start creates is closed too.
   void stopCanvasAutomationWebView().catch((error) => {
     logWorkbenchWarning('stopCanvasServer stopCanvasAutomationWebView', error);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'bun:test';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
 import { createTestWorkspace, makeNode, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
@@ -98,6 +98,7 @@ describe('AX node-orphan audit (plan-007 Slice A)', () => {
   });
 
   test('undo + redo of a node deletion does not duplicate the audit note', () => {
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     const node = makeNode({ id: 'replay-node', type: 'markdown', data: { title: 'Replay' } });
     canvasState.addNode(node);
     canvasState.addWorkItem({ title: 'task', nodeIds: [node.id] }, { source: 'api' });
@@ -108,7 +109,9 @@ describe('AX node-orphan audit (plan-007 Slice A)', () => {
     // Undo restores the node + AX; redo replays the deletion inside suppressed().
     // The original note must NOT be duplicated (timeline is append-only).
     mutationHistory.undo();
+    expect(canvasState.getNode(node.id)?.id).toBe(node.id);
     mutationHistory.redo();
+    expect(canvasState.getNode(node.id)).toBeUndefined();
     expect(orphanNotes()).toHaveLength(1);
   });
 

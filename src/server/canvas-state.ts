@@ -138,7 +138,7 @@ import {
   type PmxAxTimelineSummary,
 } from './ax-state.js';
 import { AxStateManager } from './ax-state-manager.js';
-import { currentActor, unknownActor, type ActorAttribution } from './attribution.js';
+import { currentActor, unknownActor } from './attribution.js';
 import {
   appendContextReadToDB,
   loadContextReadsFromDB,
@@ -152,6 +152,29 @@ import {
   type NodeReadStatus,
 } from './context-reads.js';
 
+import {
+  PMX_CANVAS_DIR,
+  type PersistedBlobRef,
+  type CanvasSnapshot,
+  type CanvasSnapshotListOptions,
+  type CanvasSnapshotGcOptions,
+  type CanvasSnapshotGcResult,
+  type CanvasNodeState,
+  type NodeDeletionTombstone,
+  type BoardContentRevision,
+  type BoardContentDelta,
+  type ViewportState,
+  type CanvasEdge,
+  type CanvasAnnotation,
+  type CanvasLayout,
+  type CanvasNodeUpdate,
+  type CanvasChangeType,
+  defaultBoardName,
+  type MutationRecordInfo,
+} from './canvas-types.js';
+import { advanceAxFlowLoops } from './ax-flow-loop.js';
+import { refreshWorkboardNodes } from './workboard.js';
+export * from './canvas-types.js';
 function logCanvasStateWarning(action: string, error: unknown, details?: Record<string, unknown>): void {
   console.warn(`[canvas-state] ${action}`, { error, ...(details ?? {}) });
 }
@@ -167,7 +190,6 @@ function normalizeSnapshotTimestamp(value: string | undefined): string | undefin
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined;
 }
 
-export const PMX_CANVAS_DIR = '.pmx-canvas';
 const DB_FILENAME = 'canvas.db';
 const SNAPSHOTS_SUBDIR = 'snapshots';
 const BLOBS_SUBDIR = 'blobs';
@@ -183,150 +205,11 @@ const BLOB_DATA_FIELDS = new Set([
   'appCheckpoint',
 ]);
 
-export interface PersistedBlobRef {
-  __pmxCanvasBlob: 'v1';
-  path: string;
-  sha256: string;
-  encoding: 'json+gzip';
-  bytes: number;
-  jsonBytes: number;
-}
-
 // Re-export for backward compat — canonical definition is now in canvas-db.ts
 export type { PersistedCanvasState } from './canvas-db.js';
 
 interface LoadFromDiskOptions {
   clearExisting?: boolean;
-}
-
-export const IMAGE_MIME_MAP: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  svg: 'image/svg+xml',
-  webp: 'image/webp',
-  bmp: 'image/bmp',
-  ico: 'image/x-icon',
-  avif: 'image/avif',
-};
-
-export interface CanvasSnapshot {
-  id: string;
-  name: string;
-  createdAt: string;
-  nodeCount: number;
-  edgeCount: number;
-}
-
-export interface CanvasSnapshotListOptions {
-  limit?: number;
-  query?: string;
-  before?: string;
-  after?: string;
-  all?: boolean;
-}
-
-export interface CanvasSnapshotGcOptions {
-  keep?: number;
-  dryRun?: boolean;
-}
-
-export interface CanvasSnapshotGcResult {
-  ok: boolean;
-  kept: number;
-  deleted: CanvasSnapshot[];
-  dryRun: boolean;
-}
-
-export interface CanvasNodeState {
-  id: string;
-  type:
-    | 'markdown'
-    | 'mcp-app'
-    | 'webpage'
-    | 'json-render'
-    | 'graph'
-    | 'board'
-    | 'prompt'
-    | 'response'
-    | 'status'
-    | 'context'
-    | 'ledger'
-    | 'trace'
-    | 'file'
-    | 'diff'
-    | 'mermaid'
-    | 'image'
-    | 'html'
-    | 'group';
-  position: { x: number; y: number };
-  size: { width: number; height: number };
-  zIndex: number;
-  collapsed: boolean;
-  pinned: boolean;
-  data: Record<string, unknown>;
-  /** Server-owned provenance. Legacy rows normalize to unknown. */
-  createdBy?: ActorAttribution;
-  lastEditedBy?: ActorAttribution;
-  /** Board-monotonic revision of this node's latest semantic content. */
-  contentRevision?: number;
-  /** Time of that semantic change; absent for content created before this clock was recorded. */
-  contentChangedAt?: string;
-  /** Initial authored freshness, not evidence validation. Imports and undated existing content have none. */
-  freshnessStartedAt?: string;
-  /** Board-monotonic revision of this node's latest link change, kept apart from its text. */
-  linksRevision?: number;
-}
-
-export interface NodeDeletionTombstone {
-  nodeId: string;
-  revision: number;
-  deletedBy: ActorAttribution;
-}
-
-export interface BoardContentRevision {
-  revision: number;
-  /** Cursors below this value are expired and must perform a full reset. */
-  retentionFloor: number;
-}
-
-export interface BoardContentDelta extends BoardContentRevision {
-  since: number;
-  reset: boolean;
-  nodes: CanvasNodeState[];
-  deleted: NodeDeletionTombstone[];
-}
-
-export interface ViewportState {
-  x: number;
-  y: number;
-  scale: number;
-}
-
-export interface CanvasEdge {
-  id: string;
-  from: string;
-  to: string;
-  /** Target on another board. Source and mutation ownership stay on the active board. */
-  toBoardId?: string;
-  type: 'relation' | 'depends-on' | 'flow' | 'references';
-  /** Open semantic relation kind, independent of the structural edge type. */
-  kind?: string;
-  reason?: string;
-  /** Source content observed when an explicit dependency was authored. Never refreshed by reads. */
-  sourceRevision?: number;
-  label?: string;
-  style?: 'solid' | 'dashed' | 'dotted';
-  animated?: boolean;
-  /** Board revision of this link's latest add, retype or relabel (0 = never stamped). */
-  revision?: number;
-  /** Who made that change, and when: the link's author until a person changes it again. */
-  changedBy?: ActorAttribution;
-  changedAt?: string;
-  /** Who first drew the link, and when (docs/design/LinkAuthorship.dc.html). */
-  createdBy?: ActorAttribution;
-  createdAt?: string;
 }
 
 type EdgeStamp = Pick<CanvasEdge, 'revision' | 'changedBy' | 'changedAt' | 'createdBy' | 'createdAt'>;
@@ -343,88 +226,6 @@ function edgeStamp(edge: CanvasEdge): EdgeStamp {
 function edgeWithoutStamp(edge: CanvasEdge): CanvasEdge {
   const { revision: _r, changedBy: _cb, changedAt: _ca, createdBy: _crb, createdAt: _cra, ...rest } = edge;
   return rest;
-}
-
-export interface CanvasAnnotationPoint {
-  x: number;
-  y: number;
-}
-
-export interface CanvasAnnotation {
-  id: string;
-  type: 'freehand' | 'text';
-  points: CanvasAnnotationPoint[];
-  bounds: { x: number; y: number; width: number; height: number };
-  color: string;
-  width: number;
-  text?: string;
-  label?: string;
-  createdAt: string;
-}
-
-export interface CanvasLayout {
-  /** Present on Home only. Empty arrays describe no open board, not the last board's contents. */
-  boardContext?: {
-    status: 'no-board-open';
-    message: 'No board open.';
-    lastBoard: { id: string; name: string } | null;
-  };
-  tour?: Tour;
-  viewport: ViewportState;
-  theme: CanvasTheme;
-  nodes: CanvasNodeState[];
-  edges: CanvasEdge[];
-  annotations: CanvasAnnotation[];
-}
-
-export interface CanvasNodeUpdate {
-  id: string;
-  position?: { x: number; y: number };
-  size?: { width: number; height: number };
-  collapsed?: boolean;
-  zIndex?: number;
-}
-
-export type CanvasChangeType = 'pins' | 'nodes' | 'ax' | 'ax-timeline';
-
-/** Name for a board nobody named yet. Identity remains its board id. */
-export function defaultBoardName(): string {
-  return 'Untitled board';
-}
-
-export interface MutationRecordInfo {
-  operationType:
-    | 'addNode'
-    | 'updateNode'
-    | 'removeNode'
-    | 'addEdge'
-    | 'updateEdge'
-    | 'removeEdge'
-    | 'addAnnotation'
-    | 'removeAnnotation'
-    | 'clear'
-    | 'restoreSnapshot'
-    | 'setPins'
-    | 'setAxFocus'
-    | 'addWorkItem'
-    | 'updateWorkItem'
-    | 'requestApproval'
-    | 'resolveApproval'
-    | 'addReviewAnnotation'
-    | 'updateReviewAnnotation'
-    | 'requestElicitation'
-    | 'respondElicitation'
-    | 'requestMode'
-    | 'resolveModeRequest'
-    | 'setPolicy'
-    | 'arrange'
-    | 'batch'
-    | 'groupNodes'
-    | 'releaseGroupChildren'
-    | 'viewport';
-  description: string;
-  forward: () => void;
-  inverse: () => void;
 }
 
 interface GroupNodesOptions {
@@ -724,31 +525,31 @@ class CanvasStateManager {
     };
   }
 
-  // ── Work-item change listener (single slot, for live workboard refresh) ──
-  private _workItemsChangedListener: (() => void) | null = null;
-  /** Single slot (architecture rule 8): server.ts tells the workbench a read landed. Never MCP. */
-  private _contextReadListener: ((boardId: string | null) => void) | null = null;
-
-  /**
-   * Register THE work-item change listener (single slot, last-write-wins).
-   * Fired after addWorkItem/updateWorkItem completes (including the node
-   * status mirror), so live views like the workboard can rebuild from the
-   * fresh work-item list.
-   */
-  setContextReadListener(listener: ((boardId: string | null) => void) | null): void {
-    this._contextReadListener = listener;
+  private readonly contextReadListeners = new Set<(boardId: string | null) => void>();
+  onContextRead(listener: (boardId: string | null) => void): () => void {
+    this.contextReadListeners.add(listener);
+    return () => {
+      this.contextReadListeners.delete(listener);
+    };
   }
-
-  setWorkItemsChangedListener(listener: (() => void) | null): void {
-    this._workItemsChangedListener = listener;
+  // State projections also run for offline callers that never construct a workbench.
+  private readonly workItemListeners = new Set<() => void>([
+    () => refreshWorkboardNodes(this),
+    () => advanceAxFlowLoops(this),
+  ]);
+  onWorkItemsChanged(listener: () => void): () => void {
+    this.workItemListeners.add(listener);
+    return () => {
+      this.workItemListeners.delete(listener);
+    };
   }
-
-  private notifyWorkItemsChanged(): void {
-    if (!this._workItemsChangedListener) return;
-    try {
-      this._workItemsChangedListener();
-    } catch (error) {
-      logCanvasStateWarning('work-items-changed listener failed', error);
+  private notifyWorkItemsChanged() {
+    for (const listener of [...this.workItemListeners]) {
+      try {
+        listener();
+      } catch (error) {
+        logCanvasStateWarning('work-items-changed listener failed', error);
+      }
     }
   }
 
@@ -766,14 +567,13 @@ class CanvasStateManager {
     }
   }
 
-  // ── Mutation recorder (for undo/redo history) ─────────────
-  //
-  // Single slot BY DESIGN, last-write-wins (plan-009 L5): the only logical
-  // consumer is the `mutationHistory` singleton, wired by `startCanvasServer()`
-  // (server.ts) on every fresh start. A listener LIST here would record every
-  // mutation twice into the history ring (breaking undo) if a second wire ever
-  // appeared, so keep it a single slot and wire recorders in one place only.
-  private _mutationRecorder: ((info: MutationRecordInfo) => void) | null = null;
+  private readonly mutationListeners = new Set<(info: MutationRecordInfo) => void>();
+  onMutation(listener: (info: MutationRecordInfo) => void): () => void {
+    this.mutationListeners.add(listener);
+    return () => {
+      this.mutationListeners.delete(listener);
+    };
+  }
   // The ONE recording-suppression counter (depth-counted so nested suppressed
   // scopes compose). Two related mechanisms are deliberately NOT merged into
   // it: `mutationHistory._replaying` guards direct `record()` calls during
@@ -782,11 +582,6 @@ class CanvasStateManager {
   // still record history, just as undo/redo still emits SSE while recording is
   // suppressed here. The three counters are active at different times.
   private _suppressRecordingDepth = 0;
-
-  /** Register THE mutation recorder (single slot, last-write-wins — see note above). */
-  onMutation(cb: (info: MutationRecordInfo) => void): void {
-    this._mutationRecorder = cb;
-  }
 
   /** Run a function with mutation recording suppressed (for undo/redo replay and computed edges). */
   withSuppressedRecording(fn: () => void): void {
@@ -804,11 +599,13 @@ class CanvasStateManager {
   }
 
   private recordMutation(info: MutationRecordInfo): void {
-    if (this._suppressRecordingDepth > 0 || !this._mutationRecorder) return;
-    try {
-      this._mutationRecorder(info);
-    } catch (error) {
-      logCanvasStateWarning('mutation-recorder failed', error, { description: info.description });
+    if (this._suppressRecordingDepth > 0) return;
+    for (const listener of [...this.mutationListeners]) {
+      try {
+        listener(info);
+      } catch (error) {
+        logCanvasStateWarning('mutation-recorder failed', error, { description: info.description });
+      }
     }
   }
 
@@ -4333,7 +4130,13 @@ class CanvasStateManager {
       if (this._saveTimer || this._lastPersistenceError) this.flushToDisk();
       const { readNodes, seenLinks } = this.readRevisions(input, boardId);
       const read = appendContextReadToDB(this._db, input, boardId, readNodes, seenLinks);
-      this._contextReadListener?.(boardId);
+      for (const listener of [...this.contextReadListeners]) {
+        try {
+          listener(boardId);
+        } catch (error) {
+          logCanvasStateWarning('context-read listener failed', error, { boardId });
+        }
+      }
       return read;
     } catch (error) {
       // Explicit receipts need a distinguishable outcome, not best-effort diagnostics.

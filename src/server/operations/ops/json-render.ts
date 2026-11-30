@@ -387,7 +387,7 @@ const workboardRenderOperation = defineOperation<
     const body: Record<string, unknown> = input;
     const x = pickFiniteNumber(body, 'x');
     const y = pickFiniteNumber(body, 'y');
-    return renderWorkboard({
+    return renderWorkboard(canvasState, createCanvasJsonRenderNode, {
       ...(x !== undefined ? { x } : {}),
       ...(y !== undefined ? { y } : {}),
     });

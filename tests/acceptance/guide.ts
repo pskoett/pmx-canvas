@@ -81,6 +81,8 @@ export const CORE_TOUCHES = [
   'src/client/state/workbench-transport.ts',
   'src/client/theme/**',
   'src/server/canvas-state.ts',
+  'src/server/canvas-types.ts',
+  'src/server/canvas-layout-events.ts',
   'src/server/canvas-db.ts',
   'src/server/canvas-serialization.ts',
 ];
@@ -1045,6 +1047,7 @@ export const GUIDE: GuideRow[] = [
       'src/client/nodes/use-ax-surface-bridge.ts',
       'src/server/ax-*.ts',
       'src/server/workboard.ts',
+      'src/server/json-render-update.ts',
       'src/shared/ax-*.ts',
       'src/server/operations/ops/ax-*.ts',
       'src/cli/commands/ax.ts',

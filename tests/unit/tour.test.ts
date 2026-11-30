@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { onTestFinished, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { fileURLToPath } from 'node:url';
@@ -422,10 +422,10 @@ describe('driving a tour', () => {
 
   test('camera moves resolve a fallback viewport and never touch history or writer presence', async () => {
     addGroups();
-    // No server is booted here, so attach the (single-slot) recorder ourselves:
+    // No server is booted here, so attach a recorder ourselves:
     // anything a camera op tried to record would land in `recorded`.
     const recorded: string[] = [];
-    canvasState.onMutation((info) => recorded.push(info.description));
+    onTestFinished(canvasState.onMutation((info) => recorded.push(info.description)));
     setClientViewportSize(1000, 600);
     const moved = (await executeOperation(
       'camera.move',

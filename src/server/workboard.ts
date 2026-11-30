@@ -4,7 +4,7 @@
  * `buildWorkboardSpec` is the pure spec builder (status columns of work-item
  * cards); `renderWorkboard` is the operation core (create-or-rebuild the
  * single `data.workboard === true` json-render node); `refreshWorkboardNodes`
- * is the live-refresh hook this module registers on `canvasState` so every
+ * is the state-owned live refresh so every
  * addWorkItem/updateWorkItem rebuilds the board from the fresh work-item list
  * through the SAME spec/update path the operation uses.
  *
@@ -13,8 +13,12 @@
  */
 import type { JsonRenderSpec } from '../json-render/server.js';
 import type { PmxAxWorkItem, PmxAxWorkItemStatus } from './ax-state.js';
-import { buildJsonRenderNodeUpdate, createCanvasJsonRenderNode, emitCanvasLayoutUpdate } from './canvas-operations.js';
-import { canvasState, type CanvasNodeState } from './canvas-state.js';
+import type { createCanvasJsonRenderNode } from './canvas-operations.js';
+import { emitCanvasLayoutUpdate } from './canvas-layout-events.js';
+import { buildJsonRenderNodeUpdate } from './json-render-update.js';
+import type { canvasState, CanvasNodeState } from './canvas-state.js';
+
+type WorkboardState = Pick<typeof canvasState, 'getLayout' | 'getWorkItems' | 'updateNode' | 'withSuppressedRecording'>;
 
 export const WORKBOARD_NODE_TITLE = 'Work Board';
 export const WORKBOARD_NODE_SIZE = { width: 960, height: 560 };
@@ -100,12 +104,12 @@ export function buildWorkboardSpec(workItems: PmxAxWorkItem[]): JsonRenderSpec {
   return { root: 'board', elements };
 }
 
-function findWorkboardNodes(): CanvasNodeState[] {
+function findWorkboardNodes(canvasState: WorkboardState): CanvasNodeState[] {
   return canvasState.getLayout().nodes.filter((node) => node.type === 'json-render' && node.data.workboard === true);
 }
 
 /** Rebuild one workboard node's spec in place (shared by the op and the live refresh). */
-function applyWorkboardSpec(node: CanvasNodeState, spec: JsonRenderSpec): void {
+function applyWorkboardSpec(canvasState: WorkboardState, node: CanvasNodeState, spec: JsonRenderSpec): void {
   const title = typeof node.data.title === 'string' && node.data.title ? node.data.title : WORKBOARD_NODE_TITLE;
   const update = buildJsonRenderNodeUpdate(node, { title, spec });
   canvasState.updateNode(node.id, { data: update.data });
@@ -115,7 +119,11 @@ function applyWorkboardSpec(node: CanvasNodeState, spec: JsonRenderSpec): void {
  * Operation core for `render.workboard`: rebuild the existing workboard node
  * in place, or create one (tagged `data.workboard: true`) when none exists.
  */
-export function renderWorkboard(input: { x?: number; y?: number } = {}): {
+export function renderWorkboard(
+  canvasState: WorkboardState,
+  createNode: typeof createCanvasJsonRenderNode,
+  input: { x?: number; y?: number },
+): {
   ok: true;
   id: string;
   created: boolean;
@@ -123,12 +131,12 @@ export function renderWorkboard(input: { x?: number; y?: number } = {}): {
 } {
   const workItems = canvasState.getWorkItems();
   const spec = buildWorkboardSpec(workItems);
-  const existing = findWorkboardNodes()[0];
+  const existing = findWorkboardNodes(canvasState)[0];
   if (existing) {
-    applyWorkboardSpec(existing, spec);
+    applyWorkboardSpec(canvasState, existing, spec);
     return { ok: true, id: existing.id, created: false, itemCount: workItems.length };
   }
-  const created = createCanvasJsonRenderNode({
+  const created = createNode({
     title: WORKBOARD_NODE_TITLE,
     spec,
     width: WORKBOARD_NODE_SIZE.width,
@@ -146,19 +154,16 @@ export function renderWorkboard(input: { x?: number; y?: number } = {}): {
 
 /**
  * Live refresh: rebuild every workboard node's spec from the current work-item
- * list. Registered below as the canvasState work-item change listener. Node
- * updates never touch work items, so this cannot recurse.
+ * list. Node updates never touch work items, so this cannot recurse.
  */
-export function refreshWorkboardNodes(): void {
-  const nodes = findWorkboardNodes();
+export function refreshWorkboardNodes(canvasState: WorkboardState): void {
+  const nodes = findWorkboardNodes(canvasState);
   if (nodes.length === 0) return;
   const spec = buildWorkboardSpec(canvasState.getWorkItems());
   canvasState.withSuppressedRecording(() => {
     for (const node of nodes) {
-      applyWorkboardSpec(node, spec);
+      applyWorkboardSpec(canvasState, node, spec);
     }
   });
   emitCanvasLayoutUpdate();
 }
-
-canvasState.setWorkItemsChangedListener(refreshWorkboardNodes);

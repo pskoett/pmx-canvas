@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createServer } from 'node:net';
-import { createCanvas } from '../../src/server/index.ts';
-import { canvasState } from '../../src/server/canvas-state.ts';
+import { canvasState, createCanvas } from '../../src/server/index.ts';
 import { intentRegistry } from '../../src/server/intent-registry.ts';
 import { agentPresence } from '../../src/server/agent-presence.ts';
 import { stopCanvasServer } from '../../src/server/server.ts';
-import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
+import { createTestWorkspace, makeNode, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
 
 describe('PmxCanvas SDK surface', () => {
   let workspaceRoot = '';
@@ -17,6 +16,17 @@ describe('PmxCanvas SDK surface', () => {
       removeTestWorkspace(workspaceRoot);
       workspaceRoot = '';
     }
+  });
+
+  test('direct offline state writes refresh a workboard without constructing a workbench', () => {
+    workspaceRoot = createTestWorkspace('pmx-canvas-offline-workboard-');
+    stopCanvasServer();
+    canvasState.setWorkspaceRoot(workspaceRoot);
+    canvasState.addNode(makeNode({ id: 'workboard', type: 'json-render', data: { workboard: true } }));
+    const item = canvasState.addWorkItem({ title: 'Offline task' });
+    expect(canvasState.getNode('workboard')?.data.spec).toMatchObject({
+      elements: { [`item-${item.id}`]: { props: { title: 'Offline task' } } },
+    });
   });
 
   test('supports core in-memory node, grouping, pinning, viewport, and snapshot flows', async () => {
