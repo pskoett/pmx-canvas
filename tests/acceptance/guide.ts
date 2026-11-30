@@ -45,6 +45,8 @@ export const CORE_TOUCHES = [
   'tests/client/setup.ts',
   'bunfig.toml',
   'src/server/server.ts',
+  'src/server/browser-launcher.ts',
+  'src/server/http-responses.ts',
   'src/server/index.ts',
   'src/client/canvas/CanvasViewport.tsx',
   'src/client/canvas/CanvasNode.tsx',
