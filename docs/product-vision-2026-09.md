@@ -202,8 +202,15 @@ and its fixes as groundwork; pause further full-plugin release work. This is a
 sequencing decision, not authorization to build or launch hosted PMX now, and it
 does not change local PMX Canvas's existing distribution.
 
-**Hosted direction, 2026-10-10 (revised 2026-10-19: accounts and team features are built in
-the hosted version, not before it):** the first hosted version targets ChatGPT Sites with OpenAI login and the MCP server hosted
+**Hosted direction, 2026-11-28 (re-sequenced with the maintainer; supersedes the 2026-10-10/19 first-target order below):** The first hosted runtime is now a **self-hosted Bun + SQLite instance deployed on an Amp Box** for the maintainer, keeping the exact same Bun + SQLite product core as local PMX Canvas. Local single-user `pmx-canvas` continues to work identically to today with no login or cloud dependency. Delivery is staged so a real always-on Box ships before full multi-user machinery:
+1. **Stage A:** [Plan 021](plans/plan-021-decompose-server-and-canvas-state.md) Checkpoint 1 (`server.ts` decomposition, multi-subscriber listeners, and `canvas-persistence.ts` extraction).
+2. **Stage B:** Personal always-on Amp Box (Sign in with Amp owner-only access, per-writer tokens + hosted MCP endpoint for remote agents, upload-backed files with no local workspace).
+3. **Stage C:** Decouple viewer navigation from server-global `activeBoardId`, add Move 7's authenticated principal and per-board permissions plus per-user pins/briefs, and enable live read-only sharing and comments.
+4. **Stage D:** Add Move 4's transactional change journal, compare-and-set conflict rejection, and `Last-Event-ID` authorized replay, then enable a second concurrent writer.
+
+**Multi-tenant hosting, ChatGPT Sites (Part 4), and standalone Cloudflare (Part 5) are pushed to later and are not designed for now.** Stay on synchronous `bun:sqlite` and clean single-workspace boundaries (ADR-002) without premature async-storage or multi-tenant abstractions; revisit managed/multi-tenant hosting only after real usage on the self-hosted Box justifies it.
+
+*Historical 2026-10-10 / 2026-10-19 direction (deferred to later):* the first hosted version targeted ChatGPT Sites with OpenAI login and the MCP server hosted
 there too. This is the first product validation, with the ChatGPT plugin as its
 distribution channel. If it works and people adopt it for recurring work, the
 next ambition is a full PMX Canvas service hosted directly on Cloudflare
@@ -782,11 +789,13 @@ With one journal, a **time scrubber** replaces snapshots, the History drawer, an
 
 **The vision it enables.** A quarterly OKR board with the PM, the team leads and each of their agents on it, every card attributed, every ask answered by the person it was addressed to, and the time scrubber showing how the plan changed and who changed it, reached from a link the PM sent after the workshop.
 
-**The constraints that hold.** Local and self-hosted PMX need no required externals: history and sync are the journal, not a third-party service. Self-hosted PMX is single-user; no supported self-hosted multi-user edition is planned. Everything in move 7 is mandatory before any server opens a port beyond loopback, and MCP-app hosting of third-party apps needs a per-board allowlist once viewers are not all the owner. Org/team/personal scopes do not themselves require an enterprise governance engine. Since 2026-10-19 they are built in the hosted version (Part 4), not before it.
+**The constraints that hold (updated 2026-11-28).** Local and self-hosted PMX need no required externals: history and sync are the journal, not a third-party service. Local PMX remains single-user and offline-first; the self-hosted Bun + SQLite edition (starting on an Amp Box, one workspace per instance) is now the first path to shared links, comments, and a second writer, rather than a multi-tenant cloud service. Multi-tenant hosting, ChatGPT Sites, and Cloudflare Workers are deferred to later and are not designed for now. Everything in move 7 is mandatory before a shared server opens to additional users, and MCP-app hosting of third-party apps needs a per-board allowlist once viewers are not all the owner. Org/team/personal scopes do not themselves require an enterprise governance engine.
 
-## Part 4: First hosted validation — ChatGPT Sites and plugin distribution
+## Part 4: Deferred option — ChatGPT Sites and plugin distribution
 
-**Direction decided with the maintainer, 2026-10-10.** Aim to deliver the first
+**Status updated 2026-11-28:** Pushed to later and not designed for now. The first hosted runtime is the self-hosted Bun + SQLite edition on an Amp Box (see [Current plan](#current-plan) and [ADR-002](adr-002-shared-product-separate-runtimes.md)). The Part 4 notes below are retained as future reference if ChatGPT Sites distribution is revisited later.
+
+**Direction decided with the maintainer, 2026-10-10 (deferred 2026-11-28).** Aim to deliver the first
 hosted version of PMX Canvas in **ChatGPT Sites**, with **OpenAI login**. The **MCP server is hosted there as well**, so
 users can reach their boards and context without running a local PMX process
 or a private tunnel.
@@ -1250,9 +1259,11 @@ execution and tool permissions stay with the harness. This is a later product
 decision, not approval to implement session integration or a blocker for the
 ChatGPT pilot.
 
-## Part 5: Further out — full PMX Canvas hosted on Cloudflare
+## Part 5: Further out — multi-tenant PMX Canvas hosted on Cloudflare
 
-**Direction decided with the maintainer, 2026-10-10.** If the ChatGPT Sites
+**Status updated 2026-11-28:** Pushed to later and not designed for now. Do not add multi-tenant partitioning, Cloudflare Workers adaptations, or async storage abstractions ahead of demonstrated need beyond single-workspace self-hosted Boxes.
+
+**Direction decided with the maintainer, 2026-10-10 (deferred 2026-11-28).** If the ChatGPT Sites
 version works and people use it, pursue a full standalone PMX Canvas service
 hosted directly on **Cloudflare**, with its own web experience and hosted MCP
 endpoint. PMX would manage the deployment, accounts, workspace access, storage

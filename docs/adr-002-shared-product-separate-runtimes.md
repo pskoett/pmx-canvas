@@ -1,9 +1,9 @@
 # ADR-002: Shared product core, separate runtime editions
 
-**Status:** Accepted architectural direction; implementation remains staged
-**Date:** 2026-10-15
-**Context for:** Local PMX Canvas, ChatGPT Sites and the later standalone Cloudflare edition
-**Relationship:** Narrows [ADR-001](adr-001-bun-only-runtime.md) to the local runtime and SDK; does not replace it
+**Status:** Accepted architectural direction; implementation remains staged (sequencing amended 2026-11-28)
+**Date:** 2026-10-15; amended 2026-11-28
+**Context for:** Local PMX Canvas, the self-hosted Bun + SQLite edition (first deployed on an Amp Box), and potential later managed hosted editions (ChatGPT Sites, standalone Cloudflare)
+**Relationship:** Narrows [ADR-001](adr-001-bun-only-runtime.md) to the local and self-hosted Bun runtimes; does not replace it
 
 ## Context
 
@@ -24,14 +24,17 @@ between closely related board, context and relation operations.
    editions. Establish package boundaries from demonstrated reuse, not a speculative folder
    split. Shared contracts and rules must not depend on runtime entrypoints or concrete
    storage; remote clients must not import local execution machinery.
-2. **Give each edition an explicit composition root.** Local, Sites and later standalone
-   Cloudflare entrypoints construct their dependencies and own startup, shutdown and recovery.
+2. **Give each edition an explicit composition root.** Local, self-hosted (Amp Box / single-workspace server), and any later managed hosted entrypoints construct their dependencies and own startup, shutdown and recovery.
    Importing shared code must not install global listeners or start local services.
 3. **Keep runtime capabilities behind explicit boundaries.** Authentication supplies a caller
    and grants to shared permission rules. Persistence, temporary session services and external
    effects belong to runtime adapters. Files, network fetches, subprocess MCP, builds and
    browser automation are capabilities, not assumptions of the shared core. Document unsupported
    behavior per edition; preserve distinct iframe sandbox and host-protocol requirements.
+   **2026-11-28 boundary note:** Both local and self-hosted editions run on Bun and synchronous
+   `bun:sqlite`. Keep the persistence boundary cleanly separated (`canvas-persistence.ts`), but do
+   not introduce speculative async storage abstractions, multi-tenant partitioning, or Cloudflare
+   Workers shims until a non-SQLite or multi-tenant edition is actually scheduled.
 4. **Keep ownership explicit.** Requests target a workspace, board and caller independently
    of a viewer's navigation. Durable board state and audit records have different lifetimes
    from presence, connections, timers and waits. Every supported writer follows the relevant
@@ -45,9 +48,11 @@ between closely related board, context and relation operations.
    execution-lifetime, scaling or failure-isolation reason. Package boundaries alone do not
    justify network boundaries.
 7. **Preserve independent editions.** Local retains Bun, SQLite and offline-capable local
-   features without hosted credentials. Sites and standalone hosting own their respective
-   storage and operational integrations. Boards move through deliberate export/import copies,
-   not automatic synchronization. Local is not a thin client, and Sites is not a disposable fork.
+   features without hosted credentials or cloud dependencies. Self-hosted single-workspace
+   deployments (starting on an Amp Box) share the same Bun + SQLite runtime with explicit auth,
+   remote MCP access, and upload-backed files where no local workspace exists. Any later managed
+   hosted edition owns its own storage and operational integrations. Boards move through
+   deliberate export/import copies, not automatic synchronization. Local is not a thin client.
 
 ## Consequences
 
@@ -73,6 +78,11 @@ between closely related board, context and relation operations.
   Rejected in favor of extracting a complete working slice first.
 - **Hosted backend required by local PMX:** reduces runtime variants by sacrificing offline
   ownership and existing local workflows. Rejected by the product vision.
+
+## 2026-11-28 sequencing amendment
+
+The first hosted runtime is now the **self-hosted Bun + SQLite edition deployed on an Amp Box**
+for the maintainer, delivered in stages: (A) server/state refactor checkpoint ([Plan 021](plans/plan-021-decompose-server-and-canvas-state.md) Phase 1 + C1 + C2), (B) personal always-on Box with Sign in with Amp, remote agent tokens, and upload-backed files, (C) independent viewer navigation plus per-board permissions and per-user pins/briefs (live read-only sharing and comments), and (D) transactional change journal plus compare-and-set conflicts and authorized replay for a second concurrent writer. Multi-tenant hosting, ChatGPT Sites, and Cloudflare Workers remain potential future options and are explicitly not designed for now. Local single-user PMX Canvas must keep working identically to today.
 
 ## Delivery and revisit gates
 
