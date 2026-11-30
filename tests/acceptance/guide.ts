@@ -660,6 +660,7 @@ export const GUIDE: GuideRow[] = [
       'src/server/operations/composites.ts',
       'src/server/operations/mcp.ts',
       'src/server/operations/mcp-contracts.ts',
+      'src/server/webview-automation.ts',
       'src/server/operations/webview-runner.ts',
       'src/server/operations/ops/batch.ts',
       'src/server/operations/ops/validate.ts',
