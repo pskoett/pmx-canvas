@@ -1,0 +1,12 @@
+export declare const DEFAULT_HOST = "127.0.0.1";
+export declare const DEFAULT_PORT = 4313;
+export declare function surfaceRefusalMessage(type: string): string;
+export declare function handleOpenExternalSurface(req: Request, port: number | null): Promise<Response>;
+export declare function buildPortCandidates(preferredPort: number): number[];
+export declare function loopbackBaseUrl(port: number): string;
+export declare function buildMacBrowserOpenScript(appName: string, url: string): string;
+export declare function openUrlInExternalBrowser(url: string): boolean;
+export declare function setBrowserSubscriberState(subscribed: boolean): void;
+export declare function isCanvasBrowserOpened(): boolean;
+export declare function isCanvasBrowserOpening(): boolean;
+export declare function ensureCanvasBrowserOpen(enabled: boolean, subscribed: boolean, port: number | null): void;

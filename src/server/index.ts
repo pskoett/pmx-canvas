@@ -122,6 +122,7 @@ import {
   resizeCanvasAutomationWebView,
   screenshotCanvasAutomationWebView,
   emitPrimaryWorkbenchEvent,
+  initializeLocalWorkbench,
   setPrimaryWorkbenchCanvasPromptHandler,
 } from './server.js';
 import type { CanvasAutomationWebViewOptions, CanvasAutomationWebViewStatus } from './server.js';
@@ -169,6 +170,7 @@ export class PmxCanvas extends EventEmitter {
 
   constructor(options?: { port?: number }) {
     super();
+    initializeLocalWorkbench();
     this._port = options?.port ?? 4313;
   }
 

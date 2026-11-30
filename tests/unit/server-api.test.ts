@@ -2,8 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { startBoardRuntime } from '../../src/server/canvas-operations.ts';
 import {
+  consumePrimaryWorkbenchIntents,
   emitPrimaryWorkbenchEvent,
+  onWorkbenchEvent,
   setPrimaryWorkbenchCanvasPromptHandler,
+  startCanvasServer,
+  stopCanvasServer,
   wrapCanvasAutomationScript,
 } from '../../src/server/server.ts';
 import {
@@ -1193,5 +1197,26 @@ describe('canvas server HTTP API', () => {
     }
     expect(canvasState.getNode(ids[0]!)?.data).toMatchObject({ threadStatus: 'draft', status: 'draft', turns: [] });
     expect(canvasState.getNode(ids.at(-1)!)?.data.threadStatus).toBe('pending');
+  });
+
+  test('restart discards queued intents and subscriptions and refreshes a previous session cursor', async () => {
+    const first = await jsonRequest<{ sessionId: string }>('/api/workbench/poll');
+    await jsonRequest('/api/workbench/intent', { method: 'POST', body: JSON.stringify({ type: 'focus-primary' }) });
+    const events: string[] = [];
+    const unsubscribe = onWorkbenchEvent((event) => events.push(event));
+    try {
+      stopCanvasServer();
+      baseUrl = startCanvasServer({ port: 0, workspaceRoot: suite!.workspaceRoot })!;
+      emitPrimaryWorkbenchEvent('new-session-event');
+      expect(events).not.toContain('new-session-event');
+      expect(consumePrimaryWorkbenchIntents()).toEqual([]);
+      const poll = await jsonRequest<{ snapshot: boolean; sessionId: string }>(
+        `/api/workbench/poll?since=0&session=${first.sessionId}`,
+      );
+      expect(poll.snapshot).toBe(true);
+      expect(poll.sessionId).not.toBe(first.sessionId);
+    } finally {
+      unsubscribe();
+    }
   });
 });

@@ -8,7 +8,7 @@ import { createEmptyAxState, type PmxAxState } from '../../src/server/ax-state.t
 import type { CanvasTheme, PersistedCanvasState } from '../../src/server/canvas-db.ts';
 import { loadStateFromDB, readThemeFromDB } from '../../src/server/canvas-db.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
-import { stopCanvasServer } from '../../src/server/server.ts';
+import { initializeLocalWorkbench, stopCanvasServer } from '../../src/server/server.ts';
 import { beginPersistencePhase, tracePersistencePhase } from '../persistence-trace.ts';
 
 export function createTestWorkspace(prefix: string): string {
@@ -195,6 +195,7 @@ export function resetCanvasForTests(workspaceRoot: string): void {
   });
   tracePersistencePhase('reset.history', () => mutationHistory.reset());
   tracePersistencePhase('reset.setWorkspaceRoot', () => canvasState.setWorkspaceRoot(workspaceRoot));
+  initializeLocalWorkbench();
   tracePersistencePhase('reset.theme', () => canvasState.setTheme('harbor'));
 }
 
