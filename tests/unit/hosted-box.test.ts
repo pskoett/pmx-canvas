@@ -88,7 +88,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .getSetCookie()
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
-    expect(await (await request('/')).text()).toContain('PMX Canvas');
+    const workbench = await (await request('/')).text();
+    expect(workbench).toContain('PMX Canvas');
+    expect(workbench).toMatch(/<html\b[^>]* data-personal-box\b/);
     expect((await request('/api/workbench/events')).status).toBe(403);
     expect((await request('/canvas/index.js')).status).toBe(200);
     expect((await request('/api/file?path=fixture')).status).toBe(403);

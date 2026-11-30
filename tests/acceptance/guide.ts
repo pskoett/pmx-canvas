@@ -1015,17 +1015,20 @@ export const GUIDE: GuideRow[] = [
     title: 'Import, attachments & feedback',
     pass: [
       'Attach files and drops import images and Markdown as separate cards, with a readable format hint.',
+      'Attachment cards show small sizes in bytes and name the import tool for the current edition.',
       'A pasted or dropped URL becomes a webpage card.',
       'Feedback opens a private draft and hands only entered fields to GitHub.',
     ],
     touches: [
       'src/client/canvas/import-files.ts',
+      'src/client/nodes/AttachmentNode.tsx',
       'src/client/canvas/FeedbackDialog.tsx',
       'src/server/document-import.ts',
       'src/server/operations/ops/imports.ts',
     ],
     e2e: [
       'Attach files accepts images and Markdown',
+      'Box attachment names the hosted import tool',
       'dropping originals onto an occupied card keeps every card separate',
       'document attachment, agent draft and human review',
       'pasting a URL onto the canvas creates a webpage node',

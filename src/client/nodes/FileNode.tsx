@@ -64,7 +64,8 @@ export function formatBytes(bytes: number): string {
 }
 
 export function FileNode({ node, expanded = false }: { node: CanvasNodeState; expanded?: boolean }) {
-  if (typeof node.data.attachmentId === 'string') return <AttachmentNode node={node} expanded={expanded} />;
+  if (typeof node.data.attachmentId === 'string')
+    return <AttachmentNode node={node} expanded={expanded} sizeLabel={formatBytes(Number(node.data.size ?? 0))} />;
   return <TextFileNode node={node} expanded={expanded} />;
 }
 

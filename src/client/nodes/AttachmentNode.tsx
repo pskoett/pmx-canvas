@@ -7,7 +7,15 @@ import { expandNode, collapseExpandedNode } from '../state/canvas-store';
 import { useWorkbenchAsset } from './use-workbench-asset';
 
 /** Originals stay useful even when the connected host cannot extract them. */
-export function AttachmentNode({ node, expanded = false }: { node: CanvasNodeState; expanded?: boolean }) {
+export function AttachmentNode({
+  node,
+  expanded = false,
+  sizeLabel,
+}: {
+  node: CanvasNodeState;
+  expanded?: boolean;
+  sizeLabel: string;
+}) {
   const attachmentId = String(node.data.attachmentId);
   const downloadUrl = useWorkbenchAsset(`/api/canvas/attachments/${encodeURIComponent(attachmentId)}/bytes`);
   const boardId = activeBoardId.value;
@@ -76,7 +84,7 @@ export function AttachmentNode({ node, expanded = false }: { node: CanvasNodeSta
         target="_blank"
         rel="noopener noreferrer"
       >
-        Download original · {Math.ceil(Number(node.data.size ?? 0) / 1024)} KB
+        Download original · {sizeLabel}
       </a>
       {job?.reason && <p>{job.reason}</p>}
       {canRequest && (
@@ -97,7 +105,10 @@ export function AttachmentNode({ node, expanded = false }: { node: CanvasNodeSta
       )}
       {job?.status === 'requested' && (
         <p>
-          No automatic extraction. Ask your connected agent to check its pending steering or use canvas_import list.
+          No automatic extraction. Ask your connected agent to{' '}
+          {document.documentElement.hasAttribute('data-personal-box')
+            ? 'use canvas_list_imports.'
+            : 'check its pending steering or use canvas_import list.'}
         </p>
       )}
       {job?.status === 'drafted' && !review && (

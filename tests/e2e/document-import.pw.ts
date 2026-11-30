@@ -106,6 +106,24 @@ test('dropping originals onto an occupied card keeps every card separate', async
   await page.screenshot({ path: testInfo.outputPath('attachment-placement.png') });
 });
 
+test('Box attachment names the hosted import tool and shows the exact small file size', async ({
+  page,
+  request,
+}, info) => {
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Box import' } })).json();
+  await request.post('/api/canvas/boards/open', { data: { id: board.id } });
+  await page.goto('/workbench');
+  // The Box serves this same SPA with its edition marked on the document root.
+  await page.locator('html').evaluate((root) => root.setAttribute('data-personal-box', ''));
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Attach files', exact: true }).click();
+  await (await chooser).setFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.alloc(34, 'a') });
+  await page.getByRole('button', { name: 'Ask agent to import' }).click();
+  await expect(page.getByText(/use canvas_list_imports/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download original · 34 B', exact: true })).toBeVisible();
+  await page.locator('.attachment-node').screenshot({ path: info.outputPath('box-requested.png') });
+});
+
 for (const width of [1440, 600]) {
   test(`document attachment, agent draft and human review at ${width}px`, async ({ page, request }, info) => {
     await page.setViewportSize({ width, height: 1000 });
@@ -147,6 +165,9 @@ for (const width of [1440, 600]) {
     await expect(page.getByText(/allows it to process this file with its tools and model provider/)).toBeVisible();
     await page.getByRole('button', { name: 'Ask agent to import' }).click();
     await expect(page.getByText('Waiting for agent', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: `Download original · ${source.length} B`, exact: true })).toBeVisible();
+    await expect(page.getByText(/pending steering or use canvas_import list/)).toBeVisible();
+    await page.locator('.attachment-node').screenshot({ path: info.outputPath('local-requested.png') });
     const submitted = await request.post(`/api/canvas/imports/${job.id}/submit`, {
       data: {
         agentDescription: 'E2E agent protocol fixture (not a PDF converter)',
