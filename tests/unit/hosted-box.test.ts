@@ -6,6 +6,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boxGate } from '../../hosted/server.js';
+import { boardGrants } from '../../hosted/grants.js';
 import { writerStore } from '../../hosted/writers.js';
 import { canvasState } from '../../src/server/canvas-state.js';
 import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
@@ -47,9 +48,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     },
   });
   const writers = writerStore(directory);
+  const grants = boardGrants(directory);
   const token = writers.issue('research'),
     other = writers.issue('editing');
-  const start = () => startBoxCanvasServer(directory, 0, boxGate(config, writers, amp.url.origin))!;
+  const start = () => startBoxCanvasServer(directory, 0, boxGate(config, writers, grants, amp.url.origin))!;
   let base = start(),
     cookie = '',
     viewedBoard = '',
@@ -75,8 +77,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect((await request('/api/workbench/events', { headers: { authorization: `Bearer ${token}` } })).status).toBe(
       401,
     );
-    async function login() {
-      const signin = await request('/auth/signin');
+    async function login(board?: string) {
+      const signin = await request(board ? `/auth/signin?board=${encodeURIComponent(board)}` : '/auth/signin');
       const params = new URL(signin.headers.get('location')!).searchParams;
       nonce = params.get('nonce')!;
       challenge = params.get('code_challenge')!;
@@ -106,6 +108,25 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     marker = snapshot.events[0].payload.workbenchToken;
     const boardId = (await (await post('/api/canvas/boards', { name: 'Hosted fixture' })).json()).board.id;
     const second = (await (await post('/api/canvas/boards', { name: 'Second board' })).json()).board.id;
+    sub = 'verified-guest';
+    grants.set(sub, `board:${boardId}`, 'comment');
+    expect((await login(second)).status).toBe(403);
+    const guest = await login(boardId);
+    expect(guest.status).toBe(303);
+    const ownerCookie = cookie;
+    cookie = guest.headers
+      .getSetCookie()
+      .find((s) => s.startsWith('__Host-pmx-session='))!
+      .split(';')[0]!;
+    viewedBoard = boardId;
+    for (const path of ['/', '/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll', '/api/workbench/events'])
+      expect((await request(path)).status).toBe(403);
+    expect((await post('/api/canvas/node', { type: 'markdown', content: 'Not allowed' })).status).toBe(403);
+    grants.revoke(sub, `board:${boardId}`);
+    expect((await login(boardId)).status).toBe(403);
+    expect((await request('/api/canvas/state')).status).toBe(403);
+    cookie = ownerCookie;
+    sub = config.owner;
     expect((await post('/api/canvas/boards/open', { id: boardId })).status).toBe(403);
     viewedBoard = boardId;
     const uploaded = await request(`/api/canvas/attachments?boardId=${boardId}&name=sample.txt`, {
@@ -189,8 +210,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     mkdirSync(join(restored, '.pmx-canvas'), { recursive: true });
     copyFileSync(snapshotFile, join(restored, '.pmx-canvas', 'canvas.db'));
     const fresh = writerStore(restored);
+    const freshGrants = boardGrants(restored);
     try {
-      base = startBoxCanvasServer(restored, 0, boxGate(config, fresh, amp.url.origin))!;
+      base = startBoxCanvasServer(restored, 0, boxGate(config, fresh, freshGrants, amp.url.origin))!;
       expect((await (await request('/api/canvas/boards')).json()).activeBoardId).toBe(boardId);
       expect(JSON.stringify(await (await request('/api/canvas/state')).json())).toContain('Second revision');
       expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
@@ -209,12 +231,43 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     } finally {
       stopCanvasServer();
       fresh.close();
+      freshGrants.close();
     }
   } finally {
     await client.close();
     stopCanvasServer();
     writers.close();
+    grants.close();
     await amp.stop(true);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('operator grants combine exact board and canvas scopes without widening a revoked or replaced grant', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-grants-'));
+  const grants = boardGrants(directory);
+  const cli = (...args: string[]) =>
+    Bun.spawnSync(['bun', 'hosted/grants.ts', ...args], {
+      env: { ...process.env, AMP_DEPLOYMENT_DATA_DIRECTORY: directory },
+    });
+  try {
+    for (let i = 0; i < 2; i++) expect(cli('grant', 'alice', 'board:A', 'comment').exitCode).toBe(0);
+    expect(grants.list()).toEqual([{ subject: 'alice', scope: 'board:A', level: 'comment' }]);
+    expect(grants.permission('alice', 'B')).toBeNull();
+    grants.set('alice', 'canvas', 'read');
+    expect(grants.permission('alice', 'A')).toBe('comment');
+    expect(grants.permission('alice', 'new-board')).toBe('read');
+    grants.set('alice', 'board:A', 'read');
+    grants.set('alice', 'canvas', 'comment');
+    expect(grants.permission('alice', 'A')).toBe('comment');
+    expect(grants.permission('bob', 'A')).toBeNull();
+    expect(cli('grant', 'alice', 'canvas', 'edit').exitCode).not.toBe(0);
+    expect(cli('revoke', 'alice', 'canvas').exitCode).toBe(0);
+    expect(grants.permission('alice', 'A')).toBe('read');
+    expect(grants.permission('alice', 'new-board')).toBeNull();
+    expect(cli('check', 'alice', 'board:A').stdout.toString().trim()).toBe('read');
+  } finally {
+    grants.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });

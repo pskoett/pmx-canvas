@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { boxGate } from '../../hosted/server.js';
+import { boardGrants } from '../../hosted/grants.js';
 import { writerStore } from '../../hosted/writers.js';
 import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 import { canvasState } from '../../src/server/canvas-state.js';
@@ -41,6 +42,7 @@ const issuer = Bun.serve({
   },
 });
 const writers = writerStore(directory);
+const grants = boardGrants(directory);
 const origin: string = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
 const gate = boxGate(
   {
@@ -51,6 +53,7 @@ const gate = boxGate(
     sessionSecret: randomBytes(32).toString('hex'),
   },
   writers,
+  grants,
   issuer.url.origin,
 );
 const boards: string[] = [];
@@ -70,6 +73,7 @@ console.log(JSON.stringify({ origin, boards }));
 process.on('SIGTERM', () => {
   stopCanvasServer();
   writers.close();
+  grants.close();
   issuer.stop(true);
   process.exit(0);
 });

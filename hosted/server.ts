@@ -4,7 +4,8 @@ import { canvasState } from '../src/server/canvas-state.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
-import { ownerAuth, type OwnerConfig } from './auth.js';
+import { boxAuth, type OwnerConfig } from './auth.js';
+import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
 import { writerStore } from './writers.js';
 
@@ -76,8 +77,13 @@ const edit = z.strictObject({
 });
 
 /** Only reviewed requests reach the workbench, already bound to their board. */
-export function boxGate(config: OwnerConfig | null, writers: ReturnType<typeof writerStore>, issuer?: string) {
-  const auth = config && ownerAuth(config, issuer);
+export function boxGate(
+  config: OwnerConfig | null,
+  writers: ReturnType<typeof writerStore>,
+  grants: ReturnType<typeof boardGrants>,
+  issuer?: string,
+) {
+  const auth = config && boxAuth(config, (subject, board) => grants.permission(subject, board) !== null, issuer);
   return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
     const url = new URL(req.url),
       path = url.pathname;
@@ -107,8 +113,10 @@ export function boxGate(config: OwnerConfig | null, writers: ReturnType<typeof w
         ? onBoard(url.searchParams.get('board'), () => hostedMcp(req, writer))
         : new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
     }
-    const ownerResponse = await auth(req);
-    if (ownerResponse) return ownerResponse;
+    const principal = await auth(req);
+    if (principal instanceof Response) return principal;
+    // No guest reaches an unprojected read (including bytes, streams or derivatives).
+    if (principal !== config.owner) return new Response('Guest viewing is not enabled.', { status: 403 });
     const board = req.headers.get('x-pmx-board');
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (path === '/api/canvas/boards') {
@@ -181,13 +189,15 @@ if (import.meta.main) {
       ? { origin: new URL(origin).origin, owner, clientId, clientSecret, sessionSecret }
       : null;
   const writers = writerStore(directory);
+  const grants = boardGrants(directory);
   process.env.PMX_CANVAS_DB_PATH = join(directory, '.pmx-canvas', 'canvas.db');
-  if (!startBoxCanvasServer(directory, +PORT, boxGate(config, writers)))
+  if (!startBoxCanvasServer(directory, +PORT, boxGate(config, writers, grants)))
     throw new Error('Could not start hosted canvas.');
   if (!canvasState.databasePath) throw new Error('Hosted workspace requires a writable canvas database.');
   const stop = () => {
     stopCanvasServer();
     writers.close();
+    grants.close();
     process.exit(0);
   };
   process.once('SIGINT', stop);

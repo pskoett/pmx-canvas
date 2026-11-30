@@ -1193,6 +1193,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Only the owner can use the workbench. A separately revocable agent reads pins and requested uploads, and its attributed edits survive reconnect and server restart.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',
+      'Named Amp subjects combine per-board and whole-canvas read/comment grants without inheriting rights through links. Guest sessions cannot enter unfiltered workbench routes.',
       'Stage B requires a personal Box until Stage C, one editing writer at a time until Stage D, and a verified off-Box restore before valuable data is stored.',
     ],
     touches: ['hosted/**', '.amp/box.yaml', 'docs/personal-box.md', 'src/client/canvas/import-files.ts'],

@@ -8,7 +8,7 @@ Until Stage C, deploy only to a **personal Box**. Check the owner namespace with
 
 Deploy from the approved `main` commit using `.amp/box.yaml`. The URL must be reachable without an Amp browser session for remote MCP clients. Do not deploy with `--private`. PMX checks data requests itself. Before credentials are configured `/health` returns `configured: false` and the app returns 503.
 
-Register a server-side Sign in with Amp client with callback `<deployment origin>/auth/callback`. Set `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET`, `PMX_OWNER_ID` (the owner's stable Amp subject, not an email or workspace ID), and `APP_SESSION_SECRET` (at least 32 random characters) on this deployment. Redeploy. Only the owner's verified subject receives an eight-hour browser session. Rotate the session secret and redeploy to invalidate sessions.
+Register a server-side Sign in with Amp client with callback `<deployment origin>/auth/callback`. Set `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET`, `PMX_OWNER_ID` (the owner's stable Amp subject, not an email or workspace ID), and `APP_SESSION_SECRET` (at least 32 random characters) on this deployment. Redeploy. The eight-hour browser session identifies the verified Amp subject; only the owner can enter the workbench. Rotate the session secret and redeploy to invalidate sessions.
 
 On the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
 
@@ -23,7 +23,7 @@ Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp?board=<b
 
 Until Stage D, **one writer edits at a time, including the owner**. Hand the board to one named agent, wait for it to finish, then refresh and check its last edit before editing yourself or handing it to another agent. Separate tokens identify and revoke writers; they do not lock the board or prevent lost updates.
 
-Each Box tab opens its own board and remembers its camera for that board across reloads. Open a second tab to browse another board without moving the first. Only the owner can sign in; sending someone a board URL does not share it.
+Each Box tab opens its own board and remembers its camera for that board across reloads. Open a second tab to browse another board without moving the first. Sending someone a board URL does not share it.
 
 Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads `canvas://pinned-context`. Choosing **Ask agent to import** grants access to the original bytes for that import attempt. The agent can list import jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
 
@@ -32,6 +32,22 @@ Hosted routes are explicitly enabled. Local path reads/writes, local file nodes 
 Boards and original upload bytes live in `$AMP_DEPLOYMENT_DATA_DIRECTORY/.pmx-canvas/canvas.db`; writer token hashes live in `writers.sqlite` beside `.pmx-canvas`. Disk survives restarts and redeploys, not Box deletion. Start with disposable data until recovery has been checked.
 
 Before relying on the Box, take a known file through upload, owner consent, agent read, attributed edit, browser reconnect, token revocation and a full Box stop/start. Compare downloaded bytes and saved edits. Measure actual remote round trips for a named workload (file size, board size, network, repeated samples), separately from local checks. Record what worked in real daily use before expanding the pilot.
+
+## Prepare named guest grants (no guest viewing yet)
+
+From the same trusted Box terminal used for `writers.ts`, run `./box-runtime/bun box-runtime/grants.ts` with one of these arguments:
+
+| Arguments | Result |
+|---|---|
+| `grant <Amp-subject> board:<id> read` | Set access to one board. Use its `board` URL parameter, not its title. |
+| `grant <Amp-subject> canvas comment` | Set access to every board, including boards created later. |
+| `check <Amp-subject> board:<id>` | Print effective `read`, `comment`, or `none` for that target. |
+| `list` | List the configured subjects, scopes and grants. |
+| `revoke <Amp-subject> board:<id>` or `revoke <Amp-subject> canvas` | Remove only that scope. |
+
+Both scopes accept `read` or `comment`, never `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the stable Amp subject verified by sign-in, not a display name or email.
+
+Guests can authenticate against a granted board URL, but cannot receive board data, post comments, edit cards or use the owner’s agent connection. Do not invite guests before filtered reads and live delivery are implemented. Grants live in `grants.sqlite` beside `writers.sqlite`, not in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
 
 ## Restore drill before storing valuable data
 

@@ -18,7 +18,11 @@ export interface OwnerConfig {
 }
 
 /** A short-lived PMX browser session. No Amp API access or refresh tokens are kept. */
-export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
+export function boxAuth(
+  config: OwnerConfig,
+  canRead: (subject: string, boardId: string) => boolean,
+  issuer = ampIssuer,
+) {
   const keys = createRemoteJWKSet(new URL('/oauth2/jwks', issuer));
   const callback = `${config.origin}/auth/callback`;
   const key = createHash('sha256').update(config.sessionSecret).digest();
@@ -46,7 +50,7 @@ export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
       return null;
     }
   }
-  return async (req: Request): Promise<Response | null> => {
+  return async (req: Request): Promise<Response | string> => {
     const url = new URL(req.url);
     if (url.pathname === '/auth/signin' && req.method === 'GET') {
       const state = random(),
@@ -108,22 +112,26 @@ export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
         });
         if (
           payload.nonce !== tx.nonce ||
-          payload.sub !== config.owner ||
+          typeof payload.sub !== 'string' ||
+          (payload.sub !== config.owner &&
+            !(typeof tx.board === 'string' && tx.board && canRead(payload.sub, tx.board))) ||
           (((Array.isArray(payload.aud) && payload.aud.length > 1) || payload.azp !== undefined) &&
             payload.azp !== config.clientId)
         )
-          throw new Error('Not the owner');
-        headers.append('Set-Cookie', cookie(session, await seal({ sub: config.owner }, session, 28800), 28800));
+          throw new Error('Sign-in refused');
+        // The session proves identity, not authority. Never put grants in it.
+        headers.append('Set-Cookie', cookie(session, await seal({ sub: payload.sub }, session, 28800), 28800));
         headers.set(
           'Location',
           typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/',
         );
         return new Response(null, { status: 303, headers });
       } catch {
-        return new Response('Owner sign-in refused', { status: 403, headers });
+        return new Response('Sign-in refused', { status: 403, headers });
       }
     }
-    if ((await read(req, session))?.sub === config.owner) return null;
+    const subject = (await read(req, session))?.sub;
+    if (typeof subject === 'string' && subject) return subject;
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/workbench')) {
       const board = url.searchParams.get('board');
       return new Response(null, {
@@ -134,6 +142,6 @@ export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
         },
       });
     }
-    return new Response('Owner session required', { status: 401 });
+    return new Response('Sign-in required', { status: 401 });
   };
 }

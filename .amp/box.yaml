@@ -1,4 +1,4 @@
-build: bun install --frozen-lockfile && bun run build:client && mkdir -p box-runtime/server && cp "$(command -v bun)" box-runtime/bun && bun build hosted/server.ts --target=bun --outfile=box-runtime/server/index.js && cp hosted/writers.ts box-runtime/writers.ts
+build: bun install --frozen-lockfile && bun run build:client && mkdir -p box-runtime/server && cp "$(command -v bun)" box-runtime/bun && bun build hosted/server.ts --target=bun --outfile=box-runtime/server/index.js && cp hosted/writers.ts hosted/grants.ts box-runtime/
 source: false
 artifacts: [box-runtime, dist/canvas, package.json]
 services:
