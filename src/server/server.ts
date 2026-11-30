@@ -239,6 +239,22 @@ export interface CanvasServerOptions {
 }
 
 export function startCanvasServer(options: CanvasServerOptions = {}): string | null {
+  return listen(options);
+}
+
+/** Only the hosted entrypoint binds publicly. Its gate runs before every route, including assets and SSE. */
+export function startBoxCanvasServer(
+  workspaceRoot: string,
+  port: number,
+  gate: (req: Request) => Promise<Response | null>,
+) {
+  return listen(
+    { workspaceRoot, port, allowPortFallback: false, autoOpenBrowser: false, allowExternalMcp: false },
+    gate,
+  );
+}
+
+function listen(options: CanvasServerOptions, gate?: (req: Request) => Promise<Response | null>): string | null {
   if (server) {
     return typeof server.port === 'number' ? loopbackBaseUrl(server.port) : null;
   }
@@ -316,7 +332,7 @@ export function startCanvasServer(options: CanvasServerOptions = {}): string | n
   for (const portCandidate of portCandidates) {
     try {
       server = Bun.serve({
-        hostname: DEFAULT_HOST,
+        hostname: gate ? '0.0.0.0' : DEFAULT_HOST,
         port: portCandidate,
         idleTimeout: 0,
         // Last-resort boundary: any throw that escapes the fetch handler must NOT
@@ -329,6 +345,10 @@ export function startCanvasServer(options: CanvasServerOptions = {}): string | n
           return responseJson({ ok: false, error: 'Internal server error.' }, 500);
         },
         async fetch(req) {
+          if (gate) {
+            const response = await gate(req);
+            if (response) return response;
+          }
           const url = new URL(req.url);
 
           if (url.pathname === '/health') {
@@ -391,7 +411,7 @@ export function startCanvasServer(options: CanvasServerOptions = {}): string | n
           }
 
           if (url.pathname === '/' || url.pathname === '/workbench' || url.pathname === '/artifact') {
-            return new Response(canvasSpaHtml(url), {
+            return new Response(canvasSpaHtml(url, !!gate), {
               headers: {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',

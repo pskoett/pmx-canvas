@@ -150,11 +150,11 @@ const SAFE_FRAME_DOCUMENT_SANDBOX_TOKENS = new Set([
 ]);
 const frameDocuments = new Map<string, { html: string; sandbox: string }>();
 
-export function canvasSpaHtml(url: URL): string {
+export function canvasSpaHtml(url: URL, personalBox = false): string {
   const requestedTheme = url.searchParams.get('theme');
   const theme = isCanvasTheme(requestedTheme) ? requestedTheme : canvasState.theme;
   return `<!doctype html>
-<html lang="en" data-theme="${theme}">
+<html lang="en" data-theme="${theme}"${personalBox ? ' data-personal-box' : ''}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -100,6 +100,7 @@ let sseFirstEventWatchdog: ReturnType<typeof setTimeout> | null = null;
 export function forcedTransport(): 'poll' | 'sse' | null {
   if (isHostedWorkbench()) return 'poll';
   if (typeof location === 'undefined' || typeof window === 'undefined') return null;
+  if (document.documentElement.hasAttribute('data-personal-box')) return 'poll';
   const value = new URLSearchParams(location.search).get('transport');
   if (value === 'poll' || value === 'sse') return value;
   // Amp orbs: the portal proxy buffers SSE, so auto mode burns the 3s

@@ -35,7 +35,10 @@ export async function importFiles(files: File[], baseWx: number, baseWy: number)
     const type = nodeTypeFromFilename(file.name);
     const fileName = file.name;
 
-    if (/\.(pdf|pptx?|xlsx?|docx?|od[pts])$/i.test(fileName)) {
+    if (
+      document.documentElement.hasAttribute('data-personal-box') ||
+      /\.(pdf|pptx?|xlsx?|docx?|od[pts])$/i.test(fileName)
+    ) {
       if (!boardId || file.size === 0 || file.size > 20 * 1024 * 1024) {
         showToast('remove', 'File not attached', 'Open a board and choose a nonempty file under 20 MiB.');
         continue;

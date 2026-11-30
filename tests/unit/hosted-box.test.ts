@@ -1,0 +1,210 @@
+import { expect, test } from 'bun:test';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { boxGate } from '../../hosted/server.js';
+import { writerStore } from '../../hosted/writers.js';
+import { canvasState } from '../../src/server/canvas-state.js';
+import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
+
+test('owner uploads and pins; a named MCP writer reads bytes and edits; restart retains both and revocation', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-hosted-'));
+  const config = {
+    origin: 'https://pmx.example',
+    clientId: 'canvas',
+    clientSecret: 'fixture',
+    owner: 'fixture-owner',
+    sessionSecret: 'fixture-secret'.repeat(4),
+  };
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'k', alg: 'RS256' };
+  let sub = 'other-owner',
+    nonce = '',
+    challenge = '';
+  const amp = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(req): Promise<Response> {
+      if (new URL(req.url).pathname === '/oauth2/jwks') return Response.json({ keys: [jwk] });
+      const form = await req.formData();
+      expect(new Bun.CryptoHasher('sha256').update(String(form.get('code_verifier'))).digest('base64url')).toBe(
+        challenge,
+      );
+      return Response.json({
+        id_token: await new SignJWT({ nonce })
+          .setProtectedHeader({ alg: 'RS256', kid: 'k' })
+          .setAudience(config.clientId)
+          .setIssuer(amp.url.origin)
+          .setSubject(sub)
+          .setExpirationTime('5m')
+          .sign(privateKey),
+      });
+    },
+  });
+  const writers = writerStore(directory);
+  const token = writers.issue('research'),
+    other = writers.issue('editing');
+  const start = () => startBoxCanvasServer(directory, 0, boxGate(config, writers, amp.url.origin))!;
+  let base = start(),
+    cookie = '',
+    marker = '';
+  const request = (path: string, init: RequestInit = {}) =>
+    fetch(base + path, {
+      ...init,
+      redirect: 'manual',
+      headers: {
+        cookie,
+        origin: config.origin,
+        'x-pmx-workbench': '1',
+        'x-pmx-workbench-token': marker,
+        ...init.headers,
+      },
+    });
+  const post = (path: string, body: unknown) =>
+    request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const client = new Client({ name: 'remote-test', version: '1' });
+  try {
+    expect((await request('/')).status).toBe(303);
+    expect((await request('/api/workbench/events', { headers: { authorization: `Bearer ${token}` } })).status).toBe(
+      401,
+    );
+    async function login() {
+      const signin = await request('/auth/signin');
+      const params = new URL(signin.headers.get('location')!).searchParams;
+      nonce = params.get('nonce')!;
+      challenge = params.get('code_challenge')!;
+      return request(`/auth/callback?code=fixture&state=${params.get('state')}`, {
+        headers: { cookie: signin.headers.getSetCookie()[0]!.split(';')[0]! },
+      });
+    }
+    expect((await login()).status).toBe(403);
+    sub = config.owner;
+    const accepted = await login();
+    expect(accepted.status).toBe(303);
+    cookie = accepted.headers
+      .getSetCookie()
+      .find((s) => s.startsWith('__Host-pmx-session='))!
+      .split(';')[0]!;
+    expect(await (await request('/')).text()).toContain('PMX Canvas');
+    expect((await request('/api/workbench/events')).status).toBe(403);
+    expect((await request('/canvas/index.js')).status).toBe(200);
+    expect((await request('/api/file?path=fixture')).status).toBe(403);
+    expect((await post('/api/canvas/node', { type: 'file', content: 'fixture' })).status).toBe(403);
+    expect(
+      (await request('/api/canvas/boards', { method: 'POST', headers: { origin: 'https://other.example' } })).status,
+    ).toBe(403);
+    const snapshot = await (await request('/api/workbench/poll')).json();
+    marker = snapshot.events[0].payload.workbenchToken;
+    const boardId = (await (await post('/api/canvas/boards', { name: 'Hosted fixture' })).json()).board.id;
+    expect((await post('/api/canvas/boards/open', { id: boardId })).ok).toBe(true);
+    const uploaded = await request(`/api/canvas/attachments?boardId=${boardId}&name=sample.txt`, {
+      method: 'POST',
+      body: 'original upload',
+    });
+    expect(uploaded.status).toBe(201);
+    const { nodeId, attachment, import: job } = await uploaded.json();
+    expect((await post('/api/canvas/context-pins', { nodeIds: [nodeId] })).ok).toBe(true);
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('canvas_read_attachment');
+    const pinned = (await client.readResource({ uri: 'canvas://pinned-context' })).contents[0]!;
+    expect('text' in pinned && pinned.text).toContain(nodeId);
+    expect((await client.callTool({ name: 'canvas_read_attachment', arguments: { id: nodeId } })).isError).toBe(true);
+    expect((await post(`/api/canvas/imports/${job.id}/request`, { consent: true })).ok).toBe(true);
+    const read = await client.callTool({ name: 'canvas_read_attachment', arguments: { id: nodeId } });
+    expect(read.content).toEqual([
+      {
+        type: 'text',
+        text: JSON.stringify({ base64: Buffer.from('original upload').toString('base64'), size: 15, nextOffset: null }),
+      },
+    ]);
+    const args = { expectedBoardId: boardId, title: 'Remote note', content: 'First revision' };
+    expect((await post('/api/canvas/boards/open', { id: null })).ok).toBe(true);
+    expect((await client.callTool({ name: 'canvas_list_imports', arguments: {} })).content).toEqual([
+      { type: 'text', text: '[]' },
+    ]);
+    expect(
+      (
+        await client.callTool({
+          name: 'canvas_submit_import',
+          arguments: { id: job.id, agentDescription: 'fixture', sections: [{ title: 'Summary', markdown: 'Draft' }] },
+        })
+      ).isError,
+    ).toBe(true);
+    expect(
+      (await client.callTool({ name: 'canvas_add_node', arguments: { ...args, expectedBoardId: 'null' } })).isError,
+    ).toBe(true);
+    expect((await (await request('/api/canvas/boards')).json()).activeBoardId).toBeNull();
+    expect((await post('/api/canvas/boards/open', { id: boardId })).ok).toBe(true);
+    expect(
+      (
+        await client.callTool({
+          name: 'canvas_update_node',
+          arguments: { expectedBoardId: boardId, id: nodeId, content: 'refused' },
+        })
+      ).isError,
+    ).toBe(true);
+    expect((await client.callTool({ name: 'canvas_add_node', arguments: args })).isError).not.toBe(true);
+    const layout = await (await request('/api/canvas/state')).json();
+    const note = layout.nodes.find((n: { data: { title: string } }) => n.data.title === args.title);
+    expect(note.createdBy).toMatchObject({ actor: 'agent', agentId: 'research' });
+    expect(
+      (
+        await client.callTool({
+          name: 'canvas_update_node',
+          arguments: { expectedBoardId: boardId, id: note.id, content: 'Second revision' },
+        })
+      ).isError,
+    ).not.toBe(true);
+    const snapshotFile = join(directory, 'before-revocation.db');
+    canvasState.backupDatabaseTo(snapshotFile);
+    writers.revoke('research');
+    await expect(client.listTools()).rejects.toThrow();
+    stopCanvasServer();
+    base = start();
+    const resumed = await (await request(`/api/workbench/poll?session=${snapshot.sessionId}&since=0`)).json();
+    expect(resumed.snapshot).toBe(true);
+    expect(JSON.stringify(resumed.events)).toContain('Second revision');
+    expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
+    expect((await request('/mcp', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
+    expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(405);
+    stopCanvasServer();
+    const restored = join(directory, 'restored');
+    mkdirSync(join(restored, '.pmx-canvas'), { recursive: true });
+    copyFileSync(snapshotFile, join(restored, '.pmx-canvas', 'canvas.db'));
+    const fresh = writerStore(restored);
+    try {
+      base = startBoxCanvasServer(restored, 0, boxGate(config, fresh, amp.url.origin))!;
+      expect((await (await request('/api/canvas/boards')).json()).activeBoardId).toBe(boardId);
+      expect(JSON.stringify(await (await request('/api/canvas/state')).json())).toContain('Second revision');
+      expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
+      expect((await request('/mcp', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
+      const replacement = new Client({ name: 'replacement', version: '1' });
+      try {
+        await replacement.connect(
+          new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+            requestInit: { headers: { authorization: `Bearer ${fresh.issue('research')}` } },
+          }),
+        );
+        expect(JSON.stringify(await replacement.readResource({ uri: 'canvas://pinned-context' }))).toContain(nodeId);
+      } finally {
+        await replacement.close();
+      }
+    } finally {
+      stopCanvasServer();
+      fresh.close();
+    }
+  } finally {
+    await client.close();
+    stopCanvasServer();
+    writers.close();
+    amp.stop(true);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

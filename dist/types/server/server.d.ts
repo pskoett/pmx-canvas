@@ -17,6 +17,8 @@ export interface CanvasServerOptions {
     allowExternalMcp?: boolean;
 }
 export declare function startCanvasServer(options?: CanvasServerOptions): string | null;
+/** Only the hosted entrypoint binds publicly. Its gate runs before every route, including assets and SSE. */
+export declare function startBoxCanvasServer(workspaceRoot: string, port: number, gate: (req: Request) => Promise<Response | null>): string | null;
 export declare function stopCanvasServer(): void;
 export declare function getCanvasServerPort(): number | null;
 export { buildMacBrowserOpenScript, openUrlInExternalBrowser, isCanvasBrowserOpened, isCanvasBrowserOpening, } from './browser-launcher.js';

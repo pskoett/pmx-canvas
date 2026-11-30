@@ -3,7 +3,7 @@ export declare function resolveWorkspaceMarkdownPath(activeWorkspaceRoot: string
 export declare function resolveWorkspaceArtifactPath(activeWorkspaceRoot: string, pathLike: string): string | null;
 export declare function readBoundedBody(req: Request, limit: number): Promise<Uint8Array | null>;
 export declare function attachmentDisposition(name: string): string;
-export declare function canvasSpaHtml(url: URL): string;
+export declare function canvasSpaHtml(url: URL, personalBox?: boolean): string;
 export declare function canvasBundleStamp(): string;
 export declare function mermaidEntryJsInline(): string | null;
 export declare function surfaceThemeCssInline(): string | null;

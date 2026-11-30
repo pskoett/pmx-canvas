@@ -1183,4 +1183,20 @@ export const GUIDE: GuideRow[] = [
       'Native Jev advice confirmation separately discloses supplied facts and billing; enabled format/review calls, disabling and rebinding respect consent. Run the fictional advice evaluation first.',
     ],
   },
+  {
+    id: '33',
+    title: 'Personal Box and remote MCP',
+    pass: [
+      'Only the owner can use the workbench. A separately revocable agent reads pins and requested uploads, and its attributed edits survive reconnect and server restart.',
+      'Stage B requires a personal Box until Stage C, one editing writer at a time until Stage D, and a verified off-Box restore before valuable data is stored.',
+    ],
+    touches: ['hosted/**', '.amp/box.yaml', 'docs/personal-box.md', 'src/client/canvas/import-files.ts'],
+    e2e: [],
+    unit: ['tests/unit/hosted-box.test.ts'],
+    ownerChecks: [
+      'Verify personal ownership in the Box namespace. Do not use a workspace Box: members can read operator data through live threads. Exercise an explicit owner-to-agent editing handoff; tokens are not a concurrency lock.',
+      'On the deployed Box, use real Amp sign-in, a remote agent and an uploaded file. Check upload, edit and reconnect latency, verify originals and edits after a full Box restart, and record daily usage separately.',
+      'Follow the off-Box restore drill in docs/personal-box.md on disposable data. Retain a consistent pre-migration snapshot. Restore boards and original upload bytes together, verify their contents, and prove a token revoked after backup stays revoked with credentials kept separate or reissued.',
+    ],
+  },
 ];

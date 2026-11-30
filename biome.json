@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "src/**",
+      "hosted/**",
       "tests/**",
       "examples/**",
       "plugins/amp/**",
