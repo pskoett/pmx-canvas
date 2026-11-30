@@ -1,0 +1,75 @@
+import { randomBytes } from 'node:crypto';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { boxGate } from '../../hosted/server.js';
+import { writerStore } from '../../hosted/writers.js';
+import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
+import { canvasState } from '../../src/server/canvas-state.js';
+import { executeOperation } from '../../src/server/operations/index.js';
+
+// Disposable Box with the real owner gate and a loopback-only fixture issuer.
+const directory = process.argv[2]!;
+const { privateKey, publicKey } = await generateKeyPair('RS256');
+const key = { ...(await exportJWK(publicKey)), kid: 'fixture', alg: 'RS256' };
+const codes = new Map<string, string>();
+const issuer = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(req): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/oauth2/jwks') return Response.json({ keys: [key] });
+    if (url.pathname === '/oauth2/authorize') {
+      const code = crypto.randomUUID();
+      codes.set(code, url.searchParams.get('nonce')!);
+      const callback = new URL('/auth/callback', origin);
+      callback.search = new URLSearchParams({ code, state: url.searchParams.get('state')! }).toString();
+      return Response.redirect(callback);
+    }
+    if (req.method !== 'POST' || url.pathname !== '/oauth2/token') return new Response(null, { status: 404 });
+    const code = String((await req.formData()).get('code'));
+    const nonce = codes.get(code);
+    if (!nonce) return new Response(null, { status: 403 });
+    codes.delete(code);
+    return Response.json({
+      id_token: await new SignJWT({ nonce })
+        .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
+        .setSubject('owner')
+        .setAudience('fixture')
+        .setIssuer(issuer.url.origin)
+        .setExpirationTime('5m')
+        .sign(privateKey),
+    });
+  },
+});
+const writers = writerStore(directory);
+const origin: string = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
+const gate = boxGate(
+  {
+    origin,
+    clientId: 'fixture',
+    clientSecret: 'fixture',
+    owner: 'owner',
+    sessionSecret: randomBytes(32).toString('hex'),
+  },
+  writers,
+  issuer.url.origin,
+);
+const boards: string[] = [];
+for (const name of ['Research', 'Review']) {
+  const board = canvasState.createBoard(name)!;
+  await executeOperation('node.add', {
+    targetBoardId: board.id,
+    type: 'markdown',
+    title: `${name} note`,
+    content: `Reading ${name}`,
+    x: 100,
+    y: 100,
+  });
+  boards.push(board.id);
+}
+console.log(JSON.stringify({ origin, boards }));
+process.on('SIGTERM', () => {
+  stopCanvasServer();
+  writers.close();
+  issuer.stop(true);
+  process.exit(0);
+});

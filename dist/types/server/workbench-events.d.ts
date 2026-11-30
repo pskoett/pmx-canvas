@@ -15,7 +15,7 @@ export interface PrimaryWorkbenchCanvasPromptRequest {
     contextNodeIds: string[];
 }
 export type PrimaryWorkbenchCanvasPromptHandler = (request: PrimaryWorkbenchCanvasPromptRequest) => Promise<void>;
-export declare function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvasServerPort: () => number | null): {
+export declare function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvasServerPort: () => number | null, independentViewers?: boolean): {
     onWorkbenchEvent: (listener: (event: string) => void) => () => void;
     setPrimaryWorkbenchAutoOpenEnabled: (enabled: boolean) => void;
     isPrimaryWorkbenchAutoOpenEnabled: () => boolean;

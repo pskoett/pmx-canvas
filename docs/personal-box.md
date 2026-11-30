@@ -17,11 +17,13 @@ umask 077
 amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> > writer.token
 ```
 
-Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp`, sending `Authorization: Bearer <token>` on every request. Revoke with the same command using `revoke <writer-name>` instead of `issue`, without the output redirection. Revocation applies to subsequent requests immediately and leaves other writers connected. Reissue only after revoking the old name. Browser sessions cannot authenticate MCP and writer tokens cannot authenticate the workbench, event stream or byte-download URLs.
+Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp?board=<board-id>`, sending `Authorization: Bearer <token>` on every request. Copy the `board` value from the open board's URL. The endpoint targets that board even when you navigate elsewhere. The board ID selects a target; it is not a credential or a permission grant. Revoke with the same command using `revoke <writer-name>` instead of `issue`, without the output redirection. Revocation applies to subsequent requests immediately and leaves other writers connected. Reissue only after revoking the old name. Browser sessions cannot authenticate MCP and writer tokens cannot authenticate the workbench, event stream or byte-download URLs.
 
 ## Use and check the pilot
 
 Until Stage D, **one writer edits at a time, including the owner**. Hand the board to one named agent, wait for it to finish, then refresh and check its last edit before editing yourself or handing it to another agent. Separate tokens identify and revoke writers; they do not lock the board or prevent lost updates.
+
+Each Box tab opens its own board and remembers its camera for that board across reloads. Open a second tab to browse another board without moving the first. Only the owner can sign in; sending someone a board URL does not share it.
 
 Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads `canvas://pinned-context`. Choosing **Ask agent to import** grants access to the original bytes for that import attempt. The agent can list import jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
 

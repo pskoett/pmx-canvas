@@ -1192,10 +1192,11 @@ export const GUIDE: GuideRow[] = [
     title: 'Personal Box and remote MCP',
     pass: [
       'Only the owner can use the workbench. A separately revocable agent reads pins and requested uploads, and its attributed edits survive reconnect and server restart.',
+      'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',
       'Stage B requires a personal Box until Stage C, one editing writer at a time until Stage D, and a verified off-Box restore before valuable data is stored.',
     ],
     touches: ['hosted/**', '.amp/box.yaml', 'docs/personal-box.md', 'src/client/canvas/import-files.ts'],
-    e2e: [],
+    e2e: ['Box tabs keep their boards and cameras'],
     unit: ['tests/unit/hosted-box.test.ts'],
     ownerChecks: [
       'Verify personal ownership in the Box namespace. Do not use a workspace Box: members can read operator data through live threads. Exercise an explicit owner-to-agent editing handoff; tokens are not a concurrency lock.',

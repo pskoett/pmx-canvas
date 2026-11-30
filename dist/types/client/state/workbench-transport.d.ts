@@ -2,6 +2,8 @@
 type WorkbenchFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export declare function installWorkbenchTransport(transport: WorkbenchFetch | undefined): void;
 export declare function isHostedWorkbench(): boolean;
+export declare function isBoxWorkbench(): boolean;
+export declare function boxBoard(): string | null;
 export declare const workbenchFetch: WorkbenchFetch;
 type WorkbenchDownload = (file: {
     name: string;

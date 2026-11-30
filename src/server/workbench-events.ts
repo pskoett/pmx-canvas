@@ -95,7 +95,11 @@ const ALLOWED_WORKBENCH_INTENTS = new Set<PrimaryWorkbenchIntent['type']>([
 
 const textEncoder = new TextEncoder();
 
-export function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvasServerPort: () => number | null) {
+export function createWorkbenchRuntime(
+  getWorkspaceRoot: () => string,
+  getCanvasServerPort: () => number | null,
+  independentViewers = false,
+) {
   let disposed = false;
   const pingTimers = new Set<ReturnType<typeof setInterval>>();
   const boardReplay = createBoardLocal(() => ({
@@ -142,7 +146,7 @@ export function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvas
   }
 
   function broadcastWorkbenchEvent(event: string, payload: PrimaryWorkbenchEventPayload): void {
-    if (canvasState.isBackgroundBoard) {
+    if (!independentViewers && canvasState.isBackgroundBoard) {
       if (event === 'canvas-layout-update' || event === 'boards-changed')
         canvasState.withVisibleBoard(() => broadcastWorkbenchEvent('boards-changed', boardsPayload()));
       else if (event === 'ax-state-changed') {
@@ -156,7 +160,7 @@ export function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvas
         canvasState.withVisibleBoard(() => broadcastWorkbenchEvent(event, { ...payload, ...agentPresence.snapshot() }));
       return;
     }
-    payload = { ...payload, boardId: canvasState.visibleBoardId };
+    payload = { ...payload, boardId: canvasState.activeBoardId };
     let remoteEdgesChanged = false;
     if (event === 'canvas-layout-update') {
       // Remote footer titles come from the catalog. Refresh it on endpoint changes
@@ -176,7 +180,7 @@ export function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvas
       payload = {
         ...payload,
         catalogEpoch: boardCatalogEpoch,
-        boardGeneration: canvasState.visibleBoardGeneration,
+        boardGeneration: independentViewers ? canvasState.boardGeneration : canvasState.visibleBoardGeneration,
         boardId: canvasState.activeBoardId,
       };
     }
@@ -386,7 +390,7 @@ export function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvas
     });
     // Establish ownership in this ordered stream before layouts and live tour
     // commands. The separate catalog HTTP response may arrive after either.
-    events.push({ event: 'boards-changed', payload: boardsPayload() });
+    events.push({ event: 'boards-changed', payload: boardsPayload(false, independentViewers) });
     if (primaryWorkbenchPath) {
       events.push({
         event: 'workbench-open',
@@ -515,13 +519,22 @@ export function createWorkbenchRuntime(getWorkspaceRoot: () => string, getCanvas
         events: buildWorkbenchConnectSnapshot(requestedSessionId),
       });
     }
+    const entries = workbenchEventRing.filter((entry) => entry.seq > since);
+    const boardEntries = independentViewers
+      ? entries.filter(
+          (entry) => entry.event !== 'boards-changed' && entry.payload.boardId === canvasState.activeBoardId,
+        )
+      : entries;
+    if (independentViewers && entries.some((entry) => entry.event === 'boards-changed')) {
+      boardEntries.unshift({ seq: workbenchEventSeq, event: 'boards-changed', payload: boardsPayload(false, true) });
+    }
     return responseJson({
       ok: true,
       transport: 'poll',
       snapshot: false,
       seq: workbenchEventSeq,
       sessionId: primaryWorkbenchSessionId,
-      events: workbenchEventRing.filter((entry) => entry.seq > since),
+      events: boardEntries,
     });
   }
 

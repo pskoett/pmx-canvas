@@ -11,9 +11,9 @@ export async function hostedMcp(req: Request, writer: string) {
   const invoke = (name: string, input: Record<string, unknown> = {}) =>
     executeOperation(name, { ...input, agentId: writer }, { source: 'mcp', signal: req.signal });
   const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-  const board = z.string().min(1).describe('ID of the open board. A write is refused if the owner navigated away.');
+  const board = z.string().min(1).describe('Board ID configured in this MCP endpoint URL.');
   const requireBoard = (id: unknown) => {
-    if (!id || id !== canvasState.activeBoardId) throw new Error('Open the target board first.');
+    if (!id || id !== canvasState.activeBoardId) throw new Error('The write must target the board in the MCP URL.');
   };
   const requestedImports = () =>
     canvasState.activeBoardId

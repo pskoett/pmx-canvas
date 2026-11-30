@@ -1,6 +1,7 @@
 import { batch, effect, signal } from '@preact/signals';
 import { knowledgeLifecycleEnabled } from './workspace-settings';
 import { requestJson } from './intent-bridge';
+import { boxBoard, isBoxWorkbench } from './workbench-transport';
 import { focusNode, hasInitialServerLayout, hiddenByCollapsedGroup, nodes, toggleCollapsed } from './canvas-store';
 import type { MemoryTarget } from '../../shared/memory-graph.js';
 import type { RelationDefinition } from '../../shared/relations.js';
@@ -116,6 +117,7 @@ export function applyBoards(
   if (
     !data ||
     !Array.isArray(data.boards) ||
+    (isBoxWorkbench() && data.activeBoardId !== boxBoard()) ||
     data.catalogEpoch !== catalogEpoch ||
     typeof data.catalogRevision !== 'number' ||
     typeof data.reloadRevision !== 'number' ||
@@ -179,7 +181,18 @@ export async function openBoard(id: string | null): Promise<void> {
   const epoch = catalogEpoch;
   let payload: BoardsPayload | null = null;
   const request = openRequestQueue.then(async () => {
-    if (epoch === catalogEpoch) payload = await post('openBoard', '/api/canvas/boards/open', 'POST', { id });
+    if (epoch !== catalogEpoch) return;
+    if (isBoxWorkbench()) {
+      payload = await requestJson<BoardsPayload | null>('viewBoard', '/api/canvas/boards', null, {
+        headers: { 'x-pmx-board': id ?? '' },
+      });
+      if (payload?.activeBoardId !== id || sequence !== openRequestSequence || epoch !== catalogEpoch) return;
+      const url = new URL(location.href);
+      if (id) url.searchParams.set('board', id);
+      else url.searchParams.delete('board');
+      history.replaceState(null, '', url);
+      catalogRevision = 0;
+    } else payload = await post('openBoard', '/api/canvas/boards/open', 'POST', { id });
   });
   openRequestQueue = request.catch(() => undefined);
   await request;

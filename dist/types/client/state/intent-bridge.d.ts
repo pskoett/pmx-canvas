@@ -188,6 +188,11 @@ export declare function updateViewportFromClient(viewport: {
  * window size before the human ever pans or zooms.
  */
 export declare function reportClientViewportSize(): Promise<void>;
+export declare function boxViewport(): {
+    x: number;
+    y: number;
+    scale: number;
+} | undefined;
 /** Create a group containing the given child node IDs. */
 export declare function createGroupFromClient(opts: {
     title?: string;

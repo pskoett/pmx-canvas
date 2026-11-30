@@ -12,7 +12,7 @@ import { computeAutoArrange } from '../../shared/auto-arrange';
 import { canvasArea, canvasAreaCenter, canvasFitInsets } from '../canvas/canvas-area';
 import { activeBoardId, boardsLoaded } from './boards-store';
 import { pushCanvasUpdate, requestBestEffort, requestJson, requestOk, updateViewportFromClient } from './intent-bridge';
-import { isHostedWorkbench } from './workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench } from './workbench-transport';
 import { syncAttentionFromSse } from './attention-bridge';
 import { grabbingNodeId } from './human-store';
 
@@ -806,7 +806,7 @@ export function replaceViewport(next: ViewportState): void {
 
 export function commitViewport(next: ViewportState, options: { recordHistory?: boolean } = {}): void {
   viewport.value = next;
-  persistLayout(options);
+  if (!isBoxWorkbench()) persistLayout(options);
   void updateViewportFromClient(next, options);
 }
 

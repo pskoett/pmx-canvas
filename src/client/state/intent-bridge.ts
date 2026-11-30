@@ -1,6 +1,7 @@
 import { canvasArea, canvasFitInsets } from '../canvas/canvas-area';
 import { showToast } from './attention-bridge';
-import { isHostedWorkbench, workbenchFetch } from './workbench-transport';
+import { boxBoard, isBoxWorkbench, isHostedWorkbench, workbenchFetch } from './workbench-transport';
+import { cameraSchema } from '../../shared/tour.js';
 import type { CanvasEdge, CanvasNodeState } from '../types';
 import { addEdge, canvasInteractionEpoch, nodes } from './canvas-store';
 import { activeBoardId, boardsLoaded } from './boards-store';
@@ -451,6 +452,10 @@ export async function updateViewportFromClient(
   viewport: { x: number; y: number; scale: number },
   options: { recordHistory?: boolean } = {},
 ): Promise<{ ok: boolean }> {
+  if (isBoxWorkbench()) {
+    sessionStorage.setItem(`pmx-camera:${boxBoard()}`, JSON.stringify(viewport));
+    return { ok: true };
+  }
   return requestJson(
     'updateViewportFromClient',
     '/api/canvas/viewport',
@@ -501,6 +506,7 @@ function clientWindowSize():
  * window size before the human ever pans or zooms.
  */
 export async function reportClientViewportSize(): Promise<void> {
+  if (isBoxWorkbench()) return;
   if (isHostedWorkbench() && !boardsLoaded.value) return;
   const size = clientWindowSize();
   if (!('clientWidth' in size)) return;
@@ -520,6 +526,15 @@ export async function reportClientViewportSize(): Promise<void> {
     if (!res.ok && res.status !== 409) reportRefusedWrite(res, init, await readJsonBody(res));
   } catch (error) {
     logRequestError('reportClientViewportSize', error);
+  }
+}
+
+export function boxViewport() {
+  if (!isBoxWorkbench()) return undefined;
+  try {
+    return cameraSchema.safeParse(JSON.parse(sessionStorage.getItem(`pmx-camera:${boxBoard()}`) ?? 'null')).data;
+  } catch {
+    return undefined;
   }
 }
 

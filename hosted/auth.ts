@@ -52,6 +52,7 @@ export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
       const state = random(),
         nonce = random(),
         verifier = random();
+      const board = url.searchParams.get('board') ?? '';
       const authorize = new URL('/oauth2/authorize', issuer);
       authorize.search = new URLSearchParams({
         client_id: config.clientId,
@@ -69,7 +70,7 @@ export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
         headers: {
           Location: authorize.href,
           'Cache-Control': 'no-store',
-          'Set-Cookie': cookie(transaction, await seal({ state, nonce, verifier }, transaction, 600), 600),
+          'Set-Cookie': cookie(transaction, await seal({ state, nonce, verifier, board }, transaction, 600), 600),
         },
       });
     }
@@ -113,15 +114,26 @@ export function ownerAuth(config: OwnerConfig, issuer = ampIssuer) {
         )
           throw new Error('Not the owner');
         headers.append('Set-Cookie', cookie(session, await seal({ sub: config.owner }, session, 28800), 28800));
-        headers.set('Location', '/');
+        headers.set(
+          'Location',
+          typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/',
+        );
         return new Response(null, { status: 303, headers });
       } catch {
         return new Response('Owner sign-in refused', { status: 403, headers });
       }
     }
     if ((await read(req, session))?.sub === config.owner) return null;
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/workbench'))
-      return new Response(null, { status: 303, headers: { Location: '/auth/signin', 'Cache-Control': 'no-store' } });
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/workbench')) {
+      const board = url.searchParams.get('board');
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: board ? `/auth/signin?board=${encodeURIComponent(board)}` : '/auth/signin',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
     return new Response('Owner session required', { status: 401 });
   };
 }

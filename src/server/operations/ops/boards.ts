@@ -55,7 +55,7 @@ function boardPreview(
     }));
 }
 
-export function boardsPayload(reloaded = false): Record<string, unknown> {
+export function boardsPayload(reloaded = false, scopedViewer = false): Record<string, unknown> {
   const revision = ++catalogRevision;
   if (reloaded) reloadRevision = revision;
   const boards = canvasState.listBoards();
@@ -67,8 +67,8 @@ export function boardsPayload(reloaded = false): Record<string, unknown> {
     catalogEpoch: boardCatalogEpoch,
     catalogRevision: revision,
     reloadRevision,
-    boardGeneration: canvasState.visibleBoardGeneration,
-    activeBoardId: canvasState.visibleBoardId,
+    boardGeneration: scopedViewer ? canvasState.boardGeneration : canvasState.visibleBoardGeneration,
+    activeBoardId: scopedViewer ? canvasState.activeBoardId : canvasState.visibleBoardId,
     boards: boards.map((board) => {
       const read = canvasState.readBoard(board.id, true);
       const readme = read?.layout.nodes.find((node) => node.id === board.readmeNodeId && node.type === 'markdown');

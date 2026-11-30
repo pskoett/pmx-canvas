@@ -3,7 +3,7 @@ import { refreshKnowledge } from './knowledge-store';
 import { applyWorkspaceSettings } from './workspace-settings';
 import { cameraSchema, tourStopSchema } from '../../shared/tour.js';
 import { applyTourExit, applyTourStep, ownsCamera, playStop, presenting, recordingCamera } from './presentation';
-import { isHostedWorkbench, workbenchFetch } from './workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from './workbench-transport';
 import { normalizeExtAppToolResult } from '../utils/ext-app-tool-result.js';
 import type { CanvasAnnotation, CanvasEdge, CanvasNodeState, NodeActor } from '../types';
 import {
@@ -40,6 +40,7 @@ import {
   activeBoardId,
   applyBoards,
   boardGeneration,
+  boardIncarnation,
   catalogEpoch,
   connectBoardCatalog,
   loadBoards,
@@ -51,6 +52,7 @@ import { refreshContextChip } from './context-chip-store';
 import {
   fetchAxSurfaceState,
   fetchCanvasState,
+  boxViewport,
   reportClientViewportSize,
   requestJson,
   tabAgentKey,
@@ -1056,7 +1058,7 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
   if (shouldApplyViewport) cancelViewportAnimation();
   applyServerCanvasLayout(
     {
-      ...(nextViewport ? { viewport: nextViewport } : {}),
+      ...(nextViewport ? { viewport: (shouldApplyViewport && boxViewport()) || nextViewport } : {}),
       nodes: serverNodes,
       edges: serverEdges,
       ...(serverAnnotations ? { annotations: serverAnnotations } : {}),
@@ -1088,6 +1090,7 @@ function handleCanvasFocusNode(data: Record<string, unknown>): void {
 }
 
 function handleCanvasViewportUpdate(data: Record<string, unknown>): void {
+  if (isBoxWorkbench()) return;
   // A delayed echo of this tab's earlier commit must not cancel its newer gesture.
   if (ownsCamera() || data.clientId === humanClientId) return;
   const viewport = data.viewport as Record<string, unknown> | undefined;
@@ -1333,6 +1336,7 @@ function startPollingTransport(): () => void {
       const sid = sessionId.value;
       if (sid) params.set('session', sid);
       const query = params.toString();
+      const viewAtRequest = boardIncarnation;
       const pinsAtRequest = contextPinsRevision;
       const body = await Promise.race([
         (async () => {
@@ -1356,6 +1360,11 @@ function startPollingTransport(): () => void {
         }),
       ]);
       if (generation !== pollGeneration) return;
+      if (isBoxWorkbench() && viewAtRequest !== boardIncarnation) {
+        pollSeq = null;
+        pollTimer = setTimeout(() => void pollOnce(), 0);
+        return;
+      }
       if (!body.ok) throw new Error('poll returned ok: false');
       const priorSession = lastPollSessionId;
       lastPollSessionId = body.sessionId ?? null;

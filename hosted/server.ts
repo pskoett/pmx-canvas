@@ -1,6 +1,8 @@
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
+import { boardsPayload } from '../src/server/operations/ops/boards.js';
+import { OperationError } from '../src/server/operations/types.js';
 import { startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { ownerAuth, type OwnerConfig } from './auth.js';
 import { hostedMcp } from './mcp.js';
@@ -39,20 +41,9 @@ const readAsset = /^\/canvas\/[\w./-]+\.(?:js|css|woff2)$/;
 const readObject = /^\/api\/canvas\/(?:(?:imports|node)\/[\w-]+|attachments\/[\w-]+\/bytes)$/;
 const postRoutes = new Set([
   '/api/render',
-  ...[
-    'update',
-    'edge',
-    'arrange',
-    'fit',
-    'focus',
-    'viewport',
-    'theme',
-    'settings',
-    'context-pins',
-    'human-presence',
-    'boards',
-    'boards/open',
-  ].map((name) => `/api/canvas/${name}`),
+  ...['update', 'edge', 'arrange', 'theme', 'settings', 'context-pins', 'human-presence', 'boards'].map(
+    (name) => `/api/canvas/${name}`,
+  ),
 ]);
 const reviewImport = /^\/api\/canvas\/imports\/[\w-]+\/(?:request|cancel|commit)$/;
 const nodeFields = {
@@ -84,10 +75,10 @@ const edit = z.strictObject({
   persistFile: z.literal(false).optional(),
 });
 
-/** null hands this exact request to the existing workbench. Unreviewed routes never fall through. */
+/** Only reviewed requests reach the workbench, already bound to their board. */
 export function boxGate(config: OwnerConfig | null, writers: ReturnType<typeof writerStore>, issuer?: string) {
   const auth = config && ownerAuth(config, issuer);
-  return async (req: Request): Promise<Response | null> => {
+  return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
     const url = new URL(req.url),
       path = url.pathname;
     if (path === '/health' && req.method === 'GET') {
@@ -100,22 +91,46 @@ export function boxGate(config: OwnerConfig | null, writers: ReturnType<typeof w
     if (!auth || !config) return new Response('Owner sign-in is not configured.', { status: 503 });
     const origin = req.headers.get('origin');
     if (origin && origin !== config.origin) return new Response('Origin refused', { status: 403 });
+    const onBoard = async (id: string | null, run: () => Promise<Response>) => {
+      if (!id) return new Response('Board target required', { status: 400 });
+      try {
+        return await canvasState.withBoard(id, run);
+      } catch (error) {
+        if (error instanceof OperationError)
+          return Response.json({ ok: false, error: error.message }, { status: error.status });
+        throw error;
+      }
+    };
     if (path === '/mcp') {
       const writer = writers.identify(req.headers.get('authorization'));
       return writer
-        ? hostedMcp(req, writer)
+        ? onBoard(url.searchParams.get('board'), () => hostedMcp(req, writer))
         : new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
     }
     const ownerResponse = await auth(req);
     if (ownerResponse) return ownerResponse;
+    const board = req.headers.get('x-pmx-board');
     if (req.method === 'GET' || req.method === 'HEAD') {
-      if (readRoutes.has(path) || readAsset.test(path) || readObject.test(path)) return null;
+      if (path === '/api/canvas/boards') {
+        const catalog = async () => Response.json({ ok: true, ...boardsPayload(false, true) });
+        return board ? onBoard(board, catalog) : catalog();
+      }
+      if (readRoutes.has(path) || readAsset.test(path) || readObject.test(path))
+        return board ? onBoard(board, serve) : serve();
     } else {
       if (origin !== config.origin) return new Response('Same-origin browser required', { status: 403 });
-      if (req.method === 'POST' && path === '/api/canvas/attachments') return null;
+      if (req.method === 'POST' && path === '/api/canvas/attachments') return onBoard(board, serve);
       if (!url.search) {
-        if (req.method === 'POST' && (postRoutes.has(path) || reviewImport.test(path))) return null;
-        if (req.method === 'DELETE' && /^\/api\/canvas\/node\/[\w-]+$/.test(path)) return null;
+        if (
+          !board &&
+          req.method === 'POST' &&
+          ['/api/canvas/boards', '/api/canvas/settings', '/api/canvas/theme', '/api/canvas/human-presence'].includes(
+            path,
+          )
+        )
+          return serve();
+        if (req.method === 'POST' && (postRoutes.has(path) || reviewImport.test(path))) return onBoard(board, serve);
+        if (req.method === 'DELETE' && /^\/api\/canvas\/node\/[\w-]+$/.test(path)) return onBoard(board, serve);
         const schema =
           req.method === 'POST' && path === '/api/canvas/node'
             ? create
@@ -130,7 +145,7 @@ export function boxGate(config: OwnerConfig | null, writers: ReturnType<typeof w
               .catch(() => null),
           ).success
         )
-          return null;
+          return onBoard(board, serve);
       }
     }
     return Response.json(

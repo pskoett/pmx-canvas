@@ -50,6 +50,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
   const start = () => startBoxCanvasServer(directory, 0, boxGate(config, writers, amp.url.origin))!;
   let base = start(),
     cookie = '',
+    viewedBoard = '',
     marker = '';
   const request = (path: string, init: RequestInit = {}) =>
     fetch(base + path, {
@@ -58,6 +59,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       headers: {
         cookie,
         origin: config.origin,
+        'x-pmx-board': viewedBoard,
         'x-pmx-workbench': '1',
         'x-pmx-workbench-token': marker,
         ...init.headers,
@@ -101,7 +103,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     const snapshot = await (await request('/api/workbench/poll')).json();
     marker = snapshot.events[0].payload.workbenchToken;
     const boardId = (await (await post('/api/canvas/boards', { name: 'Hosted fixture' })).json()).board.id;
-    expect((await post('/api/canvas/boards/open', { id: boardId })).ok).toBe(true);
+    const second = (await (await post('/api/canvas/boards', { name: 'Second board' })).json()).board.id;
+    expect((await post('/api/canvas/boards/open', { id: boardId })).status).toBe(403);
+    viewedBoard = boardId;
     const uploaded = await request(`/api/canvas/attachments?boardId=${boardId}&name=sample.txt`, {
       method: 'POST',
       body: 'original upload',
@@ -110,7 +114,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     const { nodeId, attachment, import: job } = await uploaded.json();
     expect((await post('/api/canvas/context-pins', { nodeIds: [nodeId] })).ok).toBe(true);
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
         requestInit: { headers: { authorization: `Bearer ${token}` } },
       }),
     );
@@ -127,23 +131,16 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       },
     ]);
     const args = { expectedBoardId: boardId, title: 'Remote note', content: 'First revision' };
-    expect((await post('/api/canvas/boards/open', { id: null })).ok).toBe(true);
-    expect((await client.callTool({ name: 'canvas_list_imports', arguments: {} })).content).toEqual([
-      { type: 'text', text: '[]' },
-    ]);
-    expect(
-      (
-        await client.callTool({
-          name: 'canvas_submit_import',
-          arguments: { id: job.id, agentDescription: 'fixture', sections: [{ title: 'Summary', markdown: 'Draft' }] },
-        })
-      ).isError,
-    ).toBe(true);
+    viewedBoard = second;
+    expect(JSON.stringify((await client.callTool({ name: 'canvas_list_imports', arguments: {} })).content)).toContain(
+      job.id,
+    );
+    expect((await (await request('/api/canvas/boards')).json()).activeBoardId).toBe(second);
+    const secondSnapshot = await (await request('/api/workbench/poll')).json();
     expect(
       (await client.callTool({ name: 'canvas_add_node', arguments: { ...args, expectedBoardId: 'null' } })).isError,
     ).toBe(true);
-    expect((await (await request('/api/canvas/boards')).json()).activeBoardId).toBeNull();
-    expect((await post('/api/canvas/boards/open', { id: boardId })).ok).toBe(true);
+    expect(canvasState.visibleBoardId).toBeNull();
     expect(
       (
         await client.callTool({
@@ -153,6 +150,15 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       ).isError,
     ).toBe(true);
     expect((await client.callTool({ name: 'canvas_add_node', arguments: args })).isError).not.toBe(true);
+    expect((await (await request('/api/canvas/state')).json()).nodes).toHaveLength(0);
+    const deltas = await (await request(`/api/workbench/poll?since=${secondSnapshot.seq}`)).json();
+    expect(deltas.events.filter((e: { event: string }) => e.event === 'canvas-layout-update')).toHaveLength(0);
+    viewedBoard = boardId;
+    const writerBoardDeltas = await (await request(`/api/workbench/poll?since=${secondSnapshot.seq}`)).json();
+    expect(writerBoardDeltas.snapshot).toBe(false);
+    expect(
+      JSON.stringify(writerBoardDeltas.events.filter((e: { event: string }) => e.event === 'canvas-layout-update')),
+    ).toContain(args.content);
     const layout = await (await request('/api/canvas/state')).json();
     const note = layout.nodes.find((n: { data: { title: string } }) => n.data.title === args.title);
     expect(note.createdBy).toMatchObject({ actor: 'agent', agentId: 'research' });
@@ -175,7 +181,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(JSON.stringify(resumed.events)).toContain('Second revision');
     expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
     expect((await request('/mcp', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
-    expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(405);
+    expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(400);
     stopCanvasServer();
     const restored = join(directory, 'restored');
     mkdirSync(join(restored, '.pmx-canvas'), { recursive: true });
@@ -190,7 +196,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       const replacement = new Client({ name: 'replacement', version: '1' });
       try {
         await replacement.connect(
-          new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+          new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
             requestInit: { headers: { authorization: `Bearer ${fresh.issue('research')}` } },
           }),
         );

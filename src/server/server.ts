@@ -130,9 +130,9 @@ export function openPrimaryWorkbenchPath(pathLike: string, workspaceRoot = proce
 const subscriptions: Array<() => void> = [];
 let runtime: WorkbenchRuntime | null = null;
 
-function getWorkbench() {
+function getWorkbench(independentViewers = false) {
   if (runtime) return runtime;
-  const workbench = createWorkbenchRuntime(() => activeWorkspaceRoot, getCanvasServerPort);
+  const workbench = createWorkbenchRuntime(() => activeWorkspaceRoot, getCanvasServerPort, independentViewers);
   runtime = workbench;
   const { emitPrimaryWorkbenchEvent } = workbench;
   setOperationEventEmitter(emitPrimaryWorkbenchEvent);
@@ -243,18 +243,19 @@ export function startCanvasServer(options: CanvasServerOptions = {}): string | n
 }
 
 /** Only the hosted entrypoint binds publicly. Its gate runs before every route, including assets and SSE. */
-export function startBoxCanvasServer(
-  workspaceRoot: string,
-  port: number,
-  gate: (req: Request) => Promise<Response | null>,
-) {
+export function startBoxCanvasServer(workspaceRoot: string, port: number, gate: BoxGate) {
   return listen(
     { workspaceRoot, port, allowPortFallback: false, autoOpenBrowser: false, allowExternalMcp: false },
     gate,
   );
 }
 
-function listen(options: CanvasServerOptions, gate?: (req: Request) => Promise<Response | null>): string | null {
+type BoxGate = (request: Request, serve: () => Promise<Response>) => Promise<Response>;
+function gated(gate: BoxGate | undefined, serve: (req: Request) => Promise<Response>) {
+  return gate ? (req: Request) => gate(req, () => serve(req)) : serve;
+}
+
+function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
   if (server) {
     return typeof server.port === 'number' ? loopbackBaseUrl(server.port) : null;
   }
@@ -266,7 +267,7 @@ function listen(options: CanvasServerOptions, gate?: (req: Request) => Promise<R
   const envWorkspaceRoot = process.env.PMX_CANVAS_WORKSPACE_ROOT?.trim();
   const workspaceRoot = options.workspaceRoot ?? (envWorkspaceRoot ? resolve(envWorkspaceRoot) : process.cwd());
   activeWorkspaceRoot = normalizeWorkspaceRoot(workspaceRoot);
-  const workbench = getWorkbench();
+  const workbench = getWorkbench(!!gate);
   if (options.autoOpenBrowser !== undefined) {
     workbench.setPrimaryWorkbenchAutoOpenEnabled(options.autoOpenBrowser);
   }
@@ -297,6 +298,7 @@ function listen(options: CanvasServerOptions, gate?: (req: Request) => Promise<R
   canvasState.setWorkspaceRoot(activeWorkspaceRoot);
   canvasState.setTheme(initialCanvasThemeSetting as CanvasTheme);
   const loaded = canvasState.loadFromDisk({ clearExisting: true });
+  if (gate && canvasState.visibleBoardId) canvasState.switchBoard(null);
   // Unattended-approval policy: hold pending gates whose TTL elapsed.
   startGateTtlSweeper(workbench.emitPrimaryWorkbenchEvent);
   startBackupScheduler();
@@ -344,11 +346,7 @@ function listen(options: CanvasServerOptions, gate?: (req: Request) => Promise<R
           logWorkbenchWarning('serverFetch', error);
           return responseJson({ ok: false, error: 'Internal server error.' }, 500);
         },
-        async fetch(req) {
-          if (gate) {
-            const response = await gate(req);
-            if (response) return response;
-          }
+        fetch: gated(gate, async (req) => {
           const url = new URL(req.url);
 
           if (url.pathname === '/health') {
@@ -567,7 +565,7 @@ function listen(options: CanvasServerOptions, gate?: (req: Request) => Promise<R
           }
 
           return responseText('Not found', 404);
-        },
+        }),
       });
       return typeof server.port === 'number' ? loopbackBaseUrl(server.port) : null;
     } catch (error) {

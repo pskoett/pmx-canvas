@@ -10,8 +10,23 @@ export function isHostedWorkbench(): boolean {
   return hostFetch !== undefined;
 }
 
-export const workbenchFetch: WorkbenchFetch = (input, init) =>
-  hostFetch ? hostFetch(input, init) : globalThis.fetch(input, init);
+export function isBoxWorkbench(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-personal-box');
+}
+
+export function boxBoard(): string | null {
+  return new URLSearchParams(location.search).get('board');
+}
+
+export const workbenchFetch: WorkbenchFetch = (input, init) => {
+  if (hostFetch) return hostFetch(input, init);
+  if (isBoxWorkbench() && typeof input === 'string' && input.startsWith('/api/')) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has('x-pmx-board')) headers.set('x-pmx-board', boxBoard() ?? '');
+    return globalThis.fetch(input, { ...init, headers });
+  }
+  return globalThis.fetch(input, init);
+};
 
 type WorkbenchDownload = (file: { name: string; mimeType: string; text: string }) => Promise<{ isError?: boolean }>;
 let hostDownload: WorkbenchDownload | undefined;
