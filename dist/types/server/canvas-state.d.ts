@@ -82,13 +82,9 @@ declare class CanvasStateManager {
     private set _deletionTombstones(value);
     private get _boardGeneration();
     private set _boardGeneration(value);
-    private get _saveTimer();
-    private set _saveTimer(value);
-    private get _lastPersistenceError();
-    private set _lastPersistenceError(value);
     private get ax();
     private _theme;
-    private _workspaceRoot;
+    private readonly persistence;
     private moveRuntimeBlockers;
     private _changeListeners;
     /**
@@ -136,25 +132,14 @@ declare class CanvasStateManager {
     private translateGroupChildren;
     private recomputeParentGroupBounds;
     private compactGroupChildren;
-    private _db;
-    private _dbPath;
-    /** Set when the workspace database could not be opened: the canvas then runs memory-only. */
-    private _dbOpenError;
+    private get _db();
     readonly knowledge: KnowledgeLifecycle;
     /** Workspace root backing persistence and workspace-relative path resolution. */
     get workspaceRoot(): string;
     /** Set the workspace root to enable auto-persistence. */
     setWorkspaceRoot(workspaceRoot: string): void;
-    private get blobsDir();
-    private relativeBlobPath;
-    private resolveBlobPath;
-    private writeBlobValue;
-    private readBlobValue;
-    private externalizeNodeDataBlobs;
-    private resolveNodeDataBlobs;
     isBlobReference(value: unknown): value is PersistedBlobRef;
     resolveBlobReference(value: unknown): unknown;
-    private externalizePersistedStateBlobs;
     getWorkspaceRoot(): string;
     private emptyPersistedState;
     /**
@@ -162,17 +147,10 @@ declare class CanvasStateManager {
      * such board the workspace starts on Home (no board open).
      */
     loadFromDisk(options?: LoadFromDiskOptions): boolean;
-    /** The SQLite file holding every board, or null without a workspace database. */
     get databasePath(): string | null;
     readWorkspaceMeta(key: string): string | null;
     writeWorkspaceMeta(key: string, value: string | null): void;
-    /** A consistent copy of the whole library, safe while the server runs. */
     backupDatabaseTo(path: string): void;
-    /**
-     * Replace the library with `file`: the current file is kept beside it as
-     * `<db>.before-restore`, then the restored file opens (migrating an older
-     * layout) on the board it had open last.
-     */
     replaceDatabase(file: string): void;
     private get _activeBoardId();
     private set _activeBoardId(value);
@@ -269,11 +247,9 @@ declare class CanvasStateManager {
     private hasBoardContent;
     /** Debounced save — coalesces rapid mutations into a single write. */
     private scheduleSave;
+    private saveToDisk;
     flushToDisk(): void;
     private persistedState;
-    /** Write current state to SQLite immediately. */
-    private saveToDisk;
-    /** Health view of state persistence: not ok while the database is unopened or the last save failed. */
     get persistenceHealth(): {
         ok: boolean;
         lastError: {

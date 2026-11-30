@@ -13,7 +13,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   prepareBoardMove,
   type BoardMoveInput,
@@ -34,23 +34,12 @@ import { relationSourceEnd } from '../shared/relations.js';
 import { OperationError } from './operations/types.js';
 import { humanPresence } from './human-presence.js';
 import { tourSchema, type Tour } from '../shared/tour.js';
-import {
-  copyFileSync,
-  existsSync,
-  readFileSync,
-  writeFileSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  unlinkSync,
-} from 'node:fs';
-import { basename, isAbsolute, join, dirname, relative } from 'node:path';
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { existsSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { normalizeCanvasNodeData } from './canvas-provenance.js';
 import { resolveWikiLinks, wikiReferences, type WikiBoard } from './wiki-links.js';
 import { wikiLinksFromData, type WikiLink } from '../shared/memory-graph.js';
 import {
-  openCanvasDb,
   saveStateToDB,
   loadStateFromDB,
   boardStorageVersion,
@@ -60,9 +49,6 @@ import {
   listSnapshotsFromDB,
   deleteSnapshotFromDB,
   renameSnapshotInDB,
-  writeBlobToDB,
-  readBlobFromDB,
-  checkpointCanvasDb,
   createBoardInDB,
   createBoardWithStateInDB,
   invalidateLinksInDB,
@@ -70,18 +56,14 @@ import {
   readContextBriefCursor,
   advanceContextBriefCursor,
   deleteBoardFromDB,
-  getActiveBoardIdFromDB,
   getBoardFromDB,
   listBoardsFromDB,
   readMetaFromDB,
-  readThemeFromDB,
   updateBoardInDB,
   setBoardPinInDB,
   writeMetaToDB,
-  saveThemeToDB,
   setActiveBoardIdInDB,
   type CanvasBoard,
-  finalizeCanvasDbForClose,
   type ContextPinMeta,
   type PersistedCanvasState,
   type CanvasTheme,
@@ -175,6 +157,7 @@ import {
 import { advanceAxFlowLoops } from './ax-flow-loop.js';
 import { refreshWorkboardNodes } from './workboard.js';
 export * from './canvas-types.js';
+import { CanvasPersistence, BoardSave, applyPersistedState, type LiveBoardState } from './canvas-persistence.js';
 function logCanvasStateWarning(action: string, error: unknown, details?: Record<string, unknown>): void {
   console.warn(`[canvas-state] ${action}`, { error, ...(details ?? {}) });
 }
@@ -190,20 +173,7 @@ function normalizeSnapshotTimestamp(value: string | undefined): string | undefin
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined;
 }
 
-const DB_FILENAME = 'canvas.db';
 const SNAPSHOTS_SUBDIR = 'snapshots';
-const BLOBS_SUBDIR = 'blobs';
-const SAVE_DEBOUNCE_MS = 500;
-const BLOB_JSON_THRESHOLD_BYTES = Number(process.env.PMX_CANVAS_BLOB_THRESHOLD_BYTES ?? '2048');
-const BLOB_DATA_FIELDS = new Set([
-  'html',
-  'toolInput',
-  'toolResult',
-  'toolDefinition',
-  'resourceMeta',
-  'appModelContext',
-  'appCheckpoint',
-]);
 
 // Re-export for backward compat — canonical definition is now in canvas-db.ts
 export type { PersistedCanvasState } from './canvas-db.js';
@@ -256,44 +226,6 @@ function formatBatchUpdateDescription(updates: CanvasNodeUpdate[]): string {
 
   const prefix = `Updated ${updates.length} node${updates.length === 1 ? '' : 's'}`;
   return parts.length > 0 ? `${prefix} (${parts.join(', ')})` : prefix;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isPersistedBlobRef(value: unknown): value is PersistedBlobRef {
-  return (
-    isRecord(value) &&
-    value.__pmxCanvasBlob === 'v1' &&
-    typeof value.path === 'string' &&
-    typeof value.sha256 === 'string' &&
-    value.encoding === 'json+gzip' &&
-    typeof value.bytes === 'number' &&
-    typeof value.jsonBytes === 'number'
-  );
-}
-
-/** The mutable, board-owned partition. Workspace services remain on the manager. */
-interface LiveBoardState {
-  id: string | null;
-  disposed: boolean;
-  cleanup: Array<() => void>;
-  nodes: Map<string, CanvasNodeState>;
-  edges: Map<string, CanvasEdge>;
-  annotations: Map<string, CanvasAnnotation>;
-  viewport: ViewportState;
-  tour: Tour | undefined;
-  contextPinnedNodeIds: Set<string>;
-  contextPinMeta: Map<string, ContextPinMeta>;
-  storageVersion: number;
-  contentRevision: number;
-  revisionFloor: number;
-  deletionTombstones: NodeDeletionTombstone[];
-  generation: number;
-  saveTimer: ReturnType<typeof setTimeout> | null;
-  persistenceError: { message: string; at: string } | null;
-  ax: AxStateManager;
 }
 
 class CanvasStateManager {
@@ -368,7 +300,7 @@ class CanvasStateManager {
   private loadBoardState(id: string): LiveBoardState {
     const cached = this.liveBoards.get(id);
     if (cached && this._db && cached.storageVersion === boardStorageVersion(this._db, id)) return cached;
-    if (cached?.saveTimer || cached?.persistenceError)
+    if (cached?.save.dirty)
       throw new OperationError(
         `Board "${id}" changed in another writer. Reconcile unsaved edits before continuing.`,
         409,
@@ -402,8 +334,7 @@ class CanvasStateManager {
       revisionFloor: 0,
       deletionTombstones: [],
       generation: ++this.nextGeneration,
-      saveTimer: null,
-      persistenceError: null,
+      save: new BoardSave(),
       ax: new AxStateManager(
         {
           getNodeIds: () => this.currentNodeIdSet(),
@@ -482,24 +413,12 @@ class CanvasStateManager {
   private set _boardGeneration(value: number) {
     this.boardState.generation = value;
   }
-  private get _saveTimer() {
-    return this.boardState.saveTimer;
-  }
-  private set _saveTimer(value: ReturnType<typeof setTimeout> | null) {
-    this.boardState.saveTimer = value;
-  }
-  private get _lastPersistenceError() {
-    return this.boardState.persistenceError;
-  }
-  private set _lastPersistenceError(value: LiveBoardState['persistenceError']) {
-    this.boardState.persistenceError = value;
-  }
   private get ax() {
     return this.boardState.ax;
   }
 
   private _theme: CanvasTheme = 'harbor';
-  private _workspaceRoot = process.cwd();
+  private readonly persistence = new CanvasPersistence();
   private moveRuntimeBlockers: () => ReadonlyMap<string, string> = () => new Map();
 
   // ── Change listeners (for MCP resource notifications) ──────
@@ -717,8 +636,7 @@ class CanvasStateManager {
         this.boardState !== owner &&
         this._db &&
         this._activeBoardId &&
-        !this._saveTimer &&
-        !this._lastPersistenceError &&
+        !this.boardState.save.dirty &&
         this._storageVersion !== boardStorageVersion(this._db, this._activeBoardId)
       )
         return;
@@ -778,14 +696,7 @@ class CanvasStateManager {
       })
       .immediate();
     const live = this.liveBoards.get(boardId);
-    if (
-      state &&
-      projected.length &&
-      live &&
-      !live.saveTimer &&
-      !live.persistenceError &&
-      live.storageVersion === previousVersion
-    ) {
+    if (state && projected.length && live && !live.save.dirty && live.storageVersion === previousVersion) {
       // Only the derived cache changed. Do not reinstall AX or renew approval TTLs.
       this.boardExecution.run(live, () => {
         for (const node of projected) this.nodes.set(node.id, structuredClone(node));
@@ -799,7 +710,7 @@ class CanvasStateManager {
   /** Call before capturing a context snapshot, never from per-node getters used during writes. */
   refreshContextWorkCards(): void {
     if (!this._db || !this._activeBoardId) return;
-    if (this._saveTimer || this._lastPersistenceError) {
+    if (this.boardState.save.dirty) {
       this.refreshCurrentLiveWorkCards(true);
       return;
     }
@@ -847,7 +758,7 @@ class CanvasStateManager {
   }
 
   private nodeForRead(node: CanvasNodeState): CanvasNodeState {
-    const resolved = this.resolveNodeDataBlobs(
+    const resolved = this.persistence.resolveNodeDataBlobs(
       node.type === 'status' && typeof node.data.workItemId === 'string' ? this.normalizeNode(node) : node,
     );
     return {
@@ -949,11 +860,9 @@ class CanvasStateManager {
     }
   }
 
-  // ── Persistence ────────────────────────────────────────────
-  private _db: import('bun:sqlite').Database | null = null;
-  private _dbPath: string | null = null;
-  /** Set when the workspace database could not be opened: the canvas then runs memory-only. */
-  private _dbOpenError: { message: string; at: string } | null = null;
+  private get _db() {
+    return this.persistence.db;
+  }
   readonly knowledge = new KnowledgeLifecycle(
     () => this._db,
     () => this.notifyChange('nodes'),
@@ -967,7 +876,7 @@ class CanvasStateManager {
 
   /** Workspace root backing persistence and workspace-relative path resolution. */
   get workspaceRoot(): string {
-    return this._workspaceRoot;
+    return this.persistence.workspaceRoot;
   }
 
   /** Set the workspace root to enable auto-persistence. */
@@ -975,193 +884,17 @@ class CanvasStateManager {
     this.close();
     // Detached content cannot belong to the next database, even if loading it fails.
     this.applyPersistedState(this.emptyPersistedState());
-    this._workspaceRoot = workspaceRoot;
-
-    // Determine DB path. PMX_CANVAS_DB_PATH wins; PMX_CANVAS_STATE_FILE is
-    // honored only as a legacy alias when it points at a `.db` file.
-    const dbOverride = (process.env.PMX_CANVAS_DB_PATH ?? '').trim();
-    const stateFileOverride = (process.env.PMX_CANVAS_STATE_FILE ?? '').trim();
-    let dbPath: string;
-    if (dbOverride) {
-      dbPath = dbOverride;
-    } else if (stateFileOverride && stateFileOverride.endsWith('.db')) {
-      dbPath = stateFileOverride;
-    } else {
-      dbPath = join(workspaceRoot, PMX_CANVAS_DIR, DB_FILENAME);
-    }
-    if (stateFileOverride && !stateFileOverride.endsWith('.db')) {
-      logCanvasStateWarning(
-        'PMX_CANVAS_STATE_FILE ignored',
-        'legacy JSON state files are no longer supported as of 0.4.0 — use PMX_CANVAS_DB_PATH',
-        { stateFileOverride },
-      );
-    }
-
-    // Legacy pre-0.2 formats (`.pmx-canvas/state.json`, `.pmx-canvas.json`,
-    // `.pmx-canvas-snapshots/`, loose blob files) are no longer imported as of
-    // 0.4.0 — the one-shot boot migration that copied them into SQLite and
-    // renamed the originals to `.bak` was retired.
-    this._dbOpenError = null;
-    try {
-      this._db = openCanvasDb(dbPath, { migratedBoardName: basename(workspaceRoot) || 'Board' });
-      this._dbPath = dbPath;
-    } catch (error) {
-      this._dbOpenError = {
-        message: `Canvas database could not be opened; changes are not being saved: ${error instanceof Error ? error.message : String(error)}`,
-        at: new Date().toISOString(),
-      };
-      logCanvasStateWarning('open canvas database failed', error, { dbPath });
-    }
-  }
-
-  private get blobsDir(): string | null {
-    if (!this._workspaceRoot) return null;
-    return join(this._workspaceRoot, PMX_CANVAS_DIR, BLOBS_SUBDIR);
-  }
-
-  private relativeBlobPath(filePath: string): string {
-    const base = join(this._workspaceRoot, PMX_CANVAS_DIR);
-    const rel = relative(base, filePath);
-    return rel || filePath;
-  }
-
-  private resolveBlobPath(ref: PersistedBlobRef): string | null {
-    if (isAbsolute(ref.path)) return null;
-    const base = join(this._workspaceRoot, PMX_CANVAS_DIR);
-    const resolved = join(base, ref.path);
-    const rel = relative(base, resolved);
-    if (rel === '' || rel.startsWith('..') || rel === '..' || isAbsolute(rel)) return null;
-    return resolved;
-  }
-
-  private writeBlobValue(value: unknown): PersistedBlobRef | null {
-    const json = JSON.stringify(value);
-    if (typeof json !== 'string') return null;
-    const jsonBytes = Buffer.byteLength(json);
-    if (jsonBytes < BLOB_JSON_THRESHOLD_BYTES) return null;
-    const sha256 = createHash('sha256').update(json).digest('hex');
-
-    // Write to SQLite if DB is available
-    if (this._db) {
-      try {
-        const bytes = writeBlobToDB(this._db, sha256, json);
-        return {
-          __pmxCanvasBlob: 'v1',
-          path: `blobs/${sha256}`,
-          sha256,
-          encoding: 'json+gzip',
-          bytes,
-          jsonBytes,
-        };
-      } catch (error) {
-        logCanvasStateWarning('write blob to db failed', error, { sha256 });
-        return null;
-      }
-    }
-
-    // Fallback to filesystem (for when DB is not yet initialized)
-    const dir = this.blobsDir;
-    if (!dir) return null;
-    const prefix = sha256.slice(0, 2);
-    const filePath = join(dir, prefix, `${sha256}.json.gz`);
-    try {
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      if (!existsSync(dirname(filePath))) mkdirSync(dirname(filePath), { recursive: true });
-      const compressed = gzipSync(json);
-      if (!existsSync(filePath)) writeFileSync(filePath, compressed);
-      return {
-        __pmxCanvasBlob: 'v1',
-        path: this.relativeBlobPath(filePath),
-        sha256,
-        encoding: 'json+gzip',
-        bytes: compressed.byteLength,
-        jsonBytes,
-      };
-    } catch (error) {
-      logCanvasStateWarning('write blob failed', error, { filePath });
-      return null;
-    }
-  }
-
-  private readBlobValue(ref: PersistedBlobRef): unknown {
-    // Try SQLite first
-    if (this._db) {
-      try {
-        const json = readBlobFromDB(this._db, ref.sha256);
-        if (json) {
-          const sha256 = createHash('sha256').update(json).digest('hex');
-          if (sha256 !== ref.sha256) {
-            logCanvasStateWarning('blob checksum mismatch (db)', 'checksum mismatch', { sha256: ref.sha256 });
-            return ref;
-          }
-          return JSON.parse(json) as unknown;
-        }
-      } catch (error) {
-        logCanvasStateWarning('read blob from db failed', error, { sha256: ref.sha256 });
-      }
-    }
-
-    // Fallback to filesystem (legacy on-disk blobs are still readable in place)
-    const filePath = this.resolveBlobPath(ref);
-    if (!filePath) return ref;
-    try {
-      const compressed = readFileSync(filePath);
-      const json = gunzipSync(compressed).toString('utf-8');
-      const sha256 = createHash('sha256').update(json).digest('hex');
-      if (sha256 !== ref.sha256) {
-        logCanvasStateWarning('blob checksum mismatch', 'checksum mismatch', { filePath });
-        return ref;
-      }
-      return JSON.parse(json) as unknown;
-    } catch (error) {
-      logCanvasStateWarning('read blob failed', error, { filePath });
-      return ref;
-    }
-  }
-
-  private externalizeNodeDataBlobs(node: CanvasNodeState): CanvasNodeState {
-    if (node.type !== 'mcp-app' && node.type !== 'html') return node;
-    let changed = false;
-    const data = { ...node.data };
-    for (const [key, value] of Object.entries(data)) {
-      if (!BLOB_DATA_FIELDS.has(key) || isPersistedBlobRef(value)) continue;
-      const ref = this.writeBlobValue(value);
-      if (!ref) continue;
-      data[key] = ref;
-      changed = true;
-    }
-    return changed ? { ...node, data } : node;
-  }
-
-  private resolveNodeDataBlobs(node: CanvasNodeState): CanvasNodeState {
-    if (node.type !== 'mcp-app' && node.type !== 'html') return node;
-    let changed = false;
-    const data = { ...node.data };
-    for (const [key, value] of Object.entries(data)) {
-      if (!BLOB_DATA_FIELDS.has(key) || !isPersistedBlobRef(value)) continue;
-      data[key] = this.readBlobValue(value);
-      changed = true;
-    }
-    return changed ? { ...node, data } : node;
+    this.persistence.open(workspaceRoot);
   }
 
   isBlobReference(value: unknown): value is PersistedBlobRef {
-    return isPersistedBlobRef(value);
+    return this.persistence.isBlobReference(value);
   }
-
   resolveBlobReference(value: unknown): unknown {
-    return isPersistedBlobRef(value) ? this.readBlobValue(value) : value;
+    return this.persistence.resolveBlobReference(value);
   }
-
-  private externalizePersistedStateBlobs<T extends PersistedCanvasState>(state: T): T {
-    return {
-      ...state,
-      nodes: Array.isArray(state.nodes) ? state.nodes.map((node) => this.externalizeNodeDataBlobs(node)) : [],
-    };
-  }
-
   getWorkspaceRoot(): string {
-    return this._workspaceRoot;
+    return this.persistence.workspaceRoot;
   }
 
   private emptyPersistedState(): PersistedCanvasState {
@@ -1185,35 +918,26 @@ class CanvasStateManager {
   loadFromDisk(options: LoadFromDiskOptions = {}): boolean {
     // Host capability lives in its own table (not snapshotted / not in PmxAxState).
     this.ax.loadHostCapabilityFromDb();
-    if (this._db) {
-      try {
-        const boardId = getActiveBoardIdFromDB(this._db);
-        const state = boardId ? this.readProjectedBoard(boardId) : null;
-        if (boardId && state) {
-          this.initializePersistedWikiLinks(state, boardId);
-          this.applyPersistedState(state);
-          this._activeBoardId = boardId;
-          return true;
-        }
-        this._theme = normalizeCanvasTheme(readThemeFromDB(this._db), this._theme);
-      } catch (error) {
-        logCanvasStateWarning('load state from sqlite failed', error, {});
-        // Failed replacement is not an empty board: retain any live state and identity.
-        return false;
-      }
-    }
-
-    if (options.clearExisting) {
-      this.applyPersistedState(this.emptyPersistedState());
-    }
-    return false;
+    return this.persistence.loadFromDisk(
+      (boardId) => {
+        const state = this.readProjectedBoard(boardId);
+        if (!state) return false;
+        this.initializePersistedWikiLinks(state, boardId);
+        this.applyPersistedState(state);
+        this._activeBoardId = boardId;
+        return true;
+      },
+      (theme) => {
+        this._theme = normalizeCanvasTheme(theme, this._theme);
+      },
+      options.clearExisting ? () => this.applyPersistedState(this.emptyPersistedState()) : undefined,
+    );
   }
 
   // ── Library file (backup / restore) ─────────────────────────
 
-  /** The SQLite file holding every board, or null without a workspace database. */
-  get databasePath(): string | null {
-    return this._db ? this._dbPath : null;
+  get databasePath() {
+    return this.persistence.databasePath;
   }
 
   readWorkspaceMeta(key: string): string | null {
@@ -1224,54 +948,12 @@ class CanvasStateManager {
     if (this._db) writeMetaToDB(this._db, key, value);
   }
 
-  /** A consistent copy of the whole library, safe while the server runs. */
-  backupDatabaseTo(path: string): void {
-    if (!this._db) throw new Error('No workspace database to back up.');
-    this.flushToDisk();
-    this._db.run('VACUUM INTO ?', [path]);
+  backupDatabaseTo(path: string) {
+    this.persistence.backupDatabaseTo(path, () => this.flushToDisk());
   }
 
-  /**
-   * Replace the library with `file`: the current file is kept beside it as
-   * `<db>.before-restore`, then the restored file opens (migrating an older
-   * layout) on the board it had open last.
-   */
-  replaceDatabase(file: string): void {
-    const dbPath = this.databasePath;
-    if (!dbPath) throw new Error('No workspace database to restore into.');
-    const root = this._workspaceRoot;
-    const recoveryPath = `${dbPath}.before-restore`;
-    const stagedPath = `${dbPath}.restore-${process.pid}-${Date.now()}`;
-    this.flushToDisk();
-    copyFileSync(file, stagedPath);
-    let closed = false;
-    let recoveryReady = false;
-    try {
-      this.close();
-      closed = true;
-      copyFileSync(dbPath, recoveryPath);
-      recoveryReady = true;
-      for (const suffix of ['-wal', '-shm']) rmSync(`${dbPath}${suffix}`, { force: true });
-      copyFileSync(stagedPath, dbPath);
-      this.setWorkspaceRoot(root);
-      if (!this._db) throw new Error('Could not open the restored database.');
-      const expectedBoard = getActiveBoardIdFromDB(this._db);
-      const loaded = this.loadFromDisk({ clearExisting: true });
-      if (expectedBoard && !loaded) throw new Error('Could not load the restored board.');
-    } catch (error) {
-      if (closed) {
-        this.close();
-        if (recoveryReady) {
-          for (const suffix of ['-wal', '-shm']) rmSync(`${dbPath}${suffix}`, { force: true });
-          copyFileSync(recoveryPath, dbPath);
-        }
-        this.setWorkspaceRoot(root);
-        this.loadFromDisk({ clearExisting: true });
-      }
-      throw error;
-    } finally {
-      rmSync(stagedPath, { force: true });
-    }
+  replaceDatabase(file: string) {
+    this.persistence.replaceDatabase(file, this);
     this.notifyChange('nodes');
     this.notifyChange('pins');
     this.notifyChange('ax');
@@ -1624,7 +1306,7 @@ class CanvasStateManager {
   /** Called inside a transaction: publish no storage clocks until it commits. */
   private stageLiveBoards(db: import('bun:sqlite').Database): void {
     for (const board of this.liveBoards.values()) {
-      if (board !== this.boardState && !board.saveTimer && !board.persistenceError) continue;
+      if (board !== this.boardState && !board.save.dirty) continue;
       this.boardExecution.run(board, () => saveStateToDB(db, board.id!, this.persistedState()));
     }
   }
@@ -1638,9 +1320,8 @@ class CanvasStateManager {
       if (board.storageVersion === boardStorageVersion(this._db, board.id!)) continue;
       const state = loadStateFromDB(this._db, board.id!)!;
       this.boardExecution.run(board, () => {
-        if (board.saveTimer) clearTimeout(board.saveTimer);
-        board.saveTimer = null;
-        board.persistenceError = null;
+        board.save.cancel();
+        board.save.error = null;
         this.applyPersistedState(state, false);
         this.notifyChange('nodes');
         this.notifyChange('pins');
@@ -1656,7 +1337,7 @@ class CanvasStateManager {
   ): { board: CanvasBoard; state: PersistedCanvasState; layout: CanvasLayout } | null {
     if (!this._db) return null;
     const live = this.liveBoards.get(id);
-    if (id !== this._activeBoardId && live && (live.saveTimer || live.persistenceError))
+    if (id !== this._activeBoardId && live && live.save.dirty)
       return this.boardExecution.run(live, () => this.readBoard(id, includeBlobs));
     const board = this.listBoards().find((entry) => entry.id === id);
     if (!board) return null;
@@ -1694,7 +1375,7 @@ class CanvasStateManager {
       ...(node.type === 'status' && typeof node.data.workItemId === 'string'
         ? this.normalizeNode(node, state.ax?.workItems ?? [], { boardId: id })
         : includeBlobs
-          ? this.resolveNodeDataBlobs(node)
+          ? this.persistence.resolveNodeDataBlobs(node)
           : node),
       pinned: node.pinned || pins.has(node.id),
     }));
@@ -1757,10 +1438,7 @@ class CanvasStateManager {
   }
   commitDocumentImport(id: string, nodeIds: string[]): DocumentImport | null {
     if (!this._db) return null;
-    if (this._saveTimer) {
-      clearTimeout(this._saveTimer);
-      this._saveTimer = null;
-    }
+    this.boardState.save.cancel();
     let storageVersion = this._storageVersion;
     const result = this._db
       .transaction(() => {
@@ -1828,10 +1506,10 @@ class CanvasStateManager {
       for (const board of listBoardsFromDB(db)) {
         const live = this.liveBoards.get(board.id);
         const state =
-          live && (board.id === input.sourceBoardId || live.saveTimer || live.persistenceError)
+          live && (board.id === input.sourceBoardId || live.save.dirty)
             ? this.boardExecution.run(live, () => this.persistedState(false))
             : loadStateFromDB(db, board.id)!;
-        state.nodes = state.nodes.map((node) => this.resolveNodeDataBlobs(node));
+        state.nodes = state.nodes.map((node) => this.persistence.resolveNodeDataBlobs(node));
         library.set(board.id, { board, state });
       }
       const source = library.get(input.sourceBoardId)!;
@@ -1882,7 +1560,7 @@ class CanvasStateManager {
       );
       for (const [id, state] of plan.states) {
         state.theme = this._theme;
-        saveStateToDB(db, id, this.externalizePersistedStateBlobs(state));
+        saveStateToDB(db, id, this.persistence.externalizePersistedStateBlobs(state));
         db.run(
           'INSERT INTO board_move_boundaries VALUES (?, ?) ON CONFLICT(board_id) DO UPDATE SET request_id = excluded.request_id',
           [id, input.requestId],
@@ -1921,7 +1599,7 @@ class CanvasStateManager {
       const retained = new Set(committed.nodes.map((node) => node.id));
       const removed = [...this.nodes.keys()].filter((id) => !retained.has(id));
       this.nodes.clear();
-      for (const node of committed.nodes) this.nodes.set(node.id, this.resolveNodeDataBlobs(node));
+      for (const node of committed.nodes) this.nodes.set(node.id, this.persistence.resolveNodeDataBlobs(node));
       this.edges.clear();
       for (const edge of committed.edges) this.edges.set(edge.id, edge);
       this._contextPinnedNodeIds = new Set(committed.contextPins);
@@ -1932,7 +1610,7 @@ class CanvasStateManager {
       this._deletionTombstones = [];
       for (const id of removed) this.ax.revalidateAfterNodeRemoval(id);
       mutationHistory.reset();
-      this._lastPersistenceError = null;
+      this.boardState.save.error = null;
       this.notifyChange('nodes');
       this.notifyChange('pins');
       this.notifyChange('ax');
@@ -2094,7 +1772,7 @@ class CanvasStateManager {
       this._db,
       input.name,
       input.folder ?? null,
-      this.externalizePersistedStateBlobs(state),
+      this.persistence.externalizePersistedStateBlobs(state),
       input.includeReadme && source.board.readmeNodeId ? (ids.get(source.board.readmeNodeId) ?? null) : null,
       (boardId, nodeId) => this.invalidateRelationTarget(boardId, nodeId),
     );
@@ -2206,113 +1884,45 @@ class CanvasStateManager {
 
   /** Debounced save — coalesces rapid mutations into a single write. */
   private scheduleSave(): void {
-    if (!this._db) return;
-    if (this._saveTimer) clearTimeout(this._saveTimer);
-    this._saveTimer = setTimeout(
-      this.bindBoard(() => {
-        this._saveTimer = null;
-        this.saveToDisk();
-      }),
-      SAVE_DEBOUNCE_MS,
+    if (this._db) this.boardState.save.schedule(this.bindBoard(() => this.saveToDisk()));
+  }
+
+  private saveToDisk() {
+    return this.persistence.save(
+      this.boardState,
+      this._theme,
+      () => (this._activeBoardId || this.hasBoardContent() ? this.ensureActiveBoard() : null),
+      () => this.persistedState(),
     );
   }
 
   flushToDisk(): void {
     if (!this._db) return;
-    const current = this.boardState;
-    for (const board of new Set([this.visibleBoard, ...this.liveBoards.values()])) {
-      if (board !== current && !board.saveTimer && !board.persistenceError) continue;
-      this.boardExecution.run(board, () => {
-        if (this._saveTimer) {
-          clearTimeout(this._saveTimer);
-          this._saveTimer = null;
-        }
-        if (!this.saveToDisk()) throw new Error(this._lastPersistenceError?.message ?? 'Failed to save canvas state.');
-      });
-    }
-    if (this._db) {
-      try {
-        checkpointCanvasDb(this._db);
-      } catch (error) {
-        logCanvasStateWarning('checkpoint database failed', error, {});
-        throw error;
-      }
-    }
+    this.persistence.flushToDisk(this.boardState, new Set([this.visibleBoard, ...this.liveBoards.values()]), (board) =>
+      this.boardExecution.run(board, () => this.saveToDisk()),
+    );
   }
 
-  private persistedState(externalize = true): PersistedCanvasState {
-    const state: PersistedCanvasState = {
-      storageVersion: this._storageVersion,
-      version: 1,
-      theme: this._theme,
-      tour: this._tour,
-      viewport: this._viewport,
-      nodes: Array.from(this.nodes.values()),
-      edges: Array.from(this.edges.values()),
-      annotations: Array.from(this.annotations.values()),
-      contextPins: Array.from(this._contextPinnedNodeIds),
-      contextPinMeta: this.pinMetaRecord(),
-      ax: this.getAxState(),
-      revisionState: this.revisionState(),
-    };
-    return externalize ? this.externalizePersistedStateBlobs(state) : state;
+  private persistedState(externalize = true) {
+    return this.persistence.persistedState(
+      this.boardState,
+      this._theme,
+      this.pinMetaRecord(),
+      this.revisionState(),
+      externalize,
+    );
   }
 
-  /** Write current state to SQLite immediately. */
-  private saveToDisk(): boolean {
-    if (!this._db) return false;
-    try {
-      if (!this._activeBoardId && !this.hasBoardContent()) {
-        saveThemeToDB(this._db, this._theme);
-        this._lastPersistenceError = null;
-        return true;
-      }
-      const boardId = this.ensureActiveBoard();
-      if (!boardId) return false;
-      this._storageVersion = saveStateToDB(this._db, boardId, this.persistedState());
-      this._lastPersistenceError = null;
-      return true;
-    } catch (error) {
-      // Persistence failures are otherwise warn-and-continue (the canvas keeps
-      // working from memory) — record the failure so /health can report a
-      // degraded persistence state instead of silently losing durability (M4).
-      this._lastPersistenceError = {
-        message: error instanceof Error ? error.message : String(error),
-        at: new Date().toISOString(),
-      };
-      logCanvasStateWarning('save state to sqlite failed', error, {});
-      return false;
-    }
-  }
-
-  /** Health view of state persistence: not ok while the database is unopened or the last save failed. */
-  get persistenceHealth(): { ok: boolean; lastError: { message: string; at: string } | null } {
-    const lastError =
-      this._dbOpenError ??
-      [this.visibleBoard, ...this.liveBoards.values()].find((board) => board.persistenceError)?.persistenceError ??
-      null;
-    return { ok: lastError === null, lastError };
+  get persistenceHealth() {
+    return this.persistence.health([this.visibleBoard, ...this.liveBoards.values()]);
   }
 
   /** Close the SQLite database cleanly. Call on server shutdown. */
   close(): void {
     // A failed debounce has no timer left, but its edits still need saving.
     // Leave the database and memory intact if the retry fails.
-    if ([this.visibleBoard, ...this.liveBoards.values()].some((board) => board.saveTimer || board.persistenceError))
-      this.flushToDisk();
-    if (this._db) {
-      try {
-        finalizeCanvasDbForClose(this._db);
-      } catch (error) {
-        logCanvasStateWarning('finalize database failed', error, {});
-      }
-      try {
-        this._db.close();
-      } catch (error) {
-        logCanvasStateWarning('close database failed', error, {});
-      }
-      this._db = null;
-    }
+    if ([this.visibleBoard, ...this.liveBoards.values()].some((board) => board.save.dirty)) this.flushToDisk();
+    this.persistence.close();
     for (const board of new Set([this.visibleBoard, ...this.liveBoards.values()])) {
       board.disposed = true;
       this.disposeBoardRuntime(board);
@@ -2326,14 +1936,11 @@ class CanvasStateManager {
   // ── Snapshots ───────────────────────────────────────────────
 
   private get snapshotsDir(): string | null {
-    if (!this._workspaceRoot) return null;
-    return join(this._workspaceRoot, PMX_CANVAS_DIR, SNAPSHOTS_SUBDIR);
+    if (!this.persistence.workspaceRoot) return null;
+    return join(this.persistence.workspaceRoot, PMX_CANVAS_DIR, SNAPSHOTS_SUBDIR);
   }
 
-  private applyPersistedState(state: PersistedCanvasState, replaced = true): void {
-    // Validate the complete replacement before discarding any live board state.
-    // Keep the cached task fields as the revision comparison baseline. Display
-    // reads project fresh fields; explicit reconciliation stamps and saves them.
+  private applyPersistedState(state: PersistedCanvasState, replaced = true) {
     const nodes = (Array.isArray(state.nodes) ? state.nodes : [])
       .filter((node) => node?.id)
       .map((node) => structuredClone(this.normalizeNode(node, undefined, { projectWork: false })));
@@ -2341,45 +1948,9 @@ class CanvasStateManager {
       this._boardGeneration = ++this.nextGeneration;
       if (this.boardState === this.visibleBoard) this.navigationGeneration = ++this.nextGeneration;
     }
-    this._tour = state.tour ? structuredClone(state.tour) : undefined;
-    this.nodes.clear();
-    this.edges.clear();
-    this.annotations.clear();
-    this._contextPinnedNodeIds.clear();
-    this._contextPinMeta.clear();
-    this.ax.resetCanvasBound();
-    this._storageVersion = state.storageVersion ?? 0;
-    this._contentRevision = state.revisionState?.revision ?? 0;
-    this._revisionFloor = state.revisionState?.floor ?? 0;
-    this._deletionTombstones = structuredClone(state.revisionState?.tombstones ?? []);
 
-    this._viewport = {
-      x: state.viewport?.x ?? 0,
-      y: state.viewport?.y ?? 0,
-      scale: state.viewport?.scale ?? 1,
-    };
     this._theme = normalizeCanvasTheme(state.theme, this._theme);
-
-    for (const node of nodes) this.nodes.set(node.id, node);
-    if (Array.isArray(state.edges)) {
-      for (const edge of state.edges) {
-        if (edge?.id) this.edges.set(edge.id, structuredClone(edge));
-      }
-    }
-    if (Array.isArray(state.annotations)) {
-      for (const annotation of state.annotations) {
-        if (annotation?.id) this.annotations.set(annotation.id, structuredClone(annotation));
-      }
-    }
-    if (Array.isArray(state.contextPins)) {
-      for (const pinId of state.contextPins) {
-        if (!this.nodes.has(pinId)) continue;
-        this._contextPinnedNodeIds.add(pinId);
-        const meta = state.contextPinMeta?.[pinId];
-        if (meta) this._contextPinMeta.set(pinId, structuredClone(meta));
-      }
-    }
-    this.ax.applyPersistedAx(state.ax);
+    applyPersistedState(this.boardState, state, nodes);
   }
 
   private readResolvedSnapshot(idOrName: string): {
@@ -2474,7 +2045,7 @@ class CanvasStateManager {
     };
 
     try {
-      const payload = this.externalizePersistedStateBlobs({
+      const payload = this.persistence.externalizePersistedStateBlobs({
         storageVersion: this._storageVersion,
         version: 1,
         theme: this._theme,
@@ -2573,7 +2144,7 @@ class CanvasStateManager {
     if (!resolved || resolved.state.version !== 1) return false;
     this.assertSnapshotRestorable(idOrName);
 
-    const previousState: PersistedCanvasState = this.externalizePersistedStateBlobs({
+    const previousState: PersistedCanvasState = this.persistence.externalizePersistedStateBlobs({
       version: 1,
       tour: this._tour,
       theme: this._theme,
@@ -2596,7 +2167,7 @@ class CanvasStateManager {
             const cloned = structuredClone(node);
             const current = this.nodes.get(cloned.id);
             return cloned.type === 'markdown' && cloned.data.wikiLinks === undefined
-              ? this.bindWikiLinks(this.resolveNodeDataBlobs(cloned), current)
+              ? this.bindWikiLinks(this.persistence.resolveNodeDataBlobs(cloned), current)
               : cloned;
           })
         : [],
@@ -2693,7 +2264,7 @@ class CanvasStateManager {
     const state = {
       ...resolved.state,
       nodes: Array.isArray(resolved.state.nodes)
-        ? resolved.state.nodes.map((node) => this.resolveNodeDataBlobs(node))
+        ? resolved.state.nodes.map((node) => this.persistence.resolveNodeDataBlobs(node))
         : [],
     };
     return {
@@ -2880,7 +2451,7 @@ class CanvasStateManager {
       .transaction(() => {
         assertBoardStorageVersion(this._db!, boardId, state.storageVersion ?? 0);
         for (const node of legacy) {
-          const resolved = this.resolveNodeDataBlobs(node);
+          const resolved = this.persistence.resolveNodeDataBlobs(node);
           const content = typeof resolved.data.content === 'string' ? resolved.data.content : '';
           node.data = { ...node.data, wikiLinks: resolveWikiLinks(content, [], catalog) };
           this._db!.run('UPDATE nodes SET data = ? WHERE board_id = ? AND id = ?', [
@@ -3321,7 +2892,7 @@ class CanvasStateManager {
 
   getNodeForPersistence(id: string): CanvasNodeState | undefined {
     const node = this.nodes.get(id);
-    return node ? structuredClone(this.externalizeNodeDataBlobs(node)) : undefined;
+    return node ? structuredClone(this.persistence.externalizeNodeDataBlobs(node)) : undefined;
   }
 
   // ── Edge CRUD ──────────────────────────────────────────────
@@ -3611,7 +3182,9 @@ class CanvasStateManager {
       tour: this.getTour(),
       viewport: structuredClone(this._viewport),
       theme: this._theme,
-      nodes: Array.from(this.nodes.values(), (node) => structuredClone(this.externalizeNodeDataBlobs(node))),
+      nodes: Array.from(this.nodes.values(), (node) =>
+        structuredClone(this.persistence.externalizeNodeDataBlobs(node)),
+      ),
       edges: Array.from(this.edges.values(), (edge) => structuredClone(edge)),
       annotations: this.getAnnotations(),
     };
@@ -3819,8 +3392,7 @@ class CanvasStateManager {
   getWorkItemsOnBoard(boardId: string): PmxAxWorkItem[] {
     if (boardId === this._activeBoardId) return this.getWorkItems();
     const live = this.liveBoards.get(boardId);
-    if (live && (live.saveTimer || live.persistenceError))
-      return this.boardExecution.run(live, () => live.ax.getWorkItems());
+    if (live && live.save.dirty) return this.boardExecution.run(live, () => live.ax.getWorkItems());
     return this._db ? (loadStateFromDB(this._db, boardId)?.ax?.workItems ?? []) : [];
   }
 
@@ -4127,7 +3699,7 @@ class CanvasStateManager {
     try {
       // A graph read may mark an inactive target seen while its outgoing source
       // edges are still debounced in memory. Never book seen before the source.
-      if (this._saveTimer || this._lastPersistenceError) this.flushToDisk();
+      if (this.boardState.save.dirty) this.flushToDisk();
       const { readNodes, seenLinks } = this.readRevisions(input, boardId);
       const read = appendContextReadToDB(this._db, input, boardId, readNodes, seenLinks);
       for (const listener of [...this.contextReadListeners]) {

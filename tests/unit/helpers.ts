@@ -219,18 +219,13 @@ export async function waitForCondition(
 }
 
 /**
- * Wait for the debounced canvas auto-save (SAVE_DEBOUNCE_MS in
- * canvas-state.ts) to flush to SQLite. `_saveTimer` is non-null while a save
- * is pending and is nulled in the same synchronous callback that performs the
- * write, so once a poll from the event loop observes null the persisted DB
- * reflects the last mutation. Polling the drain (instead of a fixed sleep)
- * keeps the mutation→scheduleSave→write path under test without racing it.
+ * Wait for the active board's debounced save without forcing a synchronous flush.
  */
 export async function waitForPersistence(timeoutMs = 3000): Promise<void> {
   const end = beginPersistencePhase('save.debounceWait');
   try {
-    // biome-ignore lint/complexity/useLiteralKeys: reaches the private save timer — the real "save flushed" signal.
-    await waitForCondition(() => canvasState['_saveTimer'] === null, {
+    // biome-ignore lint/complexity/useLiteralKeys: observe the private board save without forcing it.
+    await waitForCondition(() => !canvasState['boardState'].save.pending, {
       timeoutMs,
       label: 'the debounced canvas save to flush',
     });

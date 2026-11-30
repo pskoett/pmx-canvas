@@ -83,6 +83,7 @@ export const CORE_TOUCHES = [
   'src/server/canvas-state.ts',
   'src/server/canvas-types.ts',
   'src/server/canvas-layout-events.ts',
+  'src/server/canvas-persistence.ts',
   'src/server/canvas-db.ts',
   'src/server/canvas-serialization.ts',
 ];
