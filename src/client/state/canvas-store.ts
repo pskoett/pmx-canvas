@@ -983,7 +983,9 @@ function afterGroupView(action: () => void): void {
 // ── Persistence ───────────────────────────────────────────────
 const STORAGE_KEY = 'pmx-canvas-layout';
 
-export function persistLayout(options: { recordHistory?: boolean; raisedNodeId?: string } = {}): void {
+export function persistLayout(
+  options: { recordHistory?: boolean; raisedNodeId?: string; expectedBoardRevision?: number } = {},
+): void {
   try {
     const allNodes = Array.from(nodes.value.values());
     const raised = options.raisedNodeId ? nodes.value.get(options.raisedNodeId) : undefined;

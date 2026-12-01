@@ -4,6 +4,8 @@ export declare function installWorkbenchTransport(transport: WorkbenchFetch | un
 export declare function isHostedWorkbench(): boolean;
 export declare function isBoxWorkbench(): boolean;
 export declare function boxBoard(): string | null;
+export declare function observeBoxLayout(board: string, revision: number): void;
+export declare function boxLayoutRevision(): number | undefined;
 export declare const workbenchFetch: WorkbenchFetch;
 type WorkbenchDownload = (file: {
     name: string;

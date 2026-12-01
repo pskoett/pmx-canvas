@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
-import { startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
+import { emitPrimaryWorkbenchEvent, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
+import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth, type OwnerConfig } from './auth.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
 import { sharedBoard } from './shared-board.js';
+import { editorHttp } from './editor.js';
 import { sharedHttp, sharedShell, viewerScript } from './shared-http.js';
 import { writerStore } from './writers.js';
 
@@ -27,7 +29,6 @@ const readRoutes = new Set([
     'pinned-context',
     'memory-graph',
     'context',
-    'history',
     'human-presence',
     'search',
     'knowledge',
@@ -114,33 +115,93 @@ export function boxGate(
       if (!writer)
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
       const board = url.searchParams.get('board');
+      if (!board) return new Response('Board target required', { status: writer.sponsor === config.owner ? 400 : 403 });
+      const view = sharedBoard(writer.sponsor, config.owner, grants, board);
       if (writer.sponsor !== config.owner) {
-        if (!board || !grants.permission(writer.sponsor, board)) return new Response('Access denied', { status: 403 });
-        return hostedMcp(req, writer.name, sharedBoard(writer.sponsor, config.owner, grants, board));
+        if (!grants.permission(writer.sponsor, board)) return new Response('Access denied', { status: 403 });
+        return canvasState.withBoardWriter(
+          writer.sponsor,
+          writer.name,
+          () => onBoard(board, () => hostedMcp(req, writer.name, view)),
+          view.mayEdit,
+          view.editFloor,
+        );
       }
-      return onBoard(board, () => hostedMcp(req, writer.name));
+      return canvasState.withBoardWriter(writer.sponsor, writer.name, () =>
+        onBoard(board, () => hostedMcp(req, writer.name, view, true)),
+      );
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
     if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
       if (req.method === 'GET' && path === '/shared/view.js') return viewerScript();
-      if (req.method === 'GET' && (path === '/canvas/global.css' || /^\/canvas\/[\w/-]+\.woff2$/.test(path)))
-        return serve();
-      const id = url.searchParams.get('board');
+      if (req.method === 'GET' && readAsset.test(path)) return serve();
+      const id = path.startsWith('/api/') ? req.headers.get('x-pmx-board') : url.searchParams.get('board');
       if (!id) return new Response('Board unavailable.', { status: 403 });
       const view = sharedBoard(principal, config.owner, grants, id);
       try {
-        view.requireBoard();
+        const access = view.requireBoard();
+        if (access === 'edit' && req.method === 'GET' && ['/', '/workbench'].includes(path)) return serve();
+        if (access === 'edit' && path.startsWith('/api/')) {
+          const stale = refuseStaleWorkbenchWrite(req);
+          if (stale) return stale;
+          if (
+            origin === config.origin &&
+            req.method === 'POST' &&
+            (path === '/api/canvas/attachments' || reviewImport.test(path))
+          )
+            return canvasState.withBoardWriter(principal, null, () => onBoard(id, serve), view.mayEdit, view.editFloor);
+          return await editorHttp(req, view, id, principal, config.origin, async () => (await auth(req)) === principal);
+        }
         if (req.method === 'GET' && ['/', '/shared', '/workbench'].includes(path))
           return sharedShell(canvasState.theme);
         return await sharedHttp(req, view, id, config.origin, async () => (await auth(req)) === principal);
       } catch (error) {
+        if (error instanceof OperationError && path === '/shared/edit' && error.status === 409)
+          return Response.json(
+            {
+              ok: false,
+              error: 'Board changed. Refresh before retrying.',
+              currentRevision: error.details?.currentRevision ?? null,
+            },
+            { status: 409, headers: { 'Cache-Control': 'no-store' } },
+          );
         if (error instanceof OperationError)
-          return new Response(error.message, { status: error.status, headers: { 'Cache-Control': 'no-store' } });
+          return Response.json(
+            { ok: false, error: error.message },
+            { status: error.status, headers: { 'Cache-Control': 'no-store' } },
+          );
         throw error;
       }
     }
     const board = req.headers.get('x-pmx-board');
+    if (req.method === 'POST' && path === '/api/canvas/boards' && origin === config.origin) {
+      const stale = refuseStaleWorkbenchWrite(req);
+      if (stale) return stale;
+      const key = z.uuid().safeParse(req.headers.get('idempotency-key'));
+      const body = z
+        .strictObject({ name: z.string().trim().min(1).max(120), folder: z.string().nullable().optional() })
+        .safeParse(await req.json().catch(() => null));
+      if (!key.success || !body.success)
+        return Response.json(
+          { ok: false, error: 'A board name and UUID idempotency key are required.' },
+          { status: 400 },
+        );
+      try {
+        const board = canvasState.createJournaledBoard(
+          principal,
+          key.data,
+          body.data.name,
+          body.data.folder ?? null,
+          () => emitPrimaryWorkbenchEvent('boards-changed', boardsPayload()),
+        );
+        return Response.json({ ok: true, board });
+      } catch (error) {
+        if (error instanceof OperationError)
+          return Response.json({ ok: false, error: error.message }, { status: error.status });
+        throw error;
+      }
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (path === '/api/canvas/boards') {
         const catalog = async () => Response.json({ ok: true, ...boardsPayload(false, true) });
@@ -150,7 +211,8 @@ export function boxGate(
         return board ? onBoard(board, serve) : serve();
     } else {
       if (origin !== config.origin) return new Response('Same-origin browser required', { status: 403 });
-      if (req.method === 'POST' && path === '/api/canvas/attachments') return onBoard(board, serve);
+      if (req.method === 'POST' && path === '/api/canvas/attachments')
+        return canvasState.withBoardWriter(principal, null, () => onBoard(board, serve));
       if (!url.search) {
         if (
           !board &&
@@ -160,8 +222,18 @@ export function boxGate(
           )
         )
           return serve();
-        if (req.method === 'POST' && (postRoutes.has(path) || reviewImport.test(path))) return onBoard(board, serve);
-        if (req.method === 'DELETE' && /^\/api\/canvas\/node\/[\w-]+$/.test(path)) return onBoard(board, serve);
+        if (
+          req.method === 'POST' &&
+          (reviewImport.test(path) ||
+            /^\/api\/canvas\/(?:context-pins|update|edge|arrange|group(?:\/(?:add|ungroup))?)$/.test(path))
+        )
+          return canvasState.withBoardWriter(principal, null, () => onBoard(board, serve));
+        if (req.method === 'POST' && postRoutes.has(path)) return onBoard(board, serve);
+        if (
+          (req.method === 'DELETE' && (/^\/api\/canvas\/node\/[\w-]+$/.test(path) || path === '/api/canvas/edge')) ||
+          (req.method === 'PATCH' && /^\/api\/canvas\/edge\/[\w-]+$/.test(path))
+        )
+          return canvasState.withBoardWriter(principal, null, () => onBoard(board, serve));
         const schema =
           req.method === 'POST' && path === '/api/canvas/node'
             ? create
@@ -176,8 +248,14 @@ export function boxGate(
               .catch(() => null),
           ).success
         )
-          return onBoard(board, serve);
+          return canvasState.withBoardWriter(principal, null, () => onBoard(board, serve));
       }
+    }
+    if (board && path.startsWith('/api/')) {
+      const view = sharedBoard(principal, config.owner, grants, board);
+      return onBoard(board, () =>
+        editorHttp(req, view, board, principal, config.origin, async () => (await auth(req)) === principal),
+      );
     }
     return Response.json(
       { ok: false, error: 'Unavailable on the hosted canvas. Upload a file instead of using a workspace path.' },

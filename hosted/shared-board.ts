@@ -3,8 +3,11 @@ import { z } from 'zod';
 import { canvasState, type CanvasNodeState, type CanvasEdge } from '../src/server/canvas-state.js';
 import { renderSharedBoardPage } from '../src/server/board-export.js';
 import { OperationError } from '../src/server/operations/types.js';
+import { buildNodePatch } from '../src/server/operations/ops/nodes.js';
+import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
 import { wikiLinksFromData } from '../src/shared/memory-graph.js';
 import { boardNotes } from './board-notes.js';
+import { withCurrentActor } from '../src/server/attribution.js';
 import type { boardGrants } from './grants.js';
 
 export const commentInput = z.strictObject({
@@ -13,6 +16,20 @@ export const commentInput = z.strictObject({
   requestId: z.string().uuid(),
 });
 export const pinInput = z.strictObject({ cardId: z.string().min(1).nullable(), pinned: z.boolean() });
+const revision = z.number().int().nonnegative();
+const card = { requestId: z.string().uuid(), id: z.string().min(1) };
+export const editInput = z.discriminatedUnion('action', [
+  z.strictObject({ ...card, action: z.literal('delete'), expectedBoardRevision: revision }),
+  z.strictObject({
+    ...card,
+    action: z.literal('geometry'),
+    expectedGeometryRevision: revision,
+    expectedBoardRevision: revision.optional(),
+    position: z.strictObject({ x: z.number(), y: z.number() }).optional(),
+    size: z.strictObject({ width: z.number().positive(), height: z.number().positive() }).optional(),
+  }),
+  z.strictObject({ ...card, action: z.literal('text'), expectedContentRevision: revision, content: z.string() }),
+]);
 const locked = 'Locked board';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 // Only authored display values enter the read-only renderer. In particular, never pass it a workspace path.
@@ -39,13 +56,16 @@ const displayFields = {
 
 /** All hosted guest transports consume this projection, never the raw workbench layout or its event ring. */
 export function sharedBoard(subject: string, owner: string, grants: ReturnType<typeof boardGrants>, board: string) {
-  const level = (id: string) => (subject === owner ? 'comment' : grants.permission(subject, id));
+  const openedEpoch = subject === owner ? 'owner' : grants.historyWindow(subject, board)?.epoch;
+  const level = (id: string) => (subject === owner ? 'edit' : grants.permission(subject, id));
+  const mayEdit = (id: string) => level(id) === 'edit';
   const catalog = () =>
     canvasState
       .listBoards()
       .filter((b) => level(b.id))
       .map(({ id, name }) => ({ id, name }));
   const requireBoard = () => {
+    historyWindow();
     const permission = level(board);
     if (!permission || !canvasState.listBoards().some((b) => b.id === board))
       throw new OperationError('Board unavailable.', 403);
@@ -62,7 +82,8 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
   const project = (id: string, boards: ReturnType<typeof catalog>) => {
     const current = boards.find((b) => b.id === id);
     if (!current) throw new OperationError('Board unavailable.', 403);
-    const { layout, board: meta } = canvasState.readBoard(id)!;
+    const { layout, board: meta, state } = canvasState.readBoard(id)!;
+    const geometry = canvasState.geometryRevisions(id);
     const nodes = layout.nodes.map((node) => {
       const data = node.data,
         bindings = wikiLinksFromData(data);
@@ -91,6 +112,10 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
                 : JSON.parse(JSON.stringify(data[k], (_key, v: unknown) => (typeof v === 'string' ? redact(v) : v)));
           }
       if (node.type === 'image' && /^(?:data:image\/|https?:\/\/)/i.test(text(data.src))) display.src = data.src;
+      if (node.type === 'group' && Array.isArray(data.children))
+        display.children = data.children.filter((v) => typeof v === 'string');
+      if (typeof data.parentGroup === 'string') display.parentGroup = data.parentGroup;
+      if (destination) display.boardId = destination.id;
       if (node.type === 'context' && Array.isArray(data.cards))
         display.cards = data.cards.map((c) => ({
           title: redact(text(c?.title) || text(c?.label)),
@@ -101,6 +126,10 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
         type: foreignTask ? ('board' as const) : node.type,
         position: node.position,
         size: node.size,
+        zIndex: node.zIndex,
+        collapsed: node.collapsed,
+        geometryRevision: geometry.get(node.id) ?? 0,
+        contentRevision: node.contentRevision ?? 0,
         title: portal ? (destination?.name ?? locked) : redact(text(data.title) || node.type),
         content: Object.entries(display)
           .filter(([k]) => !['src', 'display', 'fit'].includes(k))
@@ -114,6 +143,9 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
     const edges = layout.edges.map((e) => {
       if (e.toBoardId && !boards.some((b) => b.id === e.toBoardId)) return { from: e.from, locked: true as const };
       return {
+        id: e.id,
+        style: e.style,
+        animated: e.animated,
         from: e.from,
         to: e.to,
         board: e.toBoardId ?? id,
@@ -125,6 +157,8 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
     });
     return {
       ...current,
+      revision: state.storageVersion ?? 0,
+      viewport: layout.viewport,
       nodes,
       edges,
       annotations: layout.annotations,
@@ -149,6 +183,52 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
       pins: personalPins(store, board),
       comments: store.comments(board),
     }));
+  }
+  function historyWindow() {
+    if (subject === owner) return { epoch: 'owner', floor: 0 };
+    const window = grants.historyWindow(subject, board);
+    if (!window || window.epoch !== openedEpoch) throw new OperationError('Board unavailable.', 403);
+    return window;
+  }
+  function history() {
+    requireBoard();
+    const { floor } = historyWindow();
+    return notes((store) =>
+      store
+        .changes(board, floor)
+        .slice(-128)
+        .map((row) => ({
+          seq: row.seq - floor,
+          operation: row.operation,
+          subject: row.subject || null,
+          agent: row.agent || null,
+          createdAt: row.committed_at,
+        })),
+    );
+  }
+  function editFloor() {
+    if (!mayEdit(board)) throw new OperationError('Edit permission required.', 403);
+    return historyWindow().floor;
+  }
+  function delivery(cursor: string | null) {
+    const data = snapshot();
+    const { epoch, floor } = historyWindow();
+    const rows = notes((store) => store.changes(board, floor)).map((row) => ({ ...row, seq: row.seq - floor }));
+    const seq = rows.at(-1)?.seq ?? 0;
+    const scope = JSON.stringify([board, subject, epoch, data.permission, data.boards]);
+    const anchor = (row: (typeof rows)[number] | undefined) => snapshotTag(JSON.stringify([scope, row ?? null]));
+    const tag = `${seq}:${anchor(rows.at(-1))}:${snapshotTag(JSON.stringify(data))}`;
+    const match = /^(0|[1-9]\d*):([0-9a-f]{64}):[0-9a-f]{64}$/.exec(cursor ?? '');
+    const since = match ? Number(match[1]) : -1;
+    const base = rows.find((row) => row.seq === since);
+    const replay =
+      !!match && since <= seq && seq - since <= 128 && (since === 0 || !!base) && match[2] === anchor(base);
+    return {
+      tag,
+      changes: replay ? rows.filter((row) => row.seq > since).map((row) => row.seq) : [],
+      snapshot: !replay,
+      data: tag === cursor ? null : data,
+    };
   }
   function brief() {
     requireBoard();
@@ -184,8 +264,78 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
     });
   }
   function comment(input: z.infer<typeof commentInput>, agent: string | null) {
-    if (requireBoard() !== 'comment') throw new OperationError('Comment permission required.', 403);
-    return notes((store) => store.append(board, subject, agent, input.parent, input.body, input.requestId));
+    return notes((store) =>
+      store.append(board, subject, agent, input.parent, input.body, input.requestId, () => {
+        if (requireBoard() === 'read') throw new OperationError('Comment permission required.', 403);
+        return historyWindow().floor;
+      }),
+    );
+  }
+  function edit(input: z.infer<typeof editInput>, agent: string | null) {
+    if (requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
+    const conflict = (currentRevision: number) => {
+      throw new OperationError('Card changed. Refresh before applying your edit.', 409, { currentRevision });
+    };
+    return canvasState.withBoardWriter(
+      subject,
+      agent,
+      () =>
+        canvasState.withBoard(board, () =>
+          withCurrentActor(
+            agent ? { actor: 'agent', source: 'mcp', agentId: agent } : { actor: 'human', source: 'browser' },
+            () =>
+              canvasState.commitEdit(
+                input.requestId,
+                `card.${input.action}`,
+                snapshotTag(JSON.stringify(editInput.parse(input))),
+                () => {
+                  if (agent)
+                    assertAgentWriteAllowed(input.action === 'delete' ? 'node.remove' : 'node.update', input, agent);
+                  const node = canvasState.getNode(input.id);
+                  if (!node) throw new OperationError('Card no longer exists.', 409, { currentRevision: null });
+                  if (input.action === 'text') {
+                    if (input.expectedContentRevision !== (node.contentRevision ?? 0))
+                      conflict(node.contentRevision ?? 0);
+                    const content = editableText(node, input.content);
+                    canvasState.updateNode(node.id, buildNodePatch(node, { content }).patch);
+                  } else {
+                    if (input.action === 'delete' || node.type === 'group' || node.data.parentGroup) {
+                      const current = canvasState.boardStorageRevision;
+                      if (input.expectedBoardRevision !== current) conflict(current);
+                    }
+                    if (input.action === 'delete') canvasState.removeNode(node.id);
+                    else {
+                      const current = canvasState.geometryRevisions(board).get(node.id) ?? 0;
+                      if (input.expectedGeometryRevision !== current) conflict(current);
+                      canvasState.applyUpdates([{ id: node.id, position: input.position, size: input.size }]);
+                    }
+                  }
+                  return { ok: true, id: node.id };
+                },
+              ),
+          ),
+        ),
+      mayEdit,
+      editFloor,
+    );
+  }
+  // Restore hidden references only where their displayed placeholders survive unchanged.
+  // Never allow a projected label to silently replace the private source text.
+  function editableText(node: CanvasNodeState, next: string) {
+    if (subject === owner || typeof node.data.content !== 'string') return next;
+    const bindings = wikiLinksFromData(node.data);
+    const originals: string[] = [];
+    const before = node.data.content.replace(/\[\[([^\]\n]+)\]\]/g, (raw, ref: string) => {
+      const target = bindings.find((link) => link.ref === ref.split('|')[0].trim())?.target;
+      if (target && level(target.boardId)) return raw;
+      originals.push(raw);
+      return locked;
+    });
+    if (!originals.length) return next;
+    if (before.split(locked).length !== originals.length + 1 || next.split(locked).length !== originals.length + 1)
+      throw new OperationError('Keep the locked references when editing this text.', 409);
+    let i = 0;
+    return next.replaceAll(locked, () => originals[i++]);
   }
   function render(s: ReturnType<typeof snapshot>, live: boolean) {
     const nodes: CanvasNodeState[] = s.board.nodes.map((n) => ({
@@ -234,7 +384,33 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
     );
     return renderSharedBoardPage(board, s.board.name, nodes, edges, canvasState.theme, s.board.annotations ?? [], live);
   }
-  return { requireBoard, snapshot, brief, pin, comment, render };
+  const replacePins = (ids: string[]) => notes((store) => store.replacePins(subject, board, ids));
+  return {
+    requireBoard,
+    mayEdit,
+    linkTargets() {
+      if (requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
+      const boards = catalog();
+      return boards
+        .filter((b) => b.id !== board && mayEdit(b.id))
+        .map((b) => {
+          const target = project(b.id, boards);
+          return { ...b, revision: target.revision, cards: target.nodes.map(({ id, title }) => ({ id, title })) };
+        });
+    },
+    editableText,
+    snapshot,
+    historyWindow,
+    editFloor,
+    history,
+    delivery,
+    brief,
+    pin,
+    replacePins,
+    comment,
+    edit,
+    render,
+  };
 }
 
 export type SharedBoard = ReturnType<typeof sharedBoard>;

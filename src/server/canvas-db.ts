@@ -58,6 +58,12 @@ export function normalizeCanvasTheme(value: unknown, fallback: CanvasTheme = 'ha
 }
 
 const SCHEMA_SQL = `
+  CREATE TABLE IF NOT EXISTS board_changes (
+    board_id TEXT NOT NULL, seq INTEGER NOT NULL, subject TEXT NOT NULL, agent TEXT NOT NULL,
+    request_id TEXT NOT NULL, operation TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL,
+    committed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    PRIMARY KEY(board_id, seq), UNIQUE(board_id, subject, agent, request_id)
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS board_moves (
     request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL
   );
@@ -537,6 +543,7 @@ function initializeCanvasSchema(db: Database): void {
   ensureColumn(db, 'boards', 'relation_vocabulary', 'relation_vocabulary TEXT');
   ensureColumn(db, 'nodes', 'attribution', "attribution TEXT NOT NULL DEFAULT '{}' ");
   ensureColumn(db, 'nodes', 'content_revision', 'content_revision INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'nodes', 'geometry_revision', 'geometry_revision INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'snapshot_nodes', 'attribution', "attribution TEXT NOT NULL DEFAULT '{}' ");
   ensureColumn(db, 'snapshot_nodes', 'content_revision', 'content_revision INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'nodes', 'links_revision', 'links_revision INTEGER NOT NULL DEFAULT 0');
@@ -546,7 +553,11 @@ function initializeCanvasSchema(db: Database): void {
   ensureColumn(db, 'snapshot_edges', 'revision', 'revision INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'snapshot_edges', 'attribution', "attribution TEXT NOT NULL DEFAULT '{}'");
   ensureColumn(db, 'document_imports', 'committed_node_ids', 'committed_node_ids TEXT');
+  ensureColumn(db, 'document_imports', 'requested_by', 'requested_by TEXT');
   ensureColumn(db, 'boards', 'storage_version', 'storage_version INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'board_changes', 'inverse', 'inverse TEXT');
+  ensureColumn(db, 'board_changes', 'before_revision', 'before_revision INTEGER');
+  ensureColumn(db, 'board_changes', 'after_revision', 'after_revision INTEGER');
   // Cover direct writers as well as full-state saves. A relocation updates both
   // board baselines; a stale source or destination payload must never recreate it.
   for (const table of ['nodes', 'edges', 'annotations', 'context_pins', 'ax_state']) {
@@ -749,6 +760,7 @@ export function gcBlobsInDB(db: Database): number {
   };
   collect('SELECT data FROM nodes');
   collect('SELECT data FROM snapshot_nodes');
+  collect('SELECT inverse AS data FROM board_changes WHERE inverse IS NOT NULL');
 
   const all = db.query<{ sha256: string }, []>('SELECT sha256 FROM blobs').all();
   const orphans = all.filter((row) => !referenced.has(row.sha256));
@@ -831,6 +843,63 @@ export function assertBoardStorageVersion(db: Database, boardId: string, expecte
     );
 }
 
+/** The caller authorizes before lookup. The mutation uses this connection and publishes only after return. */
+export function commitBoardChange<T extends object>(
+  db: Database,
+  board: string,
+  subject: string,
+  agent: string | null,
+  requestId: string,
+  operation: string,
+  fingerprint: string,
+  mutate: () => T & { then?: never },
+  historyFloor?: () => number,
+  inverse?: () => string | null,
+): T {
+  return db
+    .transaction(() => {
+      const floor = historyFloor?.() ?? 0;
+      const previous = db
+        .query<
+          { seq: number; operation: string; fingerprint: string; result: string },
+          [string, string, string, string]
+        >(
+          'SELECT seq, operation, fingerprint, result FROM board_changes WHERE board_id=? AND subject=? AND agent=? AND request_id=?',
+        )
+        .get(board, subject, agent ?? '', requestId);
+      if (previous) {
+        if (historyFloor && previous.seq <= floor)
+          throw new OperationError('Request predates current board access.', 409);
+        if (previous.operation !== operation || previous.fingerprint !== fingerprint)
+          throw new OperationError('Request ID already used with different input.', 409);
+        return JSON.parse(previous.result) as T;
+      }
+      const before =
+        db.query<{ storage_version: number }, [string]>('SELECT storage_version FROM boards WHERE id=?').get(board)
+          ?.storage_version ?? null;
+      const result = mutate();
+      db.run(
+        `INSERT INTO board_changes (board_id,seq,subject,agent,request_id,operation,fingerprint,result,inverse,before_revision,after_revision)
+      SELECT ?,MAX(COALESCE(MAX(seq),0),0)+1,?,?,?,?,?,?,?,?,(SELECT storage_version FROM boards WHERE id=?) FROM board_changes WHERE board_id=?`,
+        [
+          board,
+          subject,
+          agent ?? '',
+          requestId,
+          operation,
+          fingerprint,
+          JSON.stringify(result),
+          inverse?.() ?? null,
+          before,
+          board,
+          board,
+        ],
+      );
+      return result;
+    })
+    .immediate();
+}
+
 /** Save one board, returning its new baseline. Publish the baseline only after the outer transaction commits. */
 export function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState): number {
   const transaction = db.transaction(() => {
@@ -864,9 +933,12 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
 
     // Save nodes
     const upsertNode = db.prepare(
-      `INSERT INTO nodes (board_id, id, type, pos_x, pos_y, width, height, z_index, collapsed, pinned, data, attribution, content_revision, links_revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO nodes (board_id, id, type, pos_x, pos_y, width, height, z_index, collapsed, pinned, data, attribution, content_revision, links_revision, geometry_revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT storage_version+1 FROM boards WHERE id=?))
        ON CONFLICT(board_id, id) DO UPDATE SET
+         geometry_revision = CASE WHEN pos_x IS NOT excluded.pos_x OR pos_y IS NOT excluded.pos_y
+           OR width IS NOT excluded.width OR height IS NOT excluded.height OR z_index IS NOT excluded.z_index
+           OR collapsed IS NOT excluded.collapsed THEN excluded.geometry_revision ELSE geometry_revision END,
          type = excluded.type, pos_x = excluded.pos_x, pos_y = excluded.pos_y,
          width = excluded.width, height = excluded.height, z_index = excluded.z_index,
          collapsed = excluded.collapsed, pinned = excluded.pinned, data = excluded.data,
@@ -901,6 +973,7 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
         }),
         node.contentRevision ?? 0,
         node.linksRevision ?? 0,
+        boardId,
       );
     }
     deleteMissingRows(db, 'nodes', 'id', boardId, new Set(state.nodes.map((node) => node.id)));
@@ -1218,9 +1291,13 @@ export function getBoardFromDB(db: Database, id: string): CanvasBoard | null {
   return row ? rowToBoard(row) : null;
 }
 
-export function createBoardInDB(db: Database, name: string, folder: string | null = null): CanvasBoard {
+export function createBoardInDB(
+  db: Database,
+  name: string,
+  folder: string | null = null,
+  id = createBoardId(),
+): CanvasBoard {
   folder = normalizeBoardFolder(folder);
-  const id = createBoardId();
   const createdAt = new Date(Date.now()).toISOString();
   db.run('INSERT INTO boards (id, name, folder, created_at) VALUES (?, ?, ?, ?)', [id, name, folder, createdAt]);
   return { id, name, folder, createdAt, lastOpenedAt: null, nodeCount: 0, readmeNodeId: null, pin: null };
@@ -1401,6 +1478,7 @@ export function deleteBoardFromDB(
       'context_pins',
       'ax_state',
       'board_pins',
+      'board_changes',
       'node_creation_requests',
     ]) {
       db.run(`DELETE FROM ${table} WHERE board_id = ?`, [id]);

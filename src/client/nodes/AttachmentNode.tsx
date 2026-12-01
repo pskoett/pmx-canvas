@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DocumentImport } from '../../server/document-import';
 import type { CanvasNodeState } from '../types';
 import { activeBoardId } from '../state/boards-store';
 import { requestJson } from '../state/intent-bridge';
+import { isBoxWorkbench } from '../state/workbench-transport';
 import { expandNode, collapseExpandedNode } from '../state/canvas-store';
 import { useWorkbenchAsset } from './use-workbench-asset';
 
@@ -22,6 +23,7 @@ export function AttachmentNode({
   const [job, setJob] = useState<DocumentImport | null>(null);
   const [review, setReview] = useState(expanded);
   const [busy, setBusy] = useState(false);
+  const pending = useRef<{ attempt: string; requestId: string }>();
   useEffect(() => {
     let current = true;
     const read = async () => {
@@ -53,11 +55,21 @@ export function AttachmentNode({
   const act = async (action: 'request' | 'cancel' | 'commit') => {
     if (!job) return;
     setBusy(true);
+    const attempt = `${job.id}:${job.status}:${action}`;
+    if (isBoxWorkbench() && pending.current?.attempt !== attempt)
+      pending.current = { attempt, requestId: crypto.randomUUID() };
     const result = await requestJson<{ import?: DocumentImport } | null>(
       `import.${action}`,
       `/api/canvas/imports/${job.id}/${action}`,
       null,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true }) },
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          consent: true,
+          ...(pending.current ? { requestId: pending.current.requestId, expectedStatus: job.status } : {}),
+        }),
+      },
     );
     setBusy(false);
     if (result?.import) {

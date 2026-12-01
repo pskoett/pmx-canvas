@@ -941,6 +941,11 @@ const nodeAddOperation = defineOperation<z.infer<typeof nodeAddSchema>, NodeAddR
   name: 'node.add',
   mutates: true,
   input: nodeAddSchema,
+  transactionHandler: (input) => {
+    const { node } =
+      input.type === 'group' ? createGroupNode(input) : createBasicCanvasNode(input, { fileMode: 'auto' });
+    return buildNodeResponse(node);
+  },
   inputShape: nodeAddShape,
   http: {
     method: 'POST',
@@ -1180,6 +1185,14 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
   name: 'node.update',
   mutates: true,
   input: nodeUpdateSchema,
+  transactionHandler: (input) => {
+    const node = canvasState.getNode(input.id);
+    if (!node) throw new OperationError('Card no longer exists.', 409);
+    const { patch, groupChildIds } = buildNodePatch(node, input);
+    canvasState.updateNode(node.id, patch);
+    if (groupChildIds) setGroupChildrenFromApi(node.id, groupChildIds);
+    return buildNodeResponse(canvasState.getNode(node.id)!);
+  },
   inputShape: nodeUpdateShape,
   http: {
     method: 'PATCH',
@@ -1417,6 +1430,11 @@ const nodeRemoveOperation = defineOperation<z.infer<typeof nodeRemoveSchema>, Re
   name: 'node.remove',
   mutates: true,
   input: nodeRemoveSchema,
+  transactionHandler: ({ id }) => {
+    if (!canvasState.getNode(id)) throw new OperationError('Card no longer exists.', 409);
+    canvasState.removeNode(id);
+    return { ok: true, removed: id };
+  },
   inputShape: nodeRemoveShape,
   http: {
     method: 'DELETE',

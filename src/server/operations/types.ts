@@ -114,6 +114,8 @@ export interface Operation {
   mcp: OperationMcpTool | null;
   /** Validate raw input, run the handler, serialize to the canonical wire shape. */
   execute(rawInput: unknown, ctx: OperationContext): Promise<unknown>;
+  /** Synchronous core for hosted board operations that commit inside a SQLite transaction. */
+  executeInTransaction?(rawInput: unknown, ctx: OperationContext): object & { then?: never };
 }
 
 /**
@@ -138,6 +140,8 @@ export interface OperationDefinition<I extends Record<string, unknown>, O> {
   mcp?: OperationMcpTool;
   /** The single implementation. Mutate via canvasState/canvas-operations so history records. */
   handler: (input: I, ctx: OperationContext) => O | Promise<O>;
+  /** In-memory board edits only. Local file, network and host-session effects do not run on the Box. */
+  transactionHandler?: (input: I, ctx: OperationContext) => BoardResult;
   /** Map handler output to the HTTP wire body. Defaults to identity. */
   serialize?: (output: O) => unknown;
 }
@@ -149,17 +153,40 @@ export function defineOperation<I extends Record<string, unknown>, O>(def: Opera
     inputShape: def.inputShape,
     http: def.http ?? null,
     mcp: def.mcp ?? null,
+    ...(def.transactionHandler
+      ? {
+          executeInTransaction: (raw: unknown, ctx: OperationContext) =>
+            def.transactionHandler!(parseInput(def, raw), ctx),
+        }
+      : {}),
     async execute(rawInput: unknown, ctx: OperationContext): Promise<unknown> {
-      const parsed = def.input.safeParse(rawInput ?? {});
-      if (!parsed.success) {
-        const detail = parsed.error.issues
-          .map((issue) =>
-            issue.path.length > 0 ? `${issue.path.map(String).join('.')}: ${issue.message}` : issue.message,
-          )
-          .join('; ');
-        throw new OperationError(`Invalid input for ${def.name}: ${detail}`, 400);
-      }
-      const output = await def.handler(parsed.data, ctx);
+      const output = await def.handler(parseInput(def, rawInput), ctx);
+      return def.serialize ? def.serialize(output) : output;
+    },
+  };
+}
+
+function parseInput<I>(def: { name: string; input: OperationInputSchema<I> }, rawInput: unknown): I {
+  const parsed = def.input.safeParse(rawInput ?? {});
+  if (parsed.success) return parsed.data;
+  const detail = parsed.error.issues
+    .map((issue) => (issue.path.length > 0 ? `${issue.path.map(String).join('.')}: ${issue.message}` : issue.message))
+    .join('; ');
+  throw new OperationError(`Invalid input for ${def.name}: ${detail}`, 400);
+}
+
+type BoardResult = object & { then?: never };
+
+export function defineBoardOperation<I extends Record<string, unknown>, O extends object>(
+  def: Omit<OperationDefinition<I, O>, 'handler' | 'serialize'> & {
+    handler: (input: I, ctx: OperationContext) => O & { then?: never };
+    serialize?: (output: O) => BoardResult;
+  },
+): Operation {
+  return {
+    ...defineOperation(def),
+    executeInTransaction: (input, ctx) => {
+      const output = def.handler(parseInput(def, input), ctx);
       return def.serialize ? def.serialize(output) : output;
     },
   };

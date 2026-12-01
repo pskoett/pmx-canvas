@@ -63,4 +63,5 @@ export declare function updateImport(db: Database, id: string, status: DocumentI
     agentDescription?: string;
     reason?: string;
     committedNodeIds?: string[];
+    requestedBy?: string;
 }): DocumentImport;

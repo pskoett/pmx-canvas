@@ -17,7 +17,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { canvasState, type CanvasAnnotation } from '../../canvas-state.js';
 import { summarizeCanvasAnnotation } from '../../canvas-serialization.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, OperationError, type Operation } from '../types.js';
 
 const annotationRemoveShape = {
   id: z.string().optional().catch(undefined).describe('Annotation ID to remove'),
@@ -25,41 +25,43 @@ const annotationRemoveShape = {
 
 const annotationRemoveSchema = z.looseObject(annotationRemoveShape);
 
-const annotationRemoveOperation = defineOperation<z.infer<typeof annotationRemoveSchema>, Record<string, unknown>>({
-  name: 'annotation.remove',
-  mutates: true,
-  input: annotationRemoveSchema,
-  inputShape: annotationRemoveShape,
-  http: {
-    method: 'DELETE',
-    path: '/api/canvas/annotation/:id',
-  },
-  mcp: {
-    toolName: 'canvas_remove_annotation',
-    description: 'Erase a whole canvas mark by ID, whether drawn by a human or agent.',
-    extraShape: {
-      id: z.string().describe('Annotation ID to remove'),
+const annotationRemoveOperation = defineBoardOperation<z.infer<typeof annotationRemoveSchema>, Record<string, unknown>>(
+  {
+    name: 'annotation.remove',
+    mutates: true,
+    input: annotationRemoveSchema,
+    inputShape: annotationRemoveShape,
+    http: {
+      method: 'DELETE',
+      path: '/api/canvas/annotation/:id',
     },
-    formatResult: (result) => ({
-      content: [{ type: 'text' as const, text: JSON.stringify(result) }],
-    }),
+    mcp: {
+      toolName: 'canvas_remove_annotation',
+      description: 'Erase a whole canvas mark by ID, whether drawn by a human or agent.',
+      extraShape: {
+        id: z.string().describe('Annotation ID to remove'),
+      },
+      formatResult: (result) => ({
+        content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+      }),
+    },
+    handler: ({ id }) => {
+      const annotationId = id ?? '';
+      // A missing id is a 400, not a misleading 404 — matches edge.remove. The
+      // canvas_view composite widens `id` to optional (node.focus also contributes
+      // it), so the schema does not reject an absent id at the MCP boundary; guard
+      // here so `{ action: "remove-annotation" }` with no id fails loudly.
+      if (!annotationId) {
+        throw new OperationError('Missing id.', 400);
+      }
+      const removed = canvasState.removeAnnotation(annotationId);
+      if (!removed) {
+        throw new OperationError(`Annotation "${annotationId}" not found.`, 404);
+      }
+      return { ok: true, removed: annotationId };
+    },
   },
-  handler: ({ id }) => {
-    const annotationId = id ?? '';
-    // A missing id is a 400, not a misleading 404 — matches edge.remove. The
-    // canvas_view composite widens `id` to optional (node.focus also contributes
-    // it), so the schema does not reject an absent id at the MCP boundary; guard
-    // here so `{ action: "remove-annotation" }` with no id fails loudly.
-    if (!annotationId) {
-      throw new OperationError('Missing id.', 400);
-    }
-    const removed = canvasState.removeAnnotation(annotationId);
-    if (!removed) {
-      throw new OperationError(`Annotation "${annotationId}" not found.`, 404);
-    }
-    return { ok: true, removed: annotationId };
-  },
-});
+);
 
 // ── annotation.add (helpers moved from server.ts) ─────────────
 
@@ -111,7 +113,7 @@ const annotationAddShape = {
 
 const annotationAddSchema = z.looseObject(annotationAddShape);
 
-const annotationAddOperation = defineOperation<z.infer<typeof annotationAddSchema>, Record<string, unknown>>({
+const annotationAddOperation = defineBoardOperation<z.infer<typeof annotationAddSchema>, Record<string, unknown>>({
   name: 'annotation.add',
   mutates: true,
   input: annotationAddSchema,

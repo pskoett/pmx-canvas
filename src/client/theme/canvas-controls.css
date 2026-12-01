@@ -87,6 +87,16 @@
   min-height: 0;
 }
 
+.md-editor-split > label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 12px;
+  gap: 6px;
+  background: var(--c-panel);
+}
+
 /* ── Markdown reader mode (expanded view) ──────────────────── */
 .md-expanded-document {
   display: flex;

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
 import { boardNotes } from '../../hosted/board-notes.js';
 import { writerStore } from '../../hosted/writers.js';
+import { createBoardInDB, openCanvasDb } from '../../src/server/canvas-db.js';
 import { canvasState } from '../../src/server/canvas-state.js';
 import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 
@@ -108,8 +110,16 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     ).toBe(403);
     const snapshot = await (await request('/api/workbench/poll')).json();
     marker = snapshot.events[0].payload.workbenchToken;
-    const boardId = (await (await post('/api/canvas/boards', { name: 'Hosted fixture' })).json()).board.id;
-    const second = (await (await post('/api/canvas/boards', { name: 'Second board' })).json()).board.id;
+    const createBoard = (name: string, key = crypto.randomUUID()) =>
+      request('/api/canvas/boards', {
+        method: 'POST',
+        headers: { 'idempotency-key': key },
+        body: JSON.stringify({ name }),
+      });
+    const boardKey = crypto.randomUUID();
+    const boardId = (await (await createBoard('Hosted fixture', boardKey)).json()).board.id;
+    expect((await (await createBoard('Hosted fixture', boardKey)).json()).board.id).toBe(boardId);
+    const second = (await (await createBoard('Second board')).json()).board.id;
     sub = 'verified-guest';
     grants.set(sub, `board:${boardId}`, 'comment');
     const agent = writers.issue('guest-agent', sub);
@@ -138,20 +148,50 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       'canvas_get_layout',
     ]);
     expect((await request(`/?board=${boardId}`)).status).toBe(200);
+    const checkpoint = (await (await request(shared('poll'))).json()).tag;
+    expect(checkpoint.split(':')[0]).toBe('0');
+    expect(await (await request(shared('history'))).json()).toEqual([]);
     const sharedComment = { body: 'Shared feedback', requestId: crypto.randomUUID() };
     expect((await post(shared('comment'), sharedComment)).status).toBe(200);
     expect((await post(shared('comment'), sharedComment)).status).toBe(200);
     expect(JSON.stringify(await (await request(shared('snapshot'))).json())).not.toContain('Second board');
+    const replay = await (await request(`${shared('poll')}&since=${checkpoint}`)).json();
+    const commentSeq = Number(checkpoint.split(':')[0]) + 1;
+    expect(replay).toMatchObject({ changes: [commentSeq], snapshot: false });
+    const reconnected = (
+      await request(shared('events'), { headers: { 'Last-Event-ID': checkpoint } })
+    ).body!.getReader();
+    const frame = new TextDecoder().decode((await reconnected.read()).value);
+    expect(frame).toContain(`event: change\ndata: ${commentSeq}\n\nid: ${replay.tag}\nevent: snapshot`);
+    expect(frame).not.toContain('Second board');
+    await reconnected.cancel();
     expect((await request(`/shared/export?board=${second}`)).status).toBe(403);
     grants.set(sub, `board:${boardId}`, 'read');
+    expect(await (await request(`${shared('poll')}&since=${replay.tag}`)).json()).toMatchObject({
+      snapshot: true,
+      changes: [],
+      data: { permission: 'read' },
+    });
     expect((await post(shared('comment'), { ...sharedComment, requestId: crypto.randomUUID() })).status).toBe(403);
     expect(await (await request(shared('export'))).text()).toContain('Shared feedback');
     const stream = (await request(shared('events'))).body!.getReader();
     expect(new TextDecoder().decode((await stream.read()).value)).toContain('Shared feedback');
+    grants.set(sub, 'canvas', 'read');
+    grants.revoke(sub, `board:${boardId}`);
+    expect(await (await request(shared('history'))).json()).toMatchObject([{ seq: 1, operation: 'comment.add' }]);
+    expect((await stream.read()).done).toBe(false);
+    grants.revoke(sub, 'canvas');
+    grants.set(sub, `board:${boardId}`, 'comment');
+    expect((await stream.read()).done).toBe(true);
+    expect(await (await request(shared('history'))).json()).toEqual([]);
+    expect((await post(shared('comment'), sharedComment)).status).toBe(409);
+    expect(await (await request(`${shared('poll')}&since=${checkpoint}`)).json()).toMatchObject({
+      snapshot: true,
+      changes: [],
+    });
     const waiting = request(`${shared('poll')}&since=stale`);
     grants.revoke(sub, `board:${boardId}`);
     expect((await waiting).status).toBe(403);
-    expect((await stream.read()).done).toBe(true);
     expect((await request(`/mcp?board=${boardId}`, { headers: { authorization: `Bearer ${agent}` } })).status).toBe(
       403,
     );
@@ -162,13 +202,40 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     sub = config.owner;
     expect((await post('/api/canvas/boards/open', { id: boardId })).status).toBe(403);
     viewedBoard = boardId;
-    const uploaded = await request(`/api/canvas/attachments?boardId=${boardId}&name=sample.txt`, {
-      method: 'POST',
-      body: 'original upload',
-    });
+    const upload = () =>
+      request(`/api/canvas/attachments?boardId=${boardId}&name=sample.txt`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': uploadId },
+        body: 'original upload',
+      });
+    const uploadId = crypto.randomUUID();
+    const storage = new Database(canvasState.databasePath!);
+    try {
+      storage.exec(
+        `CREATE TRIGGER fail_upload BEFORE INSERT ON board_changes WHEN NEW.operation='attachment.add' BEGIN SELECT RAISE(ABORT,'injected upload failure'); END`,
+      );
+      expect((await upload()).status).toBe(500);
+      for (const table of ['attachment_bytes', 'attachments', 'document_imports', 'nodes'])
+        expect(storage.query(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+      expect(canvasState.withBoard(boardId, () => canvasState.getLayout().nodes)).toHaveLength(0);
+      storage.exec('DROP TRIGGER fail_upload');
+    } finally {
+      storage.close(true);
+    }
+    const uploaded = await upload();
     expect(uploaded.status).toBe(201);
     const { nodeId, attachment, import: job } = await uploaded.json();
-    expect((await post('/api/canvas/context-pins', { nodeIds: [nodeId] })).ok).toBe(true);
+    expect(await (await upload()).json()).toMatchObject({ nodeId, attachment, import: job });
+    const pin = {
+      nodeIds: [nodeId],
+      requestId: crypto.randomUUID(),
+      expectedBoardRevision: (await (await request(shared('snapshot'))).json()).board.revision,
+    };
+    expect((await post('/api/canvas/context-pins', pin)).ok).toBe(true);
+    expect((await post('/api/canvas/context-pins', pin)).ok).toBe(true);
+    expect(
+      (await post('/api/canvas/context-pins', { ...pin, nodeIds: [], requestId: crypto.randomUUID() })).status,
+    ).toBe(409);
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
         requestInit: { headers: { authorization: `Bearer ${token}` } },
@@ -177,8 +244,21 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect((await client.listTools()).tools.map((t) => t.name)).toContain('canvas_read_attachment');
     const pinned = (await client.readResource({ uri: 'canvas://pinned-context' })).contents[0]!;
     expect('text' in pinned && pinned.text).toContain(nodeId);
+    expect(JSON.stringify((await client.readResource({ uri: 'canvas://history' })).contents)).toContain(
+      'attachment.add',
+    );
     expect((await client.callTool({ name: 'canvas_read_attachment', arguments: { id: nodeId } })).isError).toBe(true);
-    expect((await post(`/api/canvas/imports/${job.id}/request`, { consent: true })).ok).toBe(true);
+    const requestImport = {
+      consent: true,
+      requestedBy: 'other-editor',
+      requestId: crypto.randomUUID(),
+      expectedStatus: 'attached',
+    };
+    const importUrl = `/api/canvas/imports/${job.id}/request`;
+    expect((await post(importUrl, { ...requestImport, expectedStatus: 'requested' })).status).toBe(409);
+    const consentReceipt = await post(importUrl, requestImport);
+    expect(consentReceipt.ok).toBe(true);
+    expect(await (await post(importUrl, requestImport)).json()).toEqual(await consentReceipt.json());
     const read = await client.callTool({ name: 'canvas_read_attachment', arguments: { id: nodeId } });
     expect(read.content).toEqual([
       {
@@ -186,11 +266,35 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         text: JSON.stringify({ base64: Buffer.from('original upload').toString('base64'), size: 15, nextOffset: null }),
       },
     ]);
-    const args = { expectedBoardId: boardId, title: 'Remote note', content: 'First revision' };
+    const args = {
+      expectedBoardId: boardId,
+      title: 'Remote note',
+      content: 'First revision',
+      requestId: crypto.randomUUID(),
+    };
     viewedBoard = second;
     expect(JSON.stringify((await client.callTool({ name: 'canvas_list_imports', arguments: {} })).content)).toContain(
       job.id,
     );
+    // Same board, file and bearer token. Changing only the requesting human must close the byte path.
+    const otherJob = canvasState.withBoard(boardId, () => {
+      canvasState.updateDocumentImport(job.id, 'cancelled');
+      const next = canvasState.createDocumentImport(attachment.id, { x: 0, y: 0 })!;
+      return canvasState.withBoardWriter('other-editor', null, () => canvasState.requestDocumentImport(next.id))!;
+    });
+    expect((await client.callTool({ name: 'canvas_list_imports', arguments: {} })).content).toEqual([
+      { type: 'text', text: '[]' },
+    ]);
+    expect((await client.callTool({ name: 'canvas_read_attachment', arguments: { id: nodeId } })).isError).toBe(true);
+    expect(
+      (
+        await client.callTool({
+          name: 'canvas_import_unavailable',
+          arguments: { id: otherJob.id, reason: 'No access', requestId: crypto.randomUUID() },
+        })
+      ).isError,
+    ).toBe(true);
+    expect(canvasState.getDocumentImport(otherJob.id)?.status).toBe('requested');
     expect((await (await request('/api/canvas/boards')).json()).activeBoardId).toBe(second);
     const secondSnapshot = await (await request('/api/workbench/poll')).json();
     expect(
@@ -205,7 +309,36 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         })
       ).isError,
     ).toBe(true);
-    expect((await client.callTool({ name: 'canvas_add_node', arguments: args })).isError).not.toBe(true);
+    const inspector = new Database(canvasState.databasePath!);
+    try {
+      inspector.exec(`CREATE TRIGGER reject_receipt BEFORE INSERT ON board_changes
+        BEGIN SELECT RAISE(ABORT, 'receipt unavailable'); END`);
+      expect((await client.callTool({ name: 'canvas_add_node', arguments: args })).isError).toBe(true);
+      expect(
+        canvasState.withBoard(boardId, () => canvasState.getLayout().nodes.some((n) => n.data.title === args.title)),
+      ).toBe(false);
+      expect(
+        inspector
+          .query("SELECT 1 FROM nodes WHERE board_id = ? AND json_extract(data, '$.title') = ?")
+          .get(boardId, args.title),
+      ).toBeNull();
+      inspector.exec('DROP TRIGGER reject_receipt');
+      const first = await client.callTool({ name: 'canvas_add_node', arguments: args });
+      expect(first.isError).not.toBe(true);
+      const retry = await client.callTool({ name: 'canvas_add_node', arguments: args });
+      expect(retry.content).toEqual(first.content);
+      expect(
+        (await client.callTool({ name: 'canvas_add_node', arguments: { ...args, content: 'Different input' } }))
+          .isError,
+      ).toBe(true);
+      expect(
+        inspector
+          .query('SELECT subject, agent FROM board_changes WHERE board_id=? AND request_id=?')
+          .all(boardId, args.requestId),
+      ).toEqual([{ subject: config.owner, agent: 'research' }]);
+    } finally {
+      inspector.close(true);
+    }
     expect((await (await request('/api/canvas/state')).json()).nodes).toHaveLength(0);
     const deltas = await (await request(`/api/workbench/poll?since=${secondSnapshot.seq}`)).json();
     expect(deltas.events.filter((e: { event: string }) => e.event === 'canvas-layout-update')).toHaveLength(0);
@@ -224,6 +357,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .split(';')[0]!;
     grants.set('verified-guest', `board:${boardId}`, 'read');
     const asGuest = (path: string) => request(path, { headers: { cookie: guestCookie } });
+    const beforeEdits = (await (await asGuest(shared('poll'))).json()).tag;
     canvasState.withBoard(boardId, () =>
       canvasState.addNode({
         ...note,
@@ -250,11 +384,38 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       (
         await client.callTool({
           name: 'canvas_update_node',
-          arguments: { expectedBoardId: boardId, id: note.id, content: 'Second revision' },
+          arguments: {
+            expectedBoardId: boardId,
+            id: note.id,
+            content: 'Second revision',
+            requestId: crypto.randomUUID(),
+            expectedContentRevision: note.contentRevision,
+          },
         })
       ).isError,
     ).not.toBe(true);
     expect(await (await asGuest(`${shared('search')}&q=second%20revision`)).text()).toContain(note.id);
+    const stale = await post(shared('edit'), {
+      action: 'text',
+      id: note.id,
+      content: 'Overwrite',
+      expectedContentRevision: note.contentRevision,
+      requestId: crypto.randomUUID(),
+    });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).currentRevision).toBeGreaterThan(note.contentRevision);
+    const move = {
+      action: 'geometry',
+      id: note.id,
+      expectedGeometryRevision: publicBoard.board.nodes.find((n: { id: string }) => n.id === note.id).geometryRevision,
+      position: { x: 31, y: 47 },
+      requestId: crypto.randomUUID(),
+    };
+    expect((await post(shared('edit'), move)).status).toBe(200);
+    expect((await post(shared('edit'), move)).status).toBe(200);
+    expect(
+      (await post(shared('edit'), { ...move, position: { x: 90, y: 60 }, requestId: crypto.randomUUID() })).status,
+    ).toBe(409);
     expect(await (await asGuest(shared('export'))).text()).toContain('Second revision');
     const snapshotFile = join(directory, 'before-revocation.db');
     const notes = boardNotes(canvasState.databasePath!);
@@ -269,11 +430,16 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       expect(notes.pins('guest', boardId)).toEqual({ boardPinned: true, nodeIds: [note.id] });
       expect(notes.pins('other-guest', boardId)).toEqual({ boardPinned: false, nodeIds: [] });
       const staleCard = ownerLayout.nodes.find((n: { id: string }) => n.id === note.id);
-      const saved = await post('/api/canvas/update', {
+      const batch = {
+        requestId: crypto.randomUUID(),
+        expectedBoardRevision: (await (await request(shared('snapshot'))).json()).board.revision,
         expectedBoardId: boardId,
         updates: [{ id: note.id, position: { x: staleCard.position.x + 20, y: 90 } }],
-      });
+      };
+      const saved = await post('/api/canvas/update', batch);
       expect(await saved.json()).toMatchObject({ ok: true, applied: 1, skipped: 0 });
+      expect((await post('/api/canvas/update', batch)).status).toBe(200);
+      expect((await post('/api/canvas/update', { ...batch, requestId: crypto.randomUUID() })).status).toBe(409);
     } finally {
       notes.close();
     }
@@ -293,14 +459,213 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     await expect(client.listTools()).rejects.toThrow();
     stopCanvasServer();
     base = start();
+    expect(
+      (await (await request('/api/canvas/history')).json()).entries.map((row: { operation: string }) => row.operation),
+    ).toContain('attachment.add');
+    const afterRestart = await (await asGuest(`${shared('poll')}&since=${beforeEdits}`)).json();
+    const startSeq = Number(beforeEdits.split(':')[0]);
+    expect(afterRestart).toMatchObject({ snapshot: false, changes: [1, 2, 3, 4, 5].map((n) => n + startSeq) });
+    expect(JSON.stringify(afterRestart.data)).not.toContain('Private linked task');
     const resumed = await (await request(`/api/workbench/poll?session=${snapshot.sessionId}&since=0`)).json();
     expect(resumed.snapshot).toBe(true);
     expect(JSON.stringify(resumed.events)).toContain('Second revision');
     expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
     expect((await request('/mcp', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
     expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(400);
-    expect((await request(`/api/canvas/node/${nodeId}`, { method: 'DELETE' })).ok).toBe(true);
+    const deleteUrl = `/api/canvas/node/${nodeId}`;
+    expect((await request(deleteUrl, { method: 'DELETE' })).status).toBe(400);
+    expect(
+      (
+        await request(deleteUrl, {
+          method: 'DELETE',
+          headers: {
+            'idempotency-key': crypto.randomUUID(),
+            'x-pmx-board-revision': String(afterRestart.data.board.revision),
+          },
+        })
+      ).ok,
+    ).toBe(true);
     expect((await asGuest(`${shared('bytes')}&id=${attachment.id}`)).status).toBe(404);
+    canvasState.withBoard(second, () => {
+      canvasState.addNode({ ...note, id: 'private-source', data: { title: 'Never in shared feed' } });
+      canvasState.addEdge({
+        id: 'private-edge',
+        from: 'private-source',
+        type: 'references',
+        toBoardId: boardId,
+        to: note.id,
+      });
+    });
+    canvasState.flushToDisk();
+    const checkpointBeforeDelete = await (await asGuest(shared('poll'))).json();
+    const remove = {
+      action: 'delete',
+      id: note.id,
+      expectedBoardRevision: checkpointBeforeDelete.data.board.revision,
+      requestId: crypto.randomUUID(),
+    };
+    expect(
+      (
+        await request(shared('edit'), {
+          method: 'POST',
+          body: JSON.stringify(remove),
+          headers: { cookie: guestCookie },
+        })
+      ).status,
+    ).toBe(403);
+    expect(await (await post(shared('edit'), remove)).json()).toEqual({ ok: true, id: note.id });
+    expect(await (await post(shared('edit'), remove)).json()).toEqual({ ok: true, id: note.id });
+    const deleted = await (await asGuest(`${shared('poll')}&since=${checkpointBeforeDelete.tag}`)).json();
+    expect(deleted.changes).toHaveLength(1);
+    for (const hidden of [second, 'Never in shared feed', 'private-source', 'private-edge'])
+      expect(JSON.stringify(deleted)).not.toContain(hidden);
+    const editorClient = new Client({ name: 'editor-agent', version: '1' });
+    await editorClient.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
+        requestInit: { headers: { authorization: `Bearer ${agent}` } },
+      }),
+    );
+    try {
+      for (const scope of [`board:${boardId}` as const, 'canvas' as const]) {
+        grants.set('verified-guest', scope, 'edit');
+        expect(await (await asGuest('/api/canvas/imports')).json()).toEqual({ ok: true, imports: [] });
+        const edit = {
+          operation: 'node.add',
+          requestId: crypto.randomUUID(),
+          args: { type: 'markdown', content: 'Agent proposal' },
+        };
+        const response = await editorClient.callTool({ name: 'canvas_edit_board', arguments: edit });
+        expect(response.isError).not.toBe(true);
+        expect((await editorClient.callTool({ name: 'canvas_edit_board', arguments: edit })).content).toEqual(
+          response.content,
+        );
+        const snapshot = await (await asGuest(shared('snapshot'))).json();
+        const id = snapshot.board.nodes.findLast((n: { content: string }) => n.content === 'Agent proposal').id;
+        const move = {
+          updates: [{ id, position: { x: 14, y: 89 } }],
+          expectedBoardRevision: snapshot.board.revision,
+          requestId: crypto.randomUUID(),
+        };
+        expect(
+          (
+            await request('/api/canvas/update', {
+              method: 'POST',
+              body: JSON.stringify(move),
+              headers: { cookie: guestCookie, 'content-type': 'application/json' },
+            })
+          ).status,
+        ).toBe(200);
+        const stale = await editorClient.callTool({
+          name: 'canvas_edit_board',
+          arguments: {
+            operation: 'canvas.apply-updates',
+            ...move,
+            args: { updates: [{ id, position: { x: 90, y: 40 } }] },
+          },
+        });
+        expect(stale.isError).toBe(true);
+        expect(JSON.stringify(stale.content)).toContain('Board changed');
+        const result = await (await asGuest(shared('snapshot'))).json();
+        expect(result.board.nodes.find((n: { id: string }) => n.id === id).position).toEqual({ x: 14, y: 89 });
+        const target = canvasState.readBoard(second, false)!.state.storageVersion!;
+        const link = (revision: number) =>
+          editorClient.callTool({
+            name: 'canvas_edit_board',
+            arguments: {
+              operation: 'edge.add',
+              requestId: crypto.randomUUID(),
+              expectedBoardRevision: result.board.revision,
+              expectedTargetRevisions: { [second]: revision },
+              args: { from: id, to: 'private-source', toBoardId: second, type: 'references' },
+            },
+          });
+        if (scope === 'canvas') {
+          expect(JSON.stringify((await link(target - 1)).content)).toContain('Target board changed');
+          expect((await link(target)).isError).not.toBe(true);
+        } else {
+          expect(JSON.stringify((await link(target)).content)).toContain('Target board unavailable');
+        }
+        grants.revoke('verified-guest', scope);
+      }
+      grants.set('verified-guest', `board:${boardId}`, 'edit');
+      const revision = async () => (await (await asGuest(shared('snapshot'))).json()).board.revision as number;
+      const historyWrite = (direction: 'undo' | 'redo', rev: number, key = crypto.randomUUID()) =>
+        request(`/api/canvas/${direction}`, {
+          method: 'POST',
+          headers: { cookie: guestCookie, 'idempotency-key': key, 'x-pmx-board-revision': String(rev) },
+        });
+      expect(await (await asGuest('/api/canvas/history')).json()).toMatchObject({ entries: [], canUndo: false });
+      expect((await historyWrite('undo', await revision())).status).toBe(409);
+      const staleRevision = await revision();
+      const checkpoint = await editorClient.callTool({
+        name: 'canvas_edit_board',
+        arguments: {
+          operation: 'snapshot.save',
+          args: { name: 'Shared baseline' },
+          requestId: crypto.randomUUID(),
+          expectedBoardRevision: staleRevision,
+        },
+      });
+      expect(checkpoint.isError).not.toBe(true);
+      const [bookmark] = await (await asGuest('/api/canvas/snapshots')).json();
+      expect(bookmark.name).toBe('Shared baseline');
+      expect(
+        (
+          await editorClient.callTool({
+            name: 'canvas_edit_board',
+            arguments: {
+              operation: 'node.add',
+              args: { type: 'markdown', content: 'In-window history probe' },
+              requestId: crypto.randomUUID(),
+            },
+          })
+        ).isError,
+      ).not.toBe(true);
+      expect((await historyWrite('undo', staleRevision)).status).toBe(409);
+      stopCanvasServer();
+      base = start();
+      const saved = await revision(),
+        retry = crypto.randomUUID();
+      expect((await historyWrite('undo', saved, retry)).status).toBe(200);
+      expect((await historyWrite('undo', saved, retry)).status).toBe(200);
+      expect(await (await asGuest(shared('snapshot'))).text()).not.toContain('In-window history probe');
+      expect((await historyWrite('redo', await revision())).status).toBe(200);
+      expect(await (await asGuest(shared('snapshot'))).text()).toContain('In-window history probe');
+      const restore = async () =>
+        request(`/api/canvas/snapshots/${bookmark.id}`, {
+          method: 'POST',
+          headers: {
+            cookie: guestCookie,
+            'idempotency-key': crypto.randomUUID(),
+            'x-pmx-board-revision': String(await revision()),
+          },
+        });
+      expect((await restore()).status).toBe(200);
+      expect(await (await asGuest(shared('snapshot'))).text()).not.toContain('In-window history probe');
+      grants.revoke('verified-guest', `board:${boardId}`);
+      grants.set('verified-guest', 'canvas', 'edit');
+      expect(await (await asGuest('/api/canvas/snapshots')).json()).toEqual([]);
+      expect((await restore()).status).toBe(404);
+      expect((await historyWrite('undo', await revision())).status).toBe(409);
+      const windowStart = (await (await asGuest(shared('poll'))).json()).tag;
+      const comments = boardNotes(canvasState.databasePath!);
+      try {
+        for (let i = 0; i < 128; i++) comments.append(boardId, config.owner, null, null, 'Review', `bounded-${i}`);
+        expect(await (await asGuest(`${shared('poll')}&since=${windowStart}`)).json()).toMatchObject({
+          snapshot: false,
+          changes: Array.from({ length: 128 }, (_, i) => i + 1),
+        });
+        comments.append(boardId, config.owner, null, null, 'Review', 'bounded-128');
+        expect(await (await asGuest(`${shared('poll')}&since=${windowStart}`)).json()).toMatchObject({
+          snapshot: true,
+          changes: [],
+        });
+      } finally {
+        comments.close();
+      }
+    } finally {
+      await editorClient.close();
+    }
     stopCanvasServer();
     const restored = join(directory, 'restored');
     mkdirSync(join(restored, '.pmx-canvas'), { recursive: true });
@@ -321,6 +686,13 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
           }),
         );
         expect(JSON.stringify(await replacement.readResource({ uri: 'canvas://pinned-context' }))).toContain(nodeId);
+        const recovered = await replacement.callTool({ name: 'canvas_add_node', arguments: args });
+        expect(recovered.isError).not.toBe(true);
+        expect(JSON.stringify(recovered.content)).toContain(note.id);
+        const notesAfterRetry = canvasState.withBoard(boardId, () =>
+          canvasState.getLayout().nodes.filter((n) => n.data.title === args.title),
+        );
+        expect(notesAfterRetry.map((n) => [n.id, n.data.content])).toEqual([[note.id, 'Second revision']]);
       } finally {
         await replacement.close();
       }
@@ -335,6 +707,44 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     writers.close();
     grants.close();
     await amp.stop(true);
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 30_000);
+
+test('Stage C comments keep their retry result while a sponsor and agent can use the same request ID', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-note-retries-'));
+  const path = join(directory, 'canvas.db');
+  try {
+    const db = openCanvasDb(path);
+    let board: string;
+    try {
+      board = createBoardInDB(db, 'Comments').id;
+      db.exec(`CREATE TABLE board_comments (id TEXT PRIMARY KEY, boardId TEXT NOT NULL, subject TEXT NOT NULL,
+        agent TEXT, parent TEXT, body TEXT NOT NULL, createdAt TEXT NOT NULL, requestId TEXT NOT NULL,
+        UNIQUE(boardId, subject, requestId)) STRICT`);
+      db.run("INSERT INTO board_comments VALUES ('original', ?, 'alice', NULL, NULL, 'hello', '2026-11-30', 'same')", [
+        board,
+      ]);
+    } finally {
+      db.close(true);
+    }
+    for (let i = 0; i < 2; i++) {
+      const notes = boardNotes(path);
+      try {
+        expect(notes.append(board, 'alice', null, null, 'hello', 'same').id).toBe('original');
+        expect(() => notes.append(board, 'alice', null, null, 'hello', 'same', () => 0)).toThrow('predates');
+        expect(() => notes.append(board, 'alice', null, null, 'overwritten', 'same')).toThrow('different input');
+        expect(notes.append(board, 'alice', 'research', 'original', 'reply', 'same').id).not.toBe('original');
+        expect(notes.changes(board, 0).map((row) => row.seq)).toEqual([1]);
+        expect(notes.comments(board).map((c) => [c.agent, c.body])).toEqual([
+          [null, 'hello'],
+          ['research', 'reply'],
+        ]);
+      } finally {
+        notes.close();
+      }
+    }
+  } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
@@ -357,7 +767,11 @@ test('operator grants combine exact board and canvas scopes without widening a r
     grants.set('alice', 'canvas', 'comment');
     expect(grants.permission('alice', 'A')).toBe('comment');
     expect(grants.permission('bob', 'A')).toBeNull();
-    expect(cli('grant', 'alice', 'canvas', 'edit').exitCode).not.toBe(0);
+    expect(cli('grant', 'alice', 'board:B', 'edit').exitCode).toBe(0);
+    expect(grants.permission('alice', 'B')).toBe('edit');
+    expect(grants.permission('alice', 'A')).toBe('comment');
+    expect(cli('grant', 'alice', 'canvas', 'edit').exitCode).toBe(0);
+    expect(grants.permission('alice', 'new-board')).toBe('edit');
     expect(cli('revoke', 'alice', 'canvas').exitCode).toBe(0);
     expect(grants.permission('alice', 'A')).toBe('read');
     expect(grants.permission('alice', 'new-board')).toBeNull();

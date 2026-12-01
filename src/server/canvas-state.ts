@@ -35,6 +35,7 @@ import { resolveWikiLinks, wikiReferences, type WikiBoard } from './wiki-links.j
 import { wikiLinksFromData, type WikiLink } from '../shared/memory-graph.js';
 import {
   saveStateToDB,
+  commitBoardChange,
   loadStateFromDB,
   boardStorageVersion,
   assertBoardStorageVersion,
@@ -151,6 +152,23 @@ function normalizeSnapshotTimestamp(value: string | undefined): string | undefin
 
 const SNAPSHOTS_SUBDIR = 'snapshots';
 
+// Store only rows an edit replaced or removed. A null row reverses an insertion.
+function inverseRows<T extends { id: string }>(before: T[], after: T[]): Array<[string, T | null]> {
+  const earlier = new Map(before.map((row) => [row.id, row]));
+  const inverse: Array<[string, T | null]> = [];
+  for (const row of after) {
+    const old = earlier.get(row.id);
+    if (JSON.stringify(old) !== JSON.stringify(row)) inverse.push([row.id, old ?? null]);
+    earlier.delete(row.id);
+  }
+  return [...inverse, ...earlier];
+}
+interface BoardInverse {
+  nodes: Array<[string, CanvasNodeState | null]>;
+  edges: Array<[string, CanvasEdge | null]>;
+  annotations: Array<[string, CanvasAnnotation | null]>;
+}
+
 // Re-export for backward compat — canonical definition is now in canvas-db.ts
 export type { PersistedCanvasState } from './canvas-db.js';
 
@@ -200,6 +218,32 @@ function formatBatchUpdateDescription(updates: CanvasNodeUpdate[]): string {
 
 class CanvasStateManager {
   private readonly boardExecution = new AsyncLocalStorage<LiveBoardState>();
+  private readonly writer = new AsyncLocalStorage<{
+    subject: string;
+    agent: string | null;
+    mayEdit?: (board: string) => boolean;
+    historyFloor?: () => number;
+  }>();
+  private pendingCommit: {
+    changes: Set<CanvasChangeType>;
+    mutations: MutationRecordInfo[];
+    backlinks: Map<string, Set<string>>;
+  } | null = null;
+
+  withBoardWriter<T>(
+    subject: string,
+    agent: string | null,
+    run: () => T,
+    mayEdit?: (board: string) => boolean,
+    historyFloor?: () => number,
+  ): T {
+    return this.writer.run({ subject, agent, mayEdit, historyFloor }, run);
+  }
+
+  get boardWriter() {
+    return this.writer.getStore();
+  }
+
   private readonly liveBoards = new Map<string, LiveBoardState>();
   private nextGeneration = 0;
   private navigationGeneration = 0;
@@ -356,6 +400,19 @@ class CanvasStateManager {
   private get _storageVersion() {
     return this.boardState.storageVersion;
   }
+  get boardStorageRevision() {
+    return this.boardState.storageVersion;
+  }
+  geometryRevisions(boardId: string) {
+    return new Map(
+      this._db
+        ?.query<{ id: string; geometry_revision: number }, [string]>(
+          'SELECT id, geometry_revision FROM nodes WHERE board_id=?',
+        )
+        .all(boardId)
+        .map((row) => [row.id, row.geometry_revision] as const),
+    );
+  }
   private set _storageVersion(value: number) {
     this.boardState.storageVersion = value;
   }
@@ -453,6 +510,10 @@ class CanvasStateManager {
   }
 
   private notifyChange(type: CanvasChangeType): void {
+    if (this.pendingCommit) {
+      this.pendingCommit.changes.add(type);
+      return;
+    }
     if (type === 'ax') this.refreshLiveWorkCards();
     // Iterate a snapshot: a listener (e.g. a blocking-wait via onChange) may dispose
     // itself synchronously here, and splicing the live array mid-iteration would skip
@@ -497,8 +558,12 @@ class CanvasStateManager {
     return () => this.withSuppressedRecording(fn);
   }
 
-  private recordMutation(info: MutationRecordInfo): void {
+  recordMutation(info: MutationRecordInfo): void {
     if (this._suppressRecordingDepth > 0) return;
+    if (this.pendingCommit) {
+      this.pendingCommit.mutations.push(info);
+      return;
+    }
     for (const listener of [...this.mutationListeners]) {
       try {
         listener(info);
@@ -988,64 +1053,77 @@ class CanvasStateManager {
     const activeLinkRevisions = new Map<string, number>();
     let activeRevision = this._contentRevision;
     let activeStorageVersion = this._storageVersion;
-    const result = db
-      .transaction(() => {
-        const previous = requestId
+    const writer = this.writer.getStore();
+    const create = () => {
+      const previous =
+        !writer && requestId
           ? db
               .query<{ board_id: string; fingerprint: string; node: string }, [string]>(
                 'SELECT board_id, fingerprint, node FROM node_creation_requests WHERE request_id = ?',
               )
               .get(requestId)
           : null;
-        if (previous) {
-          if (previous.board_id !== boardId || previous.fingerprint !== fingerprint)
-            throw new OperationError('requestId was already used with different creation input or destination.', 409);
-          // Return the original receipt even if the node has since been edited or removed.
-          return JSON.parse(previous.node) as T;
+      if (previous) {
+        if (previous.board_id !== boardId || previous.fingerprint !== fingerprint)
+          throw new OperationError('requestId was already used with different creation input or destination.', 409);
+        // Return the original receipt even if the node has since been edited or removed.
+        return JSON.parse(previous.node) as T;
+      }
+      // Include pending edits in catalog resolution and durable relation clocks,
+      // without publishing or changing the active board before commit.
+      this.stageLiveBoards(db);
+      const state = loadStateFromDB(db, boardId);
+      if (!state) throw new OperationError(`Board "${boardId}" not found.`, 404);
+      const policies = [this.getPolicy(), state.ax?.policy];
+      if (policies.some((policy) => policy && (policy.scope || Object.keys(policy.agentScopes ?? {}).length)))
+        throw new OperationError('Destination/retry creation is refused while either board has a scope fence.', 403);
+      state.revisionState = {
+        ...state.revisionState,
+        revision: state.revisionState?.revision ?? 0,
+        floor: state.revisionState?.floor ?? 0,
+        tombstones: state.revisionState?.tombstones ?? [],
+      };
+      before = structuredClone(state);
+      const invalidations: Array<[string, string]> = [];
+      let next = build(state, (targetBoardId, nodeId) => invalidations.push([targetBoardId, nodeId]));
+      // Theme is workspace-global; never let an inactive projection overwrite it.
+      state.theme = this._theme;
+      saveStateToDB(db, boardId, state);
+      const invalidate = (targetBoardId: string, targetNodeId: string) => {
+        const revision = invalidateLinksInDB(db, targetBoardId, targetNodeId);
+        if (targetBoardId === this._activeBoardId && revision !== undefined) {
+          activeLinkRevisions.set(targetNodeId, revision);
+          activeRevision = Math.max(activeRevision, revision);
         }
-        // Include pending edits in catalog resolution and durable relation clocks,
-        // without publishing or changing the active board before commit.
-        this.stageLiveBoards(db);
-        const state = loadStateFromDB(db, boardId);
-        if (!state) throw new OperationError(`Board "${boardId}" not found.`, 404);
-        const policies = [this.getPolicy(), state.ax?.policy];
-        if (policies.some((policy) => policy && (policy.scope || Object.keys(policy.agentScopes ?? {}).length)))
-          throw new OperationError('Destination/retry creation is refused while either board has a scope fence.', 403);
-        state.revisionState = {
-          ...state.revisionState,
-          revision: state.revisionState?.revision ?? 0,
-          floor: state.revisionState?.floor ?? 0,
-          tombstones: state.revisionState?.tombstones ?? [],
-        };
-        before = structuredClone(state);
-        const invalidations: Array<[string, string]> = [];
-        let next = build(state, (targetBoardId, nodeId) => invalidations.push([targetBoardId, nodeId]));
-        // Theme is workspace-global; never let an inactive projection overwrite it.
-        state.theme = this._theme;
-        saveStateToDB(db, boardId, state);
-        const invalidate = (targetBoardId: string, targetNodeId: string) => {
-          const revision = invalidateLinksInDB(db, targetBoardId, targetNodeId);
-          if (targetBoardId === this._activeBoardId && revision !== undefined) {
-            activeLinkRevisions.set(targetNodeId, revision);
-            activeRevision = Math.max(activeRevision, revision);
-          }
-        };
-        for (const [targetBoardId, nodeId] of invalidations) invalidate(targetBoardId, nodeId);
-        if ('data' in next) invalidateIncomingLinksInDB(db, boardId, next.id, invalidate);
-        committed = loadStateFromDB(db, boardId)!;
-        next = ([...committed.nodes, ...committed.edges].find((candidate) => candidate.id === next.id) ?? next) as T;
-        if (active) activeRevision = committed.revisionState!.revision;
-        if (this._activeBoardId) activeStorageVersion = boardStorageVersion(db, this._activeBoardId);
-        if (requestId)
-          db.run('INSERT INTO node_creation_requests VALUES (?, ?, ?, ?)', [
-            requestId,
-            boardId,
-            fingerprint,
-            JSON.stringify(next),
-          ]);
-        return next;
-      })
-      .immediate();
+      };
+      for (const [targetBoardId, nodeId] of invalidations) invalidate(targetBoardId, nodeId);
+      if ('data' in next) invalidateIncomingLinksInDB(db, boardId, next.id, invalidate);
+      committed = loadStateFromDB(db, boardId)!;
+      next = ([...committed.nodes, ...committed.edges].find((candidate) => candidate.id === next.id) ?? next) as T;
+      if (active) activeRevision = committed.revisionState!.revision;
+      if (this._activeBoardId) activeStorageVersion = boardStorageVersion(db, this._activeBoardId);
+      if (!writer && requestId)
+        db.run('INSERT INTO node_creation_requests VALUES (?, ?, ?, ?)', [
+          requestId,
+          boardId,
+          fingerprint,
+          JSON.stringify(next),
+        ]);
+      return next;
+    };
+    const result = writer
+      ? commitBoardChange(
+          db,
+          boardId,
+          writer.subject,
+          writer.agent,
+          requestId ?? randomUUID(),
+          'board.create-item',
+          fingerprint,
+          create,
+          writer.historyFloor,
+        )
+      : db.transaction(create).immediate();
     if (committed) {
       this._storageVersion = activeStorageVersion;
       if (active) {
@@ -1105,7 +1183,7 @@ class CanvasStateManager {
   }
 
   /** A stored multi-board write retains each live owner's runtime and camera. */
-  private reconcileStoredBoards(ids: Iterable<string> = this.liveBoards.keys()): void {
+  private reconcileStoredBoards(ids: Iterable<string> = this.liveBoards.keys(), restartExpiredGates = true): void {
     if (!this._db) return;
     for (const id of ids) {
       const board = this.liveBoards.get(id);
@@ -1115,7 +1193,7 @@ class CanvasStateManager {
       this.boardExecution.run(board, () => {
         board.save.cancel();
         board.save.error = null;
-        this.applyPersistedState(state, false);
+        this.applyPersistedState(state, false, restartExpiredGates);
         this.notifyChange('nodes');
         this.notifyChange('pins');
         this.notifyChange('ax');
@@ -1193,6 +1271,26 @@ class CanvasStateManager {
   readonly getDocumentImport = this.catalog.getDocumentImport.bind(this.catalog);
   readonly listDocumentImports = this.catalog.listDocumentImports.bind(this.catalog);
   readonly updateDocumentImport = this.catalog.updateDocumentImport.bind(this.catalog);
+  requestDocumentImport(id: string): DocumentImport | null {
+    const writer = this.writer.getStore();
+    if (writer?.agent) throw new OperationError('Only a human can request an import.', 403);
+    return this._db ? updateImport(this._db, id, 'requested', { requestedBy: writer?.subject }) : null;
+  }
+  hasAttachmentCard(id: string) {
+    for (const node of this.nodes.values()) if (node.data.attachmentId === id) return true;
+    return false;
+  }
+  sponsoredImportRequests() {
+    const writer = this.writer.getStore();
+    if (!this._db || !writer?.agent || !this.activeBoardId) return [];
+    return this._db
+      .query<{ id: string; boardId: string; attachmentId: string }, [string, string]>(
+        `SELECT id, board_id AS boardId, attachment_id AS attachmentId FROM document_imports
+         WHERE board_id = ? AND requested_by = ? AND status = 'requested' ORDER BY created_at DESC`,
+      )
+      .all(this.activeBoardId, writer.subject)
+      .filter((job) => this.hasAttachmentCard(job.attachmentId));
+  }
   commitDocumentImport(id: string, nodeIds: string[]): DocumentImport | null {
     if (!this._db) return null;
     this.boardState.save.cancel();
@@ -1209,6 +1307,34 @@ class CanvasStateManager {
   readonly getContextBriefCursor = this.catalog.getContextBriefCursor.bind(this.catalog);
   readonly advanceContextBriefCursor = this.catalog.advanceContextBriefCursor.bind(this.catalog);
   readonly createBoard = this.catalog.createBoard.bind(this.catalog);
+
+  createJournaledBoard(
+    subject: string,
+    requestId: string,
+    name: string,
+    folder: string | null,
+    onCreated: () => void,
+  ): CanvasBoard {
+    if (!this._db) throw new OperationError('Boards need a workspace database.', 409);
+    const db = this._db,
+      id = `board-${requestId}`;
+    let created = false;
+    const result = commitBoardChange(
+      db,
+      id,
+      subject,
+      null,
+      requestId,
+      'board.create',
+      JSON.stringify([name, folder]),
+      () => {
+        created = true;
+        return createBoardInDB(db, name, folder, id);
+      },
+    );
+    if (created) onCreated();
+    return result;
+  }
 
   /** The host supplies runtime ownership, not another copy of board state. */
   setMoveRuntimeBlockers(read: () => ReadonlyMap<string, string>): void {
@@ -1325,6 +1451,7 @@ class CanvasStateManager {
 
   /** Debounced save — coalesces rapid mutations into a single write. */
   private scheduleSave(): void {
+    if (this.pendingCommit) return;
     if (this._db) this.boardState.save.schedule(this.bindBoard(() => this.saveToDisk()));
   }
 
@@ -1338,7 +1465,8 @@ class CanvasStateManager {
   }
 
   flushToDisk(): void {
-    if (!this._db) return;
+    // The enclosing synchronous transaction staged dirty boards before opening its draft.
+    if (!this._db || this.pendingCommit) return;
     this.persistence.flushToDisk(this.boardState, new Set([this.visibleBoard, ...this.liveBoards.values()]), (board) =>
       this.boardExecution.run(board, () => this.saveToDisk()),
     );
@@ -1381,7 +1509,7 @@ class CanvasStateManager {
     return join(this.persistence.workspaceRoot, PMX_CANVAS_DIR, SNAPSHOTS_SUBDIR);
   }
 
-  private applyPersistedState(state: PersistedCanvasState, replaced = true) {
+  private applyPersistedState(state: PersistedCanvasState, replaced = true, restartExpiredGates = true) {
     const nodes = (Array.isArray(state.nodes) ? state.nodes : [])
       .filter((node) => node?.id)
       .map((node) => structuredClone(this.normalizeNode(node, undefined, { projectWork: false })));
@@ -1391,7 +1519,7 @@ class CanvasStateManager {
     }
 
     this._theme = normalizeCanvasTheme(state.theme, this._theme);
-    applyPersistedState(this.boardState, state, nodes);
+    applyPersistedState(this.boardState, state, nodes, restartExpiredGates);
   }
 
   private readResolvedSnapshot(idOrName: string): {
@@ -1940,7 +2068,9 @@ class CanvasStateManager {
     const needsResolution = refs.some(
       (ref) => !previous.some((link) => link.ref === ref && (!savingContent || link.target)),
     );
-    const catalog = needsResolution ? this.wikiCatalog() : [];
+    const catalog = needsResolution
+      ? this.wikiCatalog().filter((b) => this.boardWriter?.mayEdit?.(b.id) !== false)
+      : [];
     const links = refs.map((ref) => {
       const saved = previous.find((link) => link.ref === ref);
       return saved && (!savingContent || saved.target) ? saved : resolveWikiLinks(`[[${ref}]]`, [], catalog)[0];
@@ -2179,6 +2309,195 @@ class CanvasStateManager {
     });
   }
 
+  journalHistoryHead(floor: number) {
+    const db = this._db!,
+      board = this.activeBoardId!;
+    const undo: number[] = [],
+      redo: number[] = [];
+    let previous: number | null = null;
+    for (const row of db
+      .query<
+        {
+          seq: number;
+          operation: string;
+          reversible: number;
+          before_revision: number | null;
+          after_revision: number | null;
+        },
+        [string, number]
+      >(
+        'SELECT seq,operation,inverse IS NOT NULL AS reversible,before_revision,after_revision FROM board_changes WHERE board_id=? AND seq>? ORDER BY seq',
+      )
+      .all(board, floor)) {
+      if (previous !== row.before_revision || (!row.reversible && row.before_revision !== row.after_revision)) {
+        undo.length = 0;
+        redo.length = 0;
+      }
+      if (row.reversible) {
+        if (row.operation === 'canvas.undo') {
+          undo.pop();
+          redo.push(row.seq);
+        } else {
+          if (row.operation === 'canvas.redo') redo.pop();
+          else redo.length = 0;
+          undo.push(row.seq);
+        }
+      }
+      previous = row.after_revision;
+    }
+    const current = previous !== null && previous === boardStorageVersion(db, board);
+    return { undo: current ? undo.at(-1) : undefined, redo: current ? redo.at(-1) : undefined };
+  }
+
+  replayJournalEdit(direction: 'undo' | 'redo', floor: number) {
+    if (!this.pendingCommit) throw new Error('Journal replay requires a checked write.');
+    const seq = this.journalHistoryHead(floor)[direction];
+    if (!seq) throw new OperationError(`Nothing to ${direction} in the current history window.`, 409);
+    const row = this._db!.query<{ inverse: string }, [string, number]>(
+      'SELECT inverse FROM board_changes WHERE board_id=? AND seq=?',
+    ).get(this.activeBoardId!, seq)!;
+    return this.applyJournalInverse(JSON.parse(row.inverse));
+  }
+
+  journalBookmarks(floor: number) {
+    return this._db!.query<
+      { seq: number; result: string },
+      [string, number]
+    >(`SELECT seq,result FROM board_changes c WHERE board_id=? AND seq>? AND operation='snapshot.save' AND NOT EXISTS (
+      SELECT 1 FROM board_changes d WHERE d.board_id=c.board_id AND d.operation='snapshot.delete' AND json_extract(d.result,'$.id')=json_extract(c.result,'$.id')) ORDER BY seq DESC`)
+      .all(this.activeBoardId!, floor)
+      .map(({ seq, result }) => ({ seq, snapshot: (JSON.parse(result) as { snapshot: CanvasSnapshot }).snapshot }));
+  }
+
+  restoreJournalBookmark(seq: number) {
+    if (!this.pendingCommit) throw new Error('Restore requires a checked write.');
+    const patch: BoardInverse = { nodes: [], edges: [], annotations: [] };
+    let revision = this.boardStorageRevision;
+    for (const row of this._db!.query<
+      { before_revision: number; after_revision: number; inverse: string | null },
+      [string, number]
+    >(
+      'SELECT before_revision,after_revision,inverse FROM board_changes WHERE board_id=? AND seq>=? ORDER BY seq DESC',
+    ).all(this.activeBoardId!, seq)) {
+      if (row.after_revision !== revision || (!row.inverse && row.before_revision !== row.after_revision))
+        throw new OperationError('An intervening write cannot be restored from board history.', 409);
+      revision = row.before_revision;
+      if (!row.inverse) continue;
+      const inverse: BoardInverse = JSON.parse(row.inverse);
+      for (const item of inverse.nodes) patch.nodes.push(item);
+      for (const item of inverse.edges) patch.edges.push(item);
+      for (const item of inverse.annotations) patch.annotations.push(item);
+    }
+    return this.applyJournalInverse(patch);
+  }
+
+  private applyJournalInverse(patch: BoardInverse) {
+    const before = this.persistedState(false);
+    const apply = <T extends { id: string }>(map: Map<string, T>, entries: Array<[string, T | null]>) => {
+      for (const [id, value] of entries) {
+        if (value) map.set(id, value);
+        else map.delete(id);
+      }
+    };
+    apply(
+      this.nodes,
+      patch.nodes.map(([id, node]) => [id, node ? this.persistence.resolveNodeDataBlobs(node) : null]),
+    );
+    apply(this.edges, patch.edges);
+    apply(this.annotations, patch.annotations);
+    this.restampRestoredContent(before.nodes, before.edges, this._contentRevision);
+    this.scheduleSave();
+    this.notifyChange('nodes');
+    return { ok: true };
+  }
+
+  /** Shared writers mutate a detached board. Commit its SQL side effects before updating live state. */
+  commitEdit<T extends object>(
+    requestId: string,
+    operation: string,
+    fingerprint: string,
+    edit: () => T & { then?: never },
+    expectedTargets: Readonly<Record<string, number>> = {},
+  ): T {
+    const db = this._db,
+      board = this.activeBoardId,
+      writer = this.writer.getStore();
+    if (!db || !board || !writer) throw new Error('A board and authenticated writer are required.');
+    if (writer.mayEdit && !writer.mayEdit(board)) throw new OperationError('Edit permission required.', 403);
+    const changes = new Set<CanvasChangeType>(),
+      mutations: MutationRecordInfo[] = [],
+      backlinks = new Map<string, Set<string>>();
+    let applied = false,
+      inverse: string | null = null;
+    const result = commitBoardChange(
+      db,
+      board,
+      writer.subject,
+      writer.agent,
+      requestId,
+      operation,
+      fingerprint,
+      () => {
+        if (this.boardState.save.dirty) saveStateToDB(db, board, this.persistedState());
+        const state = loadStateFromDB(db, board)!;
+        const draft = this.createBoardState();
+        draft.id = board;
+        return this.boardExecution.run(draft, () => {
+          this.pendingCommit = { changes, mutations, backlinks };
+          try {
+            this.applyPersistedState(state, false, false);
+            const receipt = edit();
+            const next = this.persistedState();
+            saveStateToDB(db, board, next);
+            if (
+              /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|undo|redo)$|jsonrender\.add$|graph\.add$|snapshot\.restore$)/.test(
+                operation,
+              )
+            ) {
+              const patch: BoardInverse = {
+                nodes: inverseRows(state.nodes, next.nodes),
+                edges: inverseRows(state.edges, next.edges),
+                annotations: inverseRows(state.annotations ?? [], next.annotations ?? []),
+              };
+              if (patch.nodes.length || patch.edges.length || patch.annotations.length) inverse = JSON.stringify(patch);
+            }
+            if (operation === 'board.update')
+              db.run('UPDATE boards SET storage_version=storage_version+1 WHERE id=?', [board]);
+            for (const [source, ids] of backlinks) {
+              const live = this.liveBoards.get(source);
+              if (live?.save.dirty)
+                this.boardExecution.run(live, () => saveStateToDB(db, source, this.persistedState()));
+              // Removing a card can invalidate incoming links from boards the writer cannot see.
+              // Other authored relationship changes require current edit rights and a target revision.
+              if (operation !== 'node.remove' && operation !== 'card.delete') {
+                if (writer.mayEdit?.(source) === false) throw new OperationError('Target board unavailable.', 403);
+                if (expectedTargets[source] !== boardStorageVersion(db, source))
+                  throw new OperationError('Target board changed.', 409);
+              }
+              const affected = [...ids].filter((id) => invalidateLinksInDB(db, source, id) !== undefined);
+              if (affected.length)
+                commitBoardChange(db, source, '', null, randomUUID(), 'system.links-changed', '', () => ({
+                  ids: affected,
+                }));
+            }
+            applied = true;
+            return receipt;
+          } finally {
+            this.pendingCommit = null;
+          }
+        });
+      },
+      writer.historyFloor,
+      () => inverse,
+    );
+    if (applied) {
+      this.reconcileStoredBoards([board, ...backlinks.keys()], false);
+      for (const info of mutations) this.recordMutation(info);
+      if (changes.has('ax-timeline')) this.notifyChange('ax-timeline');
+    }
+    return result;
+  }
+
   removeNode(id: string): void {
     const existing = this.nodes.get(id);
     const connectedEdges = existing ? this.getEdgesForNode(id).map((e) => structuredClone(e)) : [];
@@ -2361,6 +2680,12 @@ class CanvasStateManager {
   }
 
   private invalidateRelationTarget(boardId: string, nodeId: string): void {
+    if (this.pendingCommit && boardId !== this.activeBoardId) {
+      const ids = this.pendingCommit.backlinks.get(boardId) ?? new Set<string>();
+      ids.add(nodeId);
+      this.pendingCommit.backlinks.set(boardId, ids);
+      return;
+    }
     if (boardId !== this._activeBoardId && this.liveBoards.has(boardId)) {
       this.withBoard(boardId, () => this.invalidateRelationTarget(boardId, nodeId));
       return;

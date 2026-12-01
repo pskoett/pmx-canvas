@@ -106,6 +106,14 @@ const snapshotSaveShape = {
 
 const snapshotSaveSchema = z.looseObject(snapshotSaveShape);
 
+function journalBookmark(id: unknown) {
+  const bookmark = canvasState
+    .journalBookmarks(canvasState.boardWriter?.historyFloor?.() ?? 0)
+    .find((item) => item.snapshot.id === id);
+  if (!bookmark) throw new OperationError('Snapshot unavailable.', 404);
+  return bookmark;
+}
+
 const snapshotSaveOperation = defineOperation<z.infer<typeof snapshotSaveSchema>, Record<string, unknown>>({
   name: 'snapshot.save',
   mutates: false,
@@ -125,6 +133,18 @@ const snapshotSaveOperation = defineOperation<z.infer<typeof snapshotSaveSchema>
     formatResult: (result) => ({
       content: [{ type: 'text' as const, text: JSON.stringify(result) }],
     }),
+  },
+  transactionHandler: ({ name }) => {
+    if (typeof name !== 'string' || !name.trim()) throw new OperationError('Missing snapshot name');
+    const { nodes, edges } = canvasState.getLayoutForPersistence();
+    const snapshot = {
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      createdAt: new Date().toISOString(),
+      nodeCount: nodes.length,
+      edgeCount: edges.length,
+    };
+    return { ok: true, id: snapshot.id, snapshot };
   },
   handler: (input) => {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
@@ -319,6 +339,7 @@ const snapshotRestoreOperation = defineOperation<z.infer<typeof snapshotRestoreS
       };
     },
   },
+  transactionHandler: ({ id }) => canvasState.restoreJournalBookmark(journalBookmark(id).seq),
   handler: async ({ id }, ctx) => {
     // Awaits only the synchronous restore; restoreCanvasSnapshot fires the
     // async ext-app rehydration itself and schedules a deferred
@@ -432,6 +453,7 @@ const snapshotDeleteOperation = defineOperation<z.infer<typeof snapshotDeleteSch
       content: [{ type: 'text' as const, text: JSON.stringify({ ok: true, deleted: input.id }) }],
     }),
   },
+  transactionHandler: ({ id }) => ({ ok: true, id: journalBookmark(id).snapshot.id }),
   handler: ({ id }) => {
     const result = deleteCanvasSnapshot(id ?? '');
     if (!result.ok) throw new OperationError('Snapshot not found', 404);

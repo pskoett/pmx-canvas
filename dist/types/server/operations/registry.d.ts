@@ -13,6 +13,8 @@ export declare function isEmitSuppressed(): boolean;
 /** Suppress this call chain's per-entry frames; the batch emits its final frame afterward. */
 export declare function runWithSuppressedEmits<T>(fn: () => Promise<T>): Promise<T>;
 export interface ExecuteOperationMeta extends OperationExecutionOptions {
+    /** Apply hosted projection rules to a new command, never to a replayed receipt. */
+    prepareBoardEdit?: (input: Record<string, unknown>) => Record<string, unknown>;
     /**
      * Skip the synthesized auto-ghost: set by the workbench's own HTTP calls
      * (a human dragging a node is not agent activity) and by canvas.batch for
@@ -42,4 +44,5 @@ export interface ExecuteOperationMeta extends OperationExecutionOptions {
 /** Also used by batch's internal node path, which does not dispatch an operation. */
 export declare function validateOperationTarget(name: string, input: Record<string, unknown>): string | undefined;
 export declare function executeOperation(name: string, rawInput: unknown, meta?: ExecuteOperationMeta): Promise<unknown>;
+export declare function assertAgentWriteAllowed(name: string, rawInput: unknown, writerKey: string): void;
 export {};

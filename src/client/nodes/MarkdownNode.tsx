@@ -11,7 +11,7 @@ import { showToast } from '../state/attention-bridge';
 import { MdFormatBar } from './MdFormatBar';
 import { handleFormatShortcut, handleTab } from './md-format';
 import { InlineMarkdownEditor } from './InlineMarkdownEditor';
-import { isHostedWorkbench } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 import { activeBoardId, boardIncarnation, claimNavigation } from '../state/boards-store';
 import { sanitizeMarkdownHtml } from './markdown-sanitize';
 
@@ -558,6 +558,55 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
   ) : null;
 
   // ── Raw source editor (escape hatch) ──────────────────────────
+
+  if (
+    isBoxWorkbench() &&
+    dirty &&
+    draft.pending.value === 0 &&
+    editBase.current.revision !== (node.contentRevision ?? 0)
+  ) {
+    const committed = String(node.data.content ?? '');
+    return (
+      <section class="md-editor-expanded" aria-label="Conflicting edit">
+        <p role="status">Another writer saved this card. Your draft has not been saved.</p>
+        <div class="md-editor-split">
+          <label>
+            Your draft
+            <textarea value={latestMdRef.current} onInput={handleInput} />
+          </label>
+          <label>
+            Committed text
+            <textarea readOnly value={committed} />
+          </label>
+        </div>
+        <div class="md-editor-toolbar">
+          <button
+            type="button"
+            class="md-toolbar-btn"
+            onClick={() => {
+              editBase.current.revision = node.contentRevision ?? 0;
+              latestMdRef.current = committed;
+              draft.dirty.value = false;
+              setContent(committed);
+              setRenderAttempt((n) => n + 1);
+            }}
+          >
+            Use committed text
+          </button>
+          <button
+            type="button"
+            class="md-toolbar-btn"
+            onClick={() => {
+              editBase.current.revision = node.contentRevision ?? 0;
+              void persistContent(latestMdRef.current);
+            }}
+          >
+            Save my draft instead
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (sourceMode && expanded) {
     return (

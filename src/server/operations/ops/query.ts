@@ -35,7 +35,7 @@ import {
 } from '../../context-brief.js';
 import { summarizeNodeForAgentContext } from '../../../shared/agent-context.js';
 import { memoryKey, type MemoryTarget } from '../../../shared/memory-graph.js';
-import { defineOperation, type Operation, type OperationMcpToolHost } from '../types.js';
+import { defineBoardOperation, defineOperation, type Operation, type OperationMcpToolHost } from '../types.js';
 import { buildSummaryFromLayout, isRecord } from './nodes.js';
 import { readTargetBoard } from './boards.js';
 
@@ -62,7 +62,7 @@ const pinShape = {
 
 const pinSchema = z.looseObject(pinShape);
 
-const pinOperation = defineOperation<z.infer<typeof pinSchema>, Record<string, unknown>>({
+const pinOperation = defineBoardOperation<z.infer<typeof pinSchema>, Record<string, unknown>>({
   name: 'pin.set',
   mutates: false,
   input: pinSchema,
@@ -651,6 +651,11 @@ const undoOperation = defineOperation<z.infer<typeof undoRedoSchema>, Record<str
       'Undo the last canvas mutation. Returns a description of what was undone. Use this to backtrack when an approach is wrong — explore without fear.',
     formatResult: (result, _input, host) => formatUndoRedoResult(result, host),
   },
+  transactionHandler: (_input, ctx) => {
+    const result = canvasState.replayJournalEdit('undo', canvasState.boardWriter?.historyFloor?.() ?? 0);
+    ctx.emit('canvas-layout-update', { layout: canvasState.getLayout() });
+    return result;
+  },
   handler: async (_input, ctx) => {
     const entry = mutationHistory.undo();
     if (!entry) return { ok: false, description: 'Nothing to undo' };
@@ -679,6 +684,11 @@ const redoOperation = defineOperation<z.infer<typeof undoRedoSchema>, Record<str
     toolName: 'canvas_redo',
     description: 'Redo the last undone canvas mutation. Use after undo to re-apply a change.',
     formatResult: (result, _input, host) => formatUndoRedoResult(result, host),
+  },
+  transactionHandler: (_input, ctx) => {
+    const result = canvasState.replayJournalEdit('redo', canvasState.boardWriter?.historyFloor?.() ?? 0);
+    ctx.emit('canvas-layout-update', { layout: canvasState.getLayout() });
+    return result;
   },
   handler: async (_input, ctx) => {
     const entry = mutationHistory.redo();

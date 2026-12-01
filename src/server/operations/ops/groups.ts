@@ -11,7 +11,7 @@
 import { z } from 'zod';
 import { canvasState, type CanvasNodeState } from '../../canvas-state.js';
 import { createCanvasGroup, groupCanvasNodes, ungroupCanvasNodes } from '../../canvas-operations.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, OperationError, type Operation } from '../types.js';
 import { buildNodeResponse, createdNodePayloadFromNode, isRecord } from './nodes.js';
 
 function pickChildLayout(value: unknown): 'grid' | 'column' | 'flow' | undefined {
@@ -46,7 +46,10 @@ const groupCreateShape = {
 
 const groupCreateSchema = z.looseObject(groupCreateShape);
 
-const groupCreateOperation = defineOperation<z.infer<typeof groupCreateSchema>, ReturnType<typeof createCanvasGroup>>({
+const groupCreateOperation = defineBoardOperation<
+  z.infer<typeof groupCreateSchema>,
+  ReturnType<typeof createCanvasGroup>
+>({
   name: 'group.create',
   mutates: true,
   input: groupCreateSchema,
@@ -143,7 +146,7 @@ const groupAddShape = {
 
 const groupAddSchema = z.looseObject(groupAddShape);
 
-const groupAddOperation = defineOperation<z.infer<typeof groupAddSchema>, Record<string, unknown>>({
+const groupAddOperation = defineBoardOperation<z.infer<typeof groupAddSchema>, Record<string, unknown>>({
   name: 'group.add',
   mutates: true,
   input: groupAddSchema,
@@ -194,7 +197,7 @@ const groupRemoveShape = {
 
 const groupRemoveSchema = z.looseObject(groupRemoveShape);
 
-const groupRemoveOperation = defineOperation<z.infer<typeof groupRemoveSchema>, Record<string, unknown>>({
+const groupRemoveOperation = defineBoardOperation<z.infer<typeof groupRemoveSchema>, Record<string, unknown>>({
   name: 'group.remove',
   mutates: true,
   input: groupRemoveSchema,

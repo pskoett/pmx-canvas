@@ -1,4 +1,5 @@
 import { isWorkbenchToken } from './workbench-auth.js';
+import { OperationError } from './operations/types.js';
 import { withCurrentActor } from './attribution.js';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -470,16 +471,14 @@ function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
               return responseJson({ ok: false, error: 'The captured target board is no longer active.' }, 409);
             if (!isWorkbenchToken(req.headers.get('x-pmx-workbench-token')))
               return responseJson({ ok: false, error: 'A trusted human upload is required.' }, 403);
-            const attachment = withCurrentActor({ actor: 'human', source: 'browser' }, () =>
-              canvasState.storeAttachment({ boardId, name, mime, bytes }),
-            );
-            if (!attachment) return responseJson({ ok: false, error: 'Board not found.' }, 404);
-            const obstacles = canvasState.getLayout().nodes;
-            const position = overlapsAny({ x, y }, 440, 360, obstacles, 48)
-              ? findOpenCanvasPosition(obstacles, 440, 360, 48)
-              : { x, y };
-            const { node } = withCurrentActor({ actor: 'human', source: 'browser' }, () =>
-              addCanvasNode({
+            const attach = () => {
+              const attachment = canvasState.storeAttachment({ boardId, name, mime, bytes });
+              if (!attachment) throw new OperationError('Board not found.', 404);
+              const obstacles = canvasState.getLayout().nodes;
+              const position = overlapsAny({ x, y }, 440, 360, obstacles, 48)
+                ? findOpenCanvasPosition(obstacles, 440, 360, 48)
+                : { x, y };
+              const { node } = addCanvasNode({
                 type: 'file',
                 title: name,
                 data: { attachmentId: attachment.id, mime, size: attachment.size },
@@ -487,15 +486,36 @@ function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
                 defaultWidth: 440,
                 defaultHeight: 360,
                 fileMode: 'auto',
-              }),
-            );
-            const created = canvasState.createDocumentImport(attachment.id, {
-              x: node.position.x,
-              y: node.position.y + 400,
-            });
-            const documentImport = created;
-            workbench.emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
-            return responseJson({ ok: true, attachment, nodeId: node.id, import: documentImport }, 201);
+              });
+              const created = canvasState.createDocumentImport(attachment.id, {
+                x: node.position.x,
+                y: node.position.y + 400,
+              });
+              if (!created) throw new OperationError('Could not create an import.');
+              return { ok: true, attachment, nodeId: node.id, import: created };
+            };
+            const requestId = req.headers.get('idempotency-key');
+            if (gate && (!requestId || !/^[0-9a-f-]{36}$/i.test(requestId)))
+              return responseJson({ ok: false, error: 'An upload request ID is required.' }, 400);
+            try {
+              const receipt = withCurrentActor({ actor: 'human', source: 'browser' }, () =>
+                gate
+                  ? canvasState.commitEdit(
+                      requestId!,
+                      'attachment.add',
+                      JSON.stringify([name, mime, x, y, new Bun.CryptoHasher('sha256').update(bytes).digest('hex')]),
+                      attach,
+                    )
+                  : attach(),
+              );
+              if (!gate)
+                workbench.emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+              return responseJson(receipt, 201);
+            } catch (error) {
+              if (error instanceof OperationError)
+                return responseJson({ ok: false, error: error.message }, error.status);
+              throw error;
+            }
           }
 
           const attachmentBytesMatch = url.pathname.match(/^\/api\/canvas\/attachments\/([^/]+)\/bytes$/);

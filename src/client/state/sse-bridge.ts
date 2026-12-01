@@ -3,7 +3,7 @@ import { refreshKnowledge } from './knowledge-store';
 import { applyWorkspaceSettings } from './workspace-settings';
 import { cameraSchema, tourStopSchema } from '../../shared/tour.js';
 import { applyTourExit, applyTourStep, ownsCamera, playStop, presenting, recordingCamera } from './presentation';
-import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from './workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, observeBoxLayout, workbenchFetch } from './workbench-transport';
 import { normalizeExtAppToolResult } from '../utils/ext-app-tool-result.js';
 import type { CanvasAnnotation, CanvasEdge, CanvasNodeState, NodeActor } from '../types';
 import {
@@ -95,7 +95,7 @@ const POLL_REQUEST_TIMEOUT_MS = 10000;
 let pollingMode = false;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollAbort: AbortController | null = null;
-let pollSeq: number | null = null;
+let pollSeq: number | string | null = null;
 let pollGeneration = 0;
 let sseFirstEventWatchdog: ReturnType<typeof setTimeout> | null = null;
 
@@ -1033,6 +1033,8 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
     return;
   }
   layoutRevision += 1;
+  if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
+    observeBoxLayout(data.boardId, data.boardRevision);
   const shouldApplyViewport = !hasInitialServerLayout.value;
   hasInitialServerLayout.value = true;
 
@@ -1322,6 +1324,16 @@ function startPollingTransport(): () => void {
   // look "usable" to a new run and silently skip its earlier events.
   let lastPollSessionId: string | null = null;
   let dispatchedOnce = false;
+  let refreshGeneration = 0;
+  if (isBoxWorkbench())
+    window.addEventListener(
+      'pmx-box-refresh',
+      () => {
+        refreshGeneration++;
+        pollSeq = null;
+      },
+      { signal: controller.signal },
+    );
 
   const pollOnce = async (): Promise<void> => {
     if (generation !== pollGeneration) return;
@@ -1336,6 +1348,7 @@ function startPollingTransport(): () => void {
       const sid = sessionId.value;
       if (sid) params.set('session', sid);
       const query = params.toString();
+      const refreshAtRequest = refreshGeneration;
       const viewAtRequest = boardIncarnation;
       const pinsAtRequest = contextPinsRevision;
       const body = await Promise.race([
@@ -1343,10 +1356,14 @@ function startPollingTransport(): () => void {
           const response = await workbenchFetch(`/api/workbench/poll${query ? `?${query}` : ''}`, {
             signal: AbortSignal.any([controller.signal, requestController.signal]),
           });
+          if (isBoxWorkbench() && (response.status === 401 || response.status === 403)) {
+            controller.abort();
+            location.reload();
+          }
           if (!response.ok) throw new Error(`poll failed with HTTP ${response.status}`);
           return (await response.json()) as {
             ok: boolean;
-            seq: number;
+            seq: number | string;
             snapshot: boolean;
             sessionId?: string;
             events: Array<{ event: string; payload: unknown }>;
@@ -1360,7 +1377,7 @@ function startPollingTransport(): () => void {
         }),
       ]);
       if (generation !== pollGeneration) return;
-      if (isBoxWorkbench() && viewAtRequest !== boardIncarnation) {
+      if (isBoxWorkbench() && (viewAtRequest !== boardIncarnation || refreshGeneration !== refreshAtRequest)) {
         pollSeq = null;
         pollTimer = setTimeout(() => void pollOnce(), 0);
         return;

@@ -61,7 +61,7 @@ export declare class AxStateManager {
     /** Reset the canvas-bound partition to empty (used by clear() and applyPersistedState()). */
     resetCanvasBound(): void;
     /** Replace the canvas-bound partition from a persisted/restored blob, normalized against current nodes. */
-    applyPersistedAx(ax: unknown): void;
+    applyPersistedAx(ax: unknown, restartExpiredGates?: boolean): void;
     /** Load the host-capability row from its own table (own partition; not snapshotted). */
     loadHostCapabilityFromDb(): void;
     /**

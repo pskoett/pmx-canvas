@@ -1,7 +1,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { canvasState } from './canvas-state.js';
+import { canvasState, type CanvasNodeState } from './canvas-state.js';
 import {
   buildHtmlSurfaceDocument,
   buildMermaidSurfaceHtml,
@@ -90,10 +90,10 @@ function isSafeSurfaceRedirect(target: string): boolean {
   return false;
 }
 
-export function handleNodeSurface(pathname: string, url: URL): Response {
+export function handleNodeSurface(pathname: string, url: URL, projected?: CanvasNodeState): Response {
   const nodeId = decodeURIComponent(pathname.slice('/api/canvas/surface/'.length));
   if (!nodeId) return responseText('Missing node id', 400);
-  const node = canvasState.getNode(nodeId);
+  const node = projected ?? canvasState.getNode(nodeId);
   if (!node) return responseText('Node not found', 404);
 
   const theme = normalizeSurfaceTheme(url.searchParams.get('theme'));
@@ -326,10 +326,10 @@ export async function handleCanvasFileBytes(activeWorkspaceRoot: string, url: UR
   });
 }
 
-export async function handleJsonRenderView(url: URL): Promise<Response> {
+export async function handleJsonRenderView(url: URL, projected?: CanvasNodeState): Promise<Response> {
   const nodeId = url.searchParams.get('nodeId') ?? '';
   if (!nodeId) return responseText('Missing nodeId', 400);
-  const node = canvasState.getNode(nodeId);
+  const node = projected ?? canvasState.getNode(nodeId);
   if (!node || (node.type !== 'json-render' && node.type !== 'graph')) {
     return responseText('json-render node not found', 404);
   }

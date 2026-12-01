@@ -18,11 +18,25 @@ export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }
 
+// The stamp belongs to the layout the browser actually applied, not the latest HTTP response.
+let boxLayout: { board: string; revision: number } | undefined;
+export function observeBoxLayout(board: string, revision: number) {
+  boxLayout = { board, revision };
+}
+export function boxLayoutRevision() {
+  return isBoxWorkbench() && boxLayout?.board === boxBoard() ? boxLayout?.revision : undefined;
+}
+
 export const workbenchFetch: WorkbenchFetch = (input, init) => {
   if (hostFetch) return hostFetch(input, init);
   if (isBoxWorkbench() && typeof input === 'string' && input.startsWith('/api/')) {
     const headers = new Headers(init?.headers);
     if (!headers.has('x-pmx-board')) headers.set('x-pmx-board', boxBoard() ?? '');
+    if (init?.method && !['GET', 'HEAD'].includes(init.method)) {
+      if (!headers.has('idempotency-key')) headers.set('idempotency-key', crypto.randomUUID());
+      const revision = boxLayoutRevision();
+      if (revision !== undefined) headers.set('x-pmx-board-revision', String(revision));
+    }
     return globalThis.fetch(input, { ...init, headers });
   }
   return globalThis.fetch(input, init);

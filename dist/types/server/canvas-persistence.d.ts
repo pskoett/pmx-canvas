@@ -1,4 +1,4 @@
-import { type Tour } from '../shared/tour.js';
+import type { Tour } from '../shared/tour.js';
 import { type ContextPinMeta, type PersistedCanvasState, type CanvasTheme } from './canvas-db.js';
 import type { AxStateManager } from './ax-state-manager.js';
 import { type CanvasNodeState, type CanvasAnnotation, type CanvasEdge, type PersistedBlobRef, type ViewportState, type NodeDeletionTombstone } from './canvas-types.js';
@@ -33,7 +33,7 @@ export interface LiveBoardState {
     save: BoardSave;
     ax: AxStateManager;
 }
-export declare function applyPersistedState(board: LiveBoardState, state: PersistedCanvasState, nodes: CanvasNodeState[]): void;
+export declare function applyPersistedState(board: LiveBoardState, state: PersistedCanvasState, nodes: CanvasNodeState[], restartExpiredGates: boolean): void;
 export declare class CanvasPersistence {
     workspaceRoot: string;
     db: import('bun:sqlite').Database | null;

@@ -7,6 +7,7 @@
  * the remaining legacy routes.
  */
 import { executeOperation, listOperations } from './registry.js';
+import { canvasState } from '../canvas-state.js';
 import { SOURCE_LABEL_RE } from '../agent-presence.js';
 import { OperationError, type OperationExecutionOptions, type OperationProgress } from './types.js';
 import { isWorkbenchToken, refuseStaleWorkbenchWrite } from '../workbench-auth.js';
@@ -138,6 +139,11 @@ export async function dispatchOperationRoute(req: Request, url: URL): Promise<Re
       const input = route.readInput
         ? await route.readInput(req, params, url)
         : await readOperationInput(req, params, url);
+      if (canvasState.boardWriter && op.executeInTransaction) {
+        input.requestId ??= req.headers.get('idempotency-key');
+        const revision = req.headers.get('x-pmx-board-revision');
+        if (revision !== null && /^\d+$/.test(revision)) input.expectedBoardRevision ??= Number(revision);
+      }
       // The workbench marks its own HTTP calls: a human dragging/editing in
       // the browser is not agent activity, so it never synthesizes an
       // auto-ghost. Everything else (CLI, scripts, adapters) counts as agent.

@@ -1,4 +1,5 @@
 import { onTestFinished, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { withCurrentActor } from '../../src/server/attribution.ts';
 import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
 import { contextReadFromPayload, pinnedBoardReads } from '../../src/server/context-reads.ts';
@@ -867,6 +868,61 @@ describe('connection changes are tracked apart from text', () => {
     };
     expect(brief.entries.find((entry) => entry.nodeId === 'plan')).toMatchObject({ changes: ['links'] });
     expect(brief.entries.find((entry) => entry.nodeId === 'plan')?.text).toContain('Missing target');
+  });
+
+  test('a committed deletion invalidates a private backlink once, without attributing a private edit to the writer', async () => {
+    await twoCards();
+    const shared = canvasState.activeBoardId!;
+    const privateBoard = canvasState.createBoard('Private sources')!.id;
+    canvasState.withBoard(privateBoard, () => {
+      canvasState.addNode(makeNode({ id: 'private-source', type: 'markdown' }));
+      canvasState.addEdge({ id: 'backlink', type: 'relation', from: 'private-source', toBoardId: shared, to: 'plan' });
+    });
+    canvasState.flushToDisk();
+    const source = () => canvasState.withBoard(privateBoard, () => node('private-source'));
+    const before = source();
+    const requestId = crypto.randomUUID();
+    const remove = () =>
+      canvasState.withBoardWriter('second-writer', null, () =>
+        canvasState.commitEdit(requestId, 'card.delete', 'plan', () => {
+          canvasState.removeNode('plan');
+          return { id: 'plan' };
+        }),
+      );
+    const db = new Database(canvasState.databasePath!);
+    const delivered: number[] = [];
+    const unsubscribe = canvasState.withBoard(shared, () =>
+      canvasState.onChange((type) => {
+        if (type === 'nodes')
+          delivered.push(db.query<{ n: number }, []>('SELECT count(*) AS n FROM board_changes').get()!.n);
+      }),
+    );
+    try {
+      db.exec(
+        `CREATE TRIGGER reject_private_change BEFORE INSERT ON board_changes WHEN NEW.operation='system.links-changed' BEGIN SELECT RAISE(ABORT,'private write failed'); END`,
+      );
+      expect(remove).toThrow('private write failed');
+      expect(canvasState.getNode('plan')).toBeDefined();
+      expect(source()).toEqual(before);
+      expect(delivered).toEqual([]);
+      expect(db.query('SELECT seq FROM board_changes').all()).toEqual([]);
+      db.exec('DROP TRIGGER reject_private_change');
+      expect(remove()).toEqual({ id: 'plan' });
+      expect(canvasState.getNode('plan')).toBeUndefined();
+      const after = source();
+      expect(after.linksRevision!).toBeGreaterThan(before.linksRevision!);
+      expect(after).toEqual({ ...before, linksRevision: after.linksRevision });
+      expect(remove()).toEqual({ id: 'plan' });
+      expect(source()).toEqual(after);
+      expect(delivered).toEqual([2]);
+      expect(db.query('SELECT board_id, subject, operation FROM board_changes ORDER BY operation').all()).toEqual([
+        { board_id: shared, subject: 'second-writer', operation: 'card.delete' },
+        { board_id: privateBoard, subject: '', operation: 'system.links-changed' },
+      ]);
+    } finally {
+      unsubscribe();
+      db.close(true);
+    }
   });
 
   test('capped relations stay unseen while a complete nearby card is acknowledged', async () => {

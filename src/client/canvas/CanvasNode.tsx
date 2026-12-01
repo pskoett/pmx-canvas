@@ -57,6 +57,7 @@ import { computeAutoFitHeight, shouldAutoFitNode } from './auto-fit';
 import { activeGuides, buildSnapCache, clearSnapCache, snapToGuides } from './snap-guides';
 import { useNodeDrag } from './use-node-drag';
 import { useNodeResize } from './use-node-resize';
+import { boxLayoutRevision } from '../state/workbench-transport';
 
 const ARROW_DIRS: Record<string, { dx: number; dy: number }> = {
   ArrowLeft: { dx: -1, dy: 0 },
@@ -172,6 +173,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
 
   // Esc while dragging keeps the node out of (or in) the group it hovers.
   const escListener = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const gestureRevision = useRef<number>();
 
   const handleDragEnd = useCallback(() => {
     clearSnapCache();
@@ -182,7 +184,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
       document.removeEventListener('keydown', escListener.current);
       escListener.current = null;
     }
-    persistLayout({ raisedNodeId: node.id });
+    persistLayout({ raisedNodeId: node.id, expectedBoardRevision: gestureRevision.current });
     // Membership changes ONLY here, and only while the pill was showing.
     const target = dragDropTarget.value;
     endDropTracking();
@@ -223,7 +225,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
     // canvas-layout-update broadcast. persistLayout() persists the new size.
     updateNodeData(node.id, { userResized: true });
     void updateNodeFromClient(node.id, { data: { userResized: true } });
-    persistLayout();
+    persistLayout({ expectedBoardRevision: gestureRevision.current });
   }, [node.id]);
 
   const startResize = useNodeResize({
@@ -289,6 +291,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
         escListener.current = onKey;
         document.addEventListener('keydown', onKey);
       }
+      gestureRevision.current = boxLayoutRevision();
       startDrag(e, node.position.x, node.position.y);
     },
     [node.id, node.type, node.data.title, node.position.x, node.position.y, startDrag, renaming, startEdgeDrag],
@@ -894,7 +897,13 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
           {(node.collapsed || isGroup) && <LifecycleFooter nodeId={node.id} />}
         </div>
         {!node.collapsed && (
-          <div class="node-resize-handle" onPointerDown={(e) => startResize(e, node.size.width, node.size.height)} />
+          <div
+            class="node-resize-handle"
+            onPointerDown={(e) => {
+              gestureRevision.current = boxLayoutRevision();
+              startResize(e, node.size.width, node.size.height);
+            }}
+          />
         )}
         {isSelected &&
           (['tl', 'tr', 'bl', 'br'] as const).map((corner) => (

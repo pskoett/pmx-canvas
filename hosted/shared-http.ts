@@ -1,6 +1,6 @@
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
-import { commentInput, pinInput, snapshotTag, type SharedBoard } from './shared-board.js';
+import { commentInput, editInput, pinInput, type SharedBoard } from './shared-board.js';
 import script from './shared-view.js.txt' with { type: 'text' };
 
 const headers = {
@@ -52,6 +52,8 @@ export async function sharedHttp(
   view.requireBoard();
   if (req.method === 'GET') {
     if (path === '/shared/snapshot') return json(view.snapshot());
+    if (path === '/shared/link-targets') return json(view.linkTargets());
+    if (path === '/shared/history') return json(view.history());
     if (path === '/shared/brief') return json(view.brief());
     if (path === '/shared/export' || path === '/shared/page') {
       const before = view.snapshot(),
@@ -97,16 +99,15 @@ export async function sharedHttp(
     if (path === '/shared/poll') {
       if (url.searchParams.has('since')) await Bun.sleep(500);
       await check();
-      const data = view.snapshot(),
-        tag = snapshotTag(JSON.stringify(data));
-      return json({ tag, data: tag === url.searchParams.get('since') ? null : data });
+      return json(view.delivery(url.searchParams.get('since')));
     }
     if (path === '/shared/events') {
-      let previous = '',
+      let previous = req.headers.get('last-event-id'),
+        delivered = false,
         closed = false;
       const stream = new ReadableStream<Uint8Array>({
         async pull(controller) {
-          if (previous) await Bun.sleep(500);
+          if (delivered) await Bun.sleep(500);
           if (closed) return;
           try {
             await check();
@@ -115,12 +116,17 @@ export async function sharedHttp(
               controller.close();
               return;
             }
-            const body = JSON.stringify(view.snapshot()),
-              tag = snapshotTag(body);
+            const update = view.delivery(previous);
+            const frames = update.changes.map((seq) => `event: change\ndata: ${seq}\n\n`).join('');
             controller.enqueue(
-              new TextEncoder().encode(tag === previous ? ': ok\n\n' : `event: snapshot\ndata: ${body}\n\n`),
+              new TextEncoder().encode(
+                update.data
+                  ? `${frames}id: ${update.tag}\nevent: snapshot\ndata: ${JSON.stringify(update.data)}\n\n`
+                  : ': ok\n\n',
+              ),
             );
-            previous = tag;
+            previous = update.tag;
+            delivered = true;
           } catch {
             if (!closed) controller.close();
           }
@@ -135,13 +141,16 @@ export async function sharedHttp(
   if (
     req.method === 'POST' &&
     req.headers.get('origin') === origin &&
-    (path === '/shared/comment' || path === '/shared/pin')
+    (path === '/shared/comment' || path === '/shared/pin' || path === '/shared/edit')
   ) {
     const body: unknown = await req.json().catch(() => null);
     await check();
     if (path === '/shared/comment') {
       const input = commentInput.safeParse(body);
       if (input.success) return json(view.comment(input.data, null));
+    } else if (path === '/shared/edit') {
+      const input = editInput.safeParse(body);
+      if (input.success) return json(view.edit(input.data, null));
     } else {
       const input = pinInput.safeParse(body);
       if (input.success) return json(view.pin(input.data));

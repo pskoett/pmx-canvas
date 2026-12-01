@@ -7,18 +7,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-test('Box tabs keep their boards and cameras through navigation and reload', async ({ context, page }) => {
-  test.setTimeout(60_000); // Four browser tabs, three sign-ins, and multiple board reloads.
+async function withBox(run: (box: { origin: string; boards: [string, string] }) => Promise<void>) {
   const root = mkdtempSync(join(tmpdir(), 'pmx-viewers-'));
   const server = spawn('bun', ['tests/e2e/box-navigation-fixture.ts', root], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, PMX_CANVAS_DB_PATH: join(root, 'canvas.db') },
+    env: { ...process.env, PMX_CANVAS_DB_PATH: join(root, '.pmx-canvas', 'canvas.db') },
   });
   const exited = once(server, 'exit');
   try {
     const lines = createInterface({ input: server.stdout });
     const [line] = await once(lines, 'line');
-    const { origin, boards } = JSON.parse(line) as { origin: string; boards: [string, string] };
+    await run(JSON.parse(line));
+  } finally {
+    server.kill();
+    await exited;
+    rmSync(root, { force: true, recursive: true });
+  }
+}
+
+test('Box tabs keep their boards and cameras through navigation and reload', async ({ context, page }) => {
+  test.setTimeout(60_000);
+  await withBox(async ({ origin, boards }) => {
     const script = page.waitForResponse((res) => new URL(res.url()).pathname === '/canvas/index.js' && res.ok());
     await page.goto(`${origin}/?board=${boards[0]}`);
     const note = page.locator('.canvas-node').filter({ hasText: 'Reading Research' });
@@ -104,9 +113,112 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     expect((await card.boundingBox())!.width).toBeCloseTo(zoomed!.width, 0);
     await alex.context().close();
     await robin.context().close();
-  } finally {
-    server.kill();
-    await exited;
-    rmSync(root, { force: true, recursive: true });
-  }
+  });
+});
+
+test('Box editors reconcile competing geometry and text', async ({ context, page: peer }) => {
+  test.setTimeout(60_000);
+  await withBox(async ({ origin, boards }) => {
+    await peer.goto(`${origin}/?board=${boards[0]}`);
+    const editor = peer.locator('.md-reader-editable');
+    const collaborator = await context.browser()!.newContext({
+      viewport: { width: 1024, height: 720 },
+      recordVideo: { dir: test.info().outputPath('editor'), size: { width: 1024, height: 720 } },
+    });
+    await collaborator.addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    const writing = await collaborator.newPage();
+    await writing.goto(`${origin}/?board=${boards[0]}`);
+    const sharedCard = writing.locator('.canvas-node').filter({ hasText: 'Reading Research' });
+    await expect(sharedCard).toBeVisible();
+    const id = await sharedCard.getAttribute('data-node-id');
+    for (const selector of ['.node-title', '.node-resize-handle']) {
+      const started = Promise.withResolvers<void>(),
+        release = Promise.withResolvers<void>();
+      await writing.route(
+        '**/api/canvas/update',
+        async (route) => {
+          started.resolve();
+          await release.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      const handle = sharedCard.locator(selector);
+      await handle.scrollIntoViewIfNeeded();
+      const box = (await handle.boundingBox())!;
+      await writing.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+      await writing.mouse.down();
+      await writing.mouse.move(box.x + box.width / 2 + 62, box.y + box.height / 2 + 31, { steps: 12 });
+      await writing.mouse.up();
+      await started.promise;
+      const snapshot = await peer.evaluate(
+        async (board) => (await fetch(`/shared/snapshot?board=${board}`)).json(),
+        boards[0],
+      );
+      const current = snapshot.board.nodes.find((node: { id: string }) => node.id === id);
+      const geometry =
+        selector === '.node-title' ? { position: { x: 134, y: 121 } } : { size: { width: 337, height: 182 } };
+      const accepted = await peer.evaluate(
+        async ({ board, data }) =>
+          (
+            await fetch(`/shared/edit?board=${board}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(data),
+            })
+          ).status,
+        {
+          board: boards[0],
+          data: {
+            action: 'geometry',
+            id,
+            expectedGeometryRevision: current.geometryRevision,
+            ...geometry,
+            requestId: crypto.randomUUID(),
+          },
+        },
+      );
+      expect(accepted).toBe(200);
+      const refused = writing.waitForResponse((r) => r.url().endsWith('/api/canvas/update') && r.status() === 409);
+      release.resolve();
+      await refused;
+      if (geometry.position)
+        await expect(writing.locator('.canvas-node-owner').filter({ has: sharedCard })).toHaveCSS('left', '134px');
+      else await expect(sharedCard).toHaveCSS('width', '337px');
+    }
+    await sharedCard.getByRole('button', { name: 'Expand (focus mode)', exact: true }).click();
+    await peer
+      .locator('.canvas-node')
+      .filter({ hasText: 'Reading Research' })
+      .getByRole('button', { name: 'Expand (focus mode)', exact: true })
+      .click();
+    const delayed = Promise.withResolvers<void>();
+    await writing.route('**/api/canvas/node/*', async (route) => {
+      if (route.request().method() === 'PATCH') await delayed.promise;
+      await route.continue();
+    });
+    await writing.getByRole('button', { name: /Source/ }).click();
+    await writing.locator('.md-editor-split textarea').fill('My competing draft');
+    await editor.fill('New committed findings');
+    const saved = peer.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' && response.url().includes('/api/canvas/node/') && response.ok(),
+    );
+    await peer.keyboard.press('Control+s');
+    await saved;
+    delayed.resolve();
+    const conflict = writing.getByRole('region', { name: 'Conflicting edit' });
+    await expect(conflict.getByLabel('Your draft')).toHaveValue('My competing draft');
+    await expect(conflict.getByLabel('Committed text')).toHaveValue('New committed findings');
+    const comparison = test.info().outputPath('competing-draft.png');
+    await writing.screenshot({ path: comparison });
+    await test.info().attach('Conflicting board edit', { path: comparison, contentType: 'image/png' });
+    await conflict.getByRole('button', { name: 'Save my draft instead' }).click();
+    await expect(editor).toHaveText('My competing draft');
+    await collaborator.close();
+    await test.info().attach('Editor resolving concurrent changes', {
+      path: await writing.video()!.path(),
+      contentType: 'video/webm',
+    });
+  });
 });

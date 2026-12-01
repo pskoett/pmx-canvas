@@ -45,7 +45,13 @@ export async function importFiles(files: File[], baseWx: number, baseWy: number)
       }
       const query = new URLSearchParams({ boardId, name: fileName, mime: file.type, x: String(wx), y: String(wy) });
       showToast('context', 'Attaching document', fileName);
-      await requestJson('attachDocument', `/api/canvas/attachments?${query}`, null, { method: 'POST', body: file });
+      await requestJson('attachDocument', `/api/canvas/attachments?${query}`, null, {
+        method: 'POST',
+        body: file,
+        ...(document.documentElement.hasAttribute('data-personal-box')
+          ? { headers: { 'Idempotency-Key': crypto.randomUUID() } }
+          : {}),
+      });
       continue;
     }
     if (activeBoardId.value !== boardId) return;

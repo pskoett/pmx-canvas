@@ -8,7 +8,7 @@ import { relationKindSchema, relationReasonSchema } from '../../../shared/relati
 import type { CanvasEdge } from '../../canvas-state.js';
 import { addCanvasEdge, removeCanvasEdge, updateCanvasEdge } from '../../canvas-operations.js';
 import { readJsonValue } from '../http.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, OperationError, type Operation } from '../types.js';
 import { isRecord } from './nodes.js';
 
 const VALID_EDGE_TYPES = new Set(['relation', 'depends-on', 'flow', 'references']);
@@ -55,7 +55,7 @@ const edgeAddShape = {
 
 const edgeAddSchema = z.looseObject(edgeAddShape);
 
-const edgeAddOperation = defineOperation<z.infer<typeof edgeAddSchema>, CanvasEdge>({
+const edgeAddOperation = defineBoardOperation<z.infer<typeof edgeAddSchema>, CanvasEdge>({
   name: 'edge.add',
   mutates: true,
   input: edgeAddSchema,
@@ -162,7 +162,7 @@ const edgeUpdateShape = {
 
 const edgeUpdateSchema = z.looseObject(edgeUpdateShape);
 
-const edgeUpdateOperation = defineOperation<z.infer<typeof edgeUpdateSchema>, CanvasEdge>({
+const edgeUpdateOperation = defineBoardOperation<z.infer<typeof edgeUpdateSchema>, CanvasEdge>({
   name: 'edge.update',
   mutates: true,
   input: edgeUpdateSchema,
@@ -255,7 +255,7 @@ const edgeRemoveShape = {
 
 const edgeRemoveSchema = z.looseObject(edgeRemoveShape);
 
-const edgeRemoveOperation = defineOperation<z.infer<typeof edgeRemoveSchema>, Record<string, unknown>>({
+const edgeRemoveOperation = defineBoardOperation<z.infer<typeof edgeRemoveSchema>, Record<string, unknown>>({
   name: 'edge.remove',
   mutates: true,
   input: edgeRemoveSchema,

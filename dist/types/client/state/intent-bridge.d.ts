@@ -82,11 +82,13 @@ export declare function pushCanvasUpdate(updates: Array<{
     zIndex?: number;
 }>, options?: {
     recordHistory?: boolean;
+    expectedBoardRevision?: number;
 }): Promise<void>;
 /** Render the server-confirmed edge immediately, without waiting for SSE/polling. */
 export declare function createEdgeFromClient(from: string, to: string, type: string, label?: string, options?: {
     toBoardId?: string;
     expectedBoardId?: string | null;
+    expectedTargetRevisions?: Record<string, number>;
 }): Promise<{
     ok: boolean;
     id?: string;

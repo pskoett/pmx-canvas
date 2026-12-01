@@ -94,9 +94,13 @@ export class HumanPresenceRegistry {
     return this.publicView(stored);
   }
 
-  snapshot(now = Date.now()): HumanPresenceSnapshot {
+  snapshot(now = Date.now(), board?: string): HumanPresenceSnapshot {
     this.sweep(now, { emit: false });
-    return { humans: [...this.humans.values()].map((stored) => this.publicView(stored)) };
+    return {
+      humans: [...this.humans.values()]
+        .filter((stored) => board === undefined || stored.boardId === board)
+        .map((stored) => this.publicView(stored)),
+    };
   }
 
   /** Nodes a human is holding right now → that human's name. The edit lock. */

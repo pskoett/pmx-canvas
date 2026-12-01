@@ -91,6 +91,10 @@ export interface Operation {
     mcp: OperationMcpTool | null;
     /** Validate raw input, run the handler, serialize to the canonical wire shape. */
     execute(rawInput: unknown, ctx: OperationContext): Promise<unknown>;
+    /** Synchronous core for hosted board operations that commit inside a SQLite transaction. */
+    executeInTransaction?(rawInput: unknown, ctx: OperationContext): object & {
+        then?: never;
+    };
 }
 /**
  * Structural view of a zod schema (avoids fighting zod's generic variance).
@@ -120,7 +124,19 @@ export interface OperationDefinition<I extends Record<string, unknown>, O> {
     mcp?: OperationMcpTool;
     /** The single implementation. Mutate via canvasState/canvas-operations so history records. */
     handler: (input: I, ctx: OperationContext) => O | Promise<O>;
+    /** In-memory board edits only. Local file, network and host-session effects do not run on the Box. */
+    transactionHandler?: (input: I, ctx: OperationContext) => BoardResult;
     /** Map handler output to the HTTP wire body. Defaults to identity. */
     serialize?: (output: O) => unknown;
 }
 export declare function defineOperation<I extends Record<string, unknown>, O>(def: OperationDefinition<I, O>): Operation;
+type BoardResult = object & {
+    then?: never;
+};
+export declare function defineBoardOperation<I extends Record<string, unknown>, O extends object>(def: Omit<OperationDefinition<I, O>, 'handler' | 'serialize'> & {
+    handler: (input: I, ctx: OperationContext) => O & {
+        then?: never;
+    };
+    serialize?: (output: O) => BoardResult;
+}): Operation;
+export {};

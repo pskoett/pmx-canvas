@@ -41,7 +41,7 @@ import {
 import { describeCanvasSchema, validateStructuredCanvasPayload } from '../../canvas-schema.js';
 import { isHtmlPrimitiveKind } from '../../html-primitives.js';
 import { renderWorkboard } from '../../workboard.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, defineOperation, OperationError, type Operation } from '../types.js';
 import {
   buildNodeResponse,
   compactNodePayload,
@@ -134,7 +134,7 @@ const jsonRenderAddShape = {
 
 const jsonRenderAddSchema = z.looseObject(jsonRenderAddShape);
 
-const jsonRenderAddOperation = defineOperation<
+const jsonRenderAddOperation = defineBoardOperation<
   z.infer<typeof jsonRenderAddSchema>,
   ReturnType<typeof createCanvasJsonRenderNode>
 >({
@@ -523,7 +523,10 @@ const graphAddShape = {
 
 const graphAddSchema = z.looseObject(graphAddShape);
 
-const graphAddOperation = defineOperation<z.infer<typeof graphAddSchema>, ReturnType<typeof createCanvasGraphNode>>({
+const graphAddOperation = defineBoardOperation<
+  z.infer<typeof graphAddSchema>,
+  ReturnType<typeof createCanvasGraphNode>
+>({
   name: 'graph.add',
   mutates: true,
   input: graphAddSchema,

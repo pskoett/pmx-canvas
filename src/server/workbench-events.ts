@@ -163,6 +163,7 @@ export function createWorkbenchRuntime(
     payload = { ...payload, boardId: canvasState.activeBoardId };
     let remoteEdgesChanged = false;
     if (event === 'canvas-layout-update') {
+      if (independentViewers) payload.boardRevision = canvasState.boardStorageRevision;
       // Remote footer titles come from the catalog. Refresh it on endpoint changes
       // (including SDK writes and Undo), never on ordinary geometry broadcasts.
       const signature = JSON.stringify([
@@ -425,6 +426,7 @@ export function createWorkbenchRuntime(
       event: 'canvas-layout-update',
       payload: {
         catalogEpoch: boardCatalogEpoch,
+        ...(independentViewers ? { boardRevision: canvasState.boardStorageRevision } : {}),
         boardGeneration: canvasState.boardGeneration,
         boardId: canvasState.activeBoardId,
         layout: canvasState.getLayout(),

@@ -5,6 +5,7 @@ import type { MemoryGraph } from '../../shared/memory-graph.js';
 import { canvasAreaCenter } from './canvas-area';
 import { nodes, viewport } from '../state/canvas-store';
 import { useFocusTrap } from './use-focus-trap';
+import { isBoxWorkbench } from '../state/workbench-transport';
 
 export function BoardLinkDialog({
   onClose,
@@ -20,13 +21,30 @@ export function BoardLinkDialog({
   const sourceBoardId = useRef(activeBoardId.value).current;
   const sourceNode = useRef(sourceNodeId ? nodes.value.get(sourceNodeId) : undefined).current;
   const [graph, setGraph] = useState<MemoryGraph | null>(null);
+  const [targets, setTargets] = useState<Array<{
+    id: string;
+    name: string;
+    revision: number;
+    cards: Array<{ id: string; title: string }>;
+  }> | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useFocusTrap(dialogRef, true, { initial: searchRef });
   useEffect(() => {
     let cancelled = false;
-    if (sourceNodeId && !wikiRef)
+    if (isBoxWorkbench() && sourceBoardId && !wikiRef) {
+      void requestJson<typeof targets>(
+        'linkTargets',
+        `/shared/link-targets?board=${encodeURIComponent(sourceBoardId)}`,
+        null,
+      ).then((result) => {
+        if (!cancelled) {
+          setTargets(result);
+          if (!result) setError('Could not load boards. Close and retry.');
+        }
+      });
+    } else if (sourceNodeId && !wikiRef)
       void requestJson<MemoryGraph | null>('linkCardChoices', '/api/canvas/memory-graph', null).then((result) => {
         if (!cancelled) {
           setGraph(result);
@@ -36,11 +54,23 @@ export function BoardLinkDialog({
     return () => {
       cancelled = true;
     };
-  }, [sourceNodeId, wikiRef]);
-  const choices = boardList.value.filter(
-    (board) => board.id !== sourceBoardId && board.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const cards = (graph?.nodes ?? []).filter(
+  }, [sourceNodeId, sourceBoardId, wikiRef]);
+  const choices = (
+    isBoxWorkbench() ? (targets ?? []).map((b) => ({ ...b, nodeCount: b.cards.length })) : boardList.value
+  ).filter((board) => board.id !== sourceBoardId && board.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const cards = (
+    isBoxWorkbench()
+      ? (targets ?? []).flatMap((b) =>
+          b.cards.map((c) => ({
+            kind: 'card',
+            key: JSON.stringify([b.id, c.id]),
+            title: c.title,
+            boardId: b.id,
+            cardId: c.id,
+          })),
+        )
+      : (graph?.nodes ?? [])
+  ).filter(
     (node) =>
       node.kind === 'card' &&
       node.boardId !== sourceBoardId &&
@@ -84,6 +114,7 @@ export function BoardLinkDialog({
     const result = await createEdgeFromClient(sourceNodeId, cardId, 'references', undefined, {
       toBoardId: boardId,
       expectedBoardId: sourceBoardId,
+      ...(targets ? { expectedTargetRevisions: Object.fromEntries(targets.map((b) => [b.id, b.revision])) } : {}),
     });
     setBusy(false);
     if (!result.ok)
@@ -105,6 +136,7 @@ export function BoardLinkDialog({
         body: JSON.stringify({
           expectedBoardId: sourceBoardId,
           type: 'board',
+          ...(targets ? { expectedTargetRevisions: Object.fromEntries(targets.map((b) => [b.id, b.revision])) } : {}),
           title: target.name,
           x: Math.round((center.x - v.x) / v.scale - 180),
           y: Math.round((center.y - v.y) / v.scale - 100),
@@ -177,7 +209,7 @@ export function BoardLinkDialog({
               <li class="board-copy-status">
                 {boardList.value.length <= 1
                   ? 'Create another board first, then link it here.'
-                  : sourceNodeId && !graph
+                  : sourceNodeId && !graph && !targets
                     ? 'Loading cards…'
                     : 'No matches. Try another search.'}
               </li>

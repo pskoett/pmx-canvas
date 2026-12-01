@@ -76,6 +76,10 @@ export declare function saveThemeToDB(db: Database, theme: CanvasTheme | undefin
 export declare function readThemeFromDB(db: Database): CanvasTheme | undefined;
 export declare function boardStorageVersion(db: Database, boardId: string): number;
 export declare function assertBoardStorageVersion(db: Database, boardId: string, expected: number): void;
+/** The caller authorizes before lookup. The mutation uses this connection and publishes only after return. */
+export declare function commitBoardChange<T extends object>(db: Database, board: string, subject: string, agent: string | null, requestId: string, operation: string, fingerprint: string, mutate: () => T & {
+    then?: never;
+}, historyFloor?: () => number, inverse?: () => string | null): T;
 /** Save one board, returning its new baseline. Publish the baseline only after the outer transaction commits. */
 export declare function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState): number;
 /** Loads one board (the open board when `boardId` is omitted); null when there is no such board. */
@@ -104,7 +108,7 @@ export interface CanvasBoard {
 /** Most recently opened first, then never-opened boards, newest first. */
 export declare function listBoardsFromDB(db: Database): CanvasBoard[];
 export declare function getBoardFromDB(db: Database, id: string): CanvasBoard | null;
-export declare function createBoardInDB(db: Database, name: string, folder?: string | null): CanvasBoard;
+export declare function createBoardInDB(db: Database, name: string, folder?: string | null, id?: string): CanvasBoard;
 /** Pin a board into the working set, or unpin it with null. False when the board does not exist. */
 export declare function setBoardPinInDB(db: Database, id: string, meta: ContextPinMeta | null): boolean;
 /** Rename and/or re-shelve a board; `folder: null` unfiles it. */

@@ -1,6 +1,6 @@
 import { canvasArea, canvasFitInsets } from '../canvas/canvas-area';
 import { showToast } from './attention-bridge';
-import { boxBoard, isBoxWorkbench, isHostedWorkbench, workbenchFetch } from './workbench-transport';
+import { boxBoard, boxLayoutRevision, isBoxWorkbench, isHostedWorkbench, workbenchFetch } from './workbench-transport';
 import { cameraSchema } from '../../shared/tour.js';
 import type { CanvasEdge, CanvasNodeState } from '../types';
 import { addEdge, canvasInteractionEpoch, nodes } from './canvas-store';
@@ -53,6 +53,7 @@ function reportRefusedWrite(res: Response, init: RequestInit | undefined, body: 
   const error =
     body !== null && typeof body === 'object' && 'error' in body && typeof body.error === 'string' ? body.error : '';
   showToast('remove', 'Change refused', error || `The server answered ${res.status}.`);
+  if (res.status === 409 && isBoxWorkbench()) window.dispatchEvent(new Event('pmx-box-refresh'));
 }
 
 async function readJsonBody(res: Response): Promise<unknown> {
@@ -259,13 +260,19 @@ export async function pushCanvasUpdate(
     collapsed?: boolean;
     zIndex?: number;
   }>,
-  options: { recordHistory?: boolean } = {},
+  options: { recordHistory?: boolean; expectedBoardRevision?: number } = {},
 ): Promise<void> {
   await requestBestEffort('pushCanvasUpdate', '/api/canvas/update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       updates,
+      ...(isBoxWorkbench()
+        ? {
+            requestId: crypto.randomUUID(),
+            expectedBoardRevision: options.expectedBoardRevision ?? boxLayoutRevision(),
+          }
+        : {}),
       ...(boardsLoaded.value ? { expectedBoardId: activeBoardId.value } : {}),
       ...(options.recordHistory === false ? { recordHistory: false } : {}),
     }),
@@ -278,7 +285,11 @@ export async function createEdgeFromClient(
   to: string,
   type: string,
   label?: string,
-  options: { toBoardId?: string; expectedBoardId?: string | null } = {},
+  options: {
+    toBoardId?: string;
+    expectedBoardId?: string | null;
+    expectedTargetRevisions?: Record<string, number>;
+  } = {},
 ): Promise<{ ok: boolean; id?: string }> {
   const epoch = canvasInteractionEpoch.value;
   const result = await requestJson<({ ok: true } & CanvasEdge) | { ok: false; error?: string }>(

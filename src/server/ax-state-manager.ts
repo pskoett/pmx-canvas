@@ -239,8 +239,12 @@ export class AxStateManager {
   }
 
   /** Replace the canvas-bound partition from a persisted/restored blob, normalized against current nodes. */
-  applyPersistedAx(ax: unknown): void {
+  applyPersistedAx(ax: unknown, restartExpiredGates = true): void {
     const normalized = this.normalizeForCurrentNodes(ax);
+    if (!restartExpiredGates) {
+      this._axState = normalized;
+      return;
+    }
     // A pending gate restored from a snapshot (or loaded on boot) may carry an
     // already-elapsed TTL; holding it on the next sweeper tick would be safe
     // but would rob the human who just restored it of any window to answer.

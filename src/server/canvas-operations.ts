@@ -922,6 +922,7 @@ export function cancelCodeGraphRecompute(): void {
  * the markup/newline guards prevent misclassifying genuine HTML as a path.
  */
 export function resolveHtmlContent(html: string): string {
+  if (canvasState.boardWriter) return html;
   const trimmed = html.trim();
   const looksLikePath =
     trimmed.length > 0 &&
@@ -1369,7 +1370,7 @@ export function arrangeCanvasNodes(layout: CanvasArrangeMode): { arranged: numbe
     const size = updated ? { ...updated.size } : { ...node.size };
     newSizesById.set(node.id, size);
   }
-  mutationHistory.record({
+  canvasState.recordMutation({
     description: `Auto-arranged ${movableNodes.length} nodes (${layout})`,
     operationType: 'arrange',
     forward: () =>

@@ -8,6 +8,8 @@
  * `mutates: true` is the single source; extra events go through `ctx.emit`.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
 import { canvasState } from '../canvas-state.js';
 import { intentRegistry } from '../intent-registry.js';
 import { humanPresence } from '../human-presence.js';
@@ -203,6 +205,8 @@ function autoGhostInput(name: string, rawInput: unknown, kind: string): Record<s
 }
 
 export interface ExecuteOperationMeta extends OperationExecutionOptions {
+  /** Apply hosted projection rules to a new command, never to a replayed receipt. */
+  prepareBoardEdit?: (input: Record<string, unknown>) => Record<string, unknown>;
   /**
    * Skip the synthesized auto-ghost: set by the workbench's own HTTP calls
    * (a human dragging a node is not agent activity) and by canvas.batch for
@@ -425,6 +429,8 @@ export async function executeOperation(
   meta: ExecuteOperationMeta = {},
 ): Promise<unknown> {
   const input = asRecord(rawInput);
+  if (canvasState.boardWriter && input.targetBoardId !== undefined && input.targetBoardId !== canvasState.activeBoardId)
+    throw new OperationError('Use the board bound to this request.', 403);
   const target = validateOperationTarget(name, input);
   if (target === undefined) return executeOnCurrentBoard(name, rawInput, meta);
   const agentId =
@@ -521,6 +527,34 @@ function needsOpenBoard(op: Operation): boolean {
   return op.mutates || BOARD_WRITE_OPS.has(op.name) || isCanvasBoundAxWrite(op.name);
 }
 
+export function assertAgentWriteAllowed(name: string, rawInput: unknown, writerKey: string) {
+  const op = getOperation(name);
+  const historyWrite =
+    !!canvasState.boardWriter && (name === 'canvas.undo' || name === 'canvas.redo' || name === 'snapshot.restore');
+  if (historyWrite && humanPresence.lockedNodes().size)
+    throw new OperationError('A card is being edited. Retry after the gesture ends.', 409);
+  const refusal =
+    op.mutates ||
+    historyWrite ||
+    name === 'knowledge.category-set' ||
+    name === 'knowledge.category-remove' ||
+    name === 'knowledge.relation-preset-set' ||
+    name === 'knowledge.relation-preset-remove' ||
+    name === 'knowledge.folder-set' ||
+    (name === 'board.update' && ['folder', 'relationVocabulary'].some((key) => Object.hasOwn(asRecord(rawInput), key)))
+      ? checkScopeFence(op, rawInput, writerKey)
+      : name === 'ax.policy.set'
+        ? checkScopeOwnership(rawInput, writerKey)
+        : null;
+  if (refusal) throw new OperationError(`Outside the agent scope: ${refusal}`, 403);
+  const held = op.mutates && heldByHuman(name, rawInput);
+  if (held)
+    throw new OperationError(
+      `Node "${held.nodeId}" is being edited by ${held.name} right now — requeue this change and try again in a moment.`,
+      409,
+    );
+}
+
 async function executeOperationInner(name: string, rawInput: unknown, meta: ExecuteOperationMeta): Promise<unknown> {
   meta.signal?.throwIfAborted();
   const operationContext: OperationContext = {
@@ -547,6 +581,59 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
   }
   if (TRUSTED_HUMAN_ONLY_OPS.has(name) && !meta.humanAuthor) {
     throw new OperationError('This action requires trusted human authority.', 403);
+  }
+  const writer = canvasState.boardWriter;
+  if (writer && op.executeInTransaction) {
+    const input = asRecord(rawInput);
+    const key = z.uuid().safeParse(input.requestId);
+    if (!key.success) throw new OperationError('A UUID requestId is required.');
+    const events: Array<[string, Record<string, unknown>]> = [];
+    let changed = false;
+    const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const result = canvasState.commitEdit(
+      key.data,
+      name,
+      fingerprint,
+      () => {
+        if (writer.agent) assertAgentWriteAllowed(name, input, writer.agent);
+        if (input.expectedBoardId !== undefined && input.expectedBoardId !== canvasState.activeBoardId)
+          throw new OperationError('Board changed.', 409);
+        if (name.startsWith('import.')) {
+          const job = typeof input.id === 'string' && canvasState.getDocumentImport(input.id);
+          if (!job || job.boardId !== canvasState.activeBoardId || !canvasState.hasAttachmentCard(job.attachmentId))
+            throw new OperationError('Import unavailable.', 403);
+          if (writer.agent && !canvasState.sponsoredImportRequests().some((entry) => entry.id === job.id))
+            throw new OperationError('Import unavailable.', 403);
+          if (job.status !== input.expectedStatus)
+            throw new OperationError('Import changed. Refresh before retrying.', 409);
+        } else if (
+          name === 'node.update' &&
+          input.expectedContentRevision !== undefined &&
+          !['children', 'collapsed', 'pinned', 'position', 'size'].some((k) => k in input)
+        ) {
+          const node = typeof input.id === 'string' ? canvasState.getNode(input.id) : null;
+          if (!node || input.expectedContentRevision !== (node.contentRevision ?? 0))
+            throw new OperationError('Card changed. Your draft was not saved.', 409, {
+              currentRevision: node?.contentRevision ?? null,
+            });
+        } else if (
+          !(name === 'node.add' && input.type !== 'group') &&
+          input.expectedBoardRevision !== canvasState.boardStorageRevision
+        )
+          throw new OperationError('Board changed. Refresh before retrying.', 409);
+        if (input.destinationBoardId !== undefined) throw new OperationError('Use the board bound to this request.');
+        const { requestId: _, ...command } = meta.prepareBoardEdit?.(input) ?? input;
+        changed = true;
+        return op.executeInTransaction!(command, {
+          ...operationContext,
+          emit: (event, payload = {}) => events.push([event, payload]),
+        });
+      },
+      z.record(z.string(), z.number().int().nonnegative()).parse(input.expectedTargetRevisions ?? {}),
+    );
+    for (const [event, payload] of events) emitOperationEvent(event, payload);
+    if (changed && op.mutates) emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+    return result;
   }
   // Embedded clients carry their captured board through the transport. Refuse
   // stale writes before Home can auto-open a recent board or any mutation runs.
@@ -575,31 +662,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     // carries one, else its transport/source label.
     const rawAgentId = asRecord(rawInput).agentId;
     const writerKey = typeof rawAgentId === 'string' && rawAgentId.trim() ? rawAgentId.trim() : (meta.source ?? 'api');
-    const refusal =
-      op.mutates ||
-      name === 'knowledge.category-set' ||
-      name === 'knowledge.category-remove' ||
-      name === 'knowledge.relation-preset-set' ||
-      name === 'knowledge.relation-preset-remove' ||
-      name === 'knowledge.folder-set' ||
-      (name === 'board.update' &&
-        ['folder', 'relationVocabulary'].some((key) => Object.hasOwn(asRecord(rawInput), key)))
-        ? checkScopeFence(op, rawInput, writerKey)
-        : name === 'ax.policy.set'
-          ? checkScopeOwnership(rawInput, writerKey)
-          : null;
-    if (refusal) throw new OperationError(`Outside the agent scope: ${refusal}`, 403);
-    // User wins (item 6): a node a human is holding right now is not the
-    // agent's to change — refuse with 409 so the agent requeues the edit.
-    if (op.mutates) {
-      const held = heldByHuman(name, rawInput);
-      if (held) {
-        throw new OperationError(
-          `Node "${held.nodeId}" is being edited by ${held.name} right now — requeue this change and try again in a moment.`,
-          409,
-        );
-      }
-    }
+    assertAgentWriteAllowed(name, rawInput, writerKey);
   }
   if (storedCreation) {
     const revision = canvasState.getContentRevision().revision;

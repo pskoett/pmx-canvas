@@ -24,7 +24,7 @@ import {
 } from '../../canvas-operations.js';
 import { validateCanvasLayout } from '../../canvas-validation.js';
 import { currentTour, exitTour, goToTourStop, moveCamera } from '../../tour-control.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, defineOperation, OperationError, type Operation } from '../types.js';
 import { closeNodeAppSession, isRecord } from './nodes.js';
 
 // ── arrange ───────────────────────────────────────────────────
@@ -35,7 +35,7 @@ const arrangeShape = {
 
 const arrangeSchema = z.looseObject(arrangeShape);
 
-const arrangeOperation = defineOperation<z.infer<typeof arrangeSchema>, Record<string, unknown>>({
+const arrangeOperation = defineBoardOperation<z.infer<typeof arrangeSchema>, Record<string, unknown>>({
   name: 'arrange',
   mutates: true,
   input: arrangeSchema,

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type Tour } from '../shared/tour.js';
+import type { Tour } from '../shared/tour.js';
 import { copyFileSync, existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, isAbsolute, join, dirname, relative } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -99,7 +99,12 @@ export interface LiveBoardState {
   save: BoardSave;
   ax: AxStateManager;
 }
-export function applyPersistedState(board: LiveBoardState, state: PersistedCanvasState, nodes: CanvasNodeState[]) {
+export function applyPersistedState(
+  board: LiveBoardState,
+  state: PersistedCanvasState,
+  nodes: CanvasNodeState[],
+  restartExpiredGates: boolean,
+) {
   board.tour = state.tour ? structuredClone(state.tour) : undefined;
   board.nodes.clear();
   board.edges.clear();
@@ -137,7 +142,7 @@ export function applyPersistedState(board: LiveBoardState, state: PersistedCanva
       if (meta) board.contextPinMeta.set(pinId, structuredClone(meta));
     }
   }
-  board.ax.applyPersistedAx(state.ax);
+  board.ax.applyPersistedAx(state.ax, restartExpiredGates);
 }
 
 export class CanvasPersistence {

@@ -12,7 +12,7 @@ import { normalizeCanvasTheme } from '../../canvas-db.js';
 import { applyCanvasNodeUpdates } from '../../canvas-operations.js';
 import { canvasState } from '../../canvas-state.js';
 import { CANVAS_THEMES, isCanvasTheme } from '../../../shared/themes.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, defineOperation, OperationError, type Operation } from '../types.js';
 
 const emptyShape = {};
 const emptySchema = z.looseObject(emptyShape);
@@ -69,7 +69,7 @@ const applyUpdatesShape = {
 };
 const applyUpdatesSchema = z.looseObject(applyUpdatesShape);
 
-const applyUpdatesOperation = defineOperation<z.infer<typeof applyUpdatesSchema>, Record<string, unknown>>({
+const applyUpdatesOperation = defineBoardOperation({
   name: 'canvas.apply-updates',
   mutates: true,
   input: applyUpdatesSchema,
@@ -82,6 +82,8 @@ const applyUpdatesOperation = defineOperation<z.infer<typeof applyUpdatesSchema>
   handler: (input) => {
     const body: Record<string, unknown> = input;
     const updates = Array.isArray(body.updates) ? body.updates : [];
+    if (canvasState.boardWriter && updates.some((update) => !update || !canvasState.getNode(update.id)))
+      throw new OperationError('One or more cards changed.', 409);
     const result =
       body.recordHistory === false
         ? (() => {

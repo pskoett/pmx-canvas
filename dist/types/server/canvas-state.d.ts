@@ -37,6 +37,15 @@ interface ApplyUpdatesOptions {
 }
 declare class CanvasStateManager {
     private readonly boardExecution;
+    private readonly writer;
+    private pendingCommit;
+    withBoardWriter<T>(subject: string, agent: string | null, run: () => T, mayEdit?: (board: string) => boolean, historyFloor?: () => number): T;
+    get boardWriter(): {
+        subject: string;
+        agent: string | null;
+        mayEdit?: (board: string) => boolean;
+        historyFloor?: () => number;
+    } | undefined;
     private readonly liveBoards;
     private nextGeneration;
     private navigationGeneration;
@@ -73,6 +82,8 @@ declare class CanvasStateManager {
     private get _contextPinMeta();
     private set _contextPinMeta(value);
     private get _storageVersion();
+    get boardStorageRevision(): number;
+    geometryRevisions(boardId: string): Map<string, number>;
     private set _storageVersion(value);
     private get _contentRevision();
     private set _contentRevision(value);
@@ -108,7 +119,7 @@ declare class CanvasStateManager {
     withSuppressedRecording(fn: () => void): void;
     /** Create a closure that runs with recording suppressed. */
     private suppressed;
-    private recordMutation;
+    recordMutation(info: MutationRecordInfo): void;
     private currentNodeIdSet;
     private applyResolvedGroupBounds;
     private getGroupSnapshot;
@@ -199,10 +210,18 @@ declare class CanvasStateManager {
         reason?: string;
         committedNodeIds?: string[];
     }) => DocumentImport | null;
+    requestDocumentImport(id: string): DocumentImport | null;
+    hasAttachmentCard(id: string): boolean;
+    sponsoredImportRequests(): {
+        id: string;
+        boardId: string;
+        attachmentId: string;
+    }[];
     commitDocumentImport(id: string, nodeIds: string[]): DocumentImport | null;
     readonly getContextBriefCursor: (boardId: string, consumer: string) => number | null;
     readonly advanceContextBriefCursor: (boardId: string, consumer: string, revision: number) => void;
     readonly createBoard: (name: string, folder?: string | null) => CanvasBoard | null;
+    createJournaledBoard(subject: string, requestId: string, name: string, folder: string | null, onCreated: () => void): CanvasBoard;
     /** The host supplies runtime ownership, not another copy of board state. */
     setMoveRuntimeBlockers(read: () => ReadonlyMap<string, string>): void;
     moveSelectionToNewBoard(input: BoardMoveInput): {
@@ -298,6 +317,25 @@ declare class CanvasStateManager {
     /** Metadata stays on the stored node: no blob hydration, wiki resolution or group reflow. */
     setNodeLifecycle(id: string, value: Lifecycle | null): void;
     updateNode(id: string, patch: Partial<CanvasNodeState>, savedWikiLinks?: WikiLink[] | null): void;
+    journalHistoryHead(floor: number): {
+        undo: number | undefined;
+        redo: number | undefined;
+    };
+    replayJournalEdit(direction: 'undo' | 'redo', floor: number): {
+        ok: boolean;
+    };
+    journalBookmarks(floor: number): {
+        seq: number;
+        snapshot: CanvasSnapshot;
+    }[];
+    restoreJournalBookmark(seq: number): {
+        ok: boolean;
+    };
+    private applyJournalInverse;
+    /** Shared writers mutate a detached board. Commit its SQL side effects before updating live state. */
+    commitEdit<T extends object>(requestId: string, operation: string, fingerprint: string, edit: () => T & {
+        then?: never;
+    }, expectedTargets?: Readonly<Record<string, number>>): T;
     removeNode(id: string): void;
     getNode(id: string): CanvasNodeState | undefined;
     /** Camera targets need geometry, not hydrated documents, frames or image blobs. */

@@ -23,13 +23,21 @@ Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp?board=<b
 
 Tokens issued before sponsor binding have no verified sponsor and stop authenticating. Revoke and reissue them from the trusted Box terminal rather than treating an unbound credential as the owner.
 
-Until Stage D, **one writer edits at a time, including the owner**. Hand the board to one named agent, wait for it to finish, then refresh and check its last edit before editing yourself or handing it to another agent. Separate tokens identify and revoke writers; they do not lock the board or prevent lost updates.
+On a shared board, an `edit` grant lets the signed-in human and agents they sponsor edit alongside the owner. Stale edits are rejected rather than merged. A conflicting Markdown edit keeps your draft beside the committed text until you choose one; a stale drag refreshes the board instead of moving the card again.
+
+On the Box, `canvas_add_node` and `canvas_update_node` require a UUID `requestId`. Reuse it if the response is lost. The same writer on the same board gets the original result, even if the card has since changed. An update also requires the card's last observed `expectedContentRevision`. A new edit needs a new ID. A browser upload uses the `Idempotency-Key` header for the same purpose: its file bytes, card and import job commit together.
+
+Shared-board streams resume from `Last-Event-ID`; polling uses the same checkpoint with `since`. Up to 128 missed commits replay as ordered board invalidations, followed by the current authorized snapshot. The stream never sends raw journal receipts. An unknown checkpoint or changed access falls back to a fresh snapshot, or denies access if the reader lost the board.
+
+History starts when the person first gains access to the board. An overlapping grant or a change of role keeps that history. Removing the last covering grant ends it for both the person and their agents. Sharing again gives them the current board, not old changes, retry results or saved snapshots. A stream opened under the earlier grant closes even if access has already been restored.
+
+On the Box, Undo, Redo and restoring a named snapshot are new writes checked against the observed board revision. They survive a server restart. They restore cards, links and annotations, not file transfers, agent consent or validation records. A restore that crosses a board change without an inverse is refused rather than partially applied. Local snapshots and Undo keep their existing behavior.
 
 Each Box tab opens its own board and remembers its camera for that board across reloads. Open a second tab to browse another board without moving the first. Sending someone a board URL does not share it.
 
-Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads `canvas://pinned-context`. Choosing **Ask agent to import** grants access to the original bytes for that import attempt. The agent can list import jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
+Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads `canvas://pinned-context`. Choosing **Ask agent to import** grants only the requesting human's sponsored agents access to the original bytes for that pending import attempt. An existing request without a recorded sponsor must be cancelled and requested again. The agent can list its requested jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
 
-Hosted routes are explicitly enabled. Local path reads/writes, local file nodes and watches, command execution, artifact builds, WebView and the full local MCP surface are not exposed. Guests cannot edit ordinary cards.
+Hosted routes are explicitly enabled. Local path reads/writes, local file nodes and watches, command execution, artifact builds, WebView and the full local MCP surface are not exposed. Sponsored editors use `canvas_edit_board` for board commands; structure and geometry writes take the observed board revision. A cross-board edit needs edit access to every board it changes. Deleting a shared card does not disclose private boards that link to it.
 
 Boards and original upload bytes live in `$AMP_DEPLOYMENT_DATA_DIRECTORY/.pmx-canvas/canvas.db`; writer token hashes live in `writers.sqlite` beside `.pmx-canvas`. Disk survives restarts and redeploys, not Box deletion. Start with disposable data until recovery has been checked.
 
@@ -43,17 +51,19 @@ From the same trusted Box terminal used for `writers.ts`, run `./box-runtime/bun
 |---|---|
 | `grant <Amp-subject> board:<id> read` | Set access to one board. Use its `board` URL parameter, not its title. |
 | `grant <Amp-subject> canvas comment` | Set access to every board, including boards created later. |
-| `check <Amp-subject> board:<id>` | Print effective `read`, `comment`, or `none` for that target. |
+| `check <Amp-subject> board:<id>` | Print effective `read`, `comment`, `edit`, or `none` for that target. |
 | `list` | List the configured subjects, scopes and grants. |
 | `revoke <Amp-subject> board:<id>` or `revoke <Amp-subject> canvas` | Remove only that scope. |
 
-Both scopes accept `read` or `comment`, never `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the stable Amp subject verified by sign-in, not a display name or email.
+Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the stable Amp subject verified by sign-in, not a display name or email.
 
 Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
 
 Everyone who can read the board sees every comment and reply. A comment grant allows posting to the owner or replying, not editing ordinary cards. The owner can open **View board comments** in the board switcher. Board and card pins are personal; a guest agent reading `canvas://pinned-context` gets its sponsor’s brief, not the owner's. Issue a separate writer token naming that guest as sponsor and target a granted board in the MCP URL. Removing a grant removes that agent’s access too.
 
 Comments and private pins live with the board in `canvas.db`. Grants live in `grants.sqlite` beside `writers.sqlite`, not in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
+
+For an in-place rollback to an older `canvas.db`, stop the service and revoke all board and canvas grants before replacing the database. After recovery, grant access again against the restored board heads. Sequence numbers alone cannot establish that two copies of a board have the same history.
 
 ## Restore drill before storing valuable data
 

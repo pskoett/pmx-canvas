@@ -4,15 +4,20 @@ import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
 import { executeOperation, getOperation } from '../src/server/operations/index.js';
 import { commentInput, type SharedBoard } from './shared-board.js';
+import { editorOps, editOperation } from './editor.js';
 
 /** Stateless Streamable HTTP. The authenticated writer, never tool arguments, supplies attribution. */
-export async function hostedMcp(req: Request, writer: string, guest?: SharedBoard) {
+export async function hostedMcp(req: Request, writer: string, view: SharedBoard, owner = false) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
   const server = new McpServer({ name: 'pmx-canvas-box', version: '1' });
   const invoke = (name: string, input: Record<string, unknown> = {}) =>
     executeOperation(name, { ...input, agentId: writer }, { source: 'mcp', signal: req.signal });
   const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-  if (guest) {
+  server.registerResource('Board changes', 'canvas://history', { mimeType: 'application/json' }, async (uri) => ({
+    contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(view.history()) }],
+  }));
+  if (!owner) {
+    const guest = view;
     server.registerResource('My brief', 'canvas://pinned-context', { mimeType: 'application/json' }, async (uri) => ({
       contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(guest.brief()) }],
     }));
@@ -21,7 +26,7 @@ export async function hostedMcp(req: Request, writer: string, guest?: SharedBoar
       { description: 'Read the shared board and its comments.', inputSchema: {} },
       async () => text(guest.snapshot()),
     );
-    if (guest.requireBoard() === 'comment')
+    if (guest.requireBoard() !== 'read')
       server.registerTool(
         'canvas_comment',
         {
@@ -35,10 +40,6 @@ export async function hostedMcp(req: Request, writer: string, guest?: SharedBoar
     const requireBoard = (id: unknown) => {
       if (!id || id !== canvasState.activeBoardId) throw new Error('The write must target the board in the MCP URL.');
     };
-    const requestedImports = () =>
-      canvasState.activeBoardId
-        ? canvasState.listDocumentImports(canvasState.activeBoardId).filter((job) => job.status === 'requested')
-        : [];
     server.registerResource(
       'Pinned context',
       'canvas://pinned-context',
@@ -52,13 +53,18 @@ export async function hostedMcp(req: Request, writer: string, guest?: SharedBoar
     server.registerTool(
       'canvas_get_layout',
       { description: 'Read the open board and its cards.', inputSchema: {} },
-      async () => text({ boardId: canvasState.activeBoardId, layout: await invoke('layout.get') }),
+      async () =>
+        text({
+          boardId: canvasState.activeBoardId,
+          revision: canvasState.boardStorageRevision,
+          layout: await invoke('layout.get'),
+        }),
     );
     server.registerTool(
       'canvas_add_node',
       {
-        description: 'Add a Markdown card to the open board.',
-        inputSchema: { expectedBoardId: board, title: z.string(), content: z.string() },
+        description: 'Add a Markdown card to the open board. Reuse requestId only to retry the same creation.',
+        inputSchema: { expectedBoardId: board, title: z.string(), content: z.string(), requestId: z.string().uuid() },
       },
       async (input) => {
         requireBoard(input.expectedBoardId);
@@ -73,30 +79,62 @@ export async function hostedMcp(req: Request, writer: string, guest?: SharedBoar
           expectedBoardId: board,
           id: z.string(),
           content: z.string(),
-          expectedContentRevision: z.number().int().optional(),
+          expectedContentRevision: z.number().int().nonnegative(),
+          requestId: z.string().uuid(),
         },
       },
       async (input) => {
         requireBoard(input.expectedBoardId);
-        if (canvasState.getNode(input.id)?.type !== 'markdown')
-          throw new Error('Only Markdown cards can be edited here.');
-        return text(await invoke('node.update', input));
+        const { expectedBoardId: _, ...card } = input;
+        return text(view.edit({ ...card, action: 'text' }, writer));
       },
     );
+  }
+  if (view.requireBoard() === 'edit') {
+    server.registerResource('Board snapshots', 'canvas://snapshots', { mimeType: 'application/json' }, async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify(canvasState.journalBookmarks(view.historyWindow().floor).map((item) => item.snapshot)),
+        },
+      ],
+    }));
+    server.registerTool(
+      'canvas_edit_board',
+      {
+        description:
+          'Edit this board. Use the board revision from the layout for structure or geometry, or a content revision for text. Reuse the request ID only to retry the same edit.',
+        inputSchema: {
+          operation: z.enum(editorOps),
+          requestId: z.uuid(),
+          expectedBoardRevision: z.number().int().optional(),
+          expectedContentRevision: z.number().int().optional(),
+          expectedTargetRevisions: z.record(z.string(), z.number().int().nonnegative()).optional(),
+          args: z.record(z.string(), z.unknown()),
+        },
+      },
+      async ({ operation, args, ...preconditions }) =>
+        text(
+          await editOperation(view, canvasState.activeBoardId!, canvasState.boardWriter!.subject, writer, operation, {
+            ...args,
+            ...preconditions,
+          }),
+        ),
+    );
+    const requestedImports = () => (view.requireBoard() === 'edit' ? canvasState.sponsoredImportRequests() : []);
     server.registerTool(
       'canvas_list_imports',
       { description: 'List requested imports on the open board.', inputSchema: {} },
-      async () => text(requestedImports().map(({ id, boardId, attachmentId }) => ({ id, boardId, attachmentId }))),
+      async () => text(requestedImports()),
     );
     for (const action of ['submit', 'unavailable']) {
       const op = getOperation(`import.${action}`);
       server.registerTool(
         op.mcp!.toolName,
-        { description: op.mcp!.description, inputSchema: z.strictObject(op.inputShape) },
+        { description: op.mcp!.description, inputSchema: z.strictObject({ ...op.inputShape, requestId: z.uuid() }) },
         async (input) => {
-          if (!requestedImports().some((job) => job.id === input.id))
-            throw new Error('Import not requested on the open board.');
-          return text(await invoke(op.name, input));
+          return text(await invoke(op.name, { ...input, expectedStatus: 'requested' }));
         },
       );
     }
@@ -104,13 +142,13 @@ export async function hostedMcp(req: Request, writer: string, guest?: SharedBoar
       'canvas_read_attachment',
       {
         description:
-          'After the owner requests import, read uploaded bytes by card ID in 256 KiB base64 chunks. Continue at nextOffset until null.',
+          'After your sponsor requests import, read uploaded bytes by card ID in 256 KiB base64 chunks. Continue at nextOffset until null.',
         inputSchema: { id: z.string(), offset: z.number().int().nonnegative().default(0) },
       },
       async ({ id, offset }) => {
         const attachment = canvasState.getNode(id)?.data.attachmentId;
         if (!requestedImports().some((job) => job.attachmentId === attachment))
-          throw new Error('Ask the owner to request import for this file first.');
+          throw new Error('Ask your sponsor to request import for this file first.');
         const bytes = typeof attachment === 'string' ? canvasState.readAttachmentBytes(attachment) : null;
         if (!bytes || offset >= bytes.length) throw new Error('No uploaded bytes at this offset.');
         const end = Math.min(offset + 256 * 1024, bytes.length);

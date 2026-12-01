@@ -21,7 +21,13 @@ import { rewatchAllFileNodes } from '../../file-watcher.js';
 import { summarizeNodeForAgentContext } from '../../../shared/agent-context.js';
 import { BRIEF_SUMMARY_LENGTH } from '../../context-brief.js';
 import { memoryGraph, boardConnections } from '../../memory-graph.js';
-import { defineOperation, OperationError, type Operation, type OperationContext } from '../types.js';
+import {
+  defineBoardOperation,
+  defineOperation,
+  OperationError,
+  type Operation,
+  type OperationContext,
+} from '../types.js';
 
 /** The most cards a Home thumbnail draws (the largest first); the rest are noise at that size. */
 const PREVIEW_CARDS = 24;
@@ -299,7 +305,7 @@ const updateShape = {
 };
 const updateSchema = z.looseObject(updateShape);
 
-const boardUpdateOperation = defineOperation<z.infer<typeof updateSchema>, Record<string, unknown>>({
+const boardUpdateOperation = defineBoardOperation<z.infer<typeof updateSchema>, Record<string, unknown>>({
   name: 'board.update',
   mutates: false,
   input: updateSchema,
@@ -344,6 +350,7 @@ const boardUpdateOperation = defineOperation<z.infer<typeof updateSchema>, Recor
         throw new OperationError('README must identify a markdown node on this board.');
       }
     }
+    if (canvasState.boardWriter) return { ok: true };
     return { ok: true, ...emitBoardsChanged(ctx) };
   },
 });

@@ -204,10 +204,11 @@ export function updateImport(
     agentDescription?: string;
     reason?: string;
     committedNodeIds?: string[];
+    requestedBy?: string;
   } = {},
 ): DocumentImport {
   db.run(
-    'UPDATE document_imports SET status=?,sections=COALESCE(?,sections),warnings=COALESCE(?,warnings),agent_description=COALESCE(?,agent_description),reason=COALESCE(?,reason),committed_node_ids=COALESCE(?,committed_node_ids),updated_at=? WHERE id=?',
+    'UPDATE document_imports SET status=?,sections=COALESCE(?,sections),warnings=COALESCE(?,warnings),agent_description=COALESCE(?,agent_description),reason=COALESCE(?,reason),committed_node_ids=COALESCE(?,committed_node_ids),requested_by=?,updated_at=? WHERE id=?',
     [
       status,
       fields.sections ? JSON.stringify(fields.sections) : null,
@@ -215,6 +216,7 @@ export function updateImport(
       fields.agentDescription ?? null,
       fields.reason ?? null,
       fields.committedNodeIds ? JSON.stringify(fields.committedNodeIds) : null,
+      fields.requestedBy ?? null,
       new Date().toISOString(),
       id,
     ],

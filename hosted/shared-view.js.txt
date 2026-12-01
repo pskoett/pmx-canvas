@@ -59,7 +59,7 @@ function draw(data) {
     return card;
   });
   world.replaceChildren(...cards);
-  byId('composer').hidden = data.permission !== 'comment';
+  byId('composer').hidden = data.permission === 'read';
   byId('comments').replaceChildren(
     ...data.comments.map((c) => {
       const card = element('article', '');
@@ -71,7 +71,7 @@ function draw(data) {
         ),
         element('p', c.body),
       );
-      if (data.permission === 'comment')
+      if (data.permission !== 'read')
         card.append(
           button('Reply', () => {
             parent = c.id;
