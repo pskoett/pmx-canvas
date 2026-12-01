@@ -1,35 +1,26 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createRemoteJWKSet, EncryptJWT, jwtDecrypt, jwtVerify } from 'jose';
+import { EncryptJWT, jwtDecrypt } from 'jose';
+import { acceptsPrincipal, loginProvider, type OwnerConfig } from './oidc.js';
 
-const ampIssuer = 'https://auth.ampcode.com';
-const resource = 'https://ampcode.com/api/v2';
 const session = '__Host-pmx-session';
 const transaction = '__Host-pmx-signin';
 const random = () => randomBytes(32).toString('base64url');
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}`;
 
-export interface OwnerConfig {
-  origin: string;
-  owner: string;
-  clientId: string;
-  clientSecret: string;
-  sessionSecret: string;
-}
-
-/** A short-lived PMX browser session. No Amp API access or refresh tokens are kept. */
+/** A short-lived PMX browser session. No provider access or refresh tokens are kept. */
 export function boxAuth(
   config: OwnerConfig,
   canRead: (subject: string, boardId: string) => boolean,
-  issuer = ampIssuer,
+  presetIssuer?: string,
 ) {
-  const keys = createRemoteJWKSet(new URL('/oauth2/jwks', issuer));
-  const callback = `${config.origin}/auth/callback`;
+  const provider = loginProvider(config, presetIssuer);
+  const audience = (name: string) => (config.oidc ? JSON.stringify([name, config.oidc.issuer, config.clientId]) : name);
   const key = createHash('sha256').update(config.sessionSecret).digest();
   const seal = (claims: Record<string, string>, purpose: string, seconds: number) =>
     new EncryptJWT(claims)
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
-      .setAudience(purpose)
+      .setAudience(audience(purpose))
       .setIssuer(config.origin)
       .setExpirationTime(Math.floor(Date.now() / 1000) + seconds)
       .encrypt(key);
@@ -39,7 +30,7 @@ export function boxAuth(
     try {
       return (
         await jwtDecrypt(value, key, {
-          audience: name,
+          audience: audience(name),
           issuer: config.origin,
           requiredClaims: ['exp'],
           keyManagementAlgorithms: ['dir'],
@@ -52,27 +43,27 @@ export function boxAuth(
   }
   return async (req: Request): Promise<Response | string> => {
     const url = new URL(req.url);
+    if (url.pathname === '/auth/logout' && req.method === 'POST') {
+      if (req.headers.get('origin') !== config.origin) return new Response('Origin refused', { status: 403 });
+      const headers = new Headers({ Location: '/', 'Cache-Control': 'no-store' });
+      for (const name of [session, transaction]) headers.append('Set-Cookie', cookie(name, '', 0));
+      return new Response(null, { status: 303, headers });
+    }
     if (url.pathname === '/auth/signin' && req.method === 'GET') {
       const state = random(),
         nonce = random(),
         verifier = random();
       const board = url.searchParams.get('board') ?? '';
-      const authorize = new URL('/oauth2/authorize', issuer);
-      authorize.search = new URLSearchParams({
-        client_id: config.clientId,
-        redirect_uri: callback,
-        resource,
-        response_type: 'code',
-        scope: 'openid',
-        state,
-        nonce,
-        code_challenge_method: 'S256',
-        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      }).toString();
+      let location: string;
+      try {
+        location = await provider.authorize(state, nonce, verifier);
+      } catch {
+        return new Response('Sign-in provider unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
       return new Response(null, {
         status: 303,
         headers: {
-          Location: authorize.href,
+          Location: location,
           'Cache-Control': 'no-store',
           'Set-Cookie': cookie(transaction, await seal({ state, nonce, verifier, board }, transaction, 600), 600),
         },
@@ -86,41 +77,21 @@ export function boxAuth(
         'Set-Cookie': cookie(transaction, '', 0),
       });
       const code = url.searchParams.get('code');
-      if (!tx || !code || tx.state !== url.searchParams.get('state') || typeof tx.verifier !== 'string')
+      if (
+        !tx ||
+        !code ||
+        url.searchParams.has('error') ||
+        tx.state !== url.searchParams.get('state') ||
+        typeof tx.verifier !== 'string' ||
+        typeof tx.nonce !== 'string'
+      )
         return new Response('Invalid sign-in transaction', { status: 400, headers });
       try {
-        const response = await fetch(new URL('/oauth2/token', issuer), {
-          method: 'POST',
-          redirect: 'error',
-          body: new URLSearchParams({
-            client_id: config.clientId,
-            client_secret: config.clientSecret,
-            code,
-            code_verifier: tx.verifier,
-            redirect_uri: callback,
-            resource,
-            grant_type: 'authorization_code',
-          }),
-        });
-        if (!response.ok) throw new Error('Token exchange refused');
-        const { id_token } = await response.json();
-        const { payload } = await jwtVerify(id_token, keys, {
-          algorithms: ['RS256'],
-          issuer,
-          audience: config.clientId,
-          requiredClaims: ['exp', 'sub', 'nonce'],
-        });
-        if (
-          payload.nonce !== tx.nonce ||
-          typeof payload.sub !== 'string' ||
-          (payload.sub !== config.owner &&
-            !(typeof tx.board === 'string' && tx.board && canRead(payload.sub, tx.board))) ||
-          (((Array.isArray(payload.aud) && payload.aud.length > 1) || payload.azp !== undefined) &&
-            payload.azp !== config.clientId)
-        )
+        const subject = await provider.identify(code, tx.nonce, tx.verifier, url.searchParams.get('iss'));
+        if (subject !== config.owner && !(typeof tx.board === 'string' && tx.board && canRead(subject, tx.board)))
           throw new Error('Sign-in refused');
         // The session proves identity, not authority. Never put grants in it.
-        headers.append('Set-Cookie', cookie(session, await seal({ sub: payload.sub }, session, 28800), 28800));
+        headers.append('Set-Cookie', cookie(session, await seal({ sub: subject }, session, 28800), 28800));
         headers.set(
           'Location',
           typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/',
@@ -131,7 +102,7 @@ export function boxAuth(
       }
     }
     const subject = (await read(req, session))?.sub;
-    if (typeof subject === 'string' && subject) return subject;
+    if (typeof subject === 'string' && acceptsPrincipal(config.oidc?.issuer, subject)) return subject;
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/workbench')) {
       const board = url.searchParams.get('board');
       return new Response(null, {

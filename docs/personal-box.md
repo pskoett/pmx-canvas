@@ -8,13 +8,19 @@ Deploy only to a **personal Box**. Check the owner namespace with `amp boxes sho
 
 Deploy from the approved `main` commit using `.amp/box.yaml`. The URL must be reachable without an Amp browser session for remote MCP clients. Do not deploy with `--private`. PMX checks data requests itself. Before credentials are configured `/health` returns `configured: false` and the app returns 503.
 
-Register a server-side Sign in with Amp client with callback `<deployment origin>/auth/callback`. Set `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET`, `PMX_OWNER_ID` (the owner's stable Amp subject, not an email or workspace ID), and `APP_SESSION_SECRET` (at least 32 random characters) on this deployment. Redeploy. The eight-hour browser session identifies the verified Amp subject; only the owner can enter the workbench. Rotate the session secret and redeploy to invalidate sessions.
+**Sign in with Amp (default).** Register a server-side Sign in with Amp client with callback `<deployment origin>/auth/callback`. Set `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET`, `PMX_OWNER_ID` (the owner's stable Amp subject, not an email or workspace ID), and `APP_SESSION_SECRET` (at least 32 random characters). Existing Amp deployments need no changes.
+
+**Use another OpenID Connect provider.** Register a confidential web client with the same callback, authorization code flow, `openid` scope and S256 PKCE. Set `PMX_OIDC_ISSUER` to the exact HTTPS issuer, including any realm path, not the discovery document URL. Set `PMX_OIDC_CLIENT_ID`, `PMX_OIDC_CLIENT_SECRET`, and `APP_SESSION_SECRET`. PMX uses `client_secret_basic` if advertised or if discovery omits the authentication methods; otherwise it uses `client_secret_post` if advertised. Configure the client for that method and RS256 or ES256 ID tokens. Optionally set `PMX_OIDC_USERINFO=true` to require a bearer-authenticated UserInfo response whose `sub` matches the signed token. PMX does not use email for authorization.
+
+For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID`, guest grants and writer sponsors. For example, issuer `https://login.example/realms/work` and subject `a72c` give `oidc:https://login.example/realms/work#a72c`. Obtain the subject for **this client** from the provider. Amp keeps its existing bare subject IDs. Switching issuers does not transfer grants or writer tokens: grant the new IDs deliberately and revoke or reissue old tokens. Old records are still present if you switch back.
+
+Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` reports whether credentials are configured, not whether discovery or sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotate the session secret and redeploy to invalidate all browser sessions.
 
 On the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
 
 ```sh
 umask 077
-amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> <sponsoring-Amp-subject> > writer.token
+amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> <sponsor-id> > writer.token
 ```
 
 Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp`, sending `Authorization: Bearer <token>` on every request. Call `canvas_list_boards` to get the IDs, names and effective permissions of the sponsor's accessible boards. The owner and whole-canvas grant holders see every board. Other sponsors see only their granted boards.
@@ -55,13 +61,13 @@ From the same trusted Box terminal used for `writers.ts`, run `./box-runtime/bun
 
 | Arguments | Result |
 |---|---|
-| `grant <Amp-subject> board:<id> read` | Set access to one board. Use its `board` URL parameter, not its title. |
-| `grant <Amp-subject> canvas comment` | Set access to every board, including boards created later. |
-| `check <Amp-subject> board:<id>` | Print effective `read`, `comment`, `edit`, or `none` for that target. |
+| `grant <principal-id> board:<id> read` | Set access to one board. Use its `board` URL parameter, not its title. |
+| `grant <principal-id> canvas comment` | Set access to every board, including boards created later. |
+| `check <principal-id> board:<id>` | Print effective `read`, `comment`, `edit`, or `none` for that target. |
 | `list` | List the configured subjects, scopes and grants. |
-| `revoke <Amp-subject> board:<id>` or `revoke <Amp-subject> canvas` | Remove only that scope. |
+| `revoke <principal-id> board:<id>` or `revoke <principal-id> canvas` | Remove only that scope. |
 
-Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the stable Amp subject verified by sign-in, not a display name or email.
+Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the same principal ID format as `PMX_OWNER_ID`, not a display name or email.
 
 Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
 

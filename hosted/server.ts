@@ -5,7 +5,8 @@ import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { emitPrimaryWorkbenchEvent, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
-import { boxAuth, type OwnerConfig } from './auth.js';
+import { boxAuth } from './auth.js';
+import { acceptsPrincipal, type OwnerConfig, ownerConfig } from './oidc.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
 import { sharedBoard } from './shared-board.js';
@@ -112,7 +113,7 @@ export function boxGate(
     };
     if (path === '/mcp') {
       const writer = writers.identify(req.headers.get('authorization'));
-      if (!writer)
+      if (!writer || !acceptsPrincipal(config.oidc?.issuer, writer.sponsor))
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
       return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'));
     }
@@ -250,15 +251,7 @@ export function boxGate(
 }
 
 if (import.meta.main) {
-  const {
-    AMP_DEPLOYMENT_DATA_DIRECTORY: directory,
-    AMP_DEPLOYMENT_URL: origin,
-    PMX_OWNER_ID: owner,
-    AMP_OAUTH_CLIENT_ID: clientId,
-    AMP_OAUTH_CLIENT_SECRET: clientSecret,
-    APP_SESSION_SECRET: sessionSecret,
-    PORT,
-  } = process.env;
+  const { AMP_DEPLOYMENT_DATA_DIRECTORY: directory, AMP_DEPLOYMENT_URL: origin, PORT } = process.env;
   if (
     !directory ||
     !isAbsolute(directory) ||
@@ -270,10 +263,7 @@ if (import.meta.main) {
     +PORT > 65535
   )
     throw new Error('Expected Box data directory, HTTPS URL and PORT.');
-  const config =
-    owner && clientId && clientSecret && sessionSecret && sessionSecret.length >= 32
-      ? { origin: new URL(origin).origin, owner, clientId, clientSecret, sessionSecret }
-      : null;
+  const config = ownerConfig(new URL(origin).origin, process.env);
   const writers = writerStore(directory);
   const grants = boardGrants(directory);
   process.env.PMX_CANVAS_DB_PATH = join(directory, '.pmx-canvas', 'canvas.db');

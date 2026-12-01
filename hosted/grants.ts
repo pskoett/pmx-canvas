@@ -128,7 +128,9 @@ if (import.meta.main) {
         console.log(grants.permission(subject, scope.slice('board:'.length)) ?? 'none');
       else throw new Error('Expected grant read|comment|edit, revoke, or check on a board.');
     } else
-      throw new Error('Usage: grants.ts list | grant|revoke|check <Amp subject> canvas|board:<id> [read|comment|edit]');
+      throw new Error(
+        'Usage: grants.ts list | grant|revoke|check <principal-id> canvas|board:<id> [read|comment|edit]',
+      );
   } finally {
     grants.close();
   }

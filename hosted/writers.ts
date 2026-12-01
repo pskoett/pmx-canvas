@@ -13,7 +13,7 @@ export function writerStore(directory: string) {
     issue(name: string, sponsor: string) {
       if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name))
         throw new Error('Use a lowercase writer name (1-63 letters, digits or hyphens).');
-      if (!sponsor.trim()) throw new Error('Expected a named Amp subject.');
+      if (!sponsor.trim()) throw new Error('Expected a sponsor principal ID.');
       const token = randomBytes(32).toString('base64url');
       if (
         !db
@@ -42,7 +42,7 @@ if (import.meta.main) {
   const [action, name, sponsor] = process.argv.slice(2);
   const directory = process.env.AMP_DEPLOYMENT_DATA_DIRECTORY;
   if (!directory || !name || !['issue', 'revoke'].includes(action) || (action === 'issue' && !sponsor))
-    throw new Error('Usage in deployment: writers.ts issue <writer-name> <Amp-subject> | revoke <writer-name>');
+    throw new Error('Usage in deployment: writers.ts issue <writer-name> <principal-id> | revoke <writer-name>');
   const writers = writerStore(directory);
   try {
     if (action === 'issue') console.log(writers.issue(name, sponsor!));

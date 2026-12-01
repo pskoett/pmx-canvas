@@ -36,6 +36,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     async fetch(req): Promise<Response> {
       if (new URL(req.url).pathname === '/oauth2/jwks') return Response.json({ keys: [jwk] });
       const form = await req.formData();
+      expect(new URL(req.url).pathname).toBe('/oauth2/token');
+      expect(form.get('resource')).toBe('https://ampcode.com/api/v2');
+      expect(form.get('client_secret')).toBe(config.clientSecret);
       expect(new Bun.CryptoHasher('sha256').update(String(form.get('code_verifier'))).digest('base64url')).toBe(
         challenge,
       );
@@ -83,7 +86,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     );
     async function login(board?: string) {
       const signin = await request(board ? `/auth/signin?board=${encodeURIComponent(board)}` : '/auth/signin');
-      const params = new URL(signin.headers.get('location')!).searchParams;
+      const authorize = new URL(signin.headers.get('location')!);
+      expect(authorize.pathname).toBe('/oauth2/authorize');
+      const params = authorize.searchParams;
+      expect(params.get('resource')).toBe('https://ampcode.com/api/v2');
       nonce = params.get('nonce')!;
       challenge = params.get('code_challenge')!;
       return request(`/auth/callback?code=fixture&state=${params.get('state')}`, {
