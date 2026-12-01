@@ -440,7 +440,8 @@ test('receipt Unpin refuses a board switch hidden by a held poll, even with the 
     '-e',
     `const { Database } = require('bun:sqlite');
      const db = new Database(process.argv[1]);
-     db.query('INSERT INTO nodes SELECT ?, id, type, pos_x, pos_y, width, height, z_index, collapsed, pinned, data, attribution, content_revision, links_revision FROM nodes WHERE board_id = ? AND id = ?').run(process.argv[2], process.argv[3], process.argv[4]);
+     const fields = 'id, type, pos_x, pos_y, width, height, z_index, collapsed, pinned, data, attribution, content_revision, links_revision';
+     db.query('INSERT INTO nodes (board_id, ' + fields + ') SELECT ?, ' + fields + ' FROM nodes WHERE board_id = ? AND id = ?').run(process.argv[2], process.argv[3], process.argv[4]);
      db.close();`,
     process.env.PMX_PLAYWRIGHT_DB_PATH ?? 'test-results/playwright/canvas.db',
     b.id,
