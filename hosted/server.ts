@@ -114,22 +114,7 @@ export function boxGate(
       const writer = writers.identify(req.headers.get('authorization'));
       if (!writer)
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
-      const board = url.searchParams.get('board');
-      if (!board) return new Response('Board target required', { status: writer.sponsor === config.owner ? 400 : 403 });
-      const view = sharedBoard(writer.sponsor, config.owner, grants, board);
-      if (writer.sponsor !== config.owner) {
-        if (!grants.permission(writer.sponsor, board)) return new Response('Access denied', { status: 403 });
-        return canvasState.withBoardWriter(
-          writer.sponsor,
-          writer.name,
-          () => onBoard(board, () => hostedMcp(req, writer.name, view)),
-          view.mayEdit,
-          view.editFloor,
-        );
-      }
-      return canvasState.withBoardWriter(writer.sponsor, writer.name, () =>
-        onBoard(board, () => hostedMcp(req, writer.name, view, true)),
-      );
+      return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'));
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;

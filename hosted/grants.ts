@@ -67,6 +67,13 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
       for (const { subject, scope } of missing.all()) start(subject, scope, attached);
     });
   return {
+    /** Which tools to advertise, never authorization for a board operation. */
+    discoveryLevel(subject: string): GrantLevel | null {
+      const row = db
+        .query<{ rank: number }, [string]>('SELECT rank FROM grants WHERE subject=? ORDER BY rank DESC LIMIT 1')
+        .get(subject);
+      return row ? (levels[row.rank - 1] ?? null) : null;
+    },
     set(subject: string, scope: Scope, level: GrantLevel) {
       atHead((attached) => {
         start(subject, scope, attached);

@@ -471,7 +471,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(JSON.stringify(resumed.events)).toContain('Second revision');
     expect(await (await request(`/api/canvas/attachments/${attachment.id}/bytes`)).text()).toBe('original upload');
     expect((await request('/mcp', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
-    expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(400);
+    expect((await request('/mcp', { headers: { authorization: `Bearer ${other}` } })).status).toBe(405);
     const deleteUrl = `/api/canvas/node/${nodeId}`;
     expect((await request(deleteUrl, { method: 'DELETE' })).status).toBe(400);
     expect(
@@ -710,6 +710,131 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     rmSync(directory, { recursive: true, force: true });
   }
 }, 30_000);
+
+test('one hosted MCP connection discovers and targets only boards its sponsor can use', async () => {
+  stopCanvasServer();
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-mcp-boards-'));
+  const writers = writerStore(directory),
+    grants = boardGrants(directory);
+  const config = {
+    owner: 'owner',
+    origin: 'https://pmx.example',
+    clientId: 'test',
+    clientSecret: 'fixture',
+    sessionSecret: 'x'.repeat(32),
+  };
+  const clients: Client[] = [];
+  try {
+    const base = startBoxCanvasServer(directory, 0, boxGate(config, writers, grants))!;
+    const create = (name: string) =>
+      canvasState.createJournaledBoard(config.owner, crypto.randomUUID(), name, null, () => {}).id;
+    const a = create('Alpha'),
+      b = create('Beta');
+    const connect = async (token: string, path = '/mcp') => {
+      const client = new Client({ name: 'fixture', version: '1' });
+      clients.push(client);
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(base + path), {
+          requestInit: { headers: { authorization: `Bearer ${token}` } },
+        }),
+      );
+      return client;
+    };
+    const ownerToken = writers.issue('owner-agent', config.owner);
+    const owner = await connect(ownerToken);
+    const call = (client: Client, name: string, args: Record<string, unknown> = {}) =>
+      client.callTool({ name, arguments: args });
+    const list = async (client: Client) => {
+      const result = await call(client, 'canvas_list_boards');
+      expect(result.isError).not.toBe(true);
+      return JSON.parse(mcpText(result.content));
+    };
+    const visible = canvasState.visibleBoardId;
+    const requestId = crypto.randomUUID();
+    await Promise.all(
+      [
+        [a, 'Alpha only'],
+        [b, 'Beta only'],
+      ].map(async ([id, title]) => {
+        expect(
+          (await call(owner, 'canvas_add_node', { expectedBoardId: id, title, content: title, requestId })).isError,
+        ).not.toBe(true);
+      }),
+    );
+    const layouts = await Promise.all(
+      [a, b].map(async (boardId) => mcpText((await call(owner, 'canvas_get_layout', { boardId })).content)),
+    );
+    expect(layouts[0]).toContain('Alpha only');
+    expect(layouts[0]).not.toContain('Beta only');
+    expect(layouts[1]).toContain('Beta only');
+    expect(layouts[1]).not.toContain('Alpha only');
+    expect(canvasState.visibleBoardId).toBe(visible);
+    expect((await call(owner, 'canvas_get_layout')).isError).toBe(true);
+    await expect(owner.readResource({ uri: 'canvas://history' })).rejects.toThrow();
+    expect((await owner.listResourceTemplates()).resourceTemplates.map((t) => t.uriTemplate)).toContain(
+      'canvas://boards/{boardId}/history',
+    );
+    const pinned = await connect(ownerToken, `/mcp?board=${a}`);
+    expect((await call(pinned, 'canvas_get_layout', { boardId: b })).isError).toBe(true);
+    expect(JSON.parse(mcpText((await call(pinned, 'canvas_get_layout')).content))).toEqual(JSON.parse(layouts[0]!));
+    grants.set('guest', 'canvas', 'comment');
+    grants.set('guest', `board:${a}`, 'edit');
+    grants.set('guest', `board:${b}`, 'read');
+    const guest = await connect(writers.issue('guest-agent', 'guest'));
+    const c = create('Private Gamma');
+    expect(await list(owner)).toContainEqual({ id: c, name: 'Private Gamma', permission: 'edit' });
+    expect(await list(guest)).toEqual(
+      expect.arrayContaining([
+        { id: a, name: 'Alpha', permission: 'edit' },
+        { id: b, name: 'Beta', permission: 'comment' },
+        { id: c, name: 'Private Gamma', permission: 'comment' },
+      ]),
+    );
+    const comment = { expectedBoardId: b, body: 'Beta feedback', requestId: crypto.randomUUID() };
+    expect((await call(guest, 'canvas_comment', comment)).isError).not.toBe(true);
+    grants.revoke('guest', 'canvas');
+    const remaining = await list(guest);
+    expect(remaining).toHaveLength(2);
+    expect(remaining).toContainEqual({ id: b, name: 'Beta', permission: 'read' });
+    expect(remaining).toContainEqual({ id: a, name: 'Alpha', permission: 'edit' });
+    expect((await call(guest, 'canvas_comment', comment)).isError).toBe(true);
+    const edit = {
+      operation: 'node.add',
+      requestId: crypto.randomUUID(),
+      args: { type: 'markdown', content: 'Guest contribution' },
+    };
+    expect((await call(guest, 'canvas_edit_board', { ...edit, expectedBoardId: b })).isError).toBe(true);
+    expect((await call(guest, 'canvas_edit_board', { ...edit, expectedBoardId: a })).isError).not.toBe(true);
+    const history = (id: string) => guest.readResource({ uri: `canvas://boards/${id}/history` });
+    expect(JSON.stringify(await history(b))).toContain('comment.add');
+    expect(JSON.stringify(await history(a))).not.toContain('comment.add');
+    await expect(history(c)).rejects.toThrow('Board unavailable');
+    await expect(guest.readResource({ uri: `canvas://boards/${b}/snapshots` })).rejects.toThrow();
+    const layout = await call(guest, 'canvas_get_layout', { boardId: a });
+    expect(mcpText(layout.content)).toContain('Guest contribution');
+    for (const secret of [c, 'Private Gamma']) expect(mcpText(layout.content)).not.toContain(secret);
+    const denied = await call(guest, 'canvas_get_layout', { boardId: c });
+    expect(denied.isError).toBe(true);
+    expect(denied.content).toEqual((await call(guest, 'canvas_get_layout', { boardId: 'nonexistent' })).content);
+    grants.revoke('guest', `board:${a}`);
+    await expect(history(a)).rejects.toThrow('Board unavailable');
+    grants.revoke('guest', `board:${b}`);
+    await expect(guest.listTools()).rejects.toThrow('Board unavailable');
+    writers.revoke('owner-agent');
+    await expect(owner.listTools()).rejects.toThrow('Writer token required');
+  } finally {
+    await Promise.all(clients.map((client) => client.close()));
+    stopCanvasServer();
+    writers.close();
+    grants.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+function mcpText(content: unknown): string {
+  if (!Array.isArray(content) || typeof content[0]?.text !== 'string') throw new Error('Expected MCP text');
+  return content[0].text;
+}
 
 test('Stage C comments keep their retry result while a sponsor and agent can use the same request ID', () => {
   const directory = mkdtempSync(join(tmpdir(), 'pmx-note-retries-'));

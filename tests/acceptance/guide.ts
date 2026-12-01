@@ -1191,6 +1191,7 @@ export const GUIDE: GuideRow[] = [
     id: '33',
     title: 'Personal Box and remote MCP',
     pass: [
+      'One remote MCP connection lists only the sponsor’s accessible boards, targets reads and writes per call, and enforces live board permissions without changing the browser target. Board-pinned connections keep their existing calls.',
       'The owner and granted editors can use the workbench. A separately revocable agent reads pins and requested uploads, and its attributed edits survive reconnect and server restart.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',
       'An owner-sponsored MCP card creation and shared comments commit with actor-scoped retry results. A failed receipt leaves no card; retry after restore preserves subsequent edits.',

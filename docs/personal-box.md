@@ -17,7 +17,13 @@ umask 077
 amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> <sponsoring-Amp-subject> > writer.token
 ```
 
-Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp?board=<board-id>`, sending `Authorization: Bearer <token>` on every request. Copy the `board` value from the open board's URL. The endpoint targets that board even when you navigate elsewhere. The board ID selects a target; it is not a credential or a permission grant. Revoke with the same command using `revoke <writer-name>` instead of `issue`, without the output redirection. Revocation applies to subsequent requests immediately and leaves other writers connected. Reissue only after revoking the old name. Browser sessions cannot authenticate MCP and writer tokens cannot authenticate the workbench, event stream or byte-download URLs.
+Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp`, sending `Authorization: Bearer <token>` on every request. Call `canvas_list_boards` to get the IDs, names and effective permissions of the sponsor's accessible boards. The owner and whole-canvas grant holders see every board. Other sponsors see only their granted boards.
+
+Pass `boardId` to read tools such as `canvas_get_layout`, and `expectedBoardId` to writes such as `canvas_comment` and `canvas_edit_board`. Read resources at `canvas://boards/{boardId}/pinned-context`, `canvas://boards/{boardId}/history`, or, with edit permission, `canvas://boards/{boardId}/snapshots`. Each call checks the sponsor's permission on its target. There is no default board and calls do not change the board open in a browser.
+
+To pin the connection to one board, keep using `<deployment origin>/mcp?board=<board-id>` with the `board` value from its browser URL. Existing calls and short resource URIs such as `canvas://pinned-context` still work there. A board ID selects a target; it is not a credential or a permission grant.
+
+Revoke with the same command using `revoke <writer-name>` instead of `issue`, without the output redirection. Revocation applies to subsequent requests immediately and leaves other writers connected. Reissue only after revoking the old name. Browser sessions cannot authenticate MCP and writer tokens cannot authenticate the workbench, event stream or byte-download URLs.
 
 ## Use and check the pilot
 
@@ -35,7 +41,7 @@ On the Box, Undo, Redo and restoring a named snapshot are new writes checked aga
 
 Each Box tab opens its own board and remembers its camera for that board across reloads. Open a second tab to browse another board without moving the first. Sending someone a board URL does not share it.
 
-Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads `canvas://pinned-context`. Choosing **Ask agent to import** grants only the requesting human's sponsored agents access to the original bytes for that pending import attempt. An existing request without a recorded sponsor must be cancelled and requested again. The agent can list its requested jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
+Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the original, then pin its card. The agent reads that board's pinned-context resource. Choosing **Ask agent to import** grants only the requesting human's sponsored agents access to the original bytes for that pending import attempt. An existing request without a recorded sponsor must be cancelled and requested again. The agent can list its requested jobs, read the card's attachment in chunks, submit extracted Markdown for review or report that extraction was unavailable. The owner reviews and commits the result. The agent can also read the open layout and add or edit a Markdown card. Writes take the expected board ID so navigation does not silently retarget an agent.
 
 Hosted routes are explicitly enabled. Local path reads/writes, local file nodes and watches, command execution, artifact builds, WebView and the full local MCP surface are not exposed. Sponsored editors use `canvas_edit_board` for board commands; structure and geometry writes take the observed board revision. A cross-board edit needs edit access to every board it changes. Deleting a shared card does not disclose private boards that link to it.
 
@@ -59,7 +65,7 @@ Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the 
 
 Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
 
-Everyone who can read the board sees every comment and reply. A comment grant allows posting to the owner or replying, not editing ordinary cards. The owner can open **View board comments** in the board switcher. Board and card pins are personal; a guest agent reading `canvas://pinned-context` gets its sponsor’s brief, not the owner's. Issue a separate writer token naming that guest as sponsor and target a granted board in the MCP URL. Removing a grant removes that agent’s access too.
+Everyone who can read the board sees every comment and reply. A comment grant allows posting to the owner or replying, not editing ordinary cards. The owner can open **View board comments** in the board switcher. Board and card pins are personal; a guest agent reading pinned context gets its sponsor’s brief, not the owner's. Issue a separate writer token naming that guest as sponsor. Removing the last grant covering a board removes that agent’s access to it too.
 
 Comments and private pins live with the board in `canvas.db`. Grants live in `grants.sqlite` beside `writers.sqlite`, not in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
 
