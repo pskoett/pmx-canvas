@@ -55,9 +55,16 @@ const displayFields = {
 } satisfies Record<CanvasNodeState['type'], string[]>;
 
 /** All hosted guest transports consume this projection, never the raw workbench layout or its event ring. */
-export function sharedBoard(subject: string, owner: string, grants: ReturnType<typeof boardGrants>, board: string) {
+export function sharedBoard(
+  subject: string,
+  owner: string,
+  grants: ReturnType<typeof boardGrants>,
+  board: string,
+  taskBound = false,
+) {
   const openedEpoch = subject === owner ? 'owner' : grants.historyWindow(subject, board)?.epoch;
-  const level = (id: string) => (subject === owner ? 'edit' : grants.permission(subject, id));
+  const level = (id: string) =>
+    taskBound && id !== board ? null : subject === owner ? 'edit' : grants.permission(subject, id);
   const mayEdit = (id: string) => level(id) === 'edit';
   const catalog = () =>
     canvasState
@@ -322,7 +329,7 @@ export function sharedBoard(subject: string, owner: string, grants: ReturnType<t
   // Restore hidden references only where their displayed placeholders survive unchanged.
   // Never allow a projected label to silently replace the private source text.
   function editableText(node: CanvasNodeState, next: string) {
-    if (subject === owner || typeof node.data.content !== 'string') return next;
+    if ((subject === owner && !taskBound) || typeof node.data.content !== 'string') return next;
     const bindings = wikiLinksFromData(node.data);
     const originals: string[] = [];
     const before = node.data.content.replace(/\[\[([^\]\n]+)\]\]/g, (raw, ref: string) => {

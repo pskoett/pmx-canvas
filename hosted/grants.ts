@@ -42,10 +42,12 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   CREATE TABLE IF NOT EXISTS history_windows (
     subject TEXT NOT NULL, scope TEXT NOT NULL, epoch TEXT NOT NULL, floor INTEGER NOT NULL,
     PRIMARY KEY(subject,scope)
-  ) STRICT`);
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS grant_epochs(epoch TEXT PRIMARY KEY, openedAt INTEGER NOT NULL) STRICT;
+  INSERT OR IGNORE INTO grant_epochs SELECT DISTINCT epoch,0 FROM history_windows`);
   const put = db.query('INSERT OR IGNORE INTO history_windows VALUES (?,?,?,?)');
-  const get = db.query<{ epoch: string; floor: number }, [string, string]>(
-    'SELECT epoch,floor FROM history_windows WHERE subject=? AND scope=?',
+  const get = db.query<{ epoch: string; floor: number; openedAt: number }, [string, string]>(
+    'SELECT epoch,floor,openedAt FROM history_windows JOIN grant_epochs USING(epoch) WHERE subject=? AND scope=?',
   );
   const start = (subject: string, scope: Scope, attached: boolean) => {
     if (get.get(subject, scope)) return;
@@ -55,6 +57,7 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
       return;
     }
     const epoch = crypto.randomUUID();
+    db.query('INSERT INTO grant_epochs VALUES(?,?)').run(epoch, Date.now());
     // Existing boards start at their committed head. Boards created later begin at zero.
     if (attached && db.query("SELECT 1 FROM canvas.sqlite_schema WHERE name='board_changes'").get()) {
       db.query(`INSERT OR IGNORE INTO history_windows SELECT ?, 'board:'||board_id, ?, MAX(seq)
@@ -87,7 +90,14 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   ) STRICT;
   CREATE TABLE IF NOT EXISTS agent_policy (subject TEXT PRIMARY KEY, enabled INTEGER NOT NULL, version TEXT NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS access_requests (id TEXT PRIMARY KEY,subject TEXT NOT NULL,board TEXT NOT NULL,level TEXT,agents INTEGER NOT NULL,status TEXT NOT NULL) STRICT;
-  CREATE UNIQUE INDEX IF NOT EXISTS one_pending ON access_requests(subject,board) WHERE status='pending'`);
+  CREATE UNIQUE INDEX IF NOT EXISTS one_pending ON access_requests(subject,board) WHERE status='pending';
+  CREATE TABLE IF NOT EXISTS oauth_accounts(id TEXT PRIMARY KEY, provider TEXT NOT NULL, subject TEXT NOT NULL,
+    generation TEXT NOT NULL, UNIQUE(provider,subject,generation)) STRICT;
+  CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY, origin TEXT NOT NULL, label TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS oauth_connections(id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES oauth_accounts(id),
+    client TEXT NOT NULL REFERENCES oauth_clients(id), grantedAt INTEGER NOT NULL, lastUsedAt INTEGER,
+    revokedAt INTEGER, version TEXT NOT NULL, expiresAt INTEGER NOT NULL) STRICT;
+  CREATE INDEX IF NOT EXISTS by_account ON oauth_connections(account)`);
   const anyGrant = (s: string) => !!db.query('SELECT 1 FROM grants WHERE subject=? LIMIT 1').get(s);
   const policy = (s: string) =>
     db
@@ -120,8 +130,72 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     });
   return {
     policy,
-    toggleAgents: db.transaction((s: string, enabled: boolean, previous: string) => {
-      if (!anyGrant(s) || policy(s).version !== previous) return false;
+    oauthAccount(provider: string, subject: string, owner: string) {
+      const p = policy(subject);
+      if (!p.enabled || (subject !== owner && !anyGrant(subject))) return null;
+      db.query('INSERT OR IGNORE INTO oauth_accounts VALUES(?,?,?,?)').run(
+        crypto.randomUUID(),
+        provider,
+        subject,
+        p.version,
+      );
+      return db
+        .query<{ id: string }, [string, string, string]>(
+          'SELECT id FROM oauth_accounts WHERE provider=? AND subject=? AND generation=?',
+        )
+        .get(provider, subject, p.version)!.id;
+    },
+    connections(provider: string, me: string, owner: string) {
+      return db
+        .query<
+          {
+            id: string;
+            subject: string;
+            generation: string;
+            clientLabel: string;
+            clientOrigin: string;
+            grantedAt: number;
+            lastUsedAt: number | null;
+            revokedAt: number | null;
+            expiresAt: number;
+            version: string;
+          },
+          [string, string, string, string]
+        >(`SELECT c.id,a.subject,a.generation,k.label AS clientLabel,k.origin AS clientOrigin,c.grantedAt,c.lastUsedAt,c.revokedAt,c.expiresAt,c.version
+        FROM oauth_connections c JOIN oauth_accounts a ON a.id=c.account JOIN oauth_clients k ON k.id=c.client
+        WHERE a.provider=? AND (?=? OR a.subject=?) ORDER BY c.grantedAt DESC`)
+        .all(provider, me, owner, me)
+        .map(({ subject, generation, revokedAt, expiresAt, ...row }) => ({
+          ...row,
+          subjectLabel: subject,
+          mine: subject === me,
+          state:
+            revokedAt !== null || policy(subject).version !== generation
+              ? 'revoked'
+              : expiresAt <= Date.now()
+                ? 'expired'
+                : 'active',
+          canDisconnect: revokedAt === null && expiresAt > Date.now() && policy(subject).version === generation,
+        }));
+    },
+    disconnect(provider: string, me: string, owner: string, id: string, version: string) {
+      return !!db
+        .query(`UPDATE oauth_connections SET revokedAt=?,version=? WHERE id=? AND version=? AND revokedAt IS NULL AND account IN
+        (SELECT id FROM oauth_accounts WHERE provider=? AND (?=? OR subject=?))`)
+        .run(Date.now(), crypto.randomUUID(), id, version, provider, me, owner, me).changes;
+    },
+    connection(id: string, provider: string, owner: string) {
+      const row = db
+        .query<{ subject: string; generation: string; client: string }, [string, string]>(
+          `SELECT a.subject,a.generation,c.client FROM oauth_connections c JOIN oauth_accounts a ON c.account=a.id WHERE c.id=? AND a.provider=? AND c.revokedAt IS NULL AND c.expiresAt>unixepoch('subsec')*1000`,
+        )
+        .get(id, provider);
+      if (!row || (row.subject !== owner && !anyGrant(row.subject))) return null;
+      const p = policy(row.subject);
+      return p.enabled && p.version === row.generation ? row : null;
+    },
+    toggleAgents: db.transaction((s: string, enabled: boolean, previous: string, owner?: string) => {
+      if ((s !== owner && !anyGrant(s)) || policy(s).version !== previous) return false;
       setPolicy(s, enabled);
       return true;
     }).immediate,

@@ -29,7 +29,7 @@ export function agentConnect(
   }
   const generation = (sponsor: string) => {
     const policy = grants.policy(sponsor);
-    return sponsor === config.owner || (policy.enabled && grants.discoveryLevel(sponsor)) ? policy.version : null;
+    return policy.enabled && (sponsor === config.owner || grants.discoveryLevel(sponsor)) ? policy.version : null;
   };
   const json = (value: unknown, status = 200) => Response.json(value, { headers, status });
   const denied = () => json({ error: 'Connection unavailable. Start again from Access.' }, 403);

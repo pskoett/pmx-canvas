@@ -1,10 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { BarHint } from './BarHint';
 import { IconSteer, IconClose } from '../icons';
 import { nodes, toggleContextPin } from '../state/canvas-store';
 import { activeContextPinnedNodeIds } from '../state/knowledge-store';
 import { steerableAgents } from '../state/presence-store';
 import { sendSteering } from '../state/session-store';
+import { requestOk } from '../state/intent-bridge';
 import { modChord } from '../utils/platform';
 import { ChoiceMenu } from './ChoiceMenu';
 import { agentSessionsEnabled } from '../state/workspace-settings';
@@ -29,6 +30,8 @@ export function CommandBar() {
   const enabled = agentSessionsEnabled.value || box;
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState('');
+  const attempt = useRef<{ target: string; message: string; requestId: string }>();
   // Addressed steering: the picker lists the CONNECTED agents (live presences,
   // sessions first) and shows only when there is a real choice. A picked agent
   // that detaches or expires falls back to "All agents" — presence is the
@@ -39,16 +42,14 @@ export function CommandBar() {
   // real information: two or more rows. A LONE steerable agent needs no
   // dropdown — steers auto-address it (the placeholder names it), which also
   // keeps stale broadcasts from leaking to agents that join later.
-  const showPicker = agents.length >= 2;
+  const showPicker = agents.length >= 2 || (box && !!draft && !agents.some((a) => a.value === target));
   const soloTarget = !showPicker && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
   // A picked agent that loses its inbox (or leaves) falls back to All —
   // steers must never keep targeting a roster row that cannot receive.
   const effective = showPicker
     ? target
       ? (agents.find((agent) => agent.value === target && agent.steerable) ?? null)
-      : box
-        ? (agents[0] ?? null)
-        : null
+      : null
     : soloTarget;
   const effectiveTarget = effective?.value ?? null;
 
@@ -56,7 +57,19 @@ export function CommandBar() {
     const message = draft.trim();
     if (!enabled || !message || sending || (box && !effectiveTarget)) return;
     setSending(true);
-    const ok = await sendSteering(message, effectiveTarget);
+    let ok: boolean;
+    if (effectiveTarget && box && document.documentElement.hasAttribute('data-task-sessions')) {
+      if (attempt.current?.target !== effectiveTarget || attempt.current.message !== message)
+        attempt.current = { target: effectiveTarget, message, requestId: crypto.randomUUID() };
+      const result = await requestOk('sendSteering', `/agent/sessions/${encodeURIComponent(effectiveTarget)}/steer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, requestId: attempt.current.requestId }),
+      });
+      ok = result.ok;
+      setStatus(ok ? 'Queued for next turn.' : 'Not queued. Check your connection and try again.');
+      if (ok) attempt.current = undefined;
+    } else ok = await sendSteering(message, effectiveTarget);
     setSending(false);
     if (ok) setDraft('');
   };
@@ -133,7 +146,10 @@ export function CommandBar() {
           placeholder={`Steer ${effective?.label ?? 'the agent'}, or ${modChord('K')} to search the board…`}
           aria-label="Steer the agent"
           disabled={sending}
-          onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+          onInput={(e) => {
+            if (box && !draft) setTarget(effectiveTarget);
+            setDraft((e.target as HTMLInputElement).value);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -144,12 +160,17 @@ export function CommandBar() {
         <button
           type="button"
           class="command-bar-send"
-          disabled={sending || !draft.trim()}
+          disabled={sending || !draft.trim() || (box && !effectiveTarget)}
           onClick={() => void submit()}
         >
           {sending ? 'Sending…' : 'Send'}
         </button>
       </div>
+      {status && (
+        <span class="command-bar-chips-note" role="status">
+          {status}
+        </span>
+      )}
     </div>
   );
 }

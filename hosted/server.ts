@@ -22,6 +22,9 @@ import { sharedBoard } from './shared-board.js';
 import { editorHttp } from './editor.js';
 import { sharedHttp, sharedShell, viewerScript } from './shared-http.js';
 import { writerStore } from './writers.js';
+import { oauthGateway } from './oauth-gateway.js';
+import { boardSessions } from './board-sessions.js';
+import { sessionMcp } from './session-mcp.js';
 
 const readRoutes = new Set([
   '/',
@@ -95,8 +98,11 @@ export function boxGate(
   writers: ReturnType<typeof writerStore>,
   grants: ReturnType<typeof boardGrants>,
   issuer?: string,
+  directory?: string,
 ) {
   const provider = JSON.stringify([config?.oidc?.issuer ?? 'Amp', config?.clientId]);
+  const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
+  const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
   const auth =
     config &&
     boxAuth(config, (subject, board) => grants.permission(subject, board) !== null, issuer, {
@@ -107,7 +113,11 @@ export function boxGate(
           subject,
           (scope) => scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope),
         ),
-      hasAccess: (subject) => !!grants.discoveryLevel(subject) || writers.list().some((w) => w.sponsor === subject),
+      hasAccess: (subject) =>
+        !!grants.discoveryLevel(subject) ||
+        (oauth
+          ? grants.connections(provider, subject, config.owner).length > 0
+          : writers.list().some((w) => w.sponsor === subject)),
     });
   const connect = config && agentConnect(config, grants, writers);
   const launches =
@@ -122,7 +132,7 @@ export function boxGate(
     const url = new URL(req.url),
       path = url.pathname;
     if (path === '/health' && req.method === 'GET') {
-      const { ok } = canvasState.persistenceHealth;
+      const ok = canvasState.persistenceHealth.ok && (!oauth || (await oauth.ready()));
       return Response.json(
         { ok, configured: !!auth },
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
@@ -131,6 +141,71 @@ export function boxGate(
     if (!auth || !config || !connect) return new Response('Owner sign-in is not configured.', { status: 503 });
     const origin = req.headers.get('origin');
     if (origin && origin !== config.origin) return new Response('Origin refused', { status: 403 });
+    if (oauth && sessions) {
+      // A board link is a locator, not a bearer credential. A non-browser following it
+      // can discover the Box's MCP endpoint without learning whether the board exists.
+      if (
+        req.method === 'GET' &&
+        path === '/' &&
+        url.searchParams.has('board') &&
+        !req.headers.get('accept')?.includes('text/html') &&
+        !req.headers.has('cookie')
+      ) {
+        return Response.json(
+          {
+            mcp: `${config.origin}/mcp`,
+            auth: 'oauth',
+            boardId: url.searchParams.get('board'),
+            next: 'Connect your personal MCP client, then call canvas_get_layout with boardId.',
+          },
+          { headers: { Vary: 'Accept, Cookie', 'Cache-Control': 'no-store' } },
+        );
+      }
+      const response = await oauth.route(req, auth);
+      if (response) return response;
+      if (path === '/mcp') {
+        if (url.search) return new Response('Pass boardId to the MCP tool.', { status: 400 });
+        const connection = await oauth.identify(req);
+        if (connection instanceof Response) return connection;
+        try {
+          return await sessionMcp(req, sessions, connection);
+        } catch (error) {
+          if (error instanceof OperationError) return Response.json({ error: error.message }, { status: error.status });
+          throw error;
+        }
+      }
+      if (path.startsWith('/agent/') || path === '/api/canvas/ax/steer') {
+        const action = /^\/agent\/sessions\/([\w-]+)\/(steer|end)$/.exec(path);
+        if (!action && path !== '/agent/sessions') return new Response(null, { status: 404 });
+        if (req.headers.has('authorization') || (req.method === 'POST' && origin !== config.origin))
+          return new Response('Same-origin browser required', { status: 403 });
+        const principal = await auth(req);
+        if (principal instanceof Response) return principal;
+        const json = (value: unknown, status = 200) =>
+          Response.json(value, { status, headers: { 'cache-control': 'private, no-store' } });
+        try {
+          if (!action && req.method === 'GET')
+            return json({ sessions: sessions.list(principal, url.searchParams.get('board') ?? '') });
+          if (req.method !== 'POST') return new Response(null, { status: 405 });
+          if (req.headers.get('content-type')?.split(';')[0] !== 'application/json')
+            return json({ error: 'Expected JSON.' }, 415);
+          const body = await req.json().catch(() => null);
+          return sessions.admit(() =>
+            !action
+              ? json(sessions.start(principal, body), 201)
+              : json(
+                  action[2] === 'steer'
+                    ? sessions.steer(action[1]!, principal, body)
+                    : sessions.end(action[1]!, principal),
+                ),
+          );
+        } catch (error) {
+          if (error instanceof OperationError) return json({ error: error.message }, error.status);
+          if (error instanceof z.ZodError) return json({ error: 'Invalid board task.' }, 400);
+          throw error;
+        }
+      }
+    }
     const onBoard = async (id: string | null, run: () => Promise<Response>) => {
       if (!id) return new Response('Board target required', { status: 400 });
       try {
@@ -233,6 +308,10 @@ export function boxGate(
         throw error;
       }
     }
+    if (sessions && req.method === 'GET' && path === '/sessions.js')
+      return new Response(bundleAccess('session-ui.tsx'), {
+        headers: { 'Content-Type': 'application/javascript', 'X-Content-Type-Options': 'nosniff' },
+      });
     if (req.method === 'GET' && (path === '/access.js' || path === '/access.css'))
       return new Response(path === '/access.js' ? bundleAccess() : accessCss, {
         headers: {
@@ -243,7 +322,7 @@ export function boxGate(
     if (['/owner/access', '/access'].includes(path)) {
       if ((path === '/owner/access' && principal !== config.owner) || req.headers.has('authorization'))
         return new Response('Browser access required', { status: 403 });
-      return ownerAccess(req, config, grants, writers, principal, connect, provider);
+      return ownerAccess(req, config, grants, writers, principal, connect, provider, !!oauth);
     }
     if (
       path === '/' &&
@@ -259,10 +338,29 @@ export function boxGate(
         .on('html', {
           element(el) {
             if (principal === config.owner) el.setAttribute('data-box-owner', '');
+            if (sessions) {
+              el.setAttribute('data-task-sessions', '');
+              el.setAttribute('data-personal-box', '');
+            }
+          },
+        })
+        .on('#launch-controls', {
+          element(el) {
+            if (sessions) el.remove();
+          },
+        })
+        .on('header .share-trigger', {
+          element(el) {
+            if (sessions)
+              el.before(
+                `<span data-task-panel data-board="${Bun.escapeHTML(el.getAttribute('data-board') ?? '')}"></span>`,
+                { html: true },
+              );
           },
         })
         .on('head', {
           element(el) {
+            if (sessions) el.append('<script defer src="/sessions.js"></script>', { html: true });
             el.append('<link rel="stylesheet" href="/access.css"><script defer src="/access.js"></script>', {
               html: true,
             });
@@ -442,14 +540,27 @@ if (import.meta.main) {
     +PORT > 65535
   )
     throw new Error('Expected Box data directory, HTTPS URL and PORT.');
-  startHosted(directory, +PORT, ownerConfig(new URL(origin).origin, process.env));
+  startHosted(directory, +PORT, ownerConfig(new URL(origin).origin, process.env), undefined, true);
 }
 
-export function startHosted(directory: string, port: number, config: OwnerConfig | null, host?: string) {
+export function startHosted(
+  directory: string,
+  port: number,
+  config: OwnerConfig | null,
+  host?: string,
+  withIssuer = false,
+) {
   const writers = writerStore(directory);
   const grants = boardGrants(directory);
   process.env.PMX_CANVAS_DB_PATH = join(directory, '.pmx-canvas', 'canvas.db');
-  if (!startBoxCanvasServer(directory, port, boxGate(config, writers, grants), host))
+  if (
+    !startBoxCanvasServer(
+      directory,
+      port,
+      boxGate(config, writers, grants, undefined, withIssuer ? directory : undefined),
+      host,
+    )
+  )
     throw new Error('Could not start hosted canvas.');
   if (!canvasState.databasePath) throw new Error('Hosted workspace requires a writable canvas database.');
   const stop = () => {

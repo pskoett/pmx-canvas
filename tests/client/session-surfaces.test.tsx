@@ -12,6 +12,7 @@ import {
   viewport,
 } from '../../src/client/state/canvas-store.ts';
 import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/presence-store.ts';
+import { myBoxAgents } from '../../src/client/state/box-agents.ts';
 import { activeBoardId, boardList } from '../../src/client/state/boards-store.ts';
 import {
   activityLens,
@@ -312,6 +313,39 @@ describe('command bar', () => {
     );
     expect(getByRole('button', { name: 'Steer which agent' }).textContent).toBe('All agents');
     expect((getByLabelText('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer the agent');
+  });
+
+  test('a Box draft cannot follow a different session when its target leaves', () => {
+    document.documentElement.setAttribute('data-personal-box', '');
+    try {
+      const first = {
+        value: 'first',
+        label: 'Claude Code · first',
+        attached: true,
+        steerable: true,
+        pendingSteers: 0,
+        polling: false,
+      };
+      myBoxAgents.value = [first];
+      const { getByRole, getByLabelText } = render(<CommandBar />);
+      fireEvent.input(getByLabelText('Steer the agent'), { target: { value: 'Private instruction' } });
+      const second = { ...first, value: 'second', label: 'Claude Code · second' };
+      act(() => {
+        myBoxAgents.value = [second, first];
+      });
+      const picker = getByRole('button', { name: 'Steer which agent' });
+      expect(picker.textContent).toBe(first.label);
+      act(() => {
+        myBoxAgents.value = [second];
+      });
+      expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(true);
+      fireEvent.click(picker);
+      fireEvent.click(getByRole('menuitemradio', { name: second.label }));
+      expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
+    } finally {
+      document.documentElement.removeAttribute('data-personal-box');
+      myBoxAgents.value = [];
+    }
   });
 
   test('a lone steerable agent needs no picker — steers auto-address it by name', () => {

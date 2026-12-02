@@ -4,6 +4,16 @@ One owner, one Bun process and one SQLite workspace. This edition starts empty. 
 
 **Agent access in this pilot.** The instructions below describe today's interim paths: manual bearer writer tokens, one-time claim codes and device-pairing token files. The [planned hosted OAuth MCP connection](product-vision-2026-09.md#start-an-agent-from-the-board) will replace all three for board-started agents and direct MCP clients. Each person will authorize their own client. The Box will enforce that person's current board and workspace grants, role and agent switch on every call. The owner will manage grants, switch agent access on or off per person, and revoke individual OAuth connections in **Settings → Access**.
 
+### Connect from a shared board link (OAuth runtime, not deployed)
+
+Open the shared link and sign in with the account that received access. Choose **Connect your agent** in the top bar. Choose **Connect in Amp** and send the setup prompt, or choose **Claude Code**, copy the setup command, and authenticate from `/mcp`. Return to the board after consent. If agents are disabled, request agent access there without changing your board role. No sender credentials or separate setup link are needed.
+
+You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
+
+To send a private task, select cards, choose **Start agent** and enter the instruction. Open the Amp handoff in your account or copy it to Claude Code. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
+
+Reading or editing a named card marks it on the board, whether the agent arrived directly or through a handoff. Board collaborators see activity and receipts, not private instructions or steering. The person using the agent can steer it from the board composer. **Queued for next turn** does not wake an idle client. Ending the activity closes that session, not the reusable OAuth connection. Disconnect the client in Settings → Access to stop future calls.
+
 ## Set up the deployment
 
 Deploy only to a **personal Box**. Check the owner namespace with `amp boxes show <namespace>/<box>` before deploying. On a workspace Box, members can run live threads against the machine and read operator data directly; the workbench login does not protect that access.

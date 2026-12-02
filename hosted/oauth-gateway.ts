@@ -1,0 +1,114 @@
+import { join } from 'node:path';
+import type { boardGrants } from './grants.js';
+import type { OwnerConfig } from './oidc.js';
+import { pilotPage } from './oauth-pilot/page.js';
+
+export function oauthGateway(
+  directory: string,
+  config: OwnerConfig,
+  grants: ReturnType<typeof boardGrants>,
+  provider: string,
+) {
+  const { origin } = config,
+    resource = `${origin}/mcp`,
+    metadata = `${origin}/.well-known/oauth-protected-resource/mcp`;
+  const forward = (path: string, init: RequestInit) =>
+    fetch(`http://localhost${path}`, {
+      ...init,
+      unix: join(directory, 'oauth-pilot.sock'),
+      redirect: 'manual',
+      decompress: false,
+    });
+  const denied = () =>
+    new Response('MCP authorization required.', {
+      status: 401,
+      headers: {
+        'cache-control': 'no-store',
+        'www-authenticate': `Bearer resource_metadata="${metadata}", scope="canvas:session"`,
+      },
+    });
+  return {
+    async ready() {
+      try {
+        const res = await forward('/internal/ready', { signal: AbortSignal.timeout(1000) });
+        return res.status === 204;
+      } catch {
+        return false;
+      }
+    },
+    async identify(req: Request) {
+      const authorization = req.headers.get('authorization');
+      if (!authorization) return denied();
+      const res = await forward('/internal/check', { headers: { authorization } });
+      if (!res.ok) return denied();
+      const id = await res.text();
+      return grants.connection(id, provider, config.owner) ? id : denied();
+    },
+    async route(req: Request, auth: (req: Request) => Promise<string | Response>) {
+      const url = new URL(req.url),
+        path = url.pathname;
+      if (req.method === 'GET' && path === '/.well-known/oauth-protected-resource/mcp')
+        return Response.json({
+          resource,
+          authorization_servers: [origin],
+          scopes_supported: ['canvas:session'],
+          bearer_methods_supported: ['header'],
+        });
+      const authorize = path === '/oauth/authorize',
+        token = path === '/oauth/token',
+        interaction = /^\/oauth\/interaction\/[\w-]+$/.test(path),
+        resume = /^\/oauth\/authorize\/[\w-]+$/.test(path),
+        confirm = path === '/session/end/confirm';
+      if (
+        !(
+          req.method === 'GET' &&
+          (authorize ||
+            interaction ||
+            resume ||
+            ['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration', '/oauth/jwks'].includes(
+              path,
+            ))
+        ) &&
+        !(req.method === 'POST' && (token || interaction || confirm || path === '/oauth/revoke'))
+      )
+        return null;
+      const headers = new Headers({ 'x-forwarded-proto': 'https', 'x-forwarded-host': new URL(origin).host });
+      if (authorize || interaction || resume || confirm) {
+        const who = await auth(req);
+        if (who instanceof Response) {
+          const page = pilotPage(
+            'Sign in to PMX Canvas',
+            'Sign in in a new tab, then return here and reload to connect your client.',
+            '<a class="primary" href="/auth/signin" target="_blank" rel="noreferrer">Sign in</a>',
+          );
+          return new Response(page.html, { headers: page.headers });
+        }
+        const account = grants.oauthAccount(provider, who, config.owner);
+        if (!account) {
+          const page = pilotPage('Agent access is off', 'Ask the Box owner to allow agents for your account.');
+          return new Response(page.html, { status: 403, headers: page.headers });
+        }
+        headers.set('x-pilot-account', account);
+        if (!authorize)
+          headers.set(
+            'cookie',
+            (req.headers.get('cookie') ?? '')
+              .split(';')
+              .filter((c) => !c.trim().startsWith('__Host-pmx-'))
+              .join(';'),
+          );
+      }
+      for (const key of ['origin', 'content-type']) {
+        const value = req.headers.get(key);
+        if (value) headers.set(key, value);
+      }
+      const body = req.method === 'POST' ? await req.text() : undefined;
+      if (authorize || token) {
+        const params = authorize ? url.searchParams : new URLSearchParams(body);
+        if (params.getAll('resource').length !== 1 || params.get('resource') !== resource)
+          return Response.json({ error: 'invalid_target' }, { status: 400 });
+      }
+      return forward(path + url.search, { method: req.method, headers, body });
+    },
+  };
+}

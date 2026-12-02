@@ -1249,7 +1249,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Selected cards and a task start an Amp agent from the selection bar or command palette, always on the Amp account of the person who starts it.',
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
-      'On a Box, starting opens ampcode.com with the task prefilled. Its single-use claim yields a token sponsored by the starter, so a viewer’s agent can only read and losing the grant stops it. The board lists who started each agent; the owner’s account is never used for a guest.',
+      'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
       'On a Box, only an agent’s starter can steer it, from the workbench composer or the shared view; broadcasts and steers to another person’s agent are refused, and the agent receives addressed steering through canvas_steering.',
     ],
     touches: [
@@ -1260,13 +1260,17 @@ export const GUIDE: GuideRow[] = [
       'src/client/canvas/CommandPalette.tsx',
       'src/cli/commands/pump.ts',
       'hosted/agent-launch.ts',
+      'hosted/board-sessions.ts',
+      'hosted/oauth-gateway.ts',
+      'hosted/session-mcp.ts',
+      'hosted/session-ui.tsx',
       'hosted/server.ts',
       'hosted/shared-view.js.txt',
       'hosted/mcp.ts',
       'src/client/canvas/CommandBar.tsx',
     ],
     e2e: [],
-    unit: ['tests/unit/hosted-agent-launch.test.ts'],
+    unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth-pilot/runtime.test.ts'],
     ownerChecks: [
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',
       'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',

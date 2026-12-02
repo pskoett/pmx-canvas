@@ -15,6 +15,17 @@ export interface BoxAgent {
 export const myBoxAgents = signal<BoxAgent[]>([]);
 
 export function watchMyBoxAgents(): () => void {
+  if (document.documentElement.hasAttribute('data-task-sessions')) {
+    const roster = (event: Event) => {
+      const { board, agents } = (event as CustomEvent<{ board: string; agents: BoxAgent[] }>).detail;
+      myBoxAgents.value = board === boxBoard() ? agents : [];
+    };
+    window.addEventListener('pmx-personal-agents', roster);
+    return () => {
+      window.removeEventListener('pmx-personal-agents', roster);
+      myBoxAgents.value = [];
+    };
+  }
   let stopped = false;
   const load = async () => {
     const board = boxBoard();

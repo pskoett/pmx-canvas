@@ -15,6 +15,7 @@ import {
   fitAll,
   hasInitialServerLayout,
   nodes,
+  selectedNodeIds,
   sessionId,
   traceEnabled,
   viewport,
@@ -339,6 +340,14 @@ function GateBadge() {
  */
 function StartSessionButton() {
   const [busy, setBusy] = useState(false);
+  if (document.documentElement.hasAttribute('data-task-sessions'))
+    return (
+      <span
+        data-task-panel=""
+        data-board={browsingMemory.value ? '' : (activeBoardId.value ?? '')}
+        data-selection={JSON.stringify([...selectedNodeIds.value])}
+      />
+    );
   if (!agentSessionsEnabled.value || activeSession.value) return null;
   return (
     <BarHint

@@ -1,0 +1,309 @@
+import { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { canvasState } from '../src/server/canvas-state.js';
+import { OperationError } from '../src/server/operations/types.js';
+import type { boardGrants } from './grants.js';
+import { sharedBoard } from './shared-board.js';
+
+const roles = ['read', 'comment', 'edit'] as const;
+type Role = (typeof roles)[number];
+const start = z.strictObject({
+  boardId: z.string().min(1),
+  provider: z.enum(['Amp', 'Claude Code']),
+  requestId: z.uuid(),
+  instruction: z.string().trim().min(1).max(4000),
+  selectedNodeIds: z.array(z.string().min(1)).max(100),
+  connectionId: z.string().min(1),
+});
+type Session = {
+  id: string;
+  board: string;
+  subject: string;
+  provider: 'Amp' | 'Claude Code';
+  epoch: string;
+  generation: string;
+  instruction: string;
+  selection: string;
+  connection: string | null;
+  state: 'waiting' | 'connected' | 'ended' | 'revoked' | 'expired';
+  created: number;
+  seen: number | null;
+  request: string;
+  body: string;
+};
+const deny = (): never => {
+  throw new OperationError('Session unavailable.', 403);
+};
+export function boardSessions(
+  directory: string,
+  grants: ReturnType<typeof boardGrants>,
+  owner: string,
+  namespace: string,
+  origin: string,
+) {
+  const db = new Database(join(directory, 'grants.sqlite'));
+  db.exec(`CREATE TABLE IF NOT EXISTS board_sessions(id TEXT PRIMARY KEY,board TEXT NOT NULL,subject TEXT NOT NULL,provider TEXT NOT NULL,epoch TEXT NOT NULL,generation TEXT NOT NULL,instruction TEXT NOT NULL,selection TEXT NOT NULL,connection TEXT,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER,request TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(subject,request)) STRICT;
+    CREATE TABLE IF NOT EXISTS session_inbox(id TEXT PRIMARY KEY,session TEXT NOT NULL,request TEXT NOT NULL,message TEXT NOT NULL,lease INTEGER,acked INTEGER,UNIQUE(session,request)) STRICT;
+    CREATE TABLE IF NOT EXISTS session_touches(session TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(session,node,kind)) STRICT;
+    CREATE INDEX IF NOT EXISTS sessions_board ON board_sessions(board,created);`);
+  const since = Date.now();
+  const role = (s: string, b: string): Role | null => (s === owner ? 'edit' : grants.permission(s, b));
+  const epoch = (s: string, b: string) => (s === owner ? 'owner' : grants.historyWindow(s, b)?.epoch);
+  const row = (id: string) => db.query<Session, [string]>('SELECT * FROM board_sessions WHERE id=?').get(id) ?? deny();
+  const connected = (id: string) => grants.connection(id, namespace, owner) ?? deny();
+  function refresh(s: Session) {
+    if (s.state !== 'waiting' && s.state !== 'connected') return s;
+    const p = grants.policy(s.subject);
+    if (
+      !p.enabled ||
+      p.version !== s.generation ||
+      !role(s.subject, s.board) ||
+      epoch(s.subject, s.board) !== s.epoch ||
+      (s.connection && !grants.connection(s.connection, namespace, owner))
+    )
+      s.state = 'revoked';
+    else if (Date.now() - (s.seen ?? s.created) > (s.state === 'waiting' ? 900000 : 86400000)) s.state = 'expired';
+    if (s.state === 'revoked' || s.state === 'expired')
+      db.query('UPDATE board_sessions SET state=? WHERE id=?').run(s.state, s.id);
+    return s;
+  }
+  function access(id: string, connection: string, join = false) {
+    const c = connected(connection),
+      s = refresh(row(id));
+    if (
+      s.subject !== c.subject ||
+      s.connection !== connection ||
+      (s.provider === 'Claude Code') !== (c.client === 'claude-code' || c.client.startsWith('https://claude.ai/')) ||
+      !(s.state === 'connected' || (join && s.state === 'waiting'))
+    )
+      deny();
+    if (join && s.state === 'waiting') db.query("UPDATE board_sessions SET state='connected' WHERE id=?").run(s.id);
+    const effective = role(s.subject, s.board)!;
+    return { s, effective, view: sharedBoard(s.subject, owner, grants, s.board, true) };
+  }
+  function contact(id: string) {
+    db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), id);
+  }
+  function activity(s: Session, kind: 'read' | 'edit' | 'comment' | 'delete', node = '') {
+    const stamp = Date.now();
+    db.query('INSERT OR REPLACE INTO session_touches VALUES(?,?,?,?)').run(s.id, node, kind, stamp);
+  }
+  function project(s: Session, subject: string, titles: Map<string, string>) {
+    refresh(s);
+    const mine = s.subject === subject,
+      live = s.state === 'connected',
+      touches = db
+        .query<{ node: string; kind: string; stamp: number }, [string]>(
+          'SELECT node,kind,stamp FROM session_touches WHERE session=? ORDER BY stamp DESC',
+        )
+        .all(s.id);
+    const last = touches[0],
+      active = live && last && last.stamp >= since && Date.now() - last.stamp < 15000;
+    return {
+      sessionId: s.id,
+      boardId: s.board,
+      provider: s.provider,
+      starterLabel: mine
+        ? 'you'
+        : s.subject === owner
+          ? 'the owner'
+          : `Member ${createHash('sha256')
+              .update(s.board + s.subject)
+              .digest('hex')
+              .slice(0, 6)}`,
+      mine,
+      state: live && (!s.seen || s.seen < since || Date.now() - s.seen > 60000) ? 'idle' : s.state,
+      lastSeenAt: s.seen,
+      activity: active ? last.kind : null,
+      focusNodeId: active && titles.has(last.node) ? last.node : null,
+      focusTitle: active ? (titles.get(last.node) ?? null) : null,
+      visibleTouches: touches.map(({ node, kind }, index) => ({
+        node: titles.has(node) ? node : `touch-${index}`,
+        kind,
+        title: node ? (titles.get(node) ?? 'Removed card') : 'Board',
+      })),
+      canSteer: mine && live,
+      canEnd: mine && (live || s.state === 'waiting'),
+      deliveryMode: 'cooperative',
+      ...(mine
+        ? {
+            instruction: s.instruction,
+            steering: db
+              .query<{ queued: number; received: number }, [string]>(
+                'SELECT count(*) FILTER(WHERE acked IS NULL) AS queued,count(acked) AS received FROM session_inbox WHERE session=?',
+              )
+              .get(s.id),
+          }
+        : {}),
+    };
+  }
+  return {
+    boards(connection: string) {
+      const c = connected(connection);
+      return canvasState.listBoards().flatMap(({ id, name }) => {
+        const permission = role(c.subject, id);
+        return permission ? [{ id, name, permission }] : [];
+      });
+    },
+    direct(board: string, connection: string, create: boolean) {
+      const c = connected(connection),
+        permission = role(c.subject, board),
+        window = epoch(c.subject, board);
+      if (!permission || !window || !canvasState.readBoard(board)) return deny();
+      const prior = db
+        .query<Session, [string, string, string]>(
+          "SELECT * FROM board_sessions WHERE board=? AND connection=? AND epoch=? AND state='connected' AND body='' ORDER BY created DESC LIMIT 1",
+        )
+        .get(board, connection, window);
+      if (prior && refresh(prior).state === 'connected') return prior.id;
+      if (!create) return null;
+      const id = crypto.randomUUID(),
+        now = Date.now();
+      db.query("INSERT INTO board_sessions VALUES(?,?,?,?,?,?,'','[]',?,'connected',?,?,?,'')").run(
+        id,
+        board,
+        c.subject,
+        c.client === 'claude-code' || c.client.startsWith('https://claude.ai/') ? 'Claude Code' : 'Amp',
+        window,
+        c.generation,
+        connection,
+        now,
+        now,
+        id,
+      );
+      return id;
+    },
+    access,
+    contact,
+    activity,
+    connected,
+    admit: <T>(run: () => T) => db.transaction(run).immediate(),
+    join(id: string, c: string) {
+      const { s, effective, view } = access(id, c, true);
+      contact(id);
+      const ids = z.array(z.string()).parse(JSON.parse(s.selection));
+      const nodes = view.snapshot().board.nodes;
+      return {
+        sessionId: id,
+        boardId: s.board,
+        role: effective,
+        instruction: s.instruction,
+        selected: ids.map((id) => {
+          const node = nodes.find((n) => n.id === id);
+          if (node) activity(s, 'read', id);
+          return node ?? { id, unavailable: true };
+        }),
+      };
+    },
+    end(id: string, subject: string) {
+      const s = refresh(row(id));
+      if (subject !== s.subject || !role(subject, s.board)) deny();
+      if (s.state === 'waiting' || s.state === 'connected')
+        db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
+      return { ok: true };
+    },
+    inbox(id: string, c: string, mark?: string) {
+      access(id, c);
+      const now = Date.now();
+      if (mark) {
+        if (
+          !db
+            .query('UPDATE session_inbox SET acked=coalesce(acked,?) WHERE session=? AND id=? AND lease IS NOT NULL')
+            .run(now, id, mark).changes
+        )
+          deny();
+        return { acknowledged: true };
+      }
+      const pending = db
+        .query<{ id: string; message: string }, [string, number]>(
+          'SELECT id,message FROM session_inbox WHERE session=? AND acked IS NULL AND (lease IS NULL OR lease<?) ORDER BY rowid LIMIT 50',
+        )
+        .all(id, now);
+      for (const p of pending) db.query('UPDATE session_inbox SET lease=? WHERE id=?').run(now + 30000, p.id);
+      return pending;
+    },
+    list(subject: string, board: string) {
+      if (!role(subject, board) || !canvasState.readBoard(board)) deny();
+      const all = db
+        .query<Session, [string]>('SELECT * FROM board_sessions WHERE board=? ORDER BY created DESC LIMIT 100')
+        .all(board)
+        .filter((s) => subject === owner || s.created > (grants.historyWindow(subject, board)?.openedAt ?? Infinity));
+      if (!all.length) return [];
+      const titles = new Map(
+        sharedBoard(subject, owner, grants, board, true)
+          .snapshot()
+          .board.nodes.map((n) => [n.id, n.title]),
+      );
+      return all.map((s) => project(s, subject, titles));
+    },
+    steer(id: string, subject: string, input: unknown) {
+      const { message, requestId } = z
+        .strictObject({ message: z.string().trim().min(1).max(4000), requestId: z.uuid() })
+        .parse(input);
+      const s = refresh(row(id));
+      if (s.subject !== subject || s.state !== 'connected') deny();
+      db.query('INSERT OR IGNORE INTO session_inbox VALUES(?,?,?,?,NULL,NULL)').run(
+        crypto.randomUUID(),
+        id,
+        requestId,
+        message,
+      );
+      const sent = db
+        .query<{ id: string; message: string }, [string, string]>(
+          'SELECT id,message FROM session_inbox WHERE session=? AND request=?',
+        )
+        .get(id, requestId)!;
+      if (sent.message !== message) throw new OperationError('Request already used.', 409);
+      return { messageId: sent.id, state: 'queued' };
+    },
+    start(subject: string, input: unknown) {
+      const task = start.parse(input),
+        b = task.boardId,
+        p = grants.policy(subject),
+        opened = epoch(subject, b);
+      const board = canvasState.readBoard(b);
+      if (!p.enabled || !role(subject, b) || !board || !opened) return deny();
+      if (task.selectedNodeIds.some((id) => !board.layout.nodes.some((n) => n.id === id)))
+        throw new OperationError('Selected card unavailable.', 409);
+      const client = connected(task.connectionId);
+      if (
+        client.subject !== subject ||
+        (task.provider === 'Claude Code') !==
+          (client.client === 'claude-code' || client.client.startsWith('https://claude.ai/'))
+      )
+        deny();
+      const body = JSON.stringify(task);
+      db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?)").run(
+        crypto.randomUUID(),
+        b,
+        subject,
+        task.provider,
+        opened,
+        p.version,
+        task.instruction,
+        JSON.stringify(task.selectedNodeIds),
+        task.connectionId,
+        Date.now(),
+        task.requestId,
+        body,
+      );
+      const s = db
+        .query<Session, [string, string]>('SELECT * FROM board_sessions WHERE subject=? AND request=?')
+        .get(subject, task.requestId)!;
+      if (s.body !== body) throw new OperationError('Request already used.', 409);
+      const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id} for the task. Between steps check canvas_steering. End this session when finished.`;
+      return {
+        sessionId: s.id,
+        state: refresh(s).state,
+        handoff: {
+          prompt,
+          ...(task.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
+        },
+      };
+    },
+    close: () => db.close(true),
+  };
+}
+export type BoardSessions = ReturnType<typeof boardSessions>;

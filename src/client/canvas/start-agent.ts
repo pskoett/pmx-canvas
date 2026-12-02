@@ -22,6 +22,10 @@ interface LaunchResult {
  * ampcode.com's composer prefilled, so they send it from their own session.
  */
 export async function startAmpAgent(nodeIds: string[]): Promise<void> {
+  if (document.documentElement.hasAttribute('data-task-sessions')) {
+    window.dispatchEvent(new CustomEvent('pmx-task-session', { detail: { nodeIds } }));
+    return;
+  }
   const box = isBoxWorkbench();
   const instruction = await askText('Start an Amp agent', 'What should the agent do?', {
     confirm: 'Start agent',

@@ -757,6 +757,7 @@ for(const a of board.annotations || []) {
   svg.append(mark);
 }
 const live=stage.hasAttribute('data-live');
+if(live)addEventListener('message',e=>{if(e.source!==parent||!Array.isArray(e.data?.taskFocus))return;for(const card of world.querySelectorAll('[data-node-id]')){const focus=e.data.taskFocus.find(f=>f.id===card.dataset.nodeId);card.style.outline=focus?'2px solid var(--c-agent,#b388ff)':'';let mark=card.querySelector('.session-focus');if(!focus){mark?.remove();continue;}if(!mark){mark=document.createElement('small');mark.className='session-focus';card.prepend(mark);}mark.textContent='✦ '+focus.label;}});
 const apply = () => { world.style.transform = 'matrix(' + view.scale + ',0,0,' + view.scale + ',' + view.x + ',' + view.y + ')'; if(live)parent.postMessage({camera:view},'*'); };
 const fit = () => {
   if (!board.cards.length) return apply();

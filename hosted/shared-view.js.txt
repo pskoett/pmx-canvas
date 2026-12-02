@@ -28,6 +28,8 @@ function pin(cardId, pinned) {
 }
 function draw(data) {
   snapshot = data;
+  const panel=document.querySelector('[data-task-panel]');
+  if(panel)panel.dataset.selection=JSON.stringify(data.pins.nodeIds);
   document.title = `${data.board.name} · PMX Canvas`;
   document.querySelector('h1').textContent = data.board.name;
   byId('boards').replaceChildren(...data.boards.map((b) => new Option(b.name, b.id, false, b.id === board)));
@@ -101,6 +103,7 @@ byId('composer').onsubmit = async (e) => {
     byId('reply').textContent = '';
   }
 };
+if (!document.documentElement.hasAttribute('data-task-sessions')) {
 async function agents() {
   const response = await fetch(`/agent/launches?${new URLSearchParams({ board })}`);
   if (!response.ok) return;
@@ -163,6 +166,7 @@ byId('agentForm').onsubmit = async (e) => {
 };
 agents();
 setInterval(agents, 10000);
+}
 // Like the owner workbench, use short responses through Box proxies that buffer SSE.
 async function refresh() {
   let tag;

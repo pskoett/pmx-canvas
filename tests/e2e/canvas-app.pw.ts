@@ -95,11 +95,22 @@ for (const transport of ['hosted', 'sse']) {
       page,
       request,
     }) => {
+      // This exercises two full MCP App boots. The parent load event precedes
+      // the iframe handshake and first layout poll, including on reload.
+      if (transport === 'hosted') test.slow();
+      const ready = async () => {
+        if (transport === 'hosted')
+          await expect(page.frameLocator('iframe').locator('.top-bar-meta').filter({ hasText: '2 cards' })).toHaveCount(
+            1,
+            { timeout: 30000 },
+          );
+      };
       await board(request, `${transport} drag ordering`);
       const id = await note(request, 'Keep this move');
       const neighborId = await note(request, 'Neighbor', 700);
       const app = transport === 'hosted' ? await mount(page) : page;
       if (transport === 'sse') await page.goto('/workbench?transport=sse');
+      await ready();
       const card = app.locator(`.canvas-node[data-node-id="${id}"]`);
       const neighbor = app.locator(`.canvas-node[data-node-id="${neighborId}"]`);
       await expect(card.getByText('Full PMX workbench, shared with ChatGPT.')).toBeVisible();
@@ -155,6 +166,7 @@ for (const transport of ['hosted', 'sse']) {
           .poll(async () => (await (await request.get(`/api/canvas/node/${id}`)).json()).position)
           .toEqual({ x: 230, y: 150 });
         await page.reload();
+        await ready();
         await expect(card.getByText('Full PMX workbench, shared with ChatGPT.')).toBeVisible();
         await expect.poll(async () => Math.round((await card.boundingBox())!.x - initial.x)).toBe(150);
         await expect.poll(async () => Math.round((await card.boundingBox())!.y - initial.y)).toBe(60);

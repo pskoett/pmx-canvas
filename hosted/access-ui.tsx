@@ -8,6 +8,7 @@ type Fields = Record<string, string>;
 type Model = {
   owner: boolean;
   principal: string;
+  mcp?: { url: string; auth: 'oauth' };
   line: string | null;
   boards: { id: string; name: string; level: Role }[];
   grants: { subject: string; scope: string; level: Role }[];
@@ -373,75 +374,87 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
       {!requests.length && <small>No pending requests.</small>}
     </>
   );
-  const connections = data && (
+  const connections = data?.mcp ? (
     <>
-      {data.line && (
-        <>
-          <h3>Connect your agent</h3>
-          <small>
-            Paste this line to your agent, then approve its request in your browser. It acts as you on every board you
-            can access.
-          </small>
-          <input
-            readOnly
-            aria-label="Agent connection line"
-            value={data.line}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          {button('Copy line', () => void copy(data.line!))}
-        </>
-      )}
-      {(settings || !data.owner) && (
-        <>
-          <h3>{data.owner ? 'Agent tokens' : 'Your agents'}</h3>
-          {data.tokens.map((t) => (
-            <div key={t.name} class="share-row">
-              <div class="identity">
-                <b>{t.name}</b>
-                <small>
-                  Acts as {t.sponsor === data.principal ? 'you' : (t.sponsor ?? 'no one')} ·{' '}
-                  {t.active ? 'Active' : 'Inactive'}
-                </small>
-              </div>
-              {button('Revoke', () =>
-                remove(`Revoke ${t.name} on every board?`, { action: 'revokeToken', name: t.name, version: t.version }),
-              )}
-            </div>
-          ))}
-          {!data.tokens.length && <small>No connected agents.</small>}
-          {data.owner && (
-            <Form
-              onSave={(f) =>
-                void save({
-                  ...f,
-                  action: 'issueToken',
-                  version: data.people.find((p) => p.subject === f.sponsor)!.generation!,
-                })
-              }
-            >
-              <label>
-                Agent name
-                <input name="name" required pattern="[a-z0-9][a-z0-9\-]{0,62}" placeholder="review-agent" />
-              </label>
-              <label>
-                Acts as
-                <select name="sponsor">
-                  {data.people
-                    .filter((p) => p.generation)
-                    .map((p) => (
-                      <option key={p.subject} value={p.subject} selected={p.subject === data.principal}>
-                        {p.subject === data.principal ? 'You (Owner)' : p.subject}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <small>This token acts as the selected person on every board they can access.</small>
-              <button>Create token</button>
-            </Form>
-          )}
-        </>
-      )}
+      <h3>Personal MCP connection</h3>
+      <small>Connect your client with OAuth. It uses your current role on each board you can access.</small>
+      <input aria-label="MCP server URL" readOnly value={data.mcp.url} />
     </>
+  ) : (
+    data && (
+      <>
+        {data.line && (
+          <>
+            <h3>Connect your agent</h3>
+            <small>
+              Paste this line to your agent, then approve its request in your browser. It acts as you on every board you
+              can access.
+            </small>
+            <input
+              readOnly
+              aria-label="Agent connection line"
+              value={data.line}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            {button('Copy line', () => void copy(data.line!))}
+          </>
+        )}
+        {(settings || !data.owner) && (
+          <>
+            <h3>{data.owner ? 'Agent tokens' : 'Your agents'}</h3>
+            {data.tokens.map((t) => (
+              <div key={t.name} class="share-row">
+                <div class="identity">
+                  <b>{t.name}</b>
+                  <small>
+                    Acts as {t.sponsor === data.principal ? 'you' : (t.sponsor ?? 'no one')} ·{' '}
+                    {t.active ? 'Active' : 'Inactive'}
+                  </small>
+                </div>
+                {button('Revoke', () =>
+                  remove(`Revoke ${t.name} on every board?`, {
+                    action: 'revokeToken',
+                    name: t.name,
+                    version: t.version,
+                  }),
+                )}
+              </div>
+            ))}
+            {!data.tokens.length && <small>No connected agents.</small>}
+            {data.owner && (
+              <Form
+                onSave={(f) =>
+                  void save({
+                    ...f,
+                    action: 'issueToken',
+                    version: data.people.find((p) => p.subject === f.sponsor)!.generation!,
+                  })
+                }
+              >
+                <label>
+                  Agent name
+                  <input name="name" required pattern="[a-z0-9][a-z0-9\-]{0,62}" placeholder="review-agent" />
+                </label>
+                <label>
+                  Acts as
+                  <select name="sponsor">
+                    {data.people
+                      .filter((p) => p.generation)
+                      .map((p) => (
+                        <option key={p.subject} value={p.subject} selected={p.subject === data.principal}>
+                          {p.subject === data.principal ? 'You (Owner)' : p.subject}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <small>This token acts as the selected person on every board they can access.</small>
+                <button>Create token</button>
+              </Form>
+            )}
+          </>
+        )}
+      </>
+    )
   );
   return (
     <dialog
