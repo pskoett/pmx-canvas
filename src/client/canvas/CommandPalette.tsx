@@ -8,11 +8,13 @@ import {
   forceDirectedArrange,
   nodes,
   searchHighlightIds,
+  selectedNodeIds,
 } from '../state/canvas-store';
 import { saveCanvasTheme } from '../state/intent-bridge';
 import { createNodeInView } from './create-in-view';
 import { sessionActive } from '../state/presence-store';
 import { startSession } from '../state/session-store';
+import { startAmpAgent } from './start-agent';
 import { agentSessionsEnabled } from '../state/workspace-settings';
 import { TYPE_LABELS, type CanvasNodeState } from '../types';
 import { invalidateTokenCache } from '../theme/tokens';
@@ -221,6 +223,15 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         action: () => {
           window.dispatchEvent(new CustomEvent('pmx-open-board-link'));
           onClose();
+        },
+      },
+      {
+        label: 'Start Amp agent…',
+        icon: IconSteer,
+        iconTone: 'purple' as const,
+        action: () => {
+          onClose();
+          void startAmpAgent(Array.from(selectedNodeIds.value));
         },
       },
       ...(!agentSessionsEnabled.value || sessionActive.value

@@ -91,6 +91,21 @@ Comments and private pins live with the board in `canvas.db`. Grants live in `gr
 
 For an in-place rollback to an older `canvas.db`, stop the service and revoke all board and canvas grants before replacing the database. After recovery, grant access again against the restored board heads. Sequence numbers alone cannot establish that two copies of a board have the same history.
 
+## Start agents on a Box
+
+Anyone with access to a board can start an Amp agent on it: **Start agent** in the workbench
+selection bar, or the **Agents** form on the shared view, which uses that person's pinned cards.
+The agent always runs on the Amp account of the person who starts it. The Box opens
+ampcode.com's composer with the task prefilled, and that person sends it from their own
+session. The Box never holds an Amp credential, and the owner's account is never used for a guest.
+
+The prompt carries a single-use code that expires after 15 minutes. The agent exchanges it once
+at `POST /agent/claim` for a writer token sponsored by the person who started it, so every MCP
+call is checked against that person's current grant: a viewer's agent can only read, and removing
+their grant stops it. Revoke the token like any other agent token. The **Agents** list on the
+board shows each agent's label, who started it, and whether it has connected. That list is kept
+in memory and clears when the Box restarts; the tokens do not. There are no owner-sponsored agents.
+
 ## Restore drill before storing valuable data
 
 1. Use disposable boards. Record their IDs, a known saved edit and the SHA-256 of an uploaded original. Issue a disposable writer token. Pause owner and agent writes, gracefully stop the canvas service so pending edits flush, and keep it stopped while copying. Do not copy a running `canvas.db` alone: recent commits may still be in the WAL.

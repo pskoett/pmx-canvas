@@ -22,6 +22,7 @@ import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_NAME_LENGTH } from './document-imp
 import { dispatchOperationRoute, setOperationEventEmitter } from './operations/index.js';
 import { intentRegistry } from './intent-registry.js';
 import { agentPresence } from './agent-presence.js';
+import { activeBoardTask, launchLocalAmpAgent } from './agent-launch.js';
 import { humanPresence } from './human-presence.js';
 import { startGateTtlSweeper, stopGateTtlSweeper } from './ax-gate-ttl.js';
 import { startBackupScheduler, stopBackupScheduler } from './backup.js';
@@ -570,6 +571,25 @@ function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
 
           if (url.pathname === '/api/canvas/open-external' && req.method === 'POST') {
             return handleOpenExternalSurface(req, getCanvasServerPort());
+          }
+
+          if (url.pathname === '/api/canvas/agents/amp' && req.method === 'POST') {
+            // Runs the person's own `amp` CLI with a prompt: only the workbench they opened may ask.
+            if (!isWorkbenchToken(req.headers.get('x-pmx-workbench-token')))
+              return responseJson({ ok: false, error: 'Start agents from the workbench.' }, 403);
+            const port = getCanvasServerPort();
+            try {
+              const body = (await req.json().catch(() => null)) as { startedBy?: unknown } | null;
+              const name = typeof body?.startedBy === 'string' ? body.startedBy.trim().slice(0, 60) : '';
+              const task = activeBoardTask(body, name || 'the local user');
+              if (port === null) throw new OperationError('Canvas server is not listening.', 409);
+              const launch = await launchLocalAmpAgent({ task, workspaceRoot: activeWorkspaceRoot, port });
+              return responseJson({ ok: true, mode: 'local', startedBy: task.startedBy, ...launch });
+            } catch (error) {
+              if (error instanceof OperationError)
+                return responseJson({ ok: false, error: error.message }, error.status);
+              throw error;
+            }
           }
 
           // Every other /api/canvas/ax* route, pinned-context, and code-graph is

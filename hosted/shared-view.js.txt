@@ -101,6 +101,38 @@ byId('composer').onsubmit = async (e) => {
     byId('reply').textContent = '';
   }
 };
+async function agents() {
+  const response = await fetch(`/agent/launches?${new URLSearchParams({ board })}`);
+  if (!response.ok) return;
+  const { launches } = await response.json();
+  byId('agents').replaceChildren(
+    ...launches.map((a) => element('p', `${a.writer} · started by ${a.mine ? 'you' : a.startedBy} · ${a.status}`)),
+  );
+}
+byId('agentForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const instruction = byId('agentTask').value.trim();
+  if (!instruction) return;
+  const response = await fetch('/agent/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-pmx-board': board },
+    body: JSON.stringify({ instruction, nodeIds: snapshot?.pins.nodeIds ?? [] }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    byId('status').textContent = result.error ?? 'Agent not started.';
+    return;
+  }
+  byId('agentTask').value = '';
+  const opened = window.open(result.launchUrl, '_blank');
+  if (opened) opened.opener = null;
+  byId('status').textContent = opened
+    ? `Send the prompt in Amp to start ${result.writer} with your ${result.role} access.`
+    : 'Allow pop-ups to open Amp.';
+  agents();
+};
+agents();
+setInterval(agents, 10000);
 // Like the owner workbench, use short responses through Box proxies that buffer SSE.
 async function refresh() {
   let tag;

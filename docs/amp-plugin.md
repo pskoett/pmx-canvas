@@ -6,6 +6,20 @@ threads receive context at turn start and addressed steering can wake an idle th
 People can set a self-reported cursor name in Canvas. Optional Jev context ranking and on-demand
 format/review advice are off by default, with separate human consent.
 
+## Start an Amp agent from the board
+
+Select cards and choose **Start agent** in the selection bar, or **Start Amp agent…** in the
+command palette, then describe the task. The agent is always the person who clicks it, on their
+own Amp account:
+
+- **Local canvas:** the canvas runs that person's `amp -x` CLI in the workspace with this
+  canvas as the `pmx-canvas-local` MCP server, and opens the new thread. The board shows it as
+  an attached session named `Amp · <your canvas name>`. When its first turn ends,
+  `pmx-canvas pump` continues the same thread for each steer sent to it from the board's
+  composer. Only the open workbench can start one. Without the Amp CLI the board says so and
+  everything else works as before.
+- **Hosted Box:** see [Start agents on a Box](personal-box.md#start-agents-on-a-box).
+
 ## Install locally
 
 Requires Bun >=1.4.4 and Amp with directory-plugin skills. The tested baseline is

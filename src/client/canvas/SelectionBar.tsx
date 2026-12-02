@@ -14,6 +14,7 @@ import { sessionActive } from '../state/presence-store';
 import { BarHint } from './BarHint';
 import { useChromeHeight } from './use-chrome-height';
 import { openBoardMove } from './BoardMoveDialog';
+import { startAmpAgent } from './start-agent';
 
 /**
  * Floating bottom-center bar for a multi-selection (rail-chrome-v2 phase 7,
@@ -199,6 +200,15 @@ export function SelectionBar() {
         <button type="button" class="selection-bar-action is-pin" onClick={handlePinContext}>
           <span aria-hidden="true">✦</span>
           Pin as context
+        </button>
+      </BarHint>
+      <BarHint label="Start an Amp agent on these cards" side="up">
+        <button
+          type="button"
+          class="selection-bar-action"
+          onClick={() => void startAmpAgent(Array.from(selectedNodeIds.value))}
+        >
+          Start agent
         </button>
       </BarHint>
       <span class="selection-bar-sep" />

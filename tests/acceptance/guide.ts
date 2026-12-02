@@ -1227,4 +1227,29 @@ export const GUIDE: GuideRow[] = [
       'Follow the off-Box restore drill in docs/personal-box.md on disposable data. Retain a consistent pre-migration snapshot. Restore boards and original upload bytes together, verify their contents, and prove a token revoked after backup stays revoked with credentials kept separate or reissued.',
     ],
   },
+  {
+    id: '34',
+    title: 'Start an Amp agent from the board',
+    pass: [
+      'Selected cards and a task start an Amp agent from the selection bar or command palette, always on the Amp account of the person who starts it.',
+      'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
+      'On a Box, starting opens ampcode.com with the task prefilled. Its single-use claim yields a token sponsored by the starter, so a viewer’s agent can only read and losing the grant stops it. The board lists who started each agent; the owner’s account is never used for a guest.',
+    ],
+    touches: [
+      'src/server/agent-launch.ts',
+      'src/client/canvas/start-agent.ts',
+      'src/client/canvas/SelectionBar.tsx',
+      'src/client/canvas/CommandPalette.tsx',
+      'src/cli/commands/pump.ts',
+      'hosted/agent-launch.ts',
+      'hosted/server.ts',
+      'hosted/shared-view.js.txt',
+    ],
+    e2e: [],
+    unit: ['tests/unit/hosted-agent-launch.test.ts'],
+    ownerChecks: [
+      'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',
+      'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',
+    ],
+  },
 ];

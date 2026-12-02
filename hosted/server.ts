@@ -11,6 +11,9 @@ import { ownerAccess } from './owner-access.js';
 import { acceptsPrincipal, type OwnerConfig, ownerConfig } from './oidc.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
+import { agentLaunches } from './agent-launch.js';
+import { agentPresence } from '../src/server/agent-presence.js';
+import { agentTaskInput } from '../src/server/agent-launch.js';
 import { sharedBoard } from './shared-board.js';
 import { editorHttp } from './editor.js';
 import { sharedHttp, sharedShell, viewerScript } from './shared-http.js';
@@ -103,6 +106,14 @@ export function boxGate(
       hasAccess: (subject) => !!grants.discoveryLevel(subject) || writers.list().some((w) => w.sponsor === subject),
     });
   const connect = config && agentConnect(config, grants, writers);
+  const launches =
+    config &&
+    agentLaunches(
+      writers,
+      config.origin,
+      (sponsor, board) => sponsor === config.owner || grants.permission(sponsor, board) !== null,
+      (sponsor) => connect?.generation(sponsor) ?? null,
+    );
   return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
     const url = new URL(req.url),
       path = url.pathname;
@@ -137,9 +148,56 @@ export function boxGate(
       return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'));
     }
     if (path.startsWith('/agent/connect/') || path === '/agent/token') return connect.device(req);
+    if (path === '/agent/claim' && req.method === 'POST' && launches) {
+      // The agent proves possession of the single-use code its starter's prompt carried.
+      const body = (await req.json().catch(() => null)) as { code?: unknown } | null;
+      const claimed = launches.claim(body?.code);
+      if (!claimed)
+        return Response.json({ error: 'Code unavailable. Start the agent again from the board.' }, { status: 403 });
+      const { launch } = claimed;
+      // The workbench names the agent by who started it, not just its writer label.
+      if (canvasState.listBoards().some(({ id }) => id === launch.boardId))
+        canvasState.withBoard(launch.boardId, () =>
+          agentPresence.set({ source: 'mcp', agentId: launch.writer, label: `Amp · ${launch.startedBy}` }, 'mcp'),
+        );
+      return Response.json(claimed.response, { status: 201, headers: { 'Cache-Control': 'no-store' } });
+    }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
     if (path === '/agent/approve') return connect.approve(req, principal);
+    if ((path === '/agent/start' || path === '/agent/launches') && launches) {
+      if (req.headers.has('authorization')) return new Response('Browser session required', { status: 403 });
+      const boardId = path === '/agent/launches' ? url.searchParams.get('board') : req.headers.get('x-pmx-board');
+      const role = !boardId ? null : principal === config.owner ? 'edit' : grants.permission(principal, boardId);
+      const board = boardId ? canvasState.listBoards().find(({ id }) => id === boardId) : undefined;
+      if (!role || !board) return new Response('Board unavailable.', { status: 403 });
+      if (path === '/agent/start' && !connect.generation(principal))
+        return Response.json({ ok: false, error: 'The owner has not allowed agents for you.' }, { status: 403 });
+      const startedBy = principal === config.owner ? 'the owner' : principal;
+      if (req.method === 'GET' && path === '/agent/launches')
+        return Response.json(
+          {
+            launches: launches
+              .list(board.id)
+              .map(({ sponsor, ...launch }) => ({ ...launch, mine: sponsor === principal })),
+          },
+          { headers: { 'Cache-Control': 'no-store' } },
+        );
+      if (req.method !== 'POST' || path !== '/agent/start' || origin !== config.origin)
+        return new Response('Same-origin browser required', { status: 403 });
+      try {
+        const body = await req.json().catch(() => null);
+        const nodes = await canvasState.withBoard(board.id, () => canvasState.getLayout().nodes);
+        const task = { boardId: board.id, boardName: board.name, startedBy, ...agentTaskInput(body, nodes) };
+        const { launch, launchUrl } = launches.start(principal, startedBy, role, task);
+        const { sponsor: _sponsor, ...shown } = launch;
+        return Response.json({ ok: true, mode: 'hosted', role, launchUrl, ...shown }, { status: 201 });
+      } catch (error) {
+        if (error instanceof OperationError)
+          return Response.json({ ok: false, error: error.message }, { status: error.status });
+        throw error;
+      }
+    }
     if (['/owner/access', '/access', '/access.js'].includes(path)) {
       if ((path === '/owner/access' && principal !== config.owner) || req.headers.has('authorization'))
         return new Response('Browser access required', { status: 403 });

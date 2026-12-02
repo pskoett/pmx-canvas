@@ -1,0 +1,66 @@
+import { showToast } from '../state/attention-bridge';
+import { activeBoardId } from '../state/boards-store';
+import { humanName } from '../state/human-store';
+import { requestJson } from '../state/intent-bridge';
+import { boxBoard, isBoxWorkbench } from '../state/workbench-transport';
+import { askText } from './TextPrompt';
+
+interface LaunchResult {
+  ok: boolean;
+  error?: string;
+  mode?: 'local' | 'hosted';
+  threadUrl?: string;
+  launchUrl?: string;
+  label?: string;
+  writer?: string;
+  role?: string;
+}
+
+/**
+ * Start an Amp thread on the clicker's own Amp account with the selected cards
+ * as its task. Locally the canvas runs their `amp` CLI; on a Box it opens
+ * ampcode.com's composer prefilled, so they send it from their own session.
+ */
+export async function startAmpAgent(nodeIds: string[]): Promise<void> {
+  const box = isBoxWorkbench();
+  const instruction = await askText('Start an Amp agent', 'What should the agent do?', {
+    confirm: 'Start agent',
+    maxLength: 4000,
+    description: `${nodeIds.length ? `${nodeIds.length} selected card${nodeIds.length === 1 ? ' becomes' : 's become'} its task. ` : ''}It runs on your own Amp account${box ? ' with your access to this board' : ''}.`,
+  });
+  if (!instruction) return;
+  const body = JSON.stringify({
+    instruction,
+    nodeIds,
+    boardId: activeBoardId.value,
+    startedBy: humanName.value,
+  });
+  const result = await requestJson<LaunchResult>(
+    'startAmpAgent',
+    box ? '/agent/start' : '/api/canvas/agents/amp',
+    { ok: false, error: 'Canvas unavailable.' },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(box ? { 'x-pmx-board': boxBoard() ?? '' } : {}) },
+      body,
+    },
+  );
+  if (!result.ok) {
+    showToast('remove', 'Agent not started', result.error ?? 'Try again.');
+    return;
+  }
+  if (result.launchUrl) {
+    // The confirm click's activation still covers this open; a blocked popup falls back to the toast.
+    const opened = window.open(result.launchUrl, '_blank');
+    if (opened) opened.opener = null;
+    showToast(
+      'context',
+      opened ? 'Send the prompt in Amp to start your agent' : 'Allow pop-ups to open Amp',
+      `It acts with your ${result.role ?? ''} access and connects as ${result.writer ?? 'an agent'}.`,
+      nodeIds,
+    );
+    return;
+  }
+  showToast('context', `Started ${result.label ?? 'Amp agent'}`, result.threadUrl ?? '', nodeIds);
+  if (result.threadUrl) window.open(result.threadUrl, '_blank', 'noopener');
+}
