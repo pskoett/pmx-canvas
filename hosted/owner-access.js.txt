@@ -1,0 +1,79 @@
+const $ = selector => document.querySelector(selector);
+const create = $('#create'), confirmRemoval = $('#confirm'), issued = $('#issued');
+const secret = $('#secret'), person = $('#person'), sponsor = $('[name=sponsor]');
+let saving = false;
+
+person.onchange = () => {
+  const other = person.selectedOptions[0].hasAttribute('data-other');
+  sponsor.value = other ? '' : person.value;
+  $('#other').hidden = !other;
+  sponsor.required = other;
+};
+for (const button of document.querySelectorAll('[data-token]')) button.onclick = () => {
+  create.querySelector('form').reset();
+  create.querySelector('[role=alert]').textContent = '';
+  const id = button.dataset.token;
+  $('#picker').hidden = !!id;
+  person.disabled = !!id;
+  person.onchange();
+  if (id) { sponsor.value = id; $('#other').hidden = true; }
+  $('#fixed').textContent = id ? `Acts as ${id}` : '';
+  create.showModal();
+};
+for (const button of document.querySelectorAll('[data-cancel]')) button.onclick = () => button.closest('dialog').close();
+for (const select of document.querySelectorAll('[data-role] select')) select.onchange = () => select.form.requestSubmit();
+
+async function save(form) {
+  if (saving) return;
+  saving = true;
+  const data = Object.fromEntries(new FormData(form));
+  const message = data.action === 'issue' ? create.querySelector('[role=alert]') : $('#message');
+  document.querySelector('main').inert = true;
+  message.textContent = '';
+  try {
+    const res = await fetch('/owner/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    if (!res.ok) {
+      const error = await res.json().catch(() => null);
+      message.textContent = error?.error || 'Access could not be changed. Refresh and sign in again.';
+      if (form.hasAttribute('data-role')) form.reset();
+      return;
+    }
+    if (data.action === 'issue') {
+      secret.value = (await res.json()).token;
+      create.close();
+      $('#acts').textContent = `${data.name} acts as ${data.sponsor}.`;
+      issued.showModal();
+    } else if (form.hasAttribute('data-role')) {
+      form.elements.previous.value = data.level;
+      form.closest('.row').querySelector('[data-confirm] [name=previous]').value = data.level;
+      for (const o of form.elements.level.options) o.defaultSelected = o.value === data.level;
+      message.textContent = `Role saved for ${data.subject}.`;
+    } else location.reload();
+  } catch {
+    if (form.hasAttribute('data-role')) form.reset();
+    message.textContent = 'Connection lost. Refresh to check whether the change was saved.';
+  } finally { saving = false; document.querySelector('main').inert = false; }
+}
+document.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  if (!form.dataset.confirm) return save(form);
+  $('#question').textContent = form.dataset.confirm;
+  $('#proceed').textContent = form.querySelector('button').textContent;
+  $('#proceed').onclick = () => { confirmRemoval.close(); save(form); };
+  confirmRemoval.showModal();
+});
+for (const button of document.querySelectorAll('[data-copy]')) button.onclick = async () => {
+  const target = document.getElementById(button.dataset.copy);
+  try {
+    await navigator.clipboard.writeText(target.value ?? target.textContent);
+    $('#copied').textContent = target === secret ? 'Token copied.' : 'URL copied.';
+  } catch {
+    if (target === secret) secret.select();
+    $('#copied').textContent = 'Copy the value manually.';
+  }
+};
+$('#done').onclick = () => issued.close();
+issued.onclose = () => { secret.value = ''; location.reload(); };
+window.addEventListener('pagehide', () => { secret.value = ''; });
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

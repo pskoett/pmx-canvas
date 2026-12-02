@@ -1191,6 +1191,7 @@ export const GUIDE: GuideRow[] = [
     id: '33',
     title: 'Personal Box and remote MCP',
     pass: [
+      'Only the hosted owner can manage board and canvas grants and issue one-time sponsor tokens. Revoking a token denies the next MCP request.',
       'One remote MCP connection lists only the sponsor’s accessible boards, targets reads and writes per call, and enforces live board permissions without changing the browser target. Board-pinned connections keep their existing calls.',
       'The owner and granted editors can use the workbench. A separately revocable agent reads pins and requested uploads, and its attributed edits survive reconnect and server restart.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',
@@ -1202,11 +1203,22 @@ export const GUIDE: GuideRow[] = [
       'History, Undo, named snapshot restore, replay cursors and retry receipts respect the first grant and full revocation. Overlapping grants preserve history; reconnect after restart preserves authorized Undo and Redo.',
       'Amp login keeps its existing configuration. Discovered OIDC providers require a verified ID token. Owner, guest and writer access cannot transfer across issuers or follow an email claim.',
       'Named subjects combine per-board and whole-canvas read/comment grants without inheriting rights through links. Guest sessions cannot enter unfiltered workbench routes.',
+      'Access opens on the current board. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
       'Stage B requires a personal Box until Stage C, one editing writer at a time until Stage D, and a verified off-Box restore before valuable data is stored.',
     ],
-    touches: ['hosted/**', '.amp/box.yaml', 'docs/personal-box.md', 'src/client/canvas/import-files.ts'],
-    e2e: ['Box tabs keep their boards and cameras', 'Box editors reconcile competing geometry and text'],
+    touches: [
+      'hosted/**',
+      '.amp/box.yaml',
+      'docs/personal-box.md',
+      'src/client/canvas/import-files.ts',
+      'src/client/canvas/BoardSwitcher.tsx',
+    ],
+    e2e: [
+      'Box tabs keep their boards and cameras',
+      'Box editors reconcile competing geometry and text',
+      'Box owner manages grants and agent tokens',
+    ],
     unit: ['tests/unit/hosted-box.test.ts', 'tests/unit/hosted-oidc.test.ts', 'tests/unit/relation-revisions.test.ts'],
     ownerChecks: [
       'Verify personal ownership in the Box namespace. Do not use a workspace Box: members can read operator data through live threads. Exercise an explicit owner-to-agent editing handoff; tokens are not a concurrency lock.',

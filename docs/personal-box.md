@@ -16,7 +16,11 @@ For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID`, guest grants and w
 
 Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` reports whether credentials are configured, not whether discovery or sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotate the session secret and redeploy to invalidate all browser sessions.
 
-On the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
+Open the board switcher and choose **Manage access** as the owner. Under **People**, enter a person’s ID, choose a role and select **Add**. Later role changes save immediately. **All boards** covers current and future boards. Removing a board role leaves any All boards role in place.
+
+Choose **+ Agent token** beside a person to create a token with their current access, or **New agent token** to choose who it acts as. Copy the token into the agent’s secret store before closing the dialog. The list shows names, sponsors and status, never the token itself. Revoking a token stops subsequent MCP requests on every board immediately. Guests and local workbenches have no access screen.
+
+Alternatively, on the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
 
 ```sh
 umask 077

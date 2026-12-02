@@ -107,6 +107,19 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
               ))}
             </div>
             <div class="board-switcher-actions">
+              {document.documentElement.hasAttribute('data-box-owner') && (
+                <a
+                  role="menuitem"
+                  class="toolbar-menu-item"
+                  href={
+                    board && !browsingMemory.value
+                      ? `/owner/access?board=${encodeURIComponent(board.id)}`
+                      : '/owner/access'
+                  }
+                >
+                  Manage access
+                </a>
+              )}
               {isBoxWorkbench() && board && !browsingMemory.value && (
                 <a role="menuitem" class="toolbar-menu-item" href={`/shared?board=${encodeURIComponent(board.id)}`}>
                   View board comments

@@ -190,6 +190,17 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     fault = '';
     const owner = session(await login());
     expect(owner).toBeDefined();
+    expect(await (await request('/owner/access', owner)).text()).toContain(`${prefix}&lt;sub&gt;`);
+    const manage = (body: unknown) =>
+      fetch(`${base}/owner/access`, {
+        method: 'POST',
+        headers: { cookie: owner!, origin, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    for (const id of ['guest', 'oidc:https://elsewhere.example#guest']) {
+      expect((await manage({ action: 'grant', subject: id, scope: `board:${board}`, level: 'read' })).status).toBe(400);
+      expect((await manage({ action: 'issue', name: 'foreign', sponsor: id })).status).toBe(400);
+    }
     expect((await request('/api/canvas/boards', owner)).status).toBe(200);
     expect(userinfos).toBe(1);
     alg = 'ES256';
@@ -207,7 +218,9 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     sub = 'guest';
     grants.set('guest', `board:${board}`, 'read');
     expect((await login()).status).toBe(403);
-    grants.set(prefix + sub, `board:${board}`, 'read');
+    expect(
+      (await manage({ action: 'grant', subject: prefix + sub, scope: `board:${board}`, level: 'read' })).status,
+    ).toBe(200);
     const guest = session(await login());
     expect(guest).toBeDefined();
     expect((await request(`/?board=${board}`, guest)).status).toBe(200);

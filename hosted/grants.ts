@@ -7,7 +7,7 @@ const levels = ['read', 'comment', 'edit'] as const;
 type GrantLevel = (typeof levels)[number];
 type Scope = 'canvas' | `board:${string}`;
 
-function isScope(value: string | undefined): value is Scope {
+export function isScope(value: string | undefined): value is Scope {
   return value === 'canvas' || (value !== undefined && /^board:[^\s:]+$/.test(value));
 }
 
@@ -50,17 +50,21 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   };
   // The operator and the Box run in different processes. Hold both SQLite write locks
   // while observing journal heads, but never store or restore policy in a canvas backup.
-  const atHead = (run: (attached: boolean) => void) => {
+  const atHead = <T>(run: (attached: boolean) => T) => {
     const attached = existsSync(canvasPath);
     if (attached) db.query('ATTACH DATABASE ? AS canvas').run(canvasPath);
     try {
-      db.transaction(() => run(attached)).immediate();
+      return db.transaction(() => run(attached)).immediate();
     } finally {
       if (attached) db.exec('DETACH DATABASE canvas');
     }
   };
   const missing = db.query<{ subject: string; scope: Scope }, []>(`SELECT g.subject,g.scope FROM grants g
     LEFT JOIN history_windows w USING(subject,scope) WHERE w.epoch IS NULL ORDER BY g.scope='canvas' DESC`);
+  const current = db.query<{ rank: number }, [string, string]>('SELECT rank FROM grants WHERE subject=? AND scope=?');
+  const matches = (subject: string, scope: Scope, expected: GrantLevel | null | undefined) =>
+    expected === undefined ||
+    (current.get(subject, scope)?.rank ?? 0) === (expected === null ? 0 : levels.indexOf(expected) + 1);
   // Older grants have no provable start. Preserve permission, start history at upgrade.
   if (missing.get())
     atHead((attached) => {
@@ -74,20 +78,24 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         .get(subject);
       return row ? (levels[row.rank - 1] ?? null) : null;
     },
-    set(subject: string, scope: Scope, level: GrantLevel) {
-      atHead((attached) => {
+    set(subject: string, scope: Scope, level: GrantLevel, expected?: GrantLevel | null) {
+      return atHead((attached) => {
+        if (!matches(subject, scope, expected)) return false;
         start(subject, scope, attached);
         db.query(`INSERT INTO grants VALUES (?, ?, ?) ON CONFLICT(subject, scope)
         DO UPDATE SET rank = excluded.rank`).run(subject, scope, levels.indexOf(level) + 1);
+        return true;
       });
     },
-    revoke(subject: string, scope: Scope) {
-      atHead(() => {
+    revoke(subject: string, scope: Scope, expected?: GrantLevel) {
+      return atHead(() => {
+        if (!matches(subject, scope, expected)) return false;
         db.query('DELETE FROM grants WHERE subject = ? AND scope = ?').run(subject, scope);
         db.query(`DELETE FROM history_windows WHERE subject=? AND NOT EXISTS
         (SELECT 1 FROM grants g WHERE g.subject=history_windows.subject AND g.scope IN ('canvas',history_windows.scope))`).run(
           subject,
         );
+        return true;
       });
     },
     historyWindow(subject: string, board: string) {

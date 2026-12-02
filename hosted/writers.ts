@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+export class WriterExists extends Error {}
 
 export function writerStore(directory: string) {
   const db = new Database(join(directory, 'writers.sqlite'), { create: true });
@@ -10,6 +11,13 @@ export function writerStore(directory: string) {
   if (!db.query("SELECT 1 FROM pragma_table_info('writers') WHERE name='sponsor'").get())
     db.exec('ALTER TABLE writers ADD COLUMN sponsor TEXT');
   return {
+    list: () =>
+      db
+        .query<{ name: string; sponsor: string | null; digest: string }, []>(
+          'SELECT name, sponsor, digest FROM writers ORDER BY name',
+        )
+        .all()
+        .map(({ name, sponsor, digest: hash }) => ({ name, sponsor, version: digest(hash) })),
     issue(name: string, sponsor: string) {
       if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name))
         throw new Error('Use a lowercase writer name (1-63 letters, digits or hyphens).');
@@ -20,10 +28,16 @@ export function writerStore(directory: string) {
           .query('INSERT OR IGNORE INTO writers (name, digest, sponsor) VALUES (?, ?, ?)')
           .run(name, digest(token), sponsor).changes
       )
-        throw new Error('Writer exists. Revoke it before reissuing.');
+        throw new WriterExists('Writer exists. Revoke it before reissuing.');
       return token;
     },
-    revoke: (name: string) => db.query('DELETE FROM writers WHERE name = ?').run(name).changes,
+    revoke(name: string, version?: string) {
+      if (version === undefined) return db.query('DELETE FROM writers WHERE name = ?').run(name).changes;
+      const row = db.query<{ digest: string }, [string]>('SELECT digest FROM writers WHERE name=?').get(name);
+      return row && digest(row.digest) === version
+        ? db.query('DELETE FROM writers WHERE name=? AND digest=?').run(name, row.digest).changes
+        : 0;
+    },
     identify(header: string | null) {
       const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header ?? '')?.[1];
       return token

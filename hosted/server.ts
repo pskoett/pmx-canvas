@@ -6,6 +6,7 @@ import { OperationError } from '../src/server/operations/types.js';
 import { emitPrimaryWorkbenchEvent, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
+import { ownerAccess } from './owner-access.js';
 import { acceptsPrincipal, type OwnerConfig, ownerConfig } from './oidc.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
@@ -119,6 +120,11 @@ export function boxGate(
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
+    if (path === '/owner/access' || path === '/owner/access.js') {
+      if (principal !== config.owner || req.headers.has('authorization'))
+        return new Response('Owner session required', { status: 403 });
+      return ownerAccess(req, config, grants, writers);
+    }
     if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
       if (req.method === 'GET' && path === '/shared/view.js') return viewerScript();
       if (req.method === 'GET' && readAsset.test(path)) return serve();
@@ -189,6 +195,16 @@ export function boxGate(
       }
     }
     if (req.method === 'GET' || req.method === 'HEAD') {
+      if (req.method === 'GET' && (path === '/' || path === '/workbench')) {
+        const shell = board ? await onBoard(board, serve) : await serve();
+        return new HTMLRewriter()
+          .on('html', {
+            element: (el) => {
+              el.setAttribute('data-box-owner', '');
+            },
+          })
+          .transform(shell);
+      }
       if (path === '/api/canvas/boards') {
         const catalog = async () => Response.json({ ok: true, ...boardsPayload(false, true) });
         return board ? onBoard(board, catalog) : catalog();

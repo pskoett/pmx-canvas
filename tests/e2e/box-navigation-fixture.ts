@@ -77,6 +77,7 @@ for (const name of ['Research', 'Review']) {
 grants.set('Alex', `board:${boards[0]}`, 'comment');
 grants.set('Robin', `board:${boards[0]}`, 'read');
 grants.set('Editor', `board:${boards[0]}`, 'edit');
+grants.set('Past reviewer', 'board:retired', 'read');
 await executeOperation('node.add', {
   targetBoardId: boards[0],
   type: 'board',

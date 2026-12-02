@@ -81,6 +81,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
   const client = new Client({ name: 'remote-test', version: '1' });
   try {
     expect((await request('/')).status).toBe(303);
+    const issue = { action: 'issue', name: 'owner-console', sponsor: config.owner };
+    expect((await request('/owner/access')).status).toBe(401);
+    expect((await post('/owner/access', issue)).status).toBe(401);
+    expect((await request('/owner/access', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
     expect((await request('/api/workbench/events', { headers: { authorization: `Bearer ${token}` } })).status).toBe(
       401,
     );
@@ -104,7 +108,36 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .getSetCookie()
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
+    expect((await request('/owner/access', { headers: { authorization: `Bearer ${token}` } })).status).toBe(403);
     const workbench = await (await request('/')).text();
+    for (const origin of [undefined, 'https://elsewhere.example', 'null']) {
+      const refused = await fetch(`${base}/owner/access`, {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json', ...(origin ? { origin } : {}) },
+        body: JSON.stringify(issue),
+      });
+      expect(refused.status).toBe(403);
+    }
+    const issued = await post('/owner/access', issue);
+    expect(issued.status).toBe(201);
+    expect(issued.headers.get('cache-control')).toContain('no-store');
+    const secret = (await issued.json()).token;
+    expect(typeof secret === 'string' && secret.length === 43).toBe(true);
+    expect((await post('/owner/access', issue)).status).toBe(409);
+    const access = await (await request('/owner/access')).text();
+    expect(access).toContain('owner-console');
+    expect(
+      access.includes(secret) || access.includes(new Bun.CryptoHasher('sha256').update(secret).digest('hex')),
+    ).toBe(false);
+    const revoke = {
+      action: 'revokeToken',
+      name: issue.name,
+      version: writers.list().find((w) => w.name === issue.name)!.version,
+    };
+    expect((await post('/owner/access', revoke)).status).toBe(200);
+    const replacement = writers.issue(issue.name, issue.sponsor);
+    expect((await post('/owner/access', revoke)).status).toBe(409);
+    expect(writers.identify(`Bearer ${replacement}`)?.name).toBe(issue.name);
     expect(workbench).toContain('PMX Canvas');
     expect(workbench).toMatch(/<html\b[^>]* data-personal-box\b/);
     expect((await request('/api/workbench/events')).status).toBe(403);
@@ -139,6 +172,13 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
     viewedBoard = boardId;
+    grants.set(sub, `board:${boardId}`, 'edit');
+    const editorShell = await request(`/?board=${boardId}`);
+    expect(editorShell.status).toBe(200);
+    expect(await editorShell.text()).not.toContain('data-box-owner');
+    expect((await request(`/owner/access?board=${boardId}`)).status).toBe(403);
+    expect((await post('/owner/access', issue)).status).toBe(403);
+    grants.set(sub, `board:${boardId}`, 'comment');
     for (const path of ['/', '/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll', '/api/workbench/events'])
       expect((await request(path)).status).toBe(403);
     expect((await post('/api/canvas/node', { type: 'markdown', content: 'Not allowed' })).status).toBe(403);
@@ -186,8 +226,20 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     grants.revoke(sub, `board:${boardId}`);
     expect(await (await request(shared('history'))).json()).toMatchObject([{ seq: 1, operation: 'comment.add' }]);
     expect((await stream.read()).done).toBe(false);
-    grants.revoke(sub, 'canvas');
-    grants.set(sub, `board:${boardId}`, 'comment');
+    const manage = (body: unknown) =>
+      request('/owner/access', {
+        method: 'POST',
+        headers: { cookie: ownerCookie, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await manage({ action: 'revokeGrant', subject: sub, scope: 'canvas', previous: 'read' })).status).toBe(200);
+    expect(
+      (await manage({ action: 'grant', subject: sub, scope: 'canvas', previous: 'read', level: 'edit' })).status,
+    ).toBe(409);
+    expect(grants.permission(sub, boardId)).toBeNull();
+    expect((await manage({ action: 'grant', subject: sub, scope: `board:${boardId}`, level: 'comment' })).status).toBe(
+      200,
+    );
     expect((await stream.read()).done).toBe(true);
     expect(await (await request(shared('history'))).json()).toEqual([]);
     expect((await post(shared('comment'), sharedComment)).status).toBe(409);

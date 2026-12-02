@@ -30,6 +30,8 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
+The personal Box owner's board switcher opens [Access](design/OwnerAccess.dc.html) on the current board. People come first. Roles save on selection; removing a person or revoking a token asks for confirmation. All boards is a separate scope. A token acts as a person and appears only once. Local and guest workbenches have no menu entry.
+
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,
 on Home as well as boards. Each choice applies and saves that theme and ends
