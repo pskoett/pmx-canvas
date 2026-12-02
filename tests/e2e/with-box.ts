@@ -4,9 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-export async function withBox(run: (box: { origin: string; boards: [string, string] }) => Promise<void>) {
+export async function withBox(
+  run: (box: { origin: string; boards: [string, string] }) => Promise<void>,
+  mode?: 'oauth',
+) {
   const root = mkdtempSync(join(tmpdir(), 'pmx-viewers-'));
-  const server = spawn('bun', ['tests/e2e/box-navigation-fixture.ts', root], {
+  const server = spawn('bun', ['tests/e2e/box-navigation-fixture.ts', root, ...(mode ? [mode] : [])], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, PMX_CANVAS_DB_PATH: join(root, '.pmx-canvas', 'canvas.db') },
   });

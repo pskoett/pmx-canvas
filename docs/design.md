@@ -32,7 +32,7 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 The hosted workbench follows [Option 1, modal + Settings](https://ampcode.com/artifacts/visuals/workbench-sharing-0c82418d-9333-4475-92d2-f7b8381534f6). **Share** beside Present opens over the current board. Home opens the same dialog labeled **All boards**. **Copy invite link** defaults to view, seven days and no agent access. **Settings → Access** holds workspace administration. Roles save on selection. Removing access asks for confirmation. Collaborators request access and connect their own agents from their board. Local workbenches have neither Share nor Access.
 
-Click a card or empty canvas to dismiss Settings. For Share and Access, the backdrop takes that click so the board underneath does not act on it. The backdrop leaves the dialog open while a save is pending, a confirmation needs an answer, or a one-time token is on screen.
+Click a card or empty canvas to dismiss Settings. For Share and Access, the backdrop takes that click so the board underneath does not act on it. It leaves the dialog open while a save is pending or a confirmation needs an answer. **Manage connections** opens Settings → Access over the same workbench. **People** controls who may use agents across boards. **Connections** lists individual OAuth consents and offers the MCP server URL for copying.
 
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,

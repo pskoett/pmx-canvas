@@ -1206,8 +1206,8 @@ export const GUIDE: GuideRow[] = [
       'History, Undo, named snapshot restore, replay cursors and retry receipts respect the first grant and full revocation. Overlapping grants preserve history; reconnect after restart preserves authorized Undo and Redo.',
       'Amp login keeps its existing configuration. Discovered OIDC providers require a verified ID token. Owner, guest and writer access cannot transfer across issuers or follow an email claim.',
       'Named subjects combine per-board and whole-canvas read/comment grants without inheriting rights through links. Guest sessions cannot enter unfiltered workbench routes.',
-      'Share opens over the current board, or All boards from Home. The two-click default is view-only for seven days with agents off. Settings → Access manages grants and one-time agent credentials in the workbench. Local workbenches have neither control. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
-      'Clicking the backdrop dismisses Share and Access, but preserves an active confirmation or one-time token.',
+      'Share opens over the current board, or All boards from Home. The two-click default is view-only for seven days with agents off. Manage connections opens Settings → Access. The owner can change their own agent policy or a collaborator’s across boards. Owners see all OAuth consents and collaborators see only their own. Disconnect changes one consent; a stale confirmation refreshes the list. Local workbenches have neither control. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
+      'Clicking the backdrop dismisses Share and Access, but preserves an active confirmation.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
       'A packed Bun host can serve the authenticated workspace without Box settings. Content backups restore cards and original bytes to a fresh workspace without restoring credentials or grants.',
     ],
@@ -1228,6 +1228,7 @@ export const GUIDE: GuideRow[] = [
       'Box tabs keep their boards and cameras',
       'Box editors reconcile competing geometry and text',
       'Box owner manages grants and agent tokens',
+      'Box OAuth access',
       'Box Share and Settings dismiss over the canvas and cards',
     ],
     unit: [

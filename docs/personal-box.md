@@ -2,7 +2,7 @@
 
 One owner, one Bun process and one SQLite workspace. This edition starts empty. It never mounts your checkout or syncs a local board. The local CLI, SDK, stdio MCP, file watchers and static export do not use this deployment.
 
-**Agent access in this pilot.** The instructions below describe today's interim paths: manual bearer writer tokens, one-time claim codes and device-pairing token files. The [planned hosted OAuth MCP connection](product-vision-2026-09.md#start-an-agent-from-the-board) will replace all three for board-started agents and direct MCP clients. Each person will authorize their own client. The Box will enforce that person's current board and workspace grants, role and agent switch on every call. The owner will manage grants, switch agent access on or off per person, and revoke individual OAuth connections in **Settings → Access**.
+**Agent access on the OAuth Box.** Each person authorizes their own MCP client. In **Share → Manage connections**, copy the server URL for the client. Under **Settings → Access → People**, the owner can change **Allow agents** for anyone, including **You (Owner)**. This policy applies across that person’s boards. Under **Connections**, disconnect one OAuth consent without changing anyone’s board roles or other connections. Owners see everyone’s clients; collaborators see only their own. Use `/access` to reach your settings without a board link. Share never creates an agent credential or starts a task.
 
 ### Connect from a shared board link (OAuth runtime, not deployed)
 
@@ -34,15 +34,13 @@ Agent access is off for a new invitee unless the owner checks **Allow agents** u
 
 From an accessible board, choose **Share → Request access** to request a higher board role, agent access, or both. The owner can deny the request or approve some or all of it in **Requests**. The requester sees the decision under **Request access**. Approval never grants access to a different board.
 
-Under **Connect your agent**, copy one line into an agent that can make HTTP requests. Open the approval link it returns, compare the code and check the agent name and board roles before approving. The agent receives its own credential and uses your current board access. It cannot manage sharing. You or the owner can revoke it under **Access**. The next `/mcp` request with that credential returns 401. Local workbenches have no hosted controls.
-
-The one-line URL returns setup instructions, not a credential. The agent POSTs its name, sends only `verification_uri` and the matching code to the person, and polls `POST /agent/token` with its private `device_code`. Approval needs the same signed-in account and a same-origin browser POST. After approval the poll returns `mcp_url` and `access_token` once. The agent should save the token as a secret and configure a Streamable HTTP client, never paste it into chat. This is a device-style handshake for HTTP-capable agents, not automatic OAuth discovery. Start and approval links each last ten minutes; refresh Access for a fresh start link. Restarting the Box clears pending handshakes.
-
-**After deploying**, use two separate browser profiles and disposable boards. As owner, create one-board and all-board invitations at each role. In the second account redeem each, confirm the visible board list and try a read, comment and edit. Remove each grant before the next case. Confirm used, expired and revoked links cannot join. Paste the connection line to your normal agent, approve in the second profile, and call `canvas_list_boards` and `canvas_get_layout` on an allowed and a private board. Verify the owner sees the join and agent, the collaborator sees only their own agents, grant removal closes the board stream and denies MCP, and token revocation returns 401. Repeat with the configured production identity provider; do not log links, codes or tokens.
+For the OAuth Box, check invitations and client consent in separate owner and collaborator browser profiles. The owner should see both accounts’ clients; the collaborator should see only their own. After disconnecting one client, verify that its MCP call is denied and another authorized client still works. Do not log invite links, codes or tokens.
 
 Also invite a viewer without agents. Confirm they cannot connect until approved. Deny a request, then approve a second request with a lower role than requested. Disable agents under People and check the existing token returns 401, even after agent access is re-enabled. Check the human can still use the board.
 
-For manual setup, use **Settings → Access → Agents**. Choose **Acts as**, name the agent, then choose **Create token**. Copy it to your agent’s secret store before closing the dialog. Alternatively, on the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
+### Plain self-hosted runtime without the OAuth issuer
+
+Manual credentials are managed outside the workbench. On the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
 
 ```sh
 umask 077

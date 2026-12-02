@@ -46,7 +46,7 @@ test('Box Share and Settings dismiss over the canvas and cards', async ({ page }
   });
 });
 
-test('Box owner manages grants and agent tokens: Share on boards and Home in every theme', async ({ page }) => {
+test('Box OAuth access: Share on boards and Home in every theme', async ({ page }) => {
   await page.goto('/workbench');
   await expect(btn(page, 'Share')).toHaveCount(0);
   await btn(page, 'Settings').click();
@@ -79,9 +79,12 @@ test('Box owner manages grants and agent tokens: Share on boards and Home in eve
       expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await dialog.screenshot({ path: test.info().outputPath(`theme-${theme}.png`) });
       if (i < 2) await page.screenshot({ path: test.info().outputPath(`board-${theme}.png`) });
-      await btn(page, 'Settings · Access').click();
-      await expect(page.getByLabel('Access scope')).toHaveValue('canvas');
-      await page.getByLabel('Access scope').selectOption(`board:${boards[0]}`);
+      await btn(page, 'Manage connections').click();
+      await expect(page.getByRole('heading', { name: 'Connected clients' })).toBeInViewport();
+      await expect(page.getByLabel('MCP server URL')).toHaveValue(origin + '/mcp');
+      await page.getByRole('dialog').screenshot({ path: test.info().outputPath(`connections-${theme}.png`) });
+      await btn(page, 'People').click();
+      await expect(page.getByLabel('Access scope')).toHaveValue(`board:${boards[0]}`);
       await expect(page.getByLabel('Role for Alex')).toBeInViewport();
       if (i === 1) await page.screenshot({ path: test.info().outputPath('settings.png') });
       await btn(page, 'Close access').click();
@@ -93,48 +96,112 @@ test('Box owner manages grants and agent tokens: Share on boards and Home in eve
     await btn(page, 'Close access').click();
     await btn(page, 'Settings').click();
     await page.getByRole('menuitem', { name: /^Access/ }).click();
-    await btn(page, 'Agents').click();
-    await page.getByLabel('Acts as').selectOption('Alex');
-    await page.getByLabel('Agent name').fill('review-agent');
-    await btn(page, 'Create token').click();
-    const secret = await page.getByLabel('Agent token', { exact: true }).inputValue();
-    await page.mouse.click(8, 60);
-    await expect(page.getByLabel('Agent token', { exact: true })).toBeVisible();
-    expect(secret.length).toBe(43);
-    const agent = new Client({ name: 'manual-agent', version: '1' });
-    try {
-      await agent.connect(
-        new StreamableHTTPClientTransport(new URL('/mcp', origin), {
-          requestInit: { headers: { authorization: `Bearer ${secret}` } },
-        }),
-      );
-      const catalog = (await agent.callTool({ name: 'canvas_list_boards', arguments: {} })).content as {
-        text: string;
-      }[];
-      expect(JSON.parse(catalog[0]!.text)).toEqual([expect.objectContaining({ id: boards[0], permission: 'comment' })]);
-    } finally {
-      await agent.close();
-    }
-    await btn(page, 'Done').click();
-    const row = page.locator('.share-row').filter({ hasText: 'review-agent' });
-    await expect(row).toContainText('Acts as Alex');
-    const listed = await page.evaluate(async () => {
-      const response = await fetch('/access?format=json');
-      return { status: response.status, body: await response.text() };
-    });
-    expect(listed.status).toBe(200);
-    expect(listed.body.includes(secret)).toBe(false);
-    await row.getByRole('button', { name: 'Revoke' }).click();
-    await btn(page, 'Confirm').click();
-    await expect(row).toHaveCount(0);
-    expect((await fetch(origin + '/mcp', { headers: { authorization: `Bearer ${secret}` } })).status).toBe(401);
-  });
+    await expect(page.getByRole('button', { name: 'Allow agents' })).toBeVisible();
+  }, 'oauth');
 });
 async function admin(p: Page, origin: string, section: string, board?: string) {
   await p.goto(`${origin}/owner/access`);
   await btn(p, section).click();
   if (board) await p.getByLabel('Access scope').selectOption(`board:${board}`);
 }
+test('Box OAuth access: owner policy and independent client consents', async ({ page, browser }) => {
+  await withBox(async ({ origin, boards }) => {
+    await admin(page, origin, 'People', boards[0]);
+    const stale = await page.context().newPage();
+    await admin(stale, origin, 'People');
+    const ownerSwitch = (p: Page) =>
+      p.locator('.share-row').filter({ hasText: 'You (Owner)' }).getByRole('button', { name: 'Allow agents' });
+    await ownerSwitch(page).click();
+    await btn(page, 'Confirm').click();
+    await expect(ownerSwitch(page)).toHaveAttribute('aria-pressed', 'false');
+    await ownerSwitch(stale).click();
+    await btn(stale, 'Confirm').click();
+    await expect(stale.getByRole('status')).toContainText('Access changed');
+    await ownerSwitch(page).click();
+    await expect(ownerSwitch(page)).toHaveAttribute('aria-pressed', 'true');
+    await stale.close();
+
+    const guest = await browser.newContext();
+    try {
+      await guest.addCookies([{ url: origin, name: 'fixture-subject', value: 'Alex' }]);
+      const mine = await guest.newPage();
+      await mine.goto(`${origin}/?board=${boards[0]}`);
+      await btn(mine, 'Share').click();
+      await btn(mine, 'Manage connections').click();
+      const row = (p: Page, client: string) =>
+        p.locator('.share-row').filter({ has: p.getByText(client, { exact: true }) });
+      await expect(row(mine, 'Other client')).toHaveCount(0);
+      await expect(row(mine, 'Claude Code')).toContainText('Last used: Never');
+      const grant = page.locator('.share-row').filter({ has: page.getByLabel('Role for Alex') });
+      await grant.getByRole('button', { name: 'Remove' }).click();
+      await btn(page, 'Confirm').click();
+      await expect(grant).toHaveCount(0);
+      await btn(page, 'Connections').click();
+      await expect(row(page, 'Other client')).toContainText('Robin');
+      await mine.goto(origin + '/access');
+      await btn(mine, 'Connections').click();
+      await row(mine, 'Amp').getByRole('button', { name: 'Disconnect' }).click();
+      await mine.mouse.click(900, 20);
+      await expect(btn(mine, 'Confirm')).toBeVisible();
+      await btn(mine, 'Cancel').click();
+      await expect(row(mine, 'Amp')).toContainText('Alex · active');
+      await row(mine, 'Amp').getByRole('button', { name: 'Disconnect' }).click();
+      await btn(mine, 'Confirm').click();
+      await expect(row(mine, 'Amp')).toContainText('Alex · revoked');
+      await row(page, 'Amp').getByRole('button', { name: 'Disconnect' }).click();
+      await btn(page, 'Confirm').click();
+      await expect(page.getByRole('dialog').getByRole('status')).toContainText('Access changed');
+      const other = (await page.evaluate(async () => (await fetch('/access?format=json')).json())).connections.find(
+        (c: { subjectLabel: string }) => c.subjectLabel === 'Robin',
+      );
+      const data = { action: 'disconnectClient', id: other.id, version: other.version };
+      const cookie = (await page.context().cookies())
+        .filter((c) => c.name === '__Host-pmx-session')
+        .map((c) => `${c.name}=${c.value}`)
+        .join('; ');
+      const refused = await fetch(`${origin}/owner/access`, {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: 'Same-origin browser required.' });
+      expect(
+        await mine.evaluate(
+          async (body) =>
+            (
+              await fetch('/access', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+              })
+            ).status,
+          data,
+        ),
+      ).toBe(403);
+      await page.route('**/owner/access', (route) => route.fulfill({ status: 403, body: 'Browser access required' }), {
+        times: 1,
+      });
+      await row(page, 'Other client').getByRole('button', { name: 'Disconnect' }).click();
+      await btn(page, 'Confirm').click();
+      await expect(page.getByRole('dialog').getByRole('status')).toContainText('Permission denied');
+      await expect(row(page, 'Other client')).toContainText('Robin · active');
+      await row(page, 'Other client').getByRole('button', { name: 'Disconnect' }).click();
+      await btn(page, 'Confirm').click();
+      await expect(row(page, 'Other client')).toContainText('Robin · revoked');
+      await expect(row(page, 'Claude Code')).toContainText('Alex · active');
+      await admin(page, origin, 'People', boards[1]);
+      await grant.getByRole('button', { name: 'Remove' }).click();
+      await btn(page, 'Confirm').click();
+      await expect(grant).toHaveCount(0);
+      await mine.goto(`${origin}/access`);
+      await expect(row(mine, 'Claude Code')).toContainText('Alex · revoked');
+      await expect(btn(mine, 'Disconnect')).toHaveCount(0);
+    } finally {
+      await guest.close();
+    }
+  }, 'oauth');
+});
 test('Box owner manages grants and agent tokens: overlapping roles and stale forms', async ({ browser, page }) => {
   await withBox(async ({ origin, boards }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
@@ -157,16 +224,12 @@ test('Box owner manages grants and agent tokens: overlapping roles and stale for
       await recipient.addCookies([{ url: origin, name: 'fixture-subject', value: 'Alex' }]);
       const guest = await recipient.newPage();
       await guest.goto(await page.getByLabel('Invite link', { exact: true }).inputValue());
-      await btn(guest, 'Connect agent').click();
+      await btn(guest, 'Connections').click();
       await recipient.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-      await guest.getByRole('button', { name: 'Copy line' }).click();
+      await guest.getByRole('button', { name: 'Copy server URL' }).click();
       await expect(guest.getByRole('dialog').getByRole('status')).toContainText('Copied');
       expect(
-        await guest.evaluate(
-          async () =>
-            (await navigator.clipboard.readText()) ===
-            document.querySelector<HTMLInputElement>('[aria-label="Agent connection line"]')?.value,
-        ),
+        await guest.evaluate(async () => (await navigator.clipboard.readText()) === location.origin + '/mcp'),
       ).toBe(true);
       await guest.evaluate(() => navigator.clipboard.writeText(''));
       await admin(page, origin, 'People', boards[0]);
@@ -203,7 +266,7 @@ test('Box owner manages grants and agent tokens: overlapping roles and stale for
     } finally {
       await recipient.close();
     }
-  });
+  }, 'oauth');
 });
 for (const all of [false, true])
   for (const scenario of all
@@ -260,9 +323,7 @@ for (const all of [false, true])
           await expect(guestPage.locator('body')).not.toContainText('Past reviewer');
           await expect(btn(guestPage, 'Copy invite link')).toHaveCount(0);
           if (requestAccess) {
-            await btn(guestPage, 'Connect agent').click();
             await expect(guestPage.getByLabel('Agent connection line')).toHaveCount(0);
-            await btn(guestPage, 'Request access').click();
             for (const decision of ['Deny', 'Approve']) {
               await guestPage.getByLabel('Board role').selectOption('edit');
               await guestPage.getByLabel('Request agent access').check();
@@ -279,8 +340,10 @@ for (const all of [false, true])
               ).toBeVisible();
             }
           }
-          await btn(guestPage, 'Connect agent').click();
-          const line = await guestPage.getByLabel('Agent connection line').inputValue();
+          // The plain self-hosted server still supports its device flow over HTTP, not in Share.
+          const line: string = await guestPage.evaluate(
+            async () => (await (await fetch('/access?format=json')).json()).line,
+          );
           const start = line.split(' ').at(-1)!;
           expect(await (await fetch(start)).text()).toContain('device_code');
           const post = (url: string, body: unknown) =>
@@ -322,8 +385,6 @@ for (const all of [false, true])
           await guestPage.getByRole('button', { name: 'Approve connection' }).click();
           const { access_token: token, mcp_url } = await (await poll()).json();
           await guestPage.goto(origin + '/access');
-          await btn(guestPage, 'Connect agent').click();
-          await expect(guestPage.locator('.share-row').filter({ hasText: 'research-agent' })).toBeVisible();
           expect((await poll()).status).toBe(403);
           await client.connect(
             new StreamableHTTPClientTransport(new URL(mcp_url), {
@@ -363,23 +424,27 @@ for (const all of [false, true])
             ).not.toBe(true);
           await admin(page, origin, 'Invites');
           await expect(page.locator('.share-row').filter({ hasText: 'Joined: Casey' })).toContainText('Used');
-          await btn(page, 'Agents').click();
-          const agent = page.locator('.share-row').filter({ hasText: 'research-agent' });
-          await expect(agent).toContainText('Acts as Casey');
           const probe = () => fetch(mcp_url, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
           const revokeAgent = async () => {
-            const screen = all ? page : guestPage;
-            if (!all && role === 'edit') {
-              // The editor reloads on its first denied poll. Follow the rendered 403 rather than racing that navigation.
-              await screen.getByRole('button', { name: 'Your access' }).click();
-              await expect(screen.getByText('No shared boards')).toBeVisible();
-              expect((await screen.reload())?.status()).toBe(200);
-            } else await screen.goto(`${origin}/${all ? 'owner/access' : 'access'}`);
-            await btn(screen, all ? 'Agents' : 'Connect agent').click();
-            const row = screen.locator('.share-row').filter({ hasText: 'research-agent' });
-            await row.getByRole('button', { name: 'Revoke', exact: true }).click();
-            await btn(screen, 'Confirm').click();
-            await expect(row).toHaveCount(0);
+            const screen = await (all ? page.context() : guest).newPage();
+            await screen.goto(`${origin}/access`);
+            const model = await screen.evaluate(async () => (await fetch('/access?format=json')).json());
+            const agent = model.tokens.find((t: { name: string }) => t.name.startsWith('research-agent-'));
+            expect(agent.sponsor).toBe('Casey');
+            expect(
+              await screen.evaluate(
+                async (body) =>
+                  (
+                    await fetch('/access', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(body),
+                    })
+                  ).status,
+                { action: 'revokeToken', name: agent.name, version: agent.version },
+              ),
+            ).toBe(200);
+            await screen.close();
             expect((await probe()).status).toBe(401);
           };
           if (role === 'read') await revokeAgent();
@@ -403,13 +468,12 @@ for (const all of [false, true])
               contentType: 'image/png',
             });
             const person = page.locator('.share-row').filter({ has: page.getByLabel('Role for Casey') });
-            await person.getByRole('button', { name: 'Disable agents' }).click();
+            await person.getByRole('button', { name: 'Allow agents' }).click();
             await btn(page, 'Confirm').click();
             await expect(person).toContainText('Agent access: off');
             expect((await probe()).status).toBe(401);
             expect((await guestPage.goto(`${origin}/?board=${boards[0]}`))?.status()).toBe(200);
             await btn(guestPage, 'Share').click();
-            await btn(guestPage, 'Connect agent').click();
             await expect(guestPage.getByLabel('Agent connection line')).toHaveCount(0);
             await person.getByRole('button', { name: 'Allow agents' }).click();
             await expect(person).toContainText('Agent access: on');

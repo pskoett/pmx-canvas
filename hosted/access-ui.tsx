@@ -8,11 +8,24 @@ type Fields = Record<string, string>;
 type Model = {
   owner: boolean;
   principal: string;
+  line?: string | null; // Plain self-hosted servers signal policy here; never display the pairing line.
   mcp?: { url: string; auth: 'oauth' };
-  line: string | null;
+  myAgentPolicy?: { enabled: boolean; version: string };
+  board: { id: string; role: Role } | null;
+  connections: {
+    id: string;
+    version: string;
+    clientLabel: string;
+    clientOrigin: string;
+    subjectLabel: string;
+    grantedAt: number;
+    lastUsedAt: number | null;
+    state: string;
+    canDisconnect: boolean;
+  }[];
   boards: { id: string; name: string; level: Role }[];
   grants: { subject: string; scope: string; level: Role }[];
-  people: { subject: string; enabled: number; version: string; generation: string | null }[];
+  people: { subject: string; enabled: number; version: string }[];
   invites: {
     id: string;
     scope: string;
@@ -31,7 +44,6 @@ type Model = {
     agents: number;
     status: string;
   }[];
-  tokens: { name: string; sponsor: string | null; active: boolean; version: string }[];
 };
 const all = 'canvas';
 const roleOptions = (options = levels, selected?: Role | null) =>
@@ -59,32 +71,48 @@ const button = (label: string, act: () => void, primary = false) => (
   </button>
 );
 type Mode = 'share' | 'settings';
-function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: string | null; onClose: () => void }) {
-  const [mode, setMode] = useState(initialMode),
-    [scope, setScope] = useState(
-      initialMode === 'settings' && document.documentElement.hasAttribute('data-box-owner')
-        ? all
-        : board
-          ? `board:${board}`
-          : all,
-    );
+const sections = { people: 'People', connections: 'Connections', requests: 'Requests' } as const;
+type Section = keyof typeof sections;
+function Access({
+  mode,
+  board,
+  section,
+  onClose,
+}: {
+  mode: Mode;
+  board: string | null;
+  section?: Section;
+  onClose: () => void;
+}) {
+  const [scope, setScope] = useState(board ? `board:${board}` : all);
   const [data, setData] = useState<Model | null>(null),
-    [tab, setTab] = useState(initialMode === 'settings' ? 'People' : 'Share');
+    [tab, setTab] = useState(section ? sections[section] : mode === 'settings' ? 'People' : 'Share');
   const [role, setRole] = useState<Role>('read'),
     [days, setDays] = useState('7'),
     [agents, setAgents] = useState(false);
   const [issued, setIssued] = useState(''),
     [reference, setReference] = useState(''),
-    [token, setToken] = useState(''),
     [msg, message] = useState('');
   const [question, confirm] = useState<{ title: string; body: Fields } | null>(null),
     [busy, setBusy] = useState(false);
   const lock = useRef(false),
     dialog = useRef<HTMLDialogElement>(null);
   async function refresh() {
-    const res = await fetch('/access?format=json', { cache: 'no-store' });
-    if (!res.ok) throw Error('Access unavailable. Sign in again.');
-    setData(await res.json());
+    const query = new URLSearchParams({ format: 'json' });
+    if (board) query.set('board', board);
+    let res = await fetch(`/access?${query}`, { cache: 'no-store' });
+    if (board && res.status === 404) {
+      res = await fetch('/access?format=json', { cache: 'no-store' });
+      setScope(all);
+      setTab('Connections');
+    }
+    if (!res.ok) {
+      setData(null);
+      throw Error('Access unavailable. Sign in again.');
+    }
+    const model: Model = await res.json();
+    if (!model.owner && !model.board && !model.boards.length) setTab('Connections');
+    setData(model);
   }
   useLayoutEffect(() => {
     const modal = dialog.current!;
@@ -122,17 +150,17 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
         headers: { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' },
         body: JSON.stringify(fields),
       });
-      const result = await res.json();
       if (!res.ok) {
         await refresh();
-        throw Error(result.error || 'Access could not be changed.');
+        if (res.status === 403) throw Error('Permission denied. Check your current access.');
+        if (res.status === 409) throw Error('Access changed. Check the updated row before trying again.');
+        throw Error((await res.json()).error || 'Access could not be changed.');
       }
+      const result = await res.json();
       if (result.url) {
         setIssued(result.url);
         setReference(result.reference);
         await copy(result.url);
-      } else if (result.token) {
-        setToken(result.token);
       } else message(fields.action === 'grant' ? 'Role saved.' : 'Access updated.');
       await refresh();
     } catch (e) {
@@ -146,18 +174,19 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
   const label = (s: string) =>
     s === all ? 'All boards' : (data?.boards.find((b) => `board:${b.id}` === s)?.name ?? 'Unavailable board');
   const settings = mode === 'settings';
-  const goSettings = () => {
-    reset(all);
-    setMode('settings');
-    setTab('People');
-  };
-  const tabs = data?.owner
-    ? settings
-      ? ['People', 'Invites', 'Requests', 'Agents']
-      : ['Share', 'People', 'Requests', 'Agents']
-    : ['Request access', 'Connect agent'];
+  const goSettings = (section: Section) =>
+    window.dispatchEvent(
+      new CustomEvent('pmx-access-settings', { detail: { boardId: selected?.id ?? null, section } }),
+    );
+  const tabs = settings
+    ? data?.owner
+      ? ['People', 'Invites', 'Requests']
+      : ['Requests']
+    : [data?.owner ? 'Share' : 'Request access'];
+  if (settings && data?.mcp) tabs.push('Connections');
   const active = tabs.includes(tab) ? tab : tabs[0];
-  const agentTab = active === 'Agents' || active === 'Connect agent';
+  const connectionsTab = active === 'Connections';
+  const agentsEnabled = data?.myAgentPolicy?.enabled ?? Boolean(data?.line);
   const requests = data?.requests.filter((r) => scope === all || `board:${r.board}` === scope) ?? [];
   const peopleCount =
     data &&
@@ -241,19 +270,39 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
             />{' '}
             Allow agents
           </label>
-          <small>One person can use this link after sign-in. Expiry stops new joins, not existing access.</small>
+          <small>
+            Allow agents applies across a new invitee’s boards. It doesn’t connect a client. Expiry stops new joins, not
+            existing access.
+          </small>
         </div>
       </details>
     </div>
   );
   const remove = (title: string, body: Fields) => confirm({ title, body });
+  const policyControl = (subject: string, policy: { enabled: number | boolean; version: string }) => (
+    <button
+      type="button"
+      aria-pressed={!!policy.enabled}
+      onClick={() => {
+        const body = { action: 'toggleAgents', subject, version: policy.version };
+        if (policy.enabled)
+          remove(`Disable agents for ${subject} across all boards? Existing connections will stop working.`, body);
+        else void save({ ...body, agents: 'yes' });
+      }}
+    >
+      Allow agents
+    </button>
+  );
   const people = data && (
     <>
       <h3>People &amp; roles</h3>
       <small>Role changes save immediately. Agent access applies across a person’s boards.</small>
       <div class="share-row">
-        <b>You</b>
-        <span>Owner</span>
+        <div class="identity">
+          <b>You (Owner)</b>
+          {data.myAgentPolicy && <small>Agent access: {data.myAgentPolicy.enabled ? 'on' : 'off'}</small>}
+        </div>
+        {data.myAgentPolicy && policyControl(data.principal, data.myAgentPolicy)}
       </div>
       {data.people
         .filter((p) => data.grants.some((g) => g.subject === p.subject && (g.scope === all || g.scope === scope)))
@@ -284,11 +333,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                   {roleOptions()}
                 </select>
               )}
-              {button(p.enabled ? 'Disable agents' : 'Allow agents', () => {
-                const body = { action: 'toggleAgents', subject: p.subject, version: p.version };
-                if (p.enabled) remove('Disable agents on all their boards?', body);
-                else void save({ ...body, agents: 'yes' });
-              })}
+              {policyControl(p.subject, p)}
               {direct &&
                 button('Remove', () =>
                   remove(
@@ -320,7 +365,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
       {!data.owner &&
         selected &&
         !requests.some((r) => r.board === selected.id && r.status === 'pending') &&
-        (selected.level !== 'edit' || !data.line) && (
+        (selected.level !== 'edit' || !agentsEnabled) && (
           <Form key={scope} onSave={(f) => void save({ ...f, action: 'request', board: selected.id })}>
             <label>
               Board role
@@ -329,7 +374,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                 {roleOptions(higher(selected.level, 'edit'))}
               </select>
             </label>
-            {!data.line && (
+            {!agentsEnabled && (
               <label>
                 <input type="checkbox" name="agents" value="yes" /> Request agent access
               </label>
@@ -374,100 +419,52 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
       {!requests.length && <small>No pending requests.</small>}
     </>
   );
-  const connections = data?.mcp ? (
+  const connections = data?.mcp && (
     <>
-      <h3>Personal MCP connection</h3>
-      <small>Connect your client with OAuth. It uses your current role on each board you can access.</small>
-      <input aria-label="MCP server URL" readOnly value={data.mcp.url} />
-    </>
-  ) : (
-    data && (
-      <>
-        {data.line && (
-          <>
-            <h3>Connect your agent</h3>
+      <h3>Connected clients</h3>
+      <small>
+        Each connection is one person’s OAuth consent for one client. Disconnecting it leaves other clients and board
+        roles unchanged.
+      </small>
+      <label htmlFor="access-mcp-url">MCP server URL</label>
+      <input id="access-mcp-url" readOnly value={data.mcp.url} onFocus={(e) => e.currentTarget.select()} />
+      {button('Copy server URL', () => void copy(data.mcp!.url))}
+      <small>Your Allow agents policy is {agentsEnabled ? 'on' : 'off'} across your boards.</small>
+      {data.connections.map((c) => (
+        <div class="share-row" key={c.id}>
+          <div class="identity">
+            <b>{c.clientLabel}</b>
+            <small>{c.clientOrigin}</small>
             <small>
-              Paste this line to your agent, then approve its request in your browser. It acts as you on every board you
-              can access.
+              {c.subjectLabel} · {c.state}
             </small>
-            <input
-              readOnly
-              aria-label="Agent connection line"
-              value={data.line}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            {button('Copy line', () => void copy(data.line!))}
-          </>
-        )}
-        {(settings || !data.owner) && (
-          <>
-            <h3>{data.owner ? 'Agent tokens' : 'Your agents'}</h3>
-            {data.tokens.map((t) => (
-              <div key={t.name} class="share-row">
-                <div class="identity">
-                  <b>{t.name}</b>
-                  <small>
-                    Acts as {t.sponsor === data.principal ? 'you' : (t.sponsor ?? 'no one')} ·{' '}
-                    {t.active ? 'Active' : 'Inactive'}
-                  </small>
-                </div>
-                {button('Revoke', () =>
-                  remove(`Revoke ${t.name} on every board?`, {
-                    action: 'revokeToken',
-                    name: t.name,
-                    version: t.version,
-                  }),
-                )}
-              </div>
-            ))}
-            {!data.tokens.length && <small>No connected agents.</small>}
-            {data.owner && (
-              <Form
-                onSave={(f) =>
-                  void save({
-                    ...f,
-                    action: 'issueToken',
-                    version: data.people.find((p) => p.subject === f.sponsor)!.generation!,
-                  })
-                }
-              >
-                <label>
-                  Agent name
-                  <input name="name" required pattern="[a-z0-9][a-z0-9\-]{0,62}" placeholder="review-agent" />
-                </label>
-                <label>
-                  Acts as
-                  <select name="sponsor">
-                    {data.people
-                      .filter((p) => p.generation)
-                      .map((p) => (
-                        <option key={p.subject} value={p.subject} selected={p.subject === data.principal}>
-                          {p.subject === data.principal ? 'You (Owner)' : p.subject}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <small>This token acts as the selected person on every board they can access.</small>
-                <button>Create token</button>
-              </Form>
+            <small>Granted: {new Date(c.grantedAt).toLocaleString()}</small>
+            <small>Last used: {c.lastUsedAt === null ? 'Never' : new Date(c.lastUsedAt).toLocaleString()}</small>
+          </div>
+          {c.canDisconnect &&
+            button('Disconnect', () =>
+              remove(`Disconnect ${c.clientLabel} (${c.clientOrigin}) for ${c.subjectLabel}?`, {
+                action: 'disconnectClient',
+                id: c.id,
+                version: c.version,
+              }),
             )}
-          </>
-        )}
-      </>
-    )
+        </div>
+      ))}
+      {!data.connections.length && <small>No connected clients.</small>}
+    </>
   );
   return (
     <dialog
       ref={dialog}
       class="share-dialog"
-      closedby={busy || question || token ? 'closerequest' : 'any'}
-      aria-label={token ? 'Copy agent token' : title}
+      closedby={busy || question ? 'closerequest' : 'any'}
+      aria-label={title}
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) {
-          if (token) setToken('');
-          else if (question) confirm(null);
+          if (question) confirm(null);
           else onClose();
         }
       }}
@@ -476,23 +473,13 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
         <div class="share-head">
           <div>
             <small>{settings ? 'Workbench' : 'Access & sharing'}</small>
-            <h2>{token ? 'Copy agent token' : title}</h2>
+            <h2>{title}</h2>
           </div>
           <button aria-label="Close access" onClick={onClose}>
             ×
           </button>
         </div>
-        {token ? (
-          <div class="share-body">
-            <p>Copy this token now. It won’t be shown again.</p>
-            <input readOnly aria-label="Agent token" value={token} onFocus={(e) => e.currentTarget.select()} />
-            {button('Copy token', () => void copy(token), true)}
-            {button('Done', () => {
-              setToken('');
-              message('');
-            })}
-          </div>
-        ) : question ? (
+        {question ? (
           <div class="share-body">
             <h3>{question.title}</h3>
             <div>
@@ -511,7 +498,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                 <button aria-current="page">Access</button>
               </div>
             )}
-            {(settings || active !== 'Share') && (
+            {settings && (
               <nav class="share-nav">
                 {tabs.map((t) => (
                   <button
@@ -529,7 +516,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
               </nav>
             )}
             <div class="share-body">
-              {!agentTab && (
+              {!connectionsTab && (
                 <div class="share-scope">
                   <span class="share-scope-icon" aria-hidden="true">
                     {scope === all ? '▦' : '▣'}
@@ -549,7 +536,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                   {!settings && scope !== all && data.owner && button('All boards', () => reset(all))}
                 </div>
               )}
-              {!agentTab && (settings || !data.owner) && (data.owner || data.boards.length > 0) && (
+              {!connectionsTab && (settings || !data.owner) && (data.owner || data.boards.length > 0) && (
                 <label>
                   {data.owner ? 'Specific board access' : 'Your boards'}{' '}
                   <select aria-label="Access scope" value={scope} onChange={(e) => reset(e.currentTarget.value)}>
@@ -578,7 +565,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                 invite
               ) : active === 'People' ? (
                 people
-              ) : agentTab ? (
+              ) : connectionsTab ? (
                 connections
               ) : active === 'Invites' ? (
                 <>
@@ -623,25 +610,18 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                 requestList
               )}
             </div>
-            {!settings && data.owner && (
+            {!settings && (
               <div class="share-footer">
-                {active === 'Share' ? (
-                  <div>
-                    {['People', 'Requests', 'Agents'].map((t) =>
-                      button(
-                        t === 'People'
-                          ? `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}`
-                          : t === 'Requests' && requests.length
-                            ? `Requests · ${requests.length}`
-                            : t,
-                        () => setTab(t),
-                      ),
-                    )}
-                  </div>
-                ) : (
-                  button('Invite someone', () => setTab('Share'))
+                {data.owner &&
+                  button(`${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}`, () => goSettings('people'))}
+                {data.owner &&
+                  button(requests.length ? `Requests · ${requests.length}` : 'Requests', () => goSettings('requests'))}
+                {data.mcp && (
+                  <>
+                    <small>Each person connects their own MCP client with OAuth.</small>
+                    {button('Manage connections', () => goSettings('connections'))}
+                  </>
                 )}
-                {button('Settings · Access', goSettings)}
               </div>
             )}
           </>
@@ -663,17 +643,18 @@ document.body.append(root);
 function close() {
   render(null, root);
 }
-function open(mode: Mode, board: string | null) {
+function open(mode: Mode, board: string | null, section?: Section) {
   close();
-  render(<Access mode={mode} board={board} onClose={close} />, root);
+  render(<Access mode={mode} board={board} section={section} onClose={close} />, root);
 }
 document.addEventListener('click', (e) => {
   const trigger = e.target instanceof Element && e.target.closest<HTMLElement>('[data-pmx-access]');
   if (trigger) open('share', trigger.dataset.board || null);
 });
-window.addEventListener('pmx-access-settings', () =>
-  open('settings', new URLSearchParams(location.search).get('board')),
-);
+window.addEventListener('pmx-access-settings', (e) => {
+  const detail = (e as CustomEvent<{ boardId: string | null; section: Section }>).detail;
+  open('settings', detail ? detail.boardId : new URLSearchParams(location.search).get('board'), detail?.section);
+});
 const url = new URL(location.href);
 if (url.searchParams.get('settings') === 'access') {
   open('settings', url.searchParams.get('board'));

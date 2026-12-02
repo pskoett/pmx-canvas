@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { Database } from 'bun:sqlite';
+import { join } from 'node:path';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
@@ -9,6 +11,7 @@ import { executeOperation } from '../../src/server/operations/index.js';
 
 // Disposable Box with the real owner gate and a loopback-only fixture issuer.
 const directory = process.argv[2]!;
+const oauth = process.argv[3] === 'oauth';
 const { privateKey, publicKey } = await generateKeyPair('RS256');
 const key = { ...(await exportJWK(publicKey)), kid: 'fixture', alg: 'RS256' };
 const codes = new Map<string, { nonce: string; subject: string }>();
@@ -58,6 +61,7 @@ const gate = boxGate(
   writers,
   grants,
   issuer.url.origin,
+  oauth ? directory : undefined,
 );
 const boards: string[] = [];
 for (const name of ['Research', 'Review']) {
@@ -78,6 +82,32 @@ grants.set('Alex', `board:${boards[0]}`, 'comment');
 grants.set('Robin', `board:${boards[0]}`, 'read');
 grants.set('Editor', `board:${boards[0]}`, 'edit');
 grants.set('Past reviewer', 'board:retired', 'read');
+if (oauth) {
+  using db = new Database(join(directory, 'grants.sqlite'));
+  grants.set('Alex', `board:${boards[1]}`, 'read');
+  const now = Date.now();
+  for (const [subject, label] of [
+    ['Alex', 'Amp'],
+    ['Alex', 'Claude Code'],
+    ['Robin', 'Other client'],
+  ] as const) {
+    const account = grants.oauthAccount(JSON.stringify(['Amp', 'fixture']), subject, 'owner')!;
+    db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run(
+      label,
+      `https://${label.split(' ')[0]!.toLowerCase()}.example`,
+      label,
+    );
+    db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,?,NULL,?,?)').run(
+      crypto.randomUUID(),
+      account,
+      label,
+      now,
+      label === 'Amp' ? now : null,
+      crypto.randomUUID(),
+      now + 86400000,
+    );
+  }
+}
 await executeOperation('node.add', {
   targetBoardId: boards[0],
   type: 'board',
