@@ -84,6 +84,8 @@ between closely related board, context and relation operations.
 The first hosted runtime is now the **self-hosted Bun + SQLite edition deployed on an Amp Box**
 for the maintainer, delivered in stages: (A) server/state refactor checkpoint ([Plan 021](plans/plan-021-decompose-server-and-canvas-state.md) Phase 1 + C1 + C2), (B) personal always-on Box with Sign in with Amp, remote agent tokens, and upload-backed files, (C) independent viewer navigation plus per-board permissions and per-user pins/briefs (live read-only sharing and comments), and (D) transactional change journal plus compare-and-set conflicts and authorized replay for a second concurrent writer. Multi-tenant hosting, ChatGPT Sites, and Cloudflare Workers remain potential future options and are explicitly not designed for now. Local single-user PMX Canvas must keep working identically to today.
 
+**Agent access amendment, 2026-12-02.** [Hosted OAuth MCP](product-vision-2026-09.md#start-an-agent-from-the-board) will replace manual bearer writer tokens, one-time claim codes and device-pairing token files for all Box agents, whether launched from the board or connected directly. OAuth identifies the person who authorized the client; the Box enforces their current workspace and board grants, role and agent switch on every MCP operation. This changes the hosted authentication path, not the local runtime.
+
 ## Delivery and revisit gates
 
 Owner acceptance remains first. Curation-effect runs and reruns are deferred to

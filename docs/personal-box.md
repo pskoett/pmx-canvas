@@ -2,6 +2,8 @@
 
 One owner, one Bun process and one SQLite workspace. This edition starts empty. It never mounts your checkout or syncs a local board. The local CLI, SDK, stdio MCP, file watchers and static export do not use this deployment.
 
+**Agent access in this pilot.** The instructions below describe today's interim paths: manual bearer writer tokens, one-time claim codes and device-pairing token files. The [planned hosted OAuth MCP connection](product-vision-2026-09.md#start-an-agent-from-the-board) will replace all three for board-started agents and direct MCP clients. Each person will authorize their own client. The Box will enforce that person's current board and workspace grants, role and agent switch on every call. The owner will manage grants, switch agent access on or off per person, and revoke individual OAuth connections in **Settings → Access**.
+
 ## Set up the deployment
 
 Deploy only to a **personal Box**. Check the owner namespace with `amp boxes show <namespace>/<box>` before deploying. On a workspace Box, members can run live threads against the machine and read operator data directly; the workbench login does not protect that access.
