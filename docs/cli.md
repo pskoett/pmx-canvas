@@ -243,6 +243,8 @@ adapter that uses the app's native follow-up channel.
 
 ## Server lifecycle
 
+For an authenticated workspace on a plain server or in Docker, see [self-hosting](self-hosting.md). Use `serve --data-dir DIR --public-url HTTPS_ORIGIN`; the commands below still start the local workbench.
+
 ```bash
 pmx-canvas                            # Start canvas, open browser
 pmx-canvas --demo                     # Start with the showcase demo board

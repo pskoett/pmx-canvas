@@ -61,6 +61,35 @@ const boardNames = async () =>
   ((await call('GET', '/api/canvas/boards')).body.boards as Array<{ name: string }>).map((b) => b.name).sort();
 
 describe('library backup', () => {
+  test('hosted content bundles exclude operator state and reject a checksum mismatch without installing a workspace', async () => {
+    const root = startWorkspace();
+    await addNote('Recovered text');
+    const oldBackup = join(root, 'canvas-19990101T000000000Z.db');
+    writeFileSync(oldBackup, 'existing offsite copy');
+    canvasState.writeWorkspaceMeta('backup_folder', root);
+    canvasState.writeWorkspaceMeta('backup_every_ms', '60000');
+    canvasState.writeWorkspaceMeta('backup_keep', '1');
+    stopCanvasServer();
+    writeFileSync(join(root, 'writers.sqlite'), 'operator state');
+    const cli = (args: string[]) =>
+      Bun.spawnSync([process.execPath, fileURLToPath(new URL('../../src/cli/index.ts', import.meta.url)), ...args]);
+    const backup = cli(['backup', '--data-dir', root]);
+    expect(backup.exitCode).toBe(0);
+    const { bundle } = JSON.parse(backup.stdout.toString());
+    expect(readdirSync(bundle).sort()).toEqual(['canvas.db', 'manifest.json']);
+    const restore = (name: string) => cli(['restore', bundle, '--data-dir', join(root, name)]);
+    expect(restore('recovered').exitCode).toBe(0);
+    const recovered = join(root, 'recovered');
+    resetCanvasForTests(recovered);
+    expect(startCanvasServer({ workspaceRoot: recovered, port: 0 })).not.toBeNull();
+    expect(existsSync(oldBackup)).toBe(true);
+    expect(canvasState.readWorkspaceMeta('backup_every_ms')).toBeNull();
+    expect(restore('recovered').exitCode).not.toBe(0);
+    writeFileSync(join(bundle, 'manifest.json'), JSON.stringify({ format: 'pmx-content-v1', sha256: 'incorrect' }));
+    expect(restore('invalid').exitCode).not.toBe(0);
+    expect(existsSync(join(root, 'invalid'))).toBe(false);
+  });
+
   test('workspace settings default off, merge boolean patches, and survive board changes and restart without a writer', async () => {
     const root = startWorkspace();
     const settings = async () => (await call('GET', '/api/canvas/settings')).body.workspaceSettings;

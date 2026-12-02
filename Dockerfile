@@ -1,0 +1,24 @@
+FROM oven/bun:1.4.4 AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+COPY tsconfig.json ./
+COPY src ./src
+COPY hosted ./hosted
+RUN bun run build:hosted
+
+FROM oven/bun:1.4.4
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --production --frozen-lockfile && ln -s /app/src/cli/index.ts /usr/local/bin/pmx-canvas && mkdir /data && chown bun:bun /data
+COPY src ./src
+COPY dist/canvas ./dist/canvas
+COPY dist/json-render ./dist/json-render
+COPY --from=build /app/dist/hosted ./dist/hosted
+USER bun
+ENV PMX_CANVAS_DATA_DIR=/data/live PMX_CANVAS_HOST=0.0.0.0 PMX_CANVAS_PORT=4313
+VOLUME ["/data"]
+EXPOSE 4313
+HEALTHCHECK CMD bun -e 'const r=await fetch(`http://127.0.0.1:${process.env.PMX_CANVAS_PORT}/health`); const h=await r.json(); process.exit(r.ok && h.ok && h.configured ? 0 : 1)'
+ENTRYPOINT ["pmx-canvas"]
+CMD ["serve"]

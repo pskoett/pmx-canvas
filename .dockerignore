@@ -1,0 +1,14 @@
+**
+!package.json
+!bun.lock
+!tsconfig.json
+!src/
+!src/**
+!hosted/
+!hosted/*
+hosted/oauth-pilot/
+!dist/
+!dist/canvas/
+!dist/canvas/**
+!dist/json-render/
+!dist/json-render/**

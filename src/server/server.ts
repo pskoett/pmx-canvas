@@ -245,10 +245,11 @@ export function startCanvasServer(options: CanvasServerOptions = {}): string | n
 }
 
 /** Only the hosted entrypoint binds publicly. Its gate runs before every route, including assets and SSE. */
-export function startBoxCanvasServer(workspaceRoot: string, port: number, gate: BoxGate) {
+export function startBoxCanvasServer(workspaceRoot: string, port: number, gate: BoxGate, host = '0.0.0.0') {
   return listen(
     { workspaceRoot, port, allowPortFallback: false, autoOpenBrowser: false, allowExternalMcp: false },
     gate,
+    host,
   );
 }
 
@@ -257,7 +258,7 @@ function gated(gate: BoxGate | undefined, serve: (req: Request) => Promise<Respo
   return gate ? (req: Request) => gate(req, () => serve(req)) : serve;
 }
 
-function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
+function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOST): string | null {
   if (server) {
     return typeof server.port === 'number' ? loopbackBaseUrl(server.port) : null;
   }
@@ -338,7 +339,7 @@ function listen(options: CanvasServerOptions, gate?: BoxGate): string | null {
   for (const portCandidate of portCandidates) {
     try {
       server = Bun.serve({
-        hostname: gate ? '0.0.0.0' : DEFAULT_HOST,
+        hostname: host,
         port: portCandidate,
         idleTimeout: 0,
         // Last-resort boundary: any throw that escapes the fetch handler must NOT

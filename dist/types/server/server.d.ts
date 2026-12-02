@@ -18,7 +18,7 @@ export interface CanvasServerOptions {
 }
 export declare function startCanvasServer(options?: CanvasServerOptions): string | null;
 /** Only the hosted entrypoint binds publicly. Its gate runs before every route, including assets and SSE. */
-export declare function startBoxCanvasServer(workspaceRoot: string, port: number, gate: BoxGate): string | null;
+export declare function startBoxCanvasServer(workspaceRoot: string, port: number, gate: BoxGate, host?: string): string | null;
 type BoxGate = (request: Request, serve: () => Promise<Response>) => Promise<Response>;
 export declare function stopCanvasServer(): void;
 export declare function getCanvasServerPort(): number | null;

@@ -1,0 +1,45 @@
+# Self-host PMX Canvas
+
+Run one Bun process and one SQLite workspace per data directory. A plain `pmx-canvas` or `pmx-canvas serve` without hosted settings still starts the local, offline workbench. **Do not publish that listener.** The hosted command below requires sign-in and disables local-only operations.
+
+## Configure sign-in
+
+Choose a public HTTPS origin, for example `https://canvas.example.org`. Register `<origin>/auth/callback` as the exact redirect URI of a confidential web client. Put the following settings in the service's private environment. Keep secrets out of shell history, Docker images and source control.
+
+| Setting | Standard OpenID Connect | Sign in with Amp |
+| --- | --- | --- |
+| Issuer | `PMX_OIDC_ISSUER`: exact HTTPS issuer, including realm path, not the discovery URL | Built in. Leave **all** `PMX_OIDC_*` settings unset. |
+| Client | `PMX_OIDC_CLIENT_ID`, `PMX_OIDC_CLIENT_SECRET` | `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET` |
+| Owner | `PMX_OWNER_ID=oidc:<exact issuer>#<subject for this client>` | `PMX_OWNER_ID=<stable Amp subject>` |
+| Browser sessions | `APP_SESSION_SECRET`: at least 32 random characters | Same |
+
+Use the provider's authorization code flow with S256 PKCE, `openid` scope and RS256 or ES256 ID tokens. The server prefers `client_secret_basic` and also supports advertised `client_secret_post`. Set `PMX_OIDC_USERINFO=true` if the provider should confirm the signed subject through UserInfo. Emails are not subject IDs. Changing issuers does not transfer grants.
+
+## Plain Bun host
+
+Install Bun 1.4.4 or newer and a package build containing hosted support (`bun install --global pmx-canvas` after release). From a checkout, use `bun install --frozen-lockfile && bun run build` and substitute `bun src/cli/index.ts` for `pmx-canvas`.
+
+```sh
+pmx-canvas serve --data-dir /srv/pmx/live --host 127.0.0.1 --port 4313 --public-url https://canvas.example.org
+```
+
+The corresponding variables are `PMX_CANVAS_DATA_DIR`, `PMX_CANVAS_HOST`, `PMX_CANVAS_PORT` and `PMX_CANVAS_PUBLIC_URL`. Flags win. The hosted default bind is `127.0.0.1:4313`. Set the data directory and public URL explicitly. Run as an unprivileged service account with a private writable data directory on a local filesystem. Use a supervisor to run the foreground command. SIGINT and SIGTERM flush pending changes and close SQLite before exit.
+
+Terminate TLS at a reverse proxy, forward the whole origin (including `/auth/`, `/mcp` and event streams), preserve the browser's Origin header, disable response buffering for streams, and allow uploads up to 20 MiB. Do not mount at a URL subpath. Keep the upstream HTTP port private. For example, a Caddy site can use `reverse_proxy 127.0.0.1:4313`. `GET /health` should return `{"ok":true,"configured":true}`. Open the public URL and sign in to check the actual provider and callback.
+
+## Docker Compose
+
+From the checkout, create `canvas.env` with `PMX_CANVAS_PUBLIC_URL` and the selected sign-in settings above, one `NAME=value` per line. Restrict the file to the service operator. Run `docker compose up --build -d`, then `docker compose ps`. The non-root process uses `/data/live` in the `canvas-data` volume. The example publishes only on host loopback for the reverse proxy. Keep the volume across container replacements; `docker compose down -v` deletes it.
+
+## Back up and recover content
+
+```sh
+pmx-canvas backup --data-dir /srv/pmx/live --to /srv/backups
+pmx-canvas restore /srv/backups/canvas-XXXXXX --data-dir /srv/pmx/recovered
+```
+
+Use the bundle directory printed by `backup`. `VACUUM INTO` snapshots committed boards, cards and original upload bytes together, including committed WAL changes. Pause writes and gracefully stop the service first if pending edits must be included. The bundle contains only `canvas.db` and a SHA-256 manifest. The copy drops the old backup schedule and agent steering queue and cancels pending import requests. Request an import again to let a new agent read the original. Transfer both files to trusted, encrypted off-machine storage. The checksum detects corruption, not malicious replacement of both files. Keep a backup before every upgrade. Hosted backups are not automatically pruned.
+
+Restore with the matching software version to a **new, not yet existing** data directory. Restore checks the copied database and checksum before installing it. Start `serve` with the recovered directory and a fresh session secret. Sign in, open a known card and compare a downloaded original to its saved hash. Writer tokens, grants, invitations and deployment secrets are not in the bundle. Old writer tokens must return 401 at `/mcp`. Re-grant access and issue replacement credentials deliberately. Do not copy old SQLite sidecars or operator databases into the recovery directory.
+
+With Compose, `docker compose exec canvas pmx-canvas backup --to /data/backups` uses `/data/live`. Copy the resulting bundle off the volume with `docker compose cp canvas:/data/backups/<bundle> ./`. To recover a bundle already under `/data/backups`, stop the service and run `docker compose run --rm canvas restore /data/backups/<bundle> --data-dir /data/recovered`. Set `PMX_CANVAS_DATA_DIR=/data/recovered` and rotate `APP_SESSION_SECRET` in `canvas.env` before `docker compose up -d`. Keep the original volume until the recovery drill passes.

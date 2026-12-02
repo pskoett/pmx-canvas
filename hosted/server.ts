@@ -442,11 +442,14 @@ if (import.meta.main) {
     +PORT > 65535
   )
     throw new Error('Expected Box data directory, HTTPS URL and PORT.');
-  const config = ownerConfig(new URL(origin).origin, process.env);
+  startHosted(directory, +PORT, ownerConfig(new URL(origin).origin, process.env));
+}
+
+export function startHosted(directory: string, port: number, config: OwnerConfig | null, host?: string) {
   const writers = writerStore(directory);
   const grants = boardGrants(directory);
   process.env.PMX_CANVAS_DB_PATH = join(directory, '.pmx-canvas', 'canvas.db');
-  if (!startBoxCanvasServer(directory, +PORT, boxGate(config, writers, grants)))
+  if (!startBoxCanvasServer(directory, port, boxGate(config, writers, grants), host))
     throw new Error('Could not start hosted canvas.');
   if (!canvasState.databasePath) throw new Error('Hosted workspace requires a writable canvas database.');
   const stop = () => {

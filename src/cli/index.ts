@@ -79,6 +79,10 @@ const AGENT_COMMANDS = new Set([
   'smoke',
 ]);
 
+// Normalize the documented global target prefix before selecting either serve mode.
+if (args[0] !== 'serve' && commandAfterGlobalTargetFlags(args) === 'serve') {
+  args.push(...args.splice(0, args.indexOf('serve')));
+}
 const firstArg = args[0] ?? '';
 const cliDir = dirname(fileURLToPath(import.meta.url));
 const mcpServerEntry = resolve(cliDir, '..', 'mcp', 'server.ts');
@@ -223,7 +227,21 @@ if (firstArg === 'serve') {
 }
 
 const routedCommand = commandAfterGlobalTargetFlags(args);
-if (AGENT_COMMANDS.has(routedCommand) && routedCommand !== 'serve') {
+const hostedServe =
+  firstArg === 'serve' &&
+  (args.some((arg) => /^--(data-dir|host|public-url)(=|$)/.test(arg)) ||
+    ['PMX_CANVAS_DATA_DIR', 'PMX_CANVAS_HOST', 'PMX_CANVAS_PUBLIC_URL'].some((key) => key in process.env));
+if (hostedServe && !hasFlag('help') && !args.includes('-h')) {
+  try {
+    // Load the packaged hosted runtime only for authenticated serving. Offline commands need no OIDC code.
+    const entry = resolve(cliDir, '../../dist/hosted/serve.js');
+    const hosted: { serve(args: string[]): void } = await import(entry);
+    hosted.serve(args);
+  } catch (error) {
+    console.error(`pmx-canvas serve: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+} else if (AGENT_COMMANDS.has(routedCommand) && routedCommand !== 'serve') {
   await runAgentCli(args);
 } else if (args.includes('--mcp-app')) {
   // Private MCP Apps profile: focused tools and a self-contained UI resource.
@@ -270,6 +288,8 @@ pmx-canvas — Spatial canvas workbench for coding agents
 
 Usage:
   pmx-canvas [server-options]         Start the canvas server
+  pmx-canvas serve --data-dir DIR --public-url https://canvas.example [--host ADDRESS] [--port PORT]
+                                      Serve a hosted workspace behind HTTPS (see docs/self-hosting.md)
   pmx-canvas <command> [options]      Run agent CLI commands
 
 Server options:

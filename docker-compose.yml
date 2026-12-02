@@ -1,0 +1,12 @@
+services:
+  canvas:
+    build: .
+    env_file: ./canvas.env
+    ports:
+      - "127.0.0.1:4313:4313"
+    volumes:
+      - canvas-data:/data
+    restart: unless-stopped
+
+volumes:
+  canvas-data:
