@@ -8,7 +8,7 @@
 
 ## Current plan
 
-*One page; the rest of this document is the reasoning and the detail. Updated 2026-10-19. The implementation status below is authoritative for current progress; historical diagnoses and release slots are retained as planning context, not descriptions of today's checkout.*
+*One page; the rest of this document is the reasoning and the detail. Direction updated 2026-12-02. The implementation status below is authoritative for current progress; historical diagnoses and release slots are retained as planning context, not descriptions of today's checkout.*
 
 **The promise.** One board is both the human's durable workspace and the agent's working memory. Agents write boards, humans shape them, boards last, link into a wiki, travel as files and links, and what the human curates is what the agent reads next.
 
@@ -221,6 +221,18 @@ for the live probe's discovery/registration blockers, node compatibility
 assessment and acceptance targets.
 
 **Hold the line.** No host-compatibility work jumps the queue until 0.7 ships, with two exceptions: regressions the reference project catches, and a bug that blocks the maintainer's real work in the host they use daily (today the Copilot app, a WebKit pane the Chromium reference does not cover). The second exception is narrow on purpose: it covers a board that cannot be used, not a tile that paints late or a host the maintainer is only testing.
+
+### Start an agent from the board
+
+**Direction decided 2026-12-02.** A person selects cards on a board and starts an agent such as Amp or Claude Code. The selected cards are its task. The agent connects back to that board over MCP, and the person steers it there even if they later open another board.
+
+For Stage B's remote agents, the single-workspace Bun + SQLite Box will expose a hosted OAuth MCP server. People authorize Amp, Claude Code or another MCP client to access the board on their behalf. Use OAuth rather than building further on the one-time claim codes and mode-600 token files from the [launch prototype](https://github.com/pskoett/pmx-canvas/commit/0d1957c3) and its [steering follow-up](https://github.com/pskoett/pmx-canvas/commit/b230d26f). The agent itself runs on the starter's own account and credentials. The owner never sponsors a guest's agent.
+
+The Box checks the starter's current workspace and board grants, role and per-person agent switch on every MCP operation. A viewer's agent is read-only. Losing a grant narrows access immediately, and turning off that person's agent access cuts off existing connections as well as new ones.
+
+Use one agent-session model for agents started on the board and agents attached from their host, locally and on the Box. Show live agent presence on the hosted board as on the local board: who started the agent, whether it is connected and whether it picked up a steer. A disconnect changes presence, not the session's identity or its record of work. Local `bunx pmx-canvas` remains standalone and offline-first with Bun and SQLite. Running `amp -x` with `pmx-canvas pump` is optional and needs no Box.
+
+**Acceptance:** start from selected cards as a guest, see the agent on the same board, and steer it from that board. Demote the guest to viewer during the session: the next read succeeds and the next write fails. Turn off their agent switch: the next read fails too. Reconnect an authorized agent and verify that presence returns on the original session without creating a second one.
 
 ## The one-line vision
 
@@ -1232,6 +1244,8 @@ OAuth, full MCP resource/UI support and third-party app hosting each need their
 own passing evidence before the complete hosted promise is met.
 
 ### Before standalone hosting: does PMX keep its session UI?
+
+**2026-12-02 amendment:** [Start an agent from the board](#start-an-agent-from-the-board) settles this for local PMX and the self-hosted Box. The October discussion below remains historical guidance for the deferred managed editions.
 
 **Conditional direction, 2026-10-12.** Explicit agent-session integration is
 not a requirement for the ChatGPT plugin: ChatGPT owns the conversation, and
