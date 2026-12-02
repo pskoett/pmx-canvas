@@ -18,6 +18,13 @@ export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }
 
+export function isReadOnlyBoard(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.documentElement.matches('[data-board-role="read"], [data-board-role="comment"]')
+  );
+}
+
 // The stamp belongs to the layout the browser actually applied, not the latest HTTP response.
 let boxLayout: { board: string; revision: number } | undefined;
 export function observeBoxLayout(board: string, revision: number) {

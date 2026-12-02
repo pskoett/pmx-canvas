@@ -74,7 +74,7 @@ import { intents } from './state/intent-store';
 import { sessionActive, sessionChromeActive } from './state/presence-store';
 import { myBoxAgents, watchMyBoxAgents } from './state/box-agents';
 import { agentSessionsEnabled, knowledgeLifecycleEnabled } from './state/workspace-settings';
-import { isBoxWorkbench, isHostedWorkbench } from './state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard } from './state/workbench-transport';
 import {
   createGroupFromClient,
   removeEdgeFromClient,
@@ -196,6 +196,14 @@ export function App() {
       // AltGr on European Windows layouts reports Ctrl+Alt — never treat it
       // as the shortcut modifier, or AltGr+Z (ż, ź…) fires undo.
       const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+      if (
+        isReadOnlyBoard() &&
+        !(
+          mod ? ['0', '=', '+', '-'] : ['Escape', ' ', 'f', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+        ).includes(e.key)
+      )
+        return;
+      if (isReadOnlyBoard() && e.shiftKey && e.key.toLowerCase() === 'f') return;
 
       // The shortcut reference is available on Home too.
       if (shortcutsOpen && (e.key === 'Escape' || e.key === '?' || (e.key === '/' && e.shiftKey))) {
@@ -451,7 +459,7 @@ export function App() {
     >
       <Presentation />
       <EdgeHint />
-      <SelectedEdgeEditor />
+      {!isReadOnlyBoard() && <SelectedEdgeEditor />}
       <ToolRail
         minimapVisible={minimapVisible}
         onToggleMinimap={handleToggleMinimap}
@@ -470,9 +478,9 @@ export function App() {
           <div class="canvas-region" ref={handleCanvasRegion}>
             {!browsingMemory.value && (
               <CanvasViewport
-                onNodeContextMenu={openNodeMenu}
-                onCanvasContextMenu={openCanvasMenu}
-                onEdgeContextMenu={openEdgeMenu}
+                onNodeContextMenu={isReadOnlyBoard() ? undefined : openNodeMenu}
+                onCanvasContextMenu={isReadOnlyBoard() ? undefined : openCanvasMenu}
+                onEdgeContextMenu={isReadOnlyBoard() ? undefined : openEdgeMenu}
                 annotationMode={annotationTool !== null}
                 annotationTool={annotationTool}
               />
@@ -490,9 +498,10 @@ export function App() {
             ) : (
               hasInitialLayout &&
               boardIsEmpty.value &&
+              !isReadOnlyBoard() &&
               intents.value.size === 0 && <EmptyState onOpenPalette={() => setPaletteOpen(true)} />
             )}
-            {!onHome && selectedNodeIds.value.size > 0 && <SelectionBar />}
+            {!onHome && !isReadOnlyBoard() && selectedNodeIds.value.size > 0 && <SelectionBar />}
             {!onHome && !sessionsEnabled && <ContextPinBar />}
             {!onHome &&
               (sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)) &&

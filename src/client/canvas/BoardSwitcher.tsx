@@ -107,25 +107,22 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
               ))}
             </div>
             <div class="board-switcher-actions">
-              {isBoxWorkbench() && board && !browsingMemory.value && (
-                <a role="menuitem" class="toolbar-menu-item" href={`/shared?board=${encodeURIComponent(board.id)}`}>
-                  View board comments
-                </a>
+              {(!isBoxWorkbench() || document.documentElement.hasAttribute('data-box-owner')) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="toolbar-menu-item"
+                  onClick={() => {
+                    setOpen(false);
+                    void promptNewBoard();
+                  }}
+                >
+                  <span class="board-switcher-icon" aria-hidden="true">
+                    <IconPlus size={18} />
+                  </span>
+                  New board…
+                </button>
               )}
-              <button
-                type="button"
-                role="menuitem"
-                class="toolbar-menu-item"
-                onClick={() => {
-                  setOpen(false);
-                  void promptNewBoard();
-                }}
-              >
-                <span class="board-switcher-icon" aria-hidden="true">
-                  <IconPlus size={18} />
-                </span>
-                New board…
-              </button>
               <button type="button" role="menuitem" class="toolbar-menu-item" onClick={() => choose(null)}>
                 <span class="board-switcher-icon" aria-hidden="true">
                   <IconArrange size={18} />

@@ -494,7 +494,9 @@ for (const all of [false, true])
           }
           expect((await probe()).status).toBe(401);
           if (role !== 'read') await revokeAgent();
-          expect((await guestPage.goto(link))?.status()).toBe(403);
+          // Following a used invitation is independent of the revoked board tab reloading.
+          const revisit = await guest.newPage();
+          expect((await revisit.goto(link))?.status()).toBe(403);
         } finally {
           await client.close();
           await guest.close();

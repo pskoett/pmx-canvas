@@ -20,7 +20,7 @@ import { agentPresence } from '../src/server/agent-presence.js';
 import { agentTaskInput } from '../src/server/agent-launch.js';
 import { sharedBoard } from './shared-board.js';
 import { editorHttp } from './editor.js';
-import { sharedHttp, sharedShell, viewerScript } from './shared-http.js';
+import { sharedHttp } from './shared-http.js';
 import { writerStore } from './writers.js';
 import { oauthGateway } from './oauth-gateway.js';
 import { boardSessions } from './board-sessions.js';
@@ -139,6 +139,16 @@ export function boxGate(
       );
     }
     if (!auth || !config || !connect) return new Response('Owner sign-in is not configured.', { status: 503 });
+    if (req.method === 'GET' && path === '/shared') {
+      const id = url.searchParams.get('board');
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: id ? `/?${new URLSearchParams({ board: id })}` : '/',
+          'Cache-Control': 'private, no-store',
+        },
+      });
+    }
     const origin = req.headers.get('origin');
     if (origin && origin !== config.origin) return new Response('Origin refused', { status: 403 });
     if (oauth && sessions) {
@@ -333,29 +343,16 @@ export function boxGate(
       grants.discoveryLevel(principal)
     )
       return new Response(null, { status: 303, headers: { Location: '/access', 'Cache-Control': 'no-store' } });
-    const bench = (shell: Response) => {
+    const bench = (shell: Response, role: string = 'edit') => {
       const response = new HTMLRewriter()
         .on('html', {
           element(el) {
+            el.setAttribute('data-board-role', role);
             if (principal === config.owner) el.setAttribute('data-box-owner', '');
             if (sessions) {
               el.setAttribute('data-task-sessions', '');
               el.setAttribute('data-personal-box', '');
             }
-          },
-        })
-        .on('#launch-controls', {
-          element(el) {
-            if (sessions) el.remove();
-          },
-        })
-        .on('header .share-trigger', {
-          element(el) {
-            if (sessions)
-              el.before(
-                `<span data-task-panel data-board="${Bun.escapeHTML(el.getAttribute('data-board') ?? '')}"></span>`,
-                { html: true },
-              );
           },
         })
         .on('head', {
@@ -371,7 +368,6 @@ export function boxGate(
       return response;
     };
     if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
-      if (req.method === 'GET' && path === '/shared/view.js') return viewerScript();
       if (req.method === 'GET' && readAsset.test(path)) return serve();
       const id = path.startsWith('/api/') ? req.headers.get('x-pmx-board') : url.searchParams.get('board');
       // No board remains to mount. Keep the person's own token revocation available,
@@ -387,12 +383,12 @@ export function boxGate(
       const view = sharedBoard(principal, config.owner, grants, id);
       try {
         const access = view.requireBoard();
-        if (access === 'edit' && req.method === 'GET' && ['/', '/workbench'].includes(path))
-          return bench(await serve());
-        if (access === 'edit' && path.startsWith('/api/')) {
+        if (req.method === 'GET' && ['/', '/workbench'].includes(path)) return bench(await serve(), access);
+        if (path.startsWith('/api/')) {
           const stale = refuseStaleWorkbenchWrite(req);
           if (stale) return stale;
           if (
+            access === 'edit' &&
             origin === config.origin &&
             req.method === 'POST' &&
             (path === '/api/canvas/attachments' || reviewImport.test(path))
@@ -400,8 +396,6 @@ export function boxGate(
             return canvasState.withBoardWriter(principal, null, () => onBoard(id, serve), view.mayEdit, view.editFloor);
           return await editorHttp(req, view, id, principal, config.origin, async () => (await auth(req)) === principal);
         }
-        if (req.method === 'GET' && ['/', '/shared', '/workbench'].includes(path))
-          return bench(sharedShell(canvasState.theme, id));
         return await sharedHttp(req, view, id, config.origin, async () => (await auth(req)) === principal);
       } catch (error) {
         if (

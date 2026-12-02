@@ -44,7 +44,7 @@ export declare function buildBoardExport(boardId: string, includeFiles: boolean,
     manifest: ExportManifest;
 } | null>;
 /** Hosted callers supply only already-authorized card data, never workspace paths or app configuration. */
-export declare function renderSharedBoardPage(id: string, name: string, nodes: CanvasNodeState[], edges: CanvasEdge[], theme: CanvasThemeName, annotations: CanvasAnnotation[], live: boolean): Promise<string>;
+export declare function renderSharedBoardPage(id: string, name: string, nodes: CanvasNodeState[], edges: CanvasEdge[], theme: CanvasThemeName, annotations: CanvasAnnotation[]): Promise<string>;
 /** Writes the export beside the database (`exports/`) and returns its path. */
 export declare function writeBoardExport(html: string, boardName: string): string;
 export declare function exportsFolder(): string | null;

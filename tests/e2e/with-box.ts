@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 export async function withBox(
   run: (box: { origin: string; boards: [string, string] }) => Promise<void>,
-  mode?: 'oauth',
+  mode?: 'oauth' | 'sessions',
 ) {
   const root = mkdtempSync(join(tmpdir(), 'pmx-viewers-'));
   const server = spawn('bun', ['tests/e2e/box-navigation-fixture.ts', root, ...(mode ? [mode] : [])], {

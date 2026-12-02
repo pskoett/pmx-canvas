@@ -1,7 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { withBox } from './with-box.js';
+async function action(page: Page, name: 'Comments' | 'Export') {
+  const button = page.getByRole('button', { name, exact: true });
+  if (await button.isVisible()) return button.click();
+  await page.getByRole('button', { name: /^More: export/ }).click();
+  await page.getByRole('menuitem', { name: name === 'Export' ? 'Export board' : name, exact: true }).click();
+}
 test('Box tabs keep their boards and cameras through navigation and reload', async ({ context, page }) => {
   test.setTimeout(60_000);
   await withBox(async ({ origin, boards }) => {
@@ -35,19 +41,14 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     await page.reload();
     await expect(note).toBeInViewport();
     expect((await note.boundingBox())!.x).toBeCloseTo(moved!.x, 0);
-    await page.getByRole('button', { name: /^Board: Research/ }).click();
-    await page.getByRole('menuitem', { name: 'View board comments' }).click();
-    await expect(page.getByRole('heading', { name: 'Research', exact: true })).toBeVisible();
+    await action(page, 'Comments');
     const guestView = async (subject: string) => {
       const guest = await context.browser()!.newContext({ viewport: { width: 1024, height: 720 } });
       await guest.addCookies([{ name: 'fixture-subject', value: subject, url: origin }]);
       const tab = await guest.newPage();
       await tab.goto(`${origin}/?board=${boards[0]}`);
-      const canvas = tab.frameLocator('iframe[title="Board canvas"]');
-      await expect(canvas.getByText('Reading Research')).toBeVisible();
-      await expect(canvas.getByText('Reading list for the review')).toBeVisible();
-      await expect(canvas.getByText('Research sources')).toBeVisible();
-      await expect(canvas.getByRole('button', { name: 'Expand Locked board' })).toBeVisible();
+      await expect(tab.getByText('Reading Research', { exact: true })).toBeVisible();
+      await expect(tab.locator('.node-title').getByText('Locked board')).toBeVisible();
       await expect(tab.locator('body')).not.toContainText('Reading Review');
       return tab;
     };
@@ -59,11 +60,12 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     await editor.fill('Updated research findings');
     await peer.keyboard.press('Control+s');
     await peer.getByTestId('expanded-node').getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(robin.frameLocator('#stage').getByText('Updated research findings')).toBeVisible();
+    await expect(robin.getByText('Updated research findings', { exact: true })).toBeVisible();
+    for (const tab of [alex, robin]) await action(tab, 'Comments');
     await expect(robin.getByRole('button', { name: 'Post comment' })).toBeHidden();
-    await alex.getByRole('button', { name: 'Pin board', exact: true }).click();
-    await expect(alex.getByRole('button', { name: 'Unpin board' })).toBeVisible();
-    await expect(robin.getByRole('button', { name: 'Pin board', exact: true })).toBeVisible();
+    await alex.getByRole('button', { name: /^Pin board to/ }).click();
+    await expect(alex.getByRole('button', { name: /^Unpin board from/ })).toBeVisible();
+    await expect(robin.getByRole('button', { name: /^Pin board to/ })).toBeVisible();
     await alex.getByRole('textbox', { name: 'Comment', exact: true }).fill('Can we share the results here?');
     await alex.getByRole('button', { name: 'Post comment' }).click();
     await expect(page.getByText('Can we share the results here?')).toBeVisible();
@@ -73,17 +75,15 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     await expect(robin.getByText('Yes, on this board.')).toBeVisible();
     await expect(alex.getByText('Yes, on this board.')).toBeVisible();
     for (const tab of [alex, robin]) {
-      const frame = tab.frameLocator('#stage');
-      await expect(frame.getByText('Yes, on this board.')).toBeVisible();
-      await frame.getByRole('button', { name: 'Fit board', exact: true }).click();
+      await tab.getByRole('button', { name: 'Close comments' }).click();
+      await expect(tab.getByRole('complementary', { name: 'Board comments' })).toHaveCount(0);
     }
     await test.info().attach('Comment guest', { body: await alex.screenshot(), contentType: 'image/png' });
     await test.info().attach('Read guest', { body: await robin.screenshot(), contentType: 'image/png' });
-    const frame = robin.frameLocator('#stage');
-    const card = frame.getByRole('button', { name: 'Expand Research note' });
+    const card = robin.locator('.canvas-node').filter({ hasText: 'Updated research findings' });
     const fitted = await card.boundingBox();
-    await frame.getByRole('button', { name: 'Zoom in' }).click();
-    await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(fitted!.width);
+    await robin.keyboard.press('Control+=');
+    await expect.poll(async () => (await card.boundingBox())!.width).toBeCloseTo(fitted!.width * 1.25, 1);
     const zoomed = await card.boundingBox();
     await robin.reload();
     await expect(card).toBeVisible();
@@ -92,6 +92,113 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     await robin.context().close();
   });
 });
+
+for (const width of [1440, 390])
+  test(`One hosted workbench for all four roles at ${width}px`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withBox(async ({ origin, boards: [board] }) => {
+      for (const [subject, role] of [
+        ['owner', 'owner'],
+        ['Editor', 'editor'],
+        ['Alex', 'commenter'],
+        ['Robin', 'viewer'],
+      ] as const) {
+        const context = await browser.newContext({
+          viewport: { width, height: 844 },
+          hasTouch: width < 600,
+          isMobile: width < 600,
+          ...(role === 'commenter' && width === 1440
+            ? { recordVideo: { dir: test.info().outputPath('comments'), size: { width, height: 844 } } }
+            : {}),
+        });
+        await context.addCookies([{ name: 'fixture-subject', value: subject, url: origin }]);
+        const page = await context.newPage();
+        await page.goto(`${origin}/shared?board=${board}`);
+        await expect(page).toHaveURL(`${origin}/?board=${board}`);
+        await expect(page.locator('.top-bar')).toBeVisible();
+        await expect(page.locator('#stage')).toHaveCount(0);
+        await expect(page.locator('.canvas-node[data-task-focus]')).toHaveAttribute('data-node-id', 'reference-card');
+        if (width < 600) {
+          await page.keyboard.press('Control+-');
+          await page.mouse.move(300, 420);
+          await page.mouse.down({ button: 'middle' });
+          await page.mouse.move(205, 340, { steps: 12 });
+          await page.mouse.up({ button: 'middle' });
+        }
+        const editable = role === 'owner' || role === 'editor';
+        await expect(page.getByRole('button', { name: 'Attach files' })).toHaveCount(editable ? 1 : 0);
+        const download = page.waitForEvent('download');
+        await action(page, 'Export');
+        const html = readFileSync((await (await download).path())!, 'utf8');
+        expect(html).toContain('Reading Research');
+        expect(html).not.toContain('Private fixture instruction');
+        await action(page, 'Comments');
+        const panel = page.getByRole('complementary', { name: 'Board comments' });
+        await expect(panel).toBeVisible();
+        if (role !== 'viewer') {
+          await panel.getByRole('textbox', { name: 'Comment' }).fill(`Review from ${role}`);
+          await panel.getByRole('button', { name: 'Post comment' }).click();
+          await expect(panel.getByText(`Review from ${role}`, { exact: true })).toBeVisible();
+        } else {
+          await expect(panel.getByText('Review from commenter')).toBeVisible();
+          await expect(panel.getByRole('textbox')).toHaveCount(0);
+        }
+        const capture = test.info().outputPath(`${role}-${width}.png`);
+        expect(
+          await panel.locator('.session-panel-title').evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(rect.left + 2, rect.top + rect.height / 2));
+          }),
+        ).toBe(true);
+        if (role !== 'viewer') await panel.getByRole('button', { name: 'Post comment' }).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: capture, animations: 'disabled' });
+        await test.info().attach(`${role}-${width}`, { path: capture, contentType: 'image/png' });
+        await panel.getByRole('button', { name: 'Close comments' }).click();
+        await expect(panel).toHaveCount(0);
+        await expect(page).toHaveURL(`${origin}/?board=${board}`);
+        await page.locator('.task-chip').click();
+        const sessions = page.getByRole('complementary', { name: 'Session', exact: true });
+        await sessions.getByText('Session receipt · 1 touch', { exact: true }).click();
+        await expect(sessions.getByText('Read · Reference', { exact: true })).toBeVisible();
+        if (role === 'owner') {
+          await expect(sessions.getByText('Private fixture instruction')).toBeVisible();
+          await sessions.getByRole('button', { name: 'Close sessions' }).click();
+          const steer = page.getByRole('textbox', { name: 'Steer the agent' });
+          await steer.fill('Review this reference');
+          await steer.press('Enter');
+          await expect(page.getByText('Queued for next turn.')).toBeVisible();
+        } else {
+          await expect(sessions).not.toContainText('Private fixture instruction');
+          await expect(page.locator('.command-bar')).toHaveCount(0);
+        }
+        if (role === 'editor') {
+          await sessions.getByPlaceholder('What should your agent do?').fill('Check the sources');
+          await sessions.getByRole('button', { name: 'Create session' }).click();
+          await expect(sessions.getByText('Continue in Amp')).toBeVisible();
+        }
+        if (role === 'commenter') await expect(sessions.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
+        if (role === 'viewer') {
+          await sessions.getByRole('button', { name: 'Request agent access' }).click();
+          await expect(sessions.getByText('Access request pending.')).toBeVisible();
+        }
+        if (!editable) {
+          const status = await page.evaluate(
+            async (id) =>
+              (
+                await fetch('/api/canvas/node', {
+                  method: 'POST',
+                  headers: { 'x-pmx-board': id, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ type: 'markdown', content: 'Not allowed' }),
+                })
+              ).status,
+            board,
+          );
+          expect(status).toBe(403);
+        }
+        await context.close();
+      }
+    }, 'sessions');
+  });
 
 test('Box editors reconcile competing geometry and text', async ({ context, page: peer }) => {
   test.setTimeout(60_000);

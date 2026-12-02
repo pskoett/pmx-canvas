@@ -183,6 +183,10 @@ export async function openBoard(id: string | null): Promise<void> {
   const request = openRequestQueue.then(async () => {
     if (epoch !== catalogEpoch) return;
     if (isBoxWorkbench()) {
+      if (!document.documentElement.hasAttribute('data-box-owner') && id !== boxBoard()) {
+        location.assign(id ? `/?${new URLSearchParams({ board: id })}` : '/access');
+        return;
+      }
       payload = await requestJson<BoardsPayload | null>('viewBoard', '/api/canvas/boards', null, {
         headers: { 'x-pmx-board': id ?? '' },
       });
@@ -191,6 +195,7 @@ export async function openBoard(id: string | null): Promise<void> {
       if (id) url.searchParams.set('board', id);
       else url.searchParams.delete('board');
       history.replaceState(null, '', url);
+      window.dispatchEvent(new Event('pmx-board-navigation'));
       catalogRevision = 0;
     } else payload = await post('openBoard', '/api/canvas/boards/open', 'POST', { id });
   });

@@ -7,7 +7,7 @@ import {
 } from '../../shared/human-presence.js';
 import { requestBestEffort, tabAgentKey, vetoGhostIntent } from './intent-bridge';
 import { intents, removeIntent } from './intent-store';
-import { isHostedWorkbench } from './workbench-transport';
+import { isHostedWorkbench, isReadOnlyBoard } from './workbench-transport';
 
 /**
  * Human collaborator presence (rail-chrome-v2 phase 8). This tab reports its
@@ -87,7 +87,7 @@ let pending: ReturnType<typeof setTimeout> | null = null;
 function post(body: Record<string, unknown>): void {
   // An `?agent=<key>` tab is the agent's view: its pointer is not a human cursor
   // and its drags are not a human edit lock.
-  if (isHostedWorkbench() || tabAgentKey) return;
+  if (isHostedWorkbench() || isReadOnlyBoard() || tabAgentKey) return;
   void requestBestEffort('humanPresence', '/api/canvas/human-presence', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

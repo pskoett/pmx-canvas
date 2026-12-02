@@ -1356,7 +1356,13 @@ function startPollingTransport(): () => void {
           const response = await workbenchFetch(`/api/workbench/poll${query ? `?${query}` : ''}`, {
             signal: AbortSignal.any([controller.signal, requestController.signal]),
           });
-          if (isBoxWorkbench() && (response.status === 401 || response.status === 403)) {
+          const role = response.headers.get('X-PMX-Board-Role');
+          if (
+            isBoxWorkbench() &&
+            (response.status === 401 ||
+              response.status === 403 ||
+              (role && role !== document.documentElement.dataset.boardRole))
+          ) {
             controller.abort();
             location.reload();
           }

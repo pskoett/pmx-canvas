@@ -1,4 +1,5 @@
 import type { CanvasNodeState } from '../types';
+import { isReadOnlyBoard } from '../state/workbench-transport';
 import { useState } from 'preact/hooks';
 import { activeBoardId, boardIncarnation, boardList, openBoard } from '../state/boards-store';
 import { nodes, updateNode } from '../state/canvas-store';
@@ -99,14 +100,16 @@ export function BoardNode({ node }: { node: CanvasNodeState }) {
           </div>
         )}
       </div>
-      <button
-        class="board-node-open"
-        type="button"
-        onClick={() => (target ? void openBoard(target.id) : setRelinking(!relinking))}
-      >
-        {target ? 'Open board' : 'Link to board…'}
-        {target && <IconExternalLink size={14} />}
-      </button>
+      {(target || !isReadOnlyBoard()) && (
+        <button
+          class="board-node-open"
+          type="button"
+          onClick={() => (target ? void openBoard(target.id) : setRelinking(!relinking))}
+        >
+          {target ? 'Open board' : 'Link to board…'}
+          {target && <IconExternalLink size={14} />}
+        </button>
+      )}
     </div>
   );
 }

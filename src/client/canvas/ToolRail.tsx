@@ -4,7 +4,7 @@ import { agentSessionsEnabled, knowledgeLifecycleEnabled, workspaceSettings } fr
 import type { WorkspaceSettings } from '../../shared/workspace-settings.js';
 import { attachedSessions } from '../state/presence-store';
 import { heldGates, pendingGates, scopeFence, sessionPanelOpened } from '../state/session-store';
-import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard, workbenchFetch } from '../state/workbench-transport';
 import {
   IconArrange,
   IconCursorTool,
@@ -394,117 +394,123 @@ export function ToolRail({
             <RailButton label="Pan" shortcut="Space" active={tool === 'pan'} onClick={() => (canvasTool.value = 'pan')}>
               <IconHandTool />
             </RailButton>
-            <RailButton
-              label="Connect"
-              shortcut="C"
-              active={tool === 'connect'}
-              onClick={() => (canvasTool.value = 'connect')}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                aria-hidden="true"
+            {!isReadOnlyBoard() && (
+              <RailButton
+                label="Connect"
+                shortcut="C"
+                active={tool === 'connect'}
+                onClick={() => (canvasTool.value = 'connect')}
               >
-                <circle cx="4" cy="4" r="2" />
-                <circle cx="12" cy="12" r="2" />
-                <path d="M5.5 5.5 C 8 8, 8 8, 10.5 10.5" />
-              </svg>
-            </RailButton>
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="4" cy="4" r="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <path d="M5.5 5.5 C 8 8, 8 8, 10.5 10.5" />
+                </svg>
+              </RailButton>
+            )}
 
             <div class="rail-divider" />
           </>
         )}
-        <RailButton
-          label="Markdown note"
-          shortcut={onHome ? undefined : 'M'}
-          onClick={() => void createMarkdown().catch((error) => logRailError('create markdown', error))}
-        >
-          <IconNodeMarkdown size={15} />
-        </RailButton>
-        {!onHome && (
+        {!isReadOnlyBoard() && (
           <>
             <RailButton
-              label="Attach files"
-              ariaLabel="Attach files"
-              detail="Images (PNG, JPEG, SVG…), Markdown and text/code files. PDF, Word, Excel, PowerPoint and OpenDocument use agent import with review."
-              onClick={() => fileInput.current?.click()}
+              label="Markdown note"
+              shortcut={onHome ? undefined : 'M'}
+              onClick={() => void createMarkdown().catch((error) => logRailError('create markdown', error))}
             >
-              <IconUpload size={15} />
+              <IconNodeMarkdown size={15} />
             </RailButton>
-            <input
-              ref={fileInput}
-              type="file"
-              hidden
-              multiple
-              aria-label="Attach files"
-              onChange={(event) => {
-                const area = canvasArea();
-                const view = viewport.value;
-                void importFiles(
-                  Array.from(event.currentTarget.files ?? []),
-                  (area.width / 2 - view.x) / view.scale,
-                  (area.height / 2 - view.y) / view.scale,
-                );
-                event.currentTarget.value = '';
-              }}
-            />
-            <RailButton label="Webpage" shortcut="W" onClick={() => promptedCreate('webpage')}>
-              <IconNodeWebpage size={15} />
-            </RailButton>
-            <RailButton
-              label="Group"
-              shortcut="G"
-              onClick={() =>
-                void createNodeInView({ type: 'group', title: 'Group' }).catch((error) =>
-                  logRailError('create group', error),
-                )
-              }
-            >
-              <IconNodeGroup size={15} />
-            </RailButton>
-            <RailButton
-              label="Draw"
-              shortcut="A"
-              active={annotationTool === 'pen'}
-              onClick={() => onSetAnnotationTool(annotationTool === 'pen' ? null : 'pen')}
-            >
-              <IconPen />
-            </RailButton>
-            <RailButton
-              label="Text note"
-              active={annotationTool === 'text'}
-              onClick={() => onSetAnnotationTool(annotationTool === 'text' ? null : 'text')}
-            >
-              <IconTextAnnotation />
-            </RailButton>
-            <RailButton
-              label="Eraser"
-              active={annotationTool === 'eraser'}
-              onClick={() => onSetAnnotationTool(annotationTool === 'eraser' ? null : 'eraser')}
-            >
-              <IconEraser />
-            </RailButton>
+            {!onHome && (
+              <>
+                <RailButton
+                  label="Attach files"
+                  ariaLabel="Attach files"
+                  detail="Images (PNG, JPEG, SVG…), Markdown and text/code files. PDF, Word, Excel, PowerPoint and OpenDocument use agent import with review."
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <IconUpload size={15} />
+                </RailButton>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  hidden
+                  multiple
+                  aria-label="Attach files"
+                  onChange={(event) => {
+                    const area = canvasArea();
+                    const view = viewport.value;
+                    void importFiles(
+                      Array.from(event.currentTarget.files ?? []),
+                      (area.width / 2 - view.x) / view.scale,
+                      (area.height / 2 - view.y) / view.scale,
+                    );
+                    event.currentTarget.value = '';
+                  }}
+                />
+                <RailButton label="Webpage" shortcut="W" onClick={() => promptedCreate('webpage')}>
+                  <IconNodeWebpage size={15} />
+                </RailButton>
+                <RailButton
+                  label="Group"
+                  shortcut="G"
+                  onClick={() =>
+                    void createNodeInView({ type: 'group', title: 'Group' }).catch((error) =>
+                      logRailError('create group', error),
+                    )
+                  }
+                >
+                  <IconNodeGroup size={15} />
+                </RailButton>
+                <RailButton
+                  label="Draw"
+                  shortcut="A"
+                  active={annotationTool === 'pen'}
+                  onClick={() => onSetAnnotationTool(annotationTool === 'pen' ? null : 'pen')}
+                >
+                  <IconPen />
+                </RailButton>
+                <RailButton
+                  label="Text note"
+                  active={annotationTool === 'text'}
+                  onClick={() => onSetAnnotationTool(annotationTool === 'text' ? null : 'text')}
+                >
+                  <IconTextAnnotation />
+                </RailButton>
+                <RailButton
+                  label="Eraser"
+                  active={annotationTool === 'eraser'}
+                  onClick={() => onSetAnnotationTool(annotationTool === 'eraser' ? null : 'eraser')}
+                >
+                  <IconEraser />
+                </RailButton>
 
-            <div class="rail-divider" />
+                <div class="rail-divider" />
+              </>
+            )}
+
+            <RailButton label="Search & commands" shortcut={modChord('K')} onClick={onOpenPalette}>
+              <IconSearch />
+            </RailButton>
+            {!onHome && (
+              <RailButton
+                label="Arrange"
+                detail={edgeCount > 0 ? 'graph-aware' : 'grid'}
+                onClick={() => (edgeCount > 0 ? forceDirectedArrange() : autoArrange())}
+              >
+                <IconArrange />
+              </RailButton>
+            )}
           </>
-        )}
-
-        <RailButton label="Search & commands" shortcut={modChord('K')} onClick={onOpenPalette}>
-          <IconSearch />
-        </RailButton>
-        {!onHome && (
-          <RailButton
-            label="Arrange"
-            detail={edgeCount > 0 ? 'graph-aware' : 'grid'}
-            onClick={() => (edgeCount > 0 ? forceDirectedArrange() : autoArrange())}
-          >
-            <IconArrange />
-          </RailButton>
         )}
         <div class="rail-spacer" />
         <span class="toolbar-menu-anchor" ref={settingsAnchor}>
@@ -514,7 +520,7 @@ export function ToolRail({
             ariaLabel="Settings"
             menuOpen={openMenu !== null}
             active={openMenu !== null || snapshotOpen}
-            onClick={toggleSettings}
+            onClick={isReadOnlyBoard() ? () => window.dispatchEvent(new Event('pmx-access-settings')) : toggleSettings}
             btnRef={snapshotBtnRef}
           >
             <svg

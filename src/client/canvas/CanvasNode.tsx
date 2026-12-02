@@ -57,7 +57,7 @@ import { computeAutoFitHeight, shouldAutoFitNode } from './auto-fit';
 import { activeGuides, buildSnapCache, clearSnapCache, snapToGuides } from './snap-guides';
 import { useNodeDrag } from './use-node-drag';
 import { useNodeResize } from './use-node-resize';
-import { boxLayoutRevision } from '../state/workbench-transport';
+import { boxLayoutRevision, isReadOnlyBoard } from '../state/workbench-transport';
 
 const ARROW_DIRS: Record<string, { dx: number; dy: number }> = {
   ArrowLeft: { dx: -1, dy: 0 },
@@ -256,7 +256,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
   const handleTitlePointerDown = useCallback(
     (e: PointerEvent) => {
       if (e.button !== 0) return;
-      if (renaming) return;
+      if (renaming || isReadOnlyBoard()) return;
       // Title controls act on the node without selecting or dragging it.
       if (e.target instanceof Element && e.target.closest('button, input')) {
         e.stopPropagation();
@@ -301,6 +301,11 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
     (e: PointerEvent) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      if (isReadOnlyBoard()) {
+        if (e.shiftKey) toggleSelected(node.id);
+        else selectedNodeIds.value = new Set([node.id]);
+        return;
+      }
       if (canvasTool.value === 'connect') {
         startEdgeDrag(e);
         return;
@@ -393,7 +398,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
   const autoFitPersistTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (hasAutoFit.current || !shouldAutoFitNode(node)) return;
+    if (isReadOnlyBoard() || hasAutoFit.current || !shouldAutoFitNode(node)) return;
     const body = bodyRef.current;
     if (!body) return;
 
@@ -539,7 +544,8 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
             aria-label={`Expand group ${title}`}
             onClick={(e) => {
               e.stopPropagation();
-              toggleCollapsed(node.id);
+              if (isReadOnlyBoard()) openGroup(node.id);
+              else toggleCollapsed(node.id);
             }}
           >
             <IconChevronRight size={14} />
@@ -860,31 +866,35 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                     </button>
                   </BarHint>
                 )}
-                <button
-                  type="button"
-                  class="node-hover-control"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onContextMenu?.(e, node.id);
-                  }}
-                  aria-label="More actions"
-                  aria-haspopup="menu"
-                >
-                  <IconMore size={14} />
-                </button>
-                {/* Report #64: status nodes get the same remove control as every other
+                {!isReadOnlyBoard() && (
+                  <>
+                    <button
+                      type="button"
+                      class="node-hover-control"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onContextMenu?.(e, node.id);
+                      }}
+                      aria-label="More actions"
+                      aria-haspopup="menu"
+                    >
+                      <IconMore size={14} />
+                    </button>
+                    {/* Report #64: status nodes get the same remove control as every other
               node type (backend removal + undo/history handle status uniformly). */}
-                <button
-                  type="button"
-                  class="node-hover-control"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void removeNodeFromClient(node.id);
-                  }}
-                  aria-label="Close"
-                >
-                  <IconClose size={14} />
-                </button>
+                    <button
+                      type="button"
+                      class="node-hover-control"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void removeNodeFromClient(node.id);
+                      }}
+                      aria-label="Close"
+                    >
+                      <IconClose size={14} />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -905,7 +915,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
             warning in the frame's bottom chrome, out of the content flex rule. */}
           {(node.collapsed || isGroup) && <LifecycleFooter nodeId={node.id} />}
         </div>
-        {!node.collapsed && (
+        {!isReadOnlyBoard() && !node.collapsed && (
           <div
             class="node-resize-handle"
             onPointerDown={(e) => {
@@ -932,7 +942,8 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
       {/* Connection port handles — visible on hover, drag to connect. Groups
           are frames, not endpoints: no ports (and the edge row sits on the top
           edge where the port would be). */}
-      {!isGroup &&
+      {!isReadOnlyBoard() &&
+        !isGroup &&
         (['top', 'right', 'bottom', 'left'] as const).map((side) => (
           <div
             key={side}

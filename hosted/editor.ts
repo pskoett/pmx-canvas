@@ -111,6 +111,9 @@ function catalog(data: SharedSnapshot) {
     activeBoardId: data.board.id,
     boards: data.boards.map((b) => ({
       ...b,
+      ...(b.id === data.board.id && data.pins.boardPinned
+        ? { pin: { pinnedBy: { actor: 'human', source: 'browser' } } }
+        : {}),
       nodeCount: b.id === data.board.id ? data.board.nodes.length : 0,
       folder: null,
     })),
@@ -255,11 +258,11 @@ export async function editorHttp(
   const url = new URL(req.url),
     path = url.pathname;
   const json = (body: unknown) => Response.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
+  const editable = view.requireBoard() === 'edit';
   if (req.method === 'GET') {
     if (path === '/api/workbench/poll') {
       if (url.searchParams.has('since')) await Bun.sleep(500);
-      if (!(await authenticated()) || view.requireBoard() !== 'edit')
-        throw new OperationError('Edit permission required.', 403);
+      if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
       const update = view.delivery(url.searchParams.get('since'));
       const events: Array<{ event: string; payload: unknown }> = [];
       if (update.data) {
@@ -271,7 +274,7 @@ export async function editorHttp(
               sessionId: boardCatalogEpoch,
               catalogEpoch: boardCatalogEpoch,
               theme: canvasState.theme,
-              workbenchToken,
+              ...(data.permission === 'edit' ? { workbenchToken } : {}),
               bundleStamp: canvasBundleStamp(),
               version: serverPackageVersion(),
             },
@@ -291,22 +294,31 @@ export async function editorHttp(
           { event: 'context-pins-changed', payload: data.pins },
         );
       }
-      return json({ ok: true, seq: update.tag, sessionId: boardCatalogEpoch, snapshot: update.snapshot, events });
+      const response = json({
+        ok: true,
+        seq: update.tag,
+        sessionId: boardCatalogEpoch,
+        snapshot: update.snapshot,
+        events,
+      });
+      response.headers.set('X-PMX-Board-Role', view.requireBoard());
+      return response;
     }
     if (path === '/api/canvas/boards') return json({ ok: true, ...catalog(view.snapshot()) });
-    if (path === '/api/canvas/snapshots')
+    if (editable && path === '/api/canvas/snapshots')
       return json(
         canvasState.withBoard(board, () =>
           canvasState.journalBookmarks(view.historyWindow().floor).map((item) => item.snapshot),
         ),
       );
     if (path === '/api/canvas/history') {
+      if (!editable) return json({ entries: view.history(), top: null, canUndo: false, canRedo: false });
       const { undo, redo } = canvasState.withBoard(board, () =>
         canvasState.journalHistoryHead(view.historyWindow().floor),
       );
       return json({ entries: view.history(), top: null, canUndo: undo !== undefined, canRedo: redo !== undefined });
     }
-    if (path === '/api/canvas/human-presence')
+    if (editable && path === '/api/canvas/human-presence')
       return json(canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board)));
     if (path === '/api/canvas/state') return json(layout(view.snapshot()));
     if (path === '/api/canvas/pinned-context') return json(view.snapshot().pins);
@@ -315,19 +327,22 @@ export async function editorHttp(
       const id = viewer
         ? url.searchParams.get('nodeId')
         : decodeURIComponent(path.slice('/api/canvas/surface/'.length));
-      const node = layout(view.snapshot()).nodes.find((n) => n.id === id);
+      const projected = () => layout(view.snapshot()).nodes.find((n) => n.id === id);
+      const node = projected();
       if (!node || !(viewer ? ['graph', 'json-render'] : ['html', 'mermaid']).includes(node.type))
         throw new OperationError('Surface unavailable.', 404);
       const result = viewer ? await handleJsonRenderView(url, node) : handleNodeSurface(path, url, node);
-      if (!(await authenticated()) || view.requireBoard() !== 'edit')
-        throw new OperationError('Board unavailable.', 403);
+      if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
+      // A grant to a linked board can disappear while rendering without revoking this board.
+      if (JSON.stringify(node.data) !== JSON.stringify(projected()?.data))
+        throw new OperationError('Surface changed. Refresh to retry.', 409);
       result.headers.set(
         'Content-Security-Policy',
         "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' data:; font-src data:; img-src data: https:; base-uri 'none'; form-action 'none'",
       );
       return result;
     }
-    if (path === '/api/canvas/imports') {
+    if (editable && path === '/api/canvas/imports') {
       const attachments = new Set(view.snapshot().board.nodes.map((node) => node.attachmentId));
       return json({
         ok: true,
@@ -348,6 +363,16 @@ export async function editorHttp(
     }
   }
   if (req.headers.get('origin') !== origin) throw new OperationError('Same-origin browser required.', 403);
+  if (
+    req.method === 'POST' &&
+    (path === `/api/canvas/boards/${encodeURIComponent(board)}/pin` ||
+      path === `/api/canvas/boards/${encodeURIComponent(board)}/unpin`)
+  ) {
+    view.pin({ cardId: null, pinned: path.endsWith('/pin') });
+    return json({ ok: true, ...catalog(view.snapshot()) });
+  }
+  if (!editable && !(req.method === 'POST' && ['/api/render', '/api/canvas/context-pins'].includes(path)))
+    throw new OperationError('Edit permission required.', 403);
   if (req.method === 'POST' && path === '/api/canvas/human-presence') {
     const input = z.object(HUMAN_PRESENCE_SHAPE).parse(await req.json());
     if (view.requireBoard() !== 'edit') throw new OperationError('Board unavailable.', 403);

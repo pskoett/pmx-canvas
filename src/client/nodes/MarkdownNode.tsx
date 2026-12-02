@@ -11,7 +11,7 @@ import { showToast } from '../state/attention-bridge';
 import { MdFormatBar } from './MdFormatBar';
 import { handleFormatShortcut, handleTab } from './md-format';
 import { InlineMarkdownEditor } from './InlineMarkdownEditor';
-import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard } from '../state/workbench-transport';
 import { activeBoardId, boardIncarnation, claimNavigation } from '../state/boards-store';
 import { sanitizeMarkdownHtml } from './markdown-sanitize';
 
@@ -693,7 +693,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
 
   // ── Expanded document mode (inline WYSIWYG) ───────────────────
 
-  if (expanded) {
+  if (expanded && !isReadOnlyBoard()) {
     return (
       <div
         class="md-expanded-document"
@@ -743,12 +743,16 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
           html={rendered}
           style={{ padding: rendered ? '0' : '12px', color: rendered ? undefined : 'var(--c-dim)' }}
           // Task checkboxes are live on the card itself — no need to expand to tick one.
-          onTaskToggle={(index) => {
-            const preview = renderedMdRef.current;
-            if (preview?.html !== rendered || preview.markdown !== latestMdRef.current) return;
-            const next = toggleTaskMarker(preview.markdown, index);
-            if (next !== content) handleInlineSave(next);
-          }}
+          onTaskToggle={
+            isReadOnlyBoard()
+              ? undefined
+              : (index) => {
+                  const preview = renderedMdRef.current;
+                  if (preview?.html !== rendered || preview.markdown !== latestMdRef.current) return;
+                  const next = toggleTaskMarker(preview.markdown, index);
+                  if (next !== content) handleInlineSave(next);
+                }
+          }
         />
         {renderFailure}
         {!loaded && !renderFailed && (
@@ -772,7 +776,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
           {String((node.data.source as Record<string, unknown>).reference ?? 'Location not supplied')}
         </div>
       )}
-      {node.data.display !== 'heading' && (
+      {!isReadOnlyBoard() && node.data.display !== 'heading' && (
         <div class="md-card-actions">
           <button type="button" class="md-card-edit" onClick={() => expandNode(node.id)}>
             Edit

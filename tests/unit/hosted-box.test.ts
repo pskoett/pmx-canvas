@@ -179,7 +179,19 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect((await post('/owner/access', issue)).status).toBe(403);
     grants.set(sub, `board:${boardId}`, 'comment');
     expect((await request('/')).headers.get('location')).toBe('/access');
-    for (const path of ['/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll', '/api/workbench/events'])
+    for (const path of ['/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll']) {
+      const res = await request(path);
+      expect(res.status).toBe(200);
+      const data = await res.text();
+      expect(data).not.toContain('Second board');
+      expect(data).not.toContain('workbenchToken');
+    }
+    for (const path of [
+      '/api/workbench/state',
+      '/api/workbench/events',
+      '/api/canvas/imports',
+      '/api/canvas/snapshots',
+    ])
       expect((await request(path)).status).toBe(403);
     expect((await post('/api/canvas/node', { type: 'markdown', content: 'Not allowed' })).status).toBe(403);
     const shared = (path: string) => `/shared/${path}?board=${boardId}`;

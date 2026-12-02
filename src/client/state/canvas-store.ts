@@ -1020,7 +1020,7 @@ export function persistLayout(
       contextPinnedNodeIds: Array.from(contextPinnedNodeIds.value),
     };
     // Opaque MCP App frames have no localStorage; the daemon persists layout.
-    if (!isHostedWorkbench()) localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+    if (!isBoxWorkbench() && !isHostedWorkbench()) localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
     void pushCanvasUpdate(nodeUpdates, options);
   } catch (error) {
     logCanvasStoreError('persistLayout', error);
@@ -1028,6 +1028,7 @@ export function persistLayout(
 }
 
 export function restoreLayout(): Map<string, Partial<CanvasNodeState>> | null {
+  if (isBoxWorkbench()) return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;

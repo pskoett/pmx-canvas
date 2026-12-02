@@ -495,13 +495,12 @@ export async function renderSharedBoardPage(
   edges: CanvasEdge[],
   theme: CanvasThemeName,
   annotations: CanvasAnnotation[],
-  live: boolean,
 ) {
   const collected = await collect(id, false, true, true, { board: { name }, state: { nodes, edges, theme } });
-  return (await renderCollected(collected!, annotations, live)).html;
+  return (await renderCollected(collected!, annotations)).html;
 }
 
-async function renderCollected(collected: Collected, annotations?: CanvasAnnotation[], live = false) {
+async function renderCollected(collected: Collected, annotations?: CanvasAnnotation[]) {
   const { manifest, cards, edges: snapshotEdges, theme, needsJsonRender, needsMermaid } = collected;
 
   // Store each viewer bundle once; frames reference it by placeholder.
@@ -533,7 +532,6 @@ async function renderCollected(collected: Collected, annotations?: CanvasAnnotat
     title: manifest.boardName,
     theme,
     exportedAt,
-    live,
     board: { cards, edges, annotations },
     assets,
   });
@@ -574,7 +572,6 @@ function exportPage(input: {
   title: string;
   theme: CanvasThemeName;
   exportedAt: string;
-  live: boolean;
   board: {
     cards: ExportCard[];
     annotations?: CanvasAnnotation[];
@@ -602,14 +599,14 @@ function exportPage(input: {
 </head>
 <body>
 <header class="bar">
-  <div class="name"><strong>${escapeHtml(input.title)}</strong><span>${input.live ? 'Shared board · live' : `Exported ${escapeHtml(date)} from PMX Canvas`} · read-only</span></div>
+  <div class="name"><strong>${escapeHtml(input.title)}</strong><span>Exported ${escapeHtml(date)} from PMX Canvas · read-only</span></div>
   <div class="tools">
     <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
     <button type="button" data-zoom="fit" aria-label="Fit board">Fit</button>
     <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
   </div>
 </header>
-<main id="stage" aria-label="Board"${input.live ? ' data-live' : ''}><div id="world"><svg id="edges" aria-hidden="true"></svg></div></main>
+<main id="stage" aria-label="Board"><div id="world"><svg id="edges" aria-hidden="true"></svg></div></main>
 <div id="overlay" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><header><strong id="overlay-title"></strong><button type="button" id="overlay-close" aria-label="Close">×</button></header><div id="overlay-body"></div></div></div>
 <script type="application/json" id="pmx-board">${scriptJson(input.board)}</script>
 <script type="application/json" id="pmx-assets">${scriptJson(input.assets)}</script>
@@ -756,9 +753,7 @@ for(const a of board.annotations || []) {
   else {mark.setAttribute('points',a.points.map(p=>p.x+','+p.y).join(' '));mark.setAttribute('stroke',a.color);mark.setAttribute('stroke-width',a.width);mark.setAttribute('fill','none');}
   svg.append(mark);
 }
-const live=stage.hasAttribute('data-live');
-if(live)addEventListener('message',e=>{if(e.source!==parent||!Array.isArray(e.data?.taskFocus))return;for(const card of world.querySelectorAll('[data-node-id]')){const focus=e.data.taskFocus.find(f=>f.id===card.dataset.nodeId);card.style.outline=focus?'2px solid var(--c-agent,#b388ff)':'';let mark=card.querySelector('.session-focus');if(!focus){mark?.remove();continue;}if(!mark){mark=document.createElement('small');mark.className='session-focus';card.prepend(mark);}mark.textContent='✦ '+focus.label;}});
-const apply = () => { world.style.transform = 'matrix(' + view.scale + ',0,0,' + view.scale + ',' + view.x + ',' + view.y + ')'; if(live)parent.postMessage({camera:view},'*'); };
+const apply = () => { world.style.transform = 'matrix(' + view.scale + ',0,0,' + view.scale + ',' + view.x + ',' + view.y + ')'; };
 const fit = () => {
   if (!board.cards.length) return apply();
   const minX = Math.min(...board.cards.map((c) => c.x)), minY = Math.min(...board.cards.map((c) => c.y));
@@ -819,6 +814,5 @@ function expand(card) {
 document.getElementById('overlay-close').addEventListener('click', close);
 overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-const camera=live && new URLSearchParams(location.hash.slice(1)).get('camera')?.split(',').map(Number);
-if(camera && camera.length===3 && camera.every(Number.isFinite) && camera[2]>0){[view.x,view.y,view.scale]=camera;apply();}else fit();
+fit();
 })();`;

@@ -1,4 +1,5 @@
 import { effect } from '@preact/signals';
+import { isReadOnlyBoard } from '../state/workbench-transport';
 import { Component } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { askText } from './TextPrompt';
@@ -763,6 +764,7 @@ export function CanvasViewport({
   // ── Drag-and-drop files from filesystem ──
   const handleDragEnter = useCallback((e: DragEvent) => {
     e.preventDefault();
+    if (isReadOnlyBoard()) return;
     dropCounter.current++;
     if (e.dataTransfer?.types.includes('Files') || hasUrlPayload(e.dataTransfer)) {
       setDropActive(true);
@@ -786,6 +788,7 @@ export function CanvasViewport({
   const handleDrop = useCallback(
     async (e: DragEvent) => {
       e.preventDefault();
+      if (isReadOnlyBoard()) return;
       setDropActive(false);
       dropCounter.current = 0;
 

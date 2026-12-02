@@ -3,6 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { nodes, updateNode } from '../state/canvas-store';
 import { grabbingNodeId, otherHumans } from '../state/human-store';
 import { pushCanvasUpdate } from '../state/intent-bridge';
+import { isReadOnlyBoard } from '../state/workbench-transport';
 import { computeContentGrowHeight, contentFitPosition } from '../canvas/auto-fit';
 import type { CanvasNodeState } from '../types';
 
@@ -24,7 +25,7 @@ export function useIframeContentHeight(
   frameToken: string,
 ): () => void {
   useEffect(() => {
-    if (!frameToken) return undefined;
+    if (!frameToken || isReadOnlyBoard()) return undefined;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let pending: { frame: HTMLIFrameElement; height: number } | null = null;
     let lastMeasurement: { frame: HTMLIFrameElement; height: number; width: number; chrome: number } | null = null;

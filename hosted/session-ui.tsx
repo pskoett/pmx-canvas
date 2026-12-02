@@ -1,8 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { CommandBar } from '../src/client/canvas/CommandBar';
-import { myBoxAgents } from '../src/client/state/box-agents';
 
 type Row = {
   sessionId: string;
@@ -144,8 +142,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
         marks.push(node);
       }
     }
-    const frame = document.querySelector<HTMLIFrameElement>('iframe#stage');
-    frame?.contentWindow?.postMessage({ taskFocus }, '*');
     return () => {
       for (const node of marks) delete node.dataset.taskFocus;
     };
@@ -161,7 +157,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
     window.addEventListener('pmx-task-session', onTask);
     return () => window.removeEventListener('pmx-task-session', onTask);
   }, []);
-  const viewer = !!document.getElementById('stage');
   useEffect(() => {
     const agents = rows
       .filter((r) => r.canSteer)
@@ -173,9 +168,8 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
         pendingSteers: r.steering?.queued ?? 0,
         polling: false,
       }));
-    if (viewer) myBoxAgents.value = agents;
-    else window.dispatchEvent(new CustomEvent('pmx-personal-agents', { detail: { board, agents } }));
-  }, [board, rows, viewer]);
+    window.dispatchEvent(new CustomEvent('pmx-personal-agents', { detail: { board, agents } }));
+  }, [board, rows]);
   const current =
     rows.find((r) => r.activity) ??
     rows.find((r) => r.state === 'connected') ??
@@ -217,7 +211,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                 : 'Connect your agent'}
         </span>
       </button>
-      {viewer && rows.some((r) => r.canSteer) && createPortal(<CommandBar />, document.body)}
       {open &&
         createPortal(
           <aside class="session-panel box-session" aria-label="Session">

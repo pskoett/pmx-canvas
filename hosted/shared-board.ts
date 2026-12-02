@@ -344,7 +344,7 @@ export function sharedBoard(
     let i = 0;
     return next.replaceAll(locked, () => originals[i++]);
   }
-  function render(s: ReturnType<typeof snapshot>, live: boolean) {
+  function render(s: ReturnType<typeof snapshot>) {
     const nodes: CanvasNodeState[] = s.board.nodes.map((n) => ({
       id: n.id,
       type: n.type === 'board' ? 'markdown' : n.type,
@@ -389,7 +389,7 @@ export function sharedBoard(
           ]
         : [],
     );
-    return renderSharedBoardPage(board, s.board.name, nodes, edges, canvasState.theme, s.board.annotations ?? [], live);
+    return renderSharedBoardPage(board, s.board.name, nodes, edges, canvasState.theme, s.board.annotations ?? []);
   }
   const replacePins = (ids: string[]) => notes((store) => store.replacePins(subject, board, ids));
   return {
@@ -414,6 +414,10 @@ export function sharedBoard(
     brief,
     pin,
     replacePins,
+    comments() {
+      const permission = requireBoard();
+      return { permission, comments: notes((store) => store.comments(board)) };
+    },
     comment,
     edit,
     render,

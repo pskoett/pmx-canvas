@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { refreshWebpageNodeFromClient } from '../state/intent-bridge';
+import { isReadOnlyBoard } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 import { RefreshingViewerFrame } from './ViewerFrame';
 
@@ -131,22 +132,24 @@ export function WebpageNode({ node, expanded = false }: { node: CanvasNodeState;
       )}
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          style={{
-            border: '1px solid var(--c-line)',
-            background: 'var(--c-panel-soft)',
-            color: 'var(--c-text)',
-            borderRadius: '8px',
-            padding: '6px 10px',
-            cursor: refreshing ? 'progress' : 'pointer',
-            fontSize: '12px',
-          }}
-        >
-          {refreshing || status === 'fetching' ? 'Refreshing…' : 'Refresh'}
-        </button>
+        {!isReadOnlyBoard() && (
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            style={{
+              border: '1px solid var(--c-line)',
+              background: 'var(--c-panel-soft)',
+              color: 'var(--c-text)',
+              borderRadius: '8px',
+              padding: '6px 10px',
+              cursor: refreshing ? 'progress' : 'pointer',
+              fontSize: '12px',
+            }}
+          >
+            {refreshing || status === 'fetching' ? 'Refreshing…' : 'Refresh'}
+          </button>
+        )}
         {expanded && !frameBlocked && (
           <button
             type="button"

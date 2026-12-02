@@ -52,6 +52,13 @@ const PRESENT_DESCRIPTION = (
   </span>
 );
 
+function exportBoard() {
+  if (isBoxWorkbench() && activeBoardId.value)
+    location.assign(`/shared/export?${new URLSearchParams({ board: activeBoardId.value })}`);
+  else exportDialogOpen.value = true;
+}
+const openComments = () => window.dispatchEvent(new Event('pmx-comments'));
+
 /**
  * The attached session's chip (rail-chrome-v2 phase 3): phase-colored, with a
  * dot that pulses while the agent thinks or runs a tool. Renders ONLY while a
@@ -511,18 +518,17 @@ export function TopBar() {
           <>
             <div class="top-bar-sep" />
             <div class="top-bar-actions">
+              {isBoxWorkbench() && (
+                <button class="present-button" onClick={openComments}>
+                  Comments
+                </button>
+              )}
               {activeBoardId.value && (
                 <BarHint
                   label="Export board"
                   body="One HTML file of this board that anyone can open, no install needed."
                 >
-                  <button
-                    type="button"
-                    class="present-button"
-                    onClick={() => {
-                      exportDialogOpen.value = true;
-                    }}
-                  >
+                  <button type="button" class="present-button" onClick={exportBoard}>
                     Export
                   </button>
                 </BarHint>
@@ -664,15 +670,13 @@ function TopBarMore({ boardOpen, onFit }: { boardOpen: boolean; onFit: () => voi
       </button>
       {open && (
         <div class="toolbar-menu top-bar-more-menu" role="menu">
+          {boardOpen && isBoxWorkbench() && (
+            <button role="menuitem" class="toolbar-menu-item" onClick={run(openComments)}>
+              Comments
+            </button>
+          )}
           {boardOpen && (
-            <button
-              type="button"
-              role="menuitem"
-              class="toolbar-menu-item"
-              onClick={run(() => {
-                exportDialogOpen.value = true;
-              })}
-            >
+            <button type="button" role="menuitem" class="toolbar-menu-item" onClick={run(exportBoard)}>
               Export board
             </button>
           )}

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Database } from 'bun:sqlite';
 import { join } from 'node:path';
+import { boardSessions } from '../../hosted/board-sessions.js';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
@@ -61,7 +62,7 @@ const gate = boxGate(
   writers,
   grants,
   issuer.url.origin,
-  oauth ? directory : undefined,
+  oauth || process.argv[3] === 'sessions' ? directory : undefined,
 );
 const boards: string[] = [];
 for (const name of ['Research', 'Review']) {
@@ -123,7 +124,7 @@ canvasState.withBoard(boards[0]!, () => {
     id: 'reference-card',
     type: 'webpage',
     position: { x: 100, y: 340 },
-    size: { width: 385, height: 145 },
+    size: { width: 385, height: 230 },
     zIndex: 0,
     collapsed: false,
     pinned: false,
@@ -140,6 +141,49 @@ canvasState.withBoard(boards[0]!, () => {
     createdAt: new Date().toISOString(),
   });
 });
+if (process.argv[3] === 'sessions') {
+  const provider = JSON.stringify(['Amp', 'fixture']);
+  const sessions = boardSessions(directory, grants, 'owner', provider, origin);
+  grants.toggleAgents('Robin', false, grants.policy('Robin').version, 'owner');
+  const db = new Database(`${directory}/grants.sqlite`);
+  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('fixture-client', 'https://example.org', 'Amp');
+  for (const subject of ['owner', 'Editor', 'Alex']) {
+    grants.toggleAgents(subject, true, grants.policy(subject).version, 'owner');
+    const account = grants.oauthAccount(provider, subject, 'owner');
+    if (subject === 'Alex') continue;
+    db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
+      subject,
+      account,
+      'fixture-client',
+      Date.now(),
+      'fixture',
+      Date.now() + 3600000,
+    );
+  }
+  const task = {
+    boardId: boards[0],
+    provider: 'Amp',
+    connectionId: 'owner',
+    requestId: crypto.randomUUID(),
+    instruction: 'Private fixture instruction',
+    selectedNodeIds: ['reference-card'],
+  };
+  const completed = sessions.start('owner', {
+    ...task,
+    requestId: crypto.randomUUID(),
+    instruction: 'Private completed task',
+  });
+  sessions.join(completed.sessionId, 'owner');
+  sessions.end(completed.sessionId, 'owner');
+  const { sessionId } = sessions.start('owner', task);
+  sessions.join(sessionId, 'owner');
+  const { s } = sessions.access(sessionId, 'owner');
+  setInterval(() => {
+    sessions.contact(sessionId);
+    sessions.activity(s, 'read', 'reference-card');
+  }, 1000);
+  db.close();
+}
 console.log(JSON.stringify({ origin, boards }));
 process.on('SIGTERM', () => {
   stopCanvasServer();

@@ -6,6 +6,7 @@ import { delimiterForPath, parseDelimitedText } from '../../shared/delimited-tex
 import { updateNodeData } from '../state/canvas-store';
 import { iframeMode } from '../state/iframe-mode';
 import { fetchFile, updateNodeFromClient } from '../state/intent-bridge';
+import { isReadOnlyBoard } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 import { runNodeAxInteraction } from './ax-node-actions';
 import { AttachmentNode } from './AttachmentNode';
@@ -265,6 +266,7 @@ function TextFileNode({ node, expanded = false }: { node: CanvasNodeState; expan
           type="button"
           class="ax-node-action"
           aria-label="Mark this file as AX evidence"
+          disabled={isReadOnlyBoard()}
           onClick={(e) => {
             e.stopPropagation();
             void runNodeAxInteraction(
@@ -292,6 +294,7 @@ function TextFileNode({ node, expanded = false }: { node: CanvasNodeState; expan
           type="button"
           onClick={handleReload}
           aria-label="Reload file"
+          disabled={isReadOnlyBoard()}
           style={{
             background: 'none',
             border: 'none',

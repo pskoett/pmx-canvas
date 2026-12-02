@@ -82,7 +82,7 @@ Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the 
 
 Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
 
-Everyone who can read the board sees every comment and reply. A comment grant allows posting or replying, not editing ordinary cards. Board and card pins are personal; a guest’s Amp connection reads their brief, not the owner's. Removing the last grant covering a board removes that agent’s access to it too.
+Everyone opens the same board. Open **Comments** in the top bar (under **⋯** on a narrow screen) to read the discussion. Close the panel to return to the same spot. Commenters, editors and owners can post and reply. Viewers and commenters can navigate and export the board, but cannot edit its cards. Board and card pins are personal; a guest’s Amp connection reads their brief, not the owner's. Removing the last grant covering a board removes that agent’s access to it too.
 
 Comments and private pins live with the board in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
 

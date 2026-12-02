@@ -1,4 +1,5 @@
 import { render, type ComponentChildren } from 'preact';
+import { Comments } from './comments.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 const roles = { read: 'Can view', comment: 'Can comment', edit: 'Can edit' } as const;
@@ -655,6 +656,11 @@ window.addEventListener('pmx-access-settings', (e) => {
   const detail = (e as CustomEvent<{ boardId: string | null; section: Section }>).detail;
   open('settings', detail ? detail.boardId : new URLSearchParams(location.search).get('board'), detail?.section);
 });
+window.addEventListener('pmx-comments', () => {
+  const board = new URLSearchParams(location.search).get('board');
+  if (root.querySelector('.comments-panel')) close();
+  else if (board) render(<Comments board={board} close={close} />, root);
+});
 const url = new URL(location.href);
 if (url.searchParams.get('settings') === 'access') {
   open('settings', url.searchParams.get('board'));
@@ -664,3 +670,4 @@ if (url.searchParams.get('settings') === 'access') {
   }
 }
 window.addEventListener('pagehide', close);
+window.addEventListener('pmx-board-navigation', close);
