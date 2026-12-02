@@ -105,8 +105,38 @@ async function agents() {
   const response = await fetch(`/agent/launches?${new URLSearchParams({ board })}`);
   if (!response.ok) return;
   const { launches } = await response.json();
+  // Rebuilding would wipe a steer being typed.
+  if (byId('agents').contains(document.activeElement) && document.activeElement.value) return;
   byId('agents').replaceChildren(
-    ...launches.map((a) => element('p', `${a.writer} · started by ${a.mine ? 'you' : a.startedBy} · ${a.status}`)),
+    ...launches.map((a) => {
+      const row = element('div', '');
+      row.append(element('p', `${a.writer} · started by ${a.mine ? 'you' : a.startedBy} · ${a.status}`));
+      if (a.mine && a.status === 'connected') {
+        const form = document.createElement('form');
+        const input = Object.assign(document.createElement('input'), {
+          required: true,
+          maxLength: 4000,
+          placeholder: `Steer ${a.writer}`,
+        });
+        input.setAttribute('aria-label', `Steer ${a.writer}`);
+        form.append(input, element('button', 'Send'));
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const response = await fetch('/api/canvas/ax/steer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-pmx-board': board },
+            body: JSON.stringify({ message: input.value.trim(), target: a.writer }),
+          });
+          const result = await response.json().catch(() => ({}));
+          byId('status').textContent = response.ok
+            ? `Sent to ${a.writer}. It picks it up between steps.`
+            : `Not sent. ${result.error ?? 'Try again.'}`;
+          if (response.ok) input.value = '';
+        };
+        row.append(form);
+      }
+      return row;
+    }),
   );
 }
 byId('agentForm').onsubmit = async (e) => {

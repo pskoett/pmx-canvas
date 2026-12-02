@@ -72,8 +72,9 @@ import {
 import { connectSSE } from './state/sse-bridge';
 import { intents } from './state/intent-store';
 import { sessionActive, sessionChromeActive } from './state/presence-store';
+import { myBoxAgents, watchMyBoxAgents } from './state/box-agents';
 import { agentSessionsEnabled, knowledgeLifecycleEnabled } from './state/workspace-settings';
-import { isHostedWorkbench } from './state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench } from './state/workbench-transport';
 import {
   createGroupFromClient,
   removeEdgeFromClient,
@@ -154,6 +155,7 @@ export function App() {
     animateViewport({ x, y, scale: viewport.value.scale }, 200);
   }, []);
 
+  useEffect(() => (isBoxWorkbench() ? watchMyBoxAgents() : undefined), []);
   useEffect(() => {
     return connectSSE();
   }, []);
@@ -492,7 +494,9 @@ export function App() {
             )}
             {!onHome && selectedNodeIds.value.size > 0 && <SelectionBar />}
             {!onHome && !sessionsEnabled && <ContextPinBar />}
-            {!onHome && sessionActive.value && !isHostedWorkbench() && <CommandBar />}
+            {!onHome &&
+              (sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)) &&
+              !isHostedWorkbench() && <CommandBar />}
             {!onHome && <SessionReceipt onOpenSnapshots={() => setSnapshotOpen(true)} />}
             <TextPrompt />
             <BoardMoveDialog />

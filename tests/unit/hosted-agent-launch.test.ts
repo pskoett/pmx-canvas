@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
 import { writerStore } from '../../hosted/writers.js';
+import { agentPresence } from '../../src/server/agent-presence.js';
 import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 
 test('each person starts an Amp agent on their own account, scoped to their own board role', async () => {
@@ -119,7 +120,10 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     expect(viewerAgent.prompt).not.toContain(ownerAgent.writer);
     // The viewer's agent is the viewer's: sponsored by them and limited to reading.
     expect(writers.list().find((w) => w.name === viewerAgent.writer)?.sponsor).toBe('verified-viewer');
-    expect((await viewerAgent.client.listTools()).tools.map((t) => t.name)).toEqual(['canvas_get_layout']);
+    expect((await viewerAgent.client.listTools()).tools.map((t) => t.name)).toEqual([
+      'canvas_get_layout',
+      'canvas_steering',
+    ]);
     const refused = await viewerAgent.client
       .callTool({
         name: 'canvas_edit_board',
@@ -135,9 +139,41 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     ]);
     expect(JSON.stringify(listed)).not.toContain('sponsor');
 
+    // Steering is addressed and only the agent's own starter may send it.
+    const steer = (cookie: string, body: unknown) =>
+      send('/api/canvas/ax/steer', cookie, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-pmx-board': boardId },
+        body: JSON.stringify(body),
+      });
+    const claimSteering = async (client: Client, timeoutMs = 0) =>
+      JSON.parse(
+        (
+          (await client.callTool({ name: 'canvas_steering', arguments: { action: 'claim', timeoutMs } })).content as [
+            { text: string },
+          ]
+        )[0].text,
+      ) as Array<{ id: string; message: string }>;
+    expect((await steer(owner, { message: 'Owner says hi', target: viewerAgent.writer })).status).toBe(403);
+    expect((await steer(viewer, { message: 'Everyone stop' })).status).toBe(403);
+    expect((await steer(viewer, { message: 'Hi', target: ownerAgent.writer })).status).toBe(403);
+    const waiting = claimSteering(viewerAgent.client, 5000);
+    expect((await steer(viewer, { message: 'Look at the first card', target: viewerAgent.writer })).status).toBe(200);
+    const [received] = await waiting;
+    expect(received?.message).toBe('Look at the first card');
+    expect(await claimSteering(ownerAgent.client)).toEqual([]);
+    const mark = (client: Client) =>
+      client.callTool({ name: 'canvas_steering', arguments: { action: 'mark', id: received!.id } });
+    expect((await mark(ownerAgent.client)).isError).toBe(true);
+    expect((await mark(viewerAgent.client)).isError).toBeFalsy();
+    expect(await claimSteering(viewerAgent.client)).toEqual([]);
+    // The human's steer is not booked as an anonymous agent writer.
+    expect(agentPresence.snapshot().presences.map((p) => p.sessionId)).not.toContain('http');
+
     // The owner's per-person agent switch also governs launched agents.
     expect(grants.toggleAgents('verified-viewer', false, grants.policy('verified-viewer').version)).toBe(true);
     expect((await start(viewer, { instruction: 'x', nodeIds: [] })).status).toBe(403);
+    expect((await steer(viewer, { message: 'Still there?', target: viewerAgent.writer })).status).toBe(403);
     expect((await viewerAgent.client.listTools().catch(() => null)) === null).toBe(true);
     expect(grants.toggleAgents('verified-viewer', true, grants.policy('verified-viewer').version)).toBe(true);
     // A code issued before the grant is removed no longer yields a token.

@@ -1,6 +1,8 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
+import { agentPresence } from '../src/server/agent-presence.js';
+import { waitForAxCondition } from '../src/server/ax-wait.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { executeOperation, getOperation } from '../src/server/operations/index.js';
 import { editorOps, editOperation } from './editor.js';
@@ -91,6 +93,32 @@ export async function hostedMcp(
             : view.snapshot(),
         ),
       ),
+  );
+  server.registerTool(
+    'canvas_steering',
+    {
+      description:
+        'Steering from the person who started you, sent from the board. claim returns pending messages addressed to you (timeoutMs waits up to 60000 for one); act on each, then mark it with its id. Nobody else can steer you.',
+      inputSchema: z.strictObject({
+        action: z.enum(['claim', 'mark']),
+        id: z.string().optional(),
+        timeoutMs: z.number().int().min(0).max(60000).optional(),
+      }),
+    },
+    async ({ action, id, timeoutMs }) => {
+      // Addressed only: a broadcast could come from anyone and would spend this sponsor's account.
+      const pending = () => canvasState.getPendingSteering({ consumer: writer.name, addressedOnly: true });
+      if (action === 'mark') {
+        if (!id || !pending().some((steer) => steer.id === id)) throw new Error('No pending steering with that id.');
+        return text(await executeOperation('ax.delivery.mark', { id, consumer: writer.name }, { source: 'mcp' }));
+      }
+      agentPresence.noteSteeringConsumer(writer.name);
+      // Waiting for steering is activity: keep the agent on the board while it waits.
+      agentPresence.set({ source: 'mcp', agentId: writer.name }, 'mcp');
+      if (timeoutMs && pending().length === 0)
+        await waitForAxCondition({ ready: () => pending().length > 0, timeoutMs, signal: req.signal });
+      return text(pending().map(({ id, message, createdAt }) => ({ id, message, createdAt })));
+    },
   );
   if (!owner && level !== 'read')
     server.registerTool(

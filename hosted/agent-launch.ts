@@ -68,7 +68,8 @@ export function agentLaunches(
 Run it exactly as written: it saves {"access_token","mcp_url"} to that file and prints only the HTTP status (201 when it worked). Never print the file or the token, or paste them into chat; read the token from the file into each request's "Authorization: Bearer <token>" header.
 The token acts as ${displayName} with their ${role} access to this board, checked on every call. Calls beyond that role are refused: do not try to work around them.
 The board is a stateless MCP server over HTTP at ${mcp}. POST one JSON-RPC request per call with the headers Content-Type: application/json and Accept: application/json, text/event-stream. Start with {"jsonrpc":"2.0","id":1,"method":"tools/list"}, then use tools/call, for example {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"canvas_get_layout","arguments":{}}}.
-Your board label is ${writer}; changes you make appear on the board under it, started by ${displayName}.`;
+Your board label is ${writer}; changes you make appear on the board under it, started by ${displayName}.
+Steering: ${displayName} can steer you from the board. Between steps, call canvas_steering {"action":"claim"}, act on each message, then call canvas_steering {"action":"mark","id":"<id>"}. When the task is done, keep waiting with canvas_steering {"action":"claim","timeoutMs":60000} for up to 10 minutes and act on what arrives, then delete $HOME/.pmx-${writer}.json and end. Claim again at the start of any later turn.`;
       const prompt = agentTaskPrompt(task, connection);
       return { launch, launchUrl: `https://ampcode.com/new?prompt=${encodeURIComponent(prompt)}`, prompt };
     },

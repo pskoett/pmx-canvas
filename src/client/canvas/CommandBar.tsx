@@ -8,6 +8,8 @@ import { sendSteering } from '../state/session-store';
 import { modChord } from '../utils/platform';
 import { ChoiceMenu } from './ChoiceMenu';
 import { agentSessionsEnabled } from '../state/workspace-settings';
+import { isBoxWorkbench } from '../state/workbench-transport';
+import { myBoxAgents } from '../state/box-agents';
 import { useChromeHeight } from './use-chrome-height';
 
 /**
@@ -22,13 +24,16 @@ export function CommandBar() {
   const barRef = useChromeHeight('--command-bar-height');
   const pinnedIds = [...activeContextPinnedNodeIds.value];
   const nodeMap = nodes.value;
+  // A Box steers only the agents its sender started, without the local sessions beta, and never broadcasts.
+  const box = isBoxWorkbench();
+  const enabled = agentSessionsEnabled.value || box;
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   // Addressed steering: the picker lists the CONNECTED agents (live presences,
   // sessions first) and shows only when there is a real choice. A picked agent
   // that detaches or expires falls back to "All agents" — presence is the
   // source of truth for who can still claim a delivery.
-  const agents = steerableAgents.value;
+  const agents = box ? myBoxAgents.value : steerableAgents.value;
   const [target, setTarget] = useState<string | null>(null);
   // The picker only earns its place when the roster offers a real choice or
   // real information: two or more rows. A LONE steerable agent needs no
@@ -41,13 +46,15 @@ export function CommandBar() {
   const effective = showPicker
     ? target
       ? (agents.find((agent) => agent.value === target && agent.steerable) ?? null)
-      : null
+      : box
+        ? (agents[0] ?? null)
+        : null
     : soloTarget;
   const effectiveTarget = effective?.value ?? null;
 
   const submit = async () => {
     const message = draft.trim();
-    if (!agentSessionsEnabled.value || !message || sending) return;
+    if (!enabled || !message || sending || (box && !effectiveTarget)) return;
     setSending(true);
     const ok = await sendSteering(message, effectiveTarget);
     setSending(false);
@@ -59,8 +66,8 @@ export function CommandBar() {
       ref={barRef}
       class="command-bar"
       data-testid="command-bar"
-      hidden={!agentSessionsEnabled.value}
-      style={!agentSessionsEnabled.value ? { display: 'none' } : undefined}
+      hidden={!enabled}
+      style={!enabled ? { display: 'none' } : undefined}
     >
       {pinnedIds.length > 0 && (
         <div class="command-bar-chips" aria-label="Pinned context">
@@ -97,7 +104,7 @@ export function CommandBar() {
             above
             onChange={(value) => setTarget(value || null)}
             options={[
-              { value: '', label: 'All agents' },
+              ...(box ? [] : [{ value: '', label: 'All agents' }]),
               ...agents.map((agent) => {
                 // Pump health at the point of choice: unclaimed steers already
                 // sitting in this agent's queue (a growing number means its loop

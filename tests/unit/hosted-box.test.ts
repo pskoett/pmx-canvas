@@ -189,6 +189,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect((await guestClient.listTools()).tools.map((t) => t.name).sort()).toEqual([
       'canvas_comment',
       'canvas_get_layout',
+      'canvas_steering',
     ]);
     expect((await request(`/?board=${boardId}`)).status).toBe(200);
     const checkpoint = (await (await request(shared('poll'))).json()).tag;

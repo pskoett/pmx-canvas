@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
+import { executeOperation } from '../src/server/operations/index.js';
 import { emitPrimaryWorkbenchEvent, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
@@ -165,6 +166,37 @@ export function boxGate(
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
     if (path === '/agent/approve') return connect.approve(req, principal);
+    if (path === '/api/canvas/ax/steer' && req.method === 'POST') {
+      // Box steering is addressed to one agent its sender started: steering spends the agent's
+      // sponsor's Amp account, so nobody else may steer it and broadcasts are refused.
+      if (origin !== config.origin || req.headers.has('authorization'))
+        return new Response('Same-origin browser required', { status: 403 });
+      const body = (await req.json().catch(() => null)) as { message?: unknown; target?: unknown } | null;
+      const target = body?.target;
+      const current = connect?.generation(principal);
+      if (
+        typeof target !== 'string' ||
+        !current ||
+        !writers.list().some((w) => w.name === target && w.sponsor === principal && w.generation === current)
+      )
+        return Response.json({ ok: false, error: 'You can steer only agents you started.' }, { status: 403 });
+      if (typeof body?.message !== 'string' || body.message.length > 4000)
+        return Response.json({ ok: false, error: 'Write a steer of at most 4000 characters.' }, { status: 400 });
+      try {
+        return Response.json(
+          await executeOperation(
+            'ax.steer',
+            { message: body?.message, source: 'browser', target },
+            // The human's own message: never booked as an agent writer.
+            { source: 'browser', suppressAutoGhost: true, fromWorkbench: true },
+          ),
+        );
+      } catch (error) {
+        if (error instanceof OperationError)
+          return Response.json({ ok: false, error: error.message }, { status: error.status });
+        throw error;
+      }
+    }
     if ((path === '/agent/start' || path === '/agent/launches') && launches) {
       if (req.headers.has('authorization')) return new Response('Browser session required', { status: 403 });
       const boardId = path === '/agent/launches' ? url.searchParams.get('board') : req.headers.get('x-pmx-board');

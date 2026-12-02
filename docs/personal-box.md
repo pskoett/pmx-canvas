@@ -106,6 +106,13 @@ their grant stops it. Revoke the token like any other agent token. The **Agents*
 board shows each agent's label, who started it, and whether it has connected. That list is kept
 in memory and clears when the Box restarts; the tokens do not. There are no owner-sponsored agents.
 
+**Steering.** Only the person who started an agent can steer it, because steering spends their Amp
+account. Owners and editors use the workbench composer, which appears once one of their agents is
+connected. Viewers and commenters use the **Steer** field beside each of their connected agents.
+Steers are addressed to one agent; the Box refuses broadcasts and steers to someone else's agent.
+The agent receives them with the `canvas_steering` MCP tool between steps and keeps waiting for up
+to 10 minutes after its task. Later steers stay queued until its next turn in Amp.
+
 ## Restore drill before storing valuable data
 
 1. Use disposable boards. Record their IDs, a known saved edit and the SHA-256 of an uploaded original. Issue a disposable writer token. Pause owner and agent writes, gracefully stop the canvas service so pending edits flush, and keep it stopped while copying. Do not copy a running `canvas.db` alone: recent commits may still be in the WAL.
