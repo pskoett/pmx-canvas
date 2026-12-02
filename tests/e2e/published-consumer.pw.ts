@@ -199,18 +199,32 @@ test('seeded SDLC cards do not overlap or obscure neighboring charts', async ({ 
     nodes: CanvasNodeState[];
     edges: Array<{ from: string; to: string }>;
   };
-  // Visit every card: ordinary DOM auto-fit and lazy viewers both resize grouped cards in place.
-  for (const node of state.nodes.filter((node) => node.type !== 'group')) {
-    expect((await request.post(`${baseUrl}/api/canvas/focus`, { data: { id: node.id } })).ok()).toBe(true);
-    await expect(page.locator(`[data-node-id="${node.id}"]`)).toBeInViewport();
-    if (!['mcp-app', 'json-render', 'graph'].includes(node.type)) continue;
-    const iframe = page.locator(`[data-node-id="${node.id}"] iframe.mcp-app-frame`);
-    await expect(iframe).toHaveCount(1);
-    const viewer = await (await iframe.elementHandle())!.contentFrame();
-    const url = new URL((await iframe.getAttribute('src'))!, baseUrl);
-    await viewer!.waitForURL((loaded) => loaded.href === url.href, { waitUntil: 'load' });
-    await expect(iframe.contentFrame().locator('body')).toContainText(/\S/);
-  }
+  const viewport = page.viewportSize()!;
+  const fit = async (nodeIds: string[]) => {
+    expect(
+      (
+        await request.post(`${baseUrl}/api/canvas/fit`, {
+          data: { nodeIds, width: viewport.width - 80, height: viewport.height - 150 },
+        })
+      ).ok(),
+    ).toBe(true);
+  };
+  // Bring every card into view together so ordinary auto-fit and lazy viewers resize in place.
+  const seededCards = state.nodes.filter((node) => node.type !== 'group');
+  await fit(seededCards.map((node) => node.id));
+  await Promise.all(
+    seededCards.map(async (node) => {
+      const card = page.locator(`[data-node-id="${node.id}"]`);
+      await expect(card).toBeInViewport();
+      if (!['mcp-app', 'json-render', 'graph'].includes(node.type)) return;
+      const iframe = card.locator('iframe.mcp-app-frame');
+      await expect(iframe).toHaveCount(1);
+      const viewer = await (await iframe.elementHandle())!.contentFrame();
+      const url = new URL((await iframe.getAttribute('src'))!, baseUrl);
+      await viewer!.waitForURL((loaded) => loaded.href === url.href, { waitUntil: 'load' });
+      await expect(iframe.contentFrame().locator('body')).toContainText(/\S/);
+    }),
+  );
   // The content-height bridge applies its last measurement after a 300ms debounce.
   await page.waitForTimeout(400);
   state = await (await request.get(`${baseUrl}/api/canvas/state`)).json();
@@ -254,14 +268,7 @@ test('seeded SDLC cards do not overlap or obscure neighboring charts', async ({ 
   const titles = ['Release Gate Intake', 'Defects by Stage', 'Operational Load'];
   const nodeIds = cards.filter((node) => titles.includes(String(node.data.title))).map((node) => node.id);
   expect(nodeIds).toHaveLength(3);
-  const viewport = page.viewportSize()!;
-  expect(
-    (
-      await request.post(`${baseUrl}/api/canvas/fit`, {
-        data: { nodeIds, width: viewport.width - 80, height: viewport.height - 150 },
-      })
-    ).ok(),
-  ).toBe(true);
+  await fit(nodeIds);
   for (const title of titles) {
     const node = page.locator('.canvas-node').filter({ has: page.getByText(title, { exact: true }) });
     await expect(node).toBeInViewport({ ratio: 1 });
