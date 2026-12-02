@@ -3,6 +3,7 @@ import { chmodSync, unlinkSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import Provider, { errors } from 'oidc-provider';
+import { pilotPage } from './page.ts';
 import { storage } from './storage.mjs';
 
 process.umask(0o077);
@@ -101,17 +102,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (req.method === 'GET') {
-        const client = String(interaction.params.client_id).replace(/[&<>"']/g, '');
+        const client = String(interaction.params.client_id);
+        const consent = interaction.prompt.name === 'consent';
         // Chromium applies form-action through the issuer's redirect to the validated client callback.
-        const callbackOrigin = new URL(interaction.params.redirect_uri).origin;
-        res.writeHead(200, {
-          'content-type': 'text/html;charset=utf-8',
-          'content-security-policy': `default-src 'none'; form-action 'self' ${callbackOrigin}; frame-ancestors 'none'`,
-          'referrer-policy': 'strict-origin',
-        });
-        res.end(
-          `<!doctype html><title>Canvas OAuth pilot</title><h1>Authorize the Canvas pilot?</h1><p>${client} will be able to check its connection as your Box account until you disconnect. It cannot read or change boards.</p><form method="post"><button>Continue</button></form>`,
+        const page = pilotPage(
+          consent ? 'Allow connection check?' : 'Connect your account',
+          consent
+            ? `${client} can check its connection using your account. It cannot read or change boards.`
+            : 'Continue with the account you used to sign in to this Canvas pilot.',
+          `<form method="post"><button class="primary">${consent ? 'Allow connection check' : 'Continue'}</button></form>`,
+          new URL(interaction.params.redirect_uri).origin,
         );
+        res.writeHead(200, page.headers).end(page.html);
         return;
       }
       if (req.method !== 'POST' || req.headers.origin !== origin) {
