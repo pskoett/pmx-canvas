@@ -9,6 +9,9 @@ import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
 import { agentConnect } from './agent-connect.js';
 import { ownerAccess } from './owner-access.js';
+import { interstitial } from './interstitial.js';
+import { bundleAccess } from './build-access' with { type: 'macro' };
+import accessCss from './access.css.txt' with { type: 'text' };
 import { acceptsPrincipal, type OwnerConfig, ownerConfig } from './oidc.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
@@ -230,7 +233,14 @@ export function boxGate(
         throw error;
       }
     }
-    if (['/owner/access', '/access', '/access.js'].includes(path)) {
+    if (req.method === 'GET' && (path === '/access.js' || path === '/access.css'))
+      return new Response(path === '/access.js' ? bundleAccess() : accessCss, {
+        headers: {
+          'Content-Type': path === '/access.js' ? 'application/javascript' : 'text/css',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    if (['/owner/access', '/access'].includes(path)) {
       if ((path === '/owner/access' && principal !== config.owner) || req.headers.has('authorization'))
         return new Response('Browser access required', { status: 403 });
       return ownerAccess(req, config, grants, writers, principal, connect, provider);
@@ -240,18 +250,47 @@ export function boxGate(
       req.method === 'GET' &&
       !url.searchParams.has('board') &&
       principal !== config.owner &&
+      !url.searchParams.has('settings') &&
       grants.discoveryLevel(principal)
     )
       return new Response(null, { status: 303, headers: { Location: '/access', 'Cache-Control': 'no-store' } });
+    const bench = (shell: Response) => {
+      const response = new HTMLRewriter()
+        .on('html', {
+          element(el) {
+            if (principal === config.owner) el.setAttribute('data-box-owner', '');
+          },
+        })
+        .on('head', {
+          element(el) {
+            el.append('<link rel="stylesheet" href="/access.css"><script defer src="/access.js"></script>', {
+              html: true,
+            });
+          },
+        })
+        .transform(shell);
+      response.headers.append('Content-Security-Policy', "frame-ancestors 'none'");
+      return response;
+    };
     if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
       if (req.method === 'GET' && path === '/shared/view.js') return viewerScript();
       if (req.method === 'GET' && readAsset.test(path)) return serve();
       const id = path.startsWith('/api/') ? req.headers.get('x-pmx-board') : url.searchParams.get('board');
+      // No board remains to mount. Keep the person's own token revocation available,
+      // without starting the editor and its board-bound subscriptions.
+      if (!id && path === '/' && req.method === 'GET' && url.searchParams.get('settings') === 'access')
+        return bench(
+          new Response(
+            `<!doctype html><html lang="en" data-theme="${Bun.escapeHTML(canvasState.theme)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home · PMX Canvas</title><link rel="stylesheet" href="/canvas/global.css"></head><body><div class="top-bar"><b>PMX Canvas</b><span>Home</span><span class="top-bar-spacer"></span><button class="present-button" data-pmx-access="share">Your access</button></div><main class="share-body">Choose a shared board in Your access.</main></body></html>`,
+            { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } },
+          ),
+        );
       if (!id) return new Response('Board unavailable.', { status: 403 });
       const view = sharedBoard(principal, config.owner, grants, id);
       try {
         const access = view.requireBoard();
-        if (access === 'edit' && req.method === 'GET' && ['/', '/workbench'].includes(path)) return serve();
+        if (access === 'edit' && req.method === 'GET' && ['/', '/workbench'].includes(path))
+          return bench(await serve());
         if (access === 'edit' && path.startsWith('/api/')) {
           const stale = refuseStaleWorkbenchWrite(req);
           if (stale) return stale;
@@ -264,9 +303,21 @@ export function boxGate(
           return await editorHttp(req, view, id, principal, config.origin, async () => (await auth(req)) === principal);
         }
         if (req.method === 'GET' && ['/', '/shared', '/workbench'].includes(path))
-          return sharedShell(canvasState.theme, id);
+          return bench(sharedShell(canvasState.theme, id));
         return await sharedHttp(req, view, id, config.origin, async () => (await auth(req)) === principal);
       } catch (error) {
+        if (
+          error instanceof OperationError &&
+          req.method === 'GET' &&
+          ['/', '/workbench', '/shared'].includes(path) &&
+          req.headers.get('accept')?.includes('text/html')
+        )
+          return interstitial(
+            canvasState.theme,
+            'Board unavailable.',
+            '<form action="/access"><button>Your access</button></form>',
+            error.status,
+          );
         if (error instanceof OperationError && path === '/shared/edit' && error.status === 409)
           return Response.json(
             {
@@ -315,13 +366,7 @@ export function boxGate(
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (req.method === 'GET' && (path === '/' || path === '/workbench')) {
         const shell = board ? await onBoard(board, serve) : await serve();
-        return new HTMLRewriter()
-          .on('html', {
-            element: (el) => {
-              el.setAttribute('data-box-owner', '');
-            },
-          })
-          .transform(shell);
+        return bench(shell);
       }
       if (path === '/api/canvas/boards') {
         const catalog = async () => Response.json({ ok: true, ...boardsPayload(false, true) });

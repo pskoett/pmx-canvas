@@ -4,7 +4,7 @@ import { agentSessionsEnabled, knowledgeLifecycleEnabled, workspaceSettings } fr
 import type { WorkspaceSettings } from '../../shared/workspace-settings.js';
 import { attachedSessions } from '../state/presence-store';
 import { heldGates, pendingGates, scopeFence, sessionPanelOpened } from '../state/session-store';
-import { isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
 import {
   IconArrange,
   IconCursorTool,
@@ -533,6 +533,20 @@ export function ToolRail({
           </RailButton>
           {openMenu === 'settings' && (
             <div class="toolbar-menu rail-settings-menu" style={sideMenuStyle} role="menu" aria-label="Settings">
+              {isBoxWorkbench() && (
+                <div class="share-nav" aria-label="Settings sections">
+                  <button type="button" role="menuitem" aria-current="page">
+                    General
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={choose(() => window.dispatchEvent(new Event('pmx-access-settings')))}
+                  >
+                    Access
+                  </button>
+                </div>
+              )}
               <SettingsItem
                 label="Theme"
                 description="Choose the canvas appearance. Your choice is saved with the board."

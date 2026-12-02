@@ -1,9 +1,9 @@
 import { exportDialogOpen } from './ExportDialog';
-import { activeBoard, activeBoardId, browsingMemory } from '../state/boards-store';
+import { activeBoard, activeBoardId, boardsLoaded, browsingMemory } from '../state/boards-store';
 import { BoardSwitcher } from './BoardSwitcher';
 import { BoardPinButton } from './BoardPinButton';
 import { ContextChip } from './ContextChip';
-import { isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
 import type { ComponentChildren } from 'preact';
 import { startPresentation } from '../state/presentation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -399,6 +399,28 @@ export function TopBar() {
   const status = connectionStatus.value;
   const hasSynced = hasInitialServerLayout.value;
   const onHome = activeBoardId.value === null || browsingMemory.value;
+  const share = isBoxWorkbench() && (
+    <button
+      type="button"
+      class="present-button share-trigger"
+      data-pmx-access="share"
+      data-board={onHome ? '' : activeBoardId.value}
+      disabled={!boardsLoaded.value}
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        aria-hidden="true"
+      >
+        <path d="M12 15V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2" />
+      </svg>
+      Share
+    </button>
+  );
   const v = viewport.value;
   const nodeCount = nodes.value.size;
   const edgeCount = edges.value.size;
@@ -516,6 +538,13 @@ export function TopBar() {
                   </button>
                 </BarHint>
               )}
+            </div>
+          </>
+        )}
+        {share}
+        {!onHome && (
+          <>
+            <div class="top-bar-actions">
               <BarHint label="Zoom out" shortcut={modChord('\u2212')}>
                 <button type="button" class="top-bar-btn" onClick={() => zoomByFactor(1 / 1.25)} aria-label="Zoom out">
                   <IconZoomOut />

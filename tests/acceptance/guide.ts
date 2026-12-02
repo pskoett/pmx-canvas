@@ -1204,7 +1204,7 @@ export const GUIDE: GuideRow[] = [
       'History, Undo, named snapshot restore, replay cursors and retry receipts respect the first grant and full revocation. Overlapping grants preserve history; reconnect after restart preserves authorized Undo and Redo.',
       'Amp login keeps its existing configuration. Discovered OIDC providers require a verified ID token. Owner, guest and writer access cannot transfer across issuers or follow an email claim.',
       'Named subjects combine per-board and whole-canvas read/comment grants without inheriting rights through links. Guest sessions cannot enter unfiltered workbench routes.',
-      'Access opens on the current board. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
+      'Share opens over the current board, or All boards from Home. The two-click default is view-only for seven days with agents off. Settings → Access manages grants and one-time agent credentials in the workbench. Local workbenches have neither control. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
       'Stage B requires a personal Box until Stage C, one editing writer at a time until Stage D, and a verified off-Box restore before valuable data is stored.',
     ],
@@ -1214,6 +1214,8 @@ export const GUIDE: GuideRow[] = [
       'docs/personal-box.md',
       'src/client/canvas/import-files.ts',
       'src/client/canvas/BoardSwitcher.tsx',
+      'src/client/canvas/TopBar.tsx',
+      'src/client/canvas/ToolRail.tsx',
     ],
     e2e: [
       'Box tabs keep their boards and cameras',

@@ -109,7 +109,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
     expect((await request('/owner/access', { headers: { authorization: `Bearer ${token}` } })).status).toBe(403);
-    const workbench = await (await request('/')).text();
+    const shell = await request('/');
+    expect(shell.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    const workbench = await shell.text();
     for (const origin of [undefined, 'https://elsewhere.example', 'null']) {
       const refused = await fetch(`${base}/owner/access`, {
         method: 'POST',
@@ -120,7 +122,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     }
     expect((await post('/owner/access', issue)).status).toBe(400);
     const secret = writers.issue(issue.name, issue.sponsor);
-    const access = await (await request('/owner/access')).text();
+    expect((await request('/owner/access')).headers.get('location')).toBe('/?settings=access');
+    const access = await (await request('/owner/access?format=json')).text();
     expect(access).toContain('owner-console');
     expect(
       access.includes(secret) || access.includes(new Bun.CryptoHasher('sha256').update(secret).digest('hex')),

@@ -30,7 +30,7 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
-The hosted owner’s board switcher opens [Access](design/OwnerAccess.dc.html) on the current board. Single-use invitations name a role and expiry. All boards and agent access require explicit choices. Roles save on selection. Removing access asks for confirmation. People connect their own agents by pasting one line and approving in the browser. Collaborators can see their own boards, agents and requests; the owner can adjust and approve requests or deny them. Local workbenches have no Access entry.
+The hosted workbench follows [Option 1, modal + Settings](https://ampcode.com/artifacts/visuals/workbench-sharing-0c82418d-9333-4475-92d2-f7b8381534f6). **Share** beside Present opens over the current board. Home opens the same dialog labeled **All boards**. **Copy invite link** defaults to view, seven days and no agent access. **Settings → Access** holds workspace administration. Roles save on selection. Removing access asks for confirmation. Collaborators request access and connect their own agents from their board. Local workbenches have neither Share nor Access.
 
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,

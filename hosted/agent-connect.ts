@@ -4,6 +4,7 @@ import { canvasState } from '../src/server/canvas-state.js';
 import type { boardGrants } from './grants.js';
 import type { OwnerConfig } from './oidc.js';
 import type { writerStore } from './writers.js';
+import { interstitial } from './interstitial.js';
 
 export const roles = { read: 'Can view', comment: 'Can comment', edit: 'Can edit' };
 const headers = {
@@ -101,7 +102,15 @@ export function agentConnect(
       prune();
       const code = new URL(req.url).searchParams.get('code') ?? '';
       const p = pairs.get(code);
-      if (!p || p.approved || p.sponsor !== sponsor || generation(sponsor) !== p.generation) return denied();
+      if (!p || p.approved || p.sponsor !== sponsor || generation(sponsor) !== p.generation)
+        return req.headers.get('accept')?.includes('text/html')
+          ? interstitial(
+              canvasState.theme,
+              'Connection unavailable.',
+              '<p>Start again from your access settings.</p><form action="/access"><button>Your access</button></form>',
+              403,
+            )
+          : denied();
       const all =
         sponsor === config.owner
           ? 'edit'
@@ -116,27 +125,21 @@ export function agentConnect(
       if (req.method === 'POST') {
         if (form?.get('decision') === 'deny') pairs.delete(code);
         else if (form?.get('version') !== version)
-          return new Response(`<a href="/agent/approve?code=${code}">Access changed. Review current permissions.</a>`, {
-            status: 409,
-            headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
-          });
+          return interstitial(
+            canvasState.theme,
+            'Access changed.',
+            `<form action="/agent/approve"><input type="hidden" name="code" value="${h(code)}"><button>Review current permissions</button></form>`,
+            409,
+          );
         else if (form.get('decision') === 'approve') p.approved = true;
         else return denied();
         return new Response(null, { status: 303, headers: { ...headers, Location: '/access' } });
       }
       if (req.method !== 'GET') return denied();
-      return new Response(
-        `<!doctype html><html lang="en" data-theme="${h(canvasState.theme)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect agent</title><link rel="stylesheet" href="/canvas/global.css"><style>body{overflow:auto}main{max-width:640px;margin:32px auto;padding:20px}p,ul,form{margin:16px 0}button{padding:8px}</style><main><h1>Connect ${h(p.name)}?</h1><p>Approve only if your agent shows this code: <strong>${h(code.slice(-6))}</strong></p><p>This agent acts as ${h(sponsor)}. Its access changes with yours. It cannot manage sharing.</p><h2>Board permissions</h2><ul>${all ? `<li>All current and future boards: ${roles[all]}</li>` : ''}${boards.map((b) => `<li>${h(b.name)}: ${roles[b.level]}</li>`).join('')}</ul><form method="post"><input type="hidden" name="version" value="${version}"><button name="decision" value="approve">Approve connection</button> <button name="decision" value="deny">Decline</button></form></main></html>`,
-        {
-          headers: {
-            ...headers,
-            // A native form POST needs its Origin; never send the approval code as a Referer.
-            'Referrer-Policy': 'strict-origin',
-            'Content-Type': 'text/html; charset=utf-8',
-            'Content-Security-Policy':
-              "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-          },
-        },
+      return interstitial(
+        canvasState.theme,
+        `Connect ${p.name}?`,
+        `<p>Approve only if your agent shows this code: <strong>${h(code.slice(-6))}</strong></p><p>This agent acts as ${h(sponsor)}. Its access changes with yours. It cannot manage sharing.</p><h2>Board permissions</h2><ul>${all ? `<li>All current and future boards: ${roles[all]}</li>` : ''}${boards.map((b) => `<li>${h(b.name)}: ${roles[b.level]}</li>`).join('')}</ul><form method="post"><input type="hidden" name="version" value="${version}"><button name="decision" value="approve">Approve connection</button> <button name="decision" value="deny">Decline</button></form>`,
       );
     },
   };

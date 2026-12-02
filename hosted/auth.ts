@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { acceptsPrincipal, loginProvider, type OwnerConfig } from './oidc.js';
+import { interstitial } from './interstitial.js';
 
 const session = '__Host-pmx-session';
 const transaction = '__Host-pmx-signin';
@@ -57,6 +58,7 @@ export function boxAuth(
       const board = url.searchParams.get('board') ?? '';
       const invite = url.searchParams.get('invite') ?? '';
       const approval = url.searchParams.get('approval') ?? '';
+      const access = url.searchParams.get('settings') === 'access' ? 'access' : '';
       if ((invite && !/^[\w-]{43}$/.test(invite)) || (approval && !/^[\w-]{32}$/.test(approval)))
         return new Response('Invalid link', { status: 400 });
       let location: string;
@@ -73,7 +75,7 @@ export function boxAuth(
           'Referrer-Policy': 'no-referrer',
           'Set-Cookie': cookie(
             transaction,
-            await seal({ state, nonce, verifier, board, invite, approval }, transaction, 600),
+            await seal({ state, nonce, verifier, board, invite, approval, access }, transaction, 600),
             600,
           ),
         },
@@ -101,7 +103,14 @@ export function boxAuth(
         let target = typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/';
         if (typeof tx.invite === 'string' && tx.invite) {
           const scope = subject !== config.owner && sharing?.redeem(subject, tx.invite);
-          if (!scope) return new Response('Invite unavailable for this account.', { status: 403, headers });
+          if (!scope)
+            return interstitial(
+              'harbor',
+              'Invite unavailable for this account.',
+              '<p>Ask the owner for a new invite link.</p><form action="/"><button>Open workbench</button></form>',
+              403,
+              headers,
+            );
           target = scope === 'canvas' ? '/access' : `/access?board=${encodeURIComponent(scope.slice(6))}`;
         } else if (
           subject !== config.owner &&
@@ -110,6 +119,7 @@ export function boxAuth(
         )
           throw new Error('Sign-in refused');
         else if (typeof tx.approval === 'string' && tx.approval) target = `/agent/approve?code=${tx.approval}`;
+        else if (tx.access === 'access' && subject === config.owner) target = '/owner/access';
         else if (subject !== config.owner && target === '/') target = '/access';
         // The session proves identity, not authority. Never put grants in it.
         headers.append('Set-Cookie', cookie(session, await seal({ sub: subject }, session, 28800), 28800));
@@ -121,6 +131,16 @@ export function boxAuth(
     }
     const subject = (await read(req, session))?.sub;
     if (typeof subject === 'string' && acceptsPrincipal(config.oidc?.issuer, subject)) return subject;
+    if (
+      req.method === 'GET' &&
+      url.pathname === '/owner/access' &&
+      req.headers.get('accept')?.includes('text/html') &&
+      !req.headers.has('authorization')
+    )
+      return new Response(null, {
+        status: 303,
+        headers: { Location: '/auth/signin?settings=access', 'Cache-Control': 'no-store' },
+      });
     if (req.method === 'GET' && ['/', '/workbench', '/access', '/agent/approve'].includes(url.pathname)) {
       const board = url.searchParams.get('board');
       const approval = url.pathname === '/agent/approve' && url.searchParams.get('code');

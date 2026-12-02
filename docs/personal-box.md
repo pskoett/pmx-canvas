@@ -16,11 +16,11 @@ For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID`, guest grants and w
 
 Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` reports whether credentials are configured, not whether discovery or sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotate the session secret and redeploy to invalidate all browser sessions.
 
-Open the board switcher and choose **Manage access**. Choose a role under **Invite someone**. An invite is for this board unless you explicitly choose **All current and future boards**. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). The owner can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. Removing a board role leaves any covering All boards role in place.
+On a board, choose **Share → Copy invite link** to invite one viewer for that board. On Home, **Share** applies to **All boards**, including future boards. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). Under **Settings → Access**, the owner can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. Removing a board role leaves any covering All boards role in place.
 
-Agent access is off for a new invitee unless the owner checks **Allow agents for new person**. It applies to the person across their boards. Another invite does not change an existing collaborator's agent setting. Under **People**, disabling agents invalidates that person's tokens; enabling agents again requires a new connection. Existing grants from before this feature keep agent access.
+Agent access is off for a new invitee unless the owner checks **Allow agents** under **Link options**. It applies to the person across their boards. Another invite does not change an existing collaborator's agent setting. Under **People**, disabling agents invalidates that person's tokens; enabling agents again requires a new connection. Existing grants from before this feature keep agent access.
 
-From an accessible board, choose **Your access** to request a higher board role, agent access, or both. The owner can deny the request or approve some or all of it in **Pending requests**. The requester sees the decision in **Access requests**. Approval never grants access to a different board.
+From an accessible board, choose **Share → Request access** to request a higher board role, agent access, or both. The owner can deny the request or approve some or all of it in **Requests**. The requester sees the decision under **Request access**. Approval never grants access to a different board.
 
 Under **Connect your agent**, copy one line into an agent that can make HTTP requests. Open the approval link it returns, compare the code and check the agent name and board roles before approving. The agent receives its own credential and uses your current board access. It cannot manage sharing. You or the owner can revoke it under **Access**. The next `/mcp` request with that credential returns 401. Local workbenches have no hosted controls.
 
@@ -30,7 +30,7 @@ The one-line URL returns setup instructions, not a credential. The agent POSTs i
 
 Also invite a viewer without agents. Confirm they cannot connect until approved. Deny a request, then approve a second request with a lower role than requested. Disable agents under People and check the existing token returns 401, even after agent access is re-enabled. Check the human can still use the board.
 
-Alternatively, on the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
+For manual setup, use **Settings → Access → Agents**. Choose **Acts as**, name the agent, then choose **Create token**. Copy it to your agent’s secret store before closing the dialog. Alternatively, on the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
 
 ```sh
 umask 077

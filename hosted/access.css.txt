@@ -1,0 +1,21 @@
+.share-trigger {display:inline-flex;align-items:center;gap:5px}
+.rail-settings-menu .share-nav button{color:var(--c-text);background:transparent;border:1px solid var(--c-line);border-radius:6px;font:12px var(--font-ui);padding:5px 9px;cursor:pointer}.rail-settings-menu .share-nav [aria-current]{color:var(--c-accent);background:var(--c-panel)}
+.share-dialog button.primary:hover{background:var(--c-accent-hover)}
+.share-trigger,.share-dialog button.primary { background:var(--c-accent);border-color:var(--c-accent);color:var(--c-contrast-fg);font-weight:600 }
+.share-dialog {box-sizing:border-box;margin:auto;width:min(440px,calc(100vw - 20px));max-height:calc(100dvh - 24px);overflow:auto;padding:0;color:var(--c-text);background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--r-overlay);box-shadow:var(--e-2);font:13px/1.45 var(--font-ui);overflow-wrap:anywhere}
+.share-dialog[aria-label="Settings"] {margin:auto auto 12px min(60px,5vw);width:min(415px,90vw);border-radius:10px}
+.share-dialog::backdrop {background:color-mix(in srgb,var(--c-bg) 49%,transparent)}
+.share-dialog[aria-label="Settings"]::backdrop {background:transparent}
+.share-dialog fieldset {border:0;padding:0;margin:0;min-width:0}
+.share-dialog h2,.share-dialog h3,.share-dialog p{margin:0}.share-dialog h2{font-size:20px;letter-spacing:-.025em}.share-dialog h3{font-size:15px}
+.share-head,.share-footer,.share-row,.share-scope,.share-nav {display:flex;align-items:center;gap:8px}
+.share-head{padding:15px 18px 12px;justify-content:space-between;border-bottom:1px solid var(--c-line)}
+.share-head small{text-transform:uppercase;letter-spacing:.11em;font:10px var(--font-code)}
+.share-dialog small {display:block;color:var(--c-muted)}
+.share-dialog button,.share-dialog select,.share-dialog input:not([type="checkbox"]){font:inherit;color:var(--c-text);background:var(--c-input-bg);border:1px solid var(--c-line);border-radius:6px;padding:5px 9px;max-width:100%;min-width:0}
+.share-dialog button{font-size:12px;cursor:pointer;background:transparent}.share-dialog button:hover{background:var(--c-surface-hover)}.share-dialog button:focus-visible{outline:2px solid var(--c-accent)}
+.share-body,.share-stack,.share-dialog form {display:grid;gap:13px}.share-body{padding:16px 18px}.share-dialog form{gap:8px}.share-dialog label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.share-dialog form button{justify-self:start}.share-dialog input[readonly]{font:12px var(--font-code)}
+.share-scope{padding:10px;border:1px solid var(--c-line);border-radius:8px;background:var(--c-panel-soft)}.share-scope-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--c-line);border-radius:7px;background:var(--c-panel)}.share-dialog .identity{flex:1;min-width:80px}
+.share-roles{margin-top:5px;display:flex;gap:2px;border:1px solid var(--c-line);border-radius:7px;padding:2px;background:var(--c-bg)}.share-roles button{flex:1;border-color:transparent;color:var(--c-muted)}.share-dialog [aria-pressed="true"],.share-dialog [aria-current]{background:var(--c-panel-soft);color:var(--c-accent);border-color:var(--c-line)}
+.share-dialog .primary{min-height:34px}.share-dialog summary{cursor:pointer;color:var(--c-text-soft)}.share-dialog summary small{float:right}.share-dialog details[open]>:not(summary){margin-top:10px}
+.share-footer,.share-nav{flex-wrap:wrap;padding:9px 12px;background:var(--c-panel-soft);border-top:1px solid var(--c-line);justify-content:space-between}.share-nav{justify-content:flex-start}.share-footer button{font-size:11px;margin:2px}.share-row,.share-request{border-bottom:1px solid var(--c-line);padding:8px 0}.share-row{flex-wrap:wrap}.share-message{color:var(--c-text-soft);padding:0 18px 12px}

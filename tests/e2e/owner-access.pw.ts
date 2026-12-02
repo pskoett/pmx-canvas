@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { withBox } from './with-box.js';
@@ -8,48 +8,152 @@ test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.beforeAll(() => {
   process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 });
+const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+test('Box owner manages grants and agent tokens: Share on boards and Home in every theme', async ({ page }) => {
+  await page.goto('/workbench');
+  await expect(btn(page, 'Share')).toHaveCount(0);
+  await btn(page, 'Settings').click();
+  await expect(page.getByRole('menuitem', { name: /^Access/ })).toHaveCount(0);
+  await withBox(async ({ origin, boards }) => {
+    await page.goto(origin + '/owner/access');
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    for (const [i, theme] of [
+      'harbor',
+      'daylight',
+      'high-contrast',
+      'midnight',
+      'sepia',
+      'arctic',
+      'ember',
+      'forest',
+      'volt',
+    ].entries()) {
+      await page.setViewportSize({ width: [1024, 600, 1920][i % 3]!, height: 760 });
+      await page.goto(`${origin}/?board=${boards[0]}&theme=${theme}`);
+      await expect(page.getByRole('button', { name: /^Board: Research/ })).toBeVisible();
+      await btn(page, 'Share').click();
+      const dialog = page.getByRole('dialog', { name: 'Share board' });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(dialog).toContainText('Research');
+      await expect(btn(page, 'Can view')).toHaveAttribute('aria-pressed', 'true');
+      await expect(dialog).toContainText('7 days · No agents');
+      await expect(btn(page, 'Copy invite link')).toBeInViewport();
+      expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await dialog.screenshot({ path: test.info().outputPath(`theme-${theme}.png`) });
+      if (i < 2) await page.screenshot({ path: test.info().outputPath(`board-${theme}.png`) });
+      await btn(page, 'Settings · Access').click();
+      await expect(page.getByLabel('Access scope')).toHaveValue('canvas');
+      await page.getByLabel('Access scope').selectOption(`board:${boards[0]}`);
+      await expect(page.getByLabel('Role for Alex')).toBeInViewport();
+      if (i === 1) await page.screenshot({ path: test.info().outputPath('settings.png') });
+      await btn(page, 'Close access').click();
+    }
+    await page.goto(origin + '/?theme=daylight');
+    await btn(page, 'Share').click();
+    await expect(page.getByRole('dialog', { name: 'Share workspace' })).toContainText('All boards');
+    await page.screenshot({ path: test.info().outputPath('home.png') });
+    await btn(page, 'Close access').click();
+    await btn(page, 'Settings').click();
+    await page.getByRole('menuitem', { name: /^Access/ }).click();
+    await btn(page, 'Agents').click();
+    await page.getByLabel('Acts as').selectOption('Alex');
+    await page.getByLabel('Agent name').fill('review-agent');
+    await btn(page, 'Create token').click();
+    const secret = await page.getByLabel('Agent token', { exact: true }).inputValue();
+    expect(secret.length).toBe(43);
+    const agent = new Client({ name: 'manual-agent', version: '1' });
+    try {
+      await agent.connect(
+        new StreamableHTTPClientTransport(new URL('/mcp', origin), {
+          requestInit: { headers: { authorization: `Bearer ${secret}` } },
+        }),
+      );
+      const catalog = (await agent.callTool({ name: 'canvas_list_boards', arguments: {} })).content as {
+        text: string;
+      }[];
+      expect(JSON.parse(catalog[0]!.text)).toEqual([expect.objectContaining({ id: boards[0], permission: 'comment' })]);
+    } finally {
+      await agent.close();
+    }
+    await btn(page, 'Done').click();
+    const row = page.locator('.share-row').filter({ hasText: 'review-agent' });
+    await expect(row).toContainText('Acts as Alex');
+    const listed = await page.evaluate(async () => {
+      const response = await fetch('/access?format=json');
+      return { status: response.status, body: await response.text() };
+    });
+    expect(listed.status).toBe(200);
+    expect(listed.body.includes(secret)).toBe(false);
+    await row.getByRole('button', { name: 'Revoke' }).click();
+    await btn(page, 'Confirm').click();
+    await expect(row).toHaveCount(0);
+    expect((await fetch(origin + '/mcp', { headers: { authorization: `Bearer ${secret}` } })).status).toBe(401);
+  });
+});
+async function admin(p: Page, origin: string, section: string, board?: string) {
+  await p.goto(`${origin}/owner/access`);
+  await btn(p, section).click();
+  if (board) await p.getByLabel('Access scope').selectOption(`board:${board}`);
+}
 test('Box owner manages grants and agent tokens: overlapping roles and stale forms', async ({ browser, page }) => {
   await withBox(async ({ origin, boards }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     await page.goto(origin + '/');
-    const boardPage = `${origin}/owner/access?board=${boards[0]}`;
-    await page.goto(`${boardPage}&scope=all`);
-    await page.getByLabel('Share', { exact: true }).selectOption('canvas');
-    await page.getByRole('button', { name: 'Create invite link' }).click();
+    await btn(page, 'Share').click();
+    await expect(page.getByRole('heading', { name: 'Share workspace' })).toBeVisible();
+    await btn(page, 'Copy invite link').click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('status')).toContainText('Copied');
+    expect(
+      await page.evaluate(
+        async () =>
+          (await navigator.clipboard.readText()) ===
+          document.querySelector<HTMLInputElement>('[aria-label="Invite link"]')?.value,
+      ),
+    ).toBe(true);
+    await page.evaluate(() => navigator.clipboard.writeText(''));
     const recipient = await browser.newContext();
     try {
       await recipient.addCookies([{ url: origin, name: 'fixture-subject', value: 'Alex' }]);
       const guest = await recipient.newPage();
       await guest.goto(await page.getByLabel('Invite link', { exact: true }).inputValue());
-      await expect(guest.getByRole('heading', { name: 'Your boards' })).toBeVisible();
+      await btn(guest, 'Connect agent').click();
       await recipient.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
       await guest.getByRole('button', { name: 'Copy line' }).click();
-      await expect(guest.getByRole('button', { name: 'Copied' })).toBeVisible();
+      await expect(guest.getByRole('dialog').getByRole('status')).toContainText('Copied');
       expect(
         await guest.evaluate(
-          async () => (await navigator.clipboard.readText()) === document.querySelector('#line')?.textContent,
+          async () =>
+            (await navigator.clipboard.readText()) ===
+            document.querySelector<HTMLInputElement>('[aria-label="Agent connection line"]')?.value,
         ),
       ).toBe(true);
       await guest.evaluate(() => navigator.clipboard.writeText(''));
-      await page.goto(boardPage);
+      await admin(page, origin, 'People', boards[0]);
       const stale = await page.context().newPage();
-      await stale.goto(boardPage);
-      const row = page
-        .locator('section')
-        .filter({ has: page.getByRole('heading', { name: 'People', exact: true }) })
-        .locator('.row')
-        .filter({ hasText: 'Alex' });
+      await admin(stale, origin, 'People', boards[0]);
+      const row = page.locator('.share-row').filter({ hasText: 'Alex' });
       await row.getByLabel('Role for Alex').selectOption('edit');
-      await expect(page.getByRole('alert')).toContainText('Role saved');
+      await expect(dialog.getByRole('status')).toContainText('Role saved');
       await row.getByRole('button', { name: 'Remove' }).click();
       await expect(page.getByRole('dialog')).toContainText('They keep their All boards role');
-      await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+      await btn(page, 'Confirm').click();
       await expect(row.getByLabel('Role for Alex')).toHaveCount(0);
       await expect(row).toContainText('Via All boards: Can view');
       await stale.getByLabel('Role for Alex').selectOption('read');
-      await expect(stale.getByRole('alert')).toContainText('Access changed');
+      await expect(stale.getByRole('dialog').getByRole('status')).toContainText('Access changed');
       await stale.close();
+      await guest.goto(`${origin}/access?board=${boards[0]}`);
+      await guest.getByLabel('Board role').selectOption('comment');
+      await btn(guest, 'Send request').click();
+      await expect(guest.getByText('pending', { exact: true })).toBeVisible();
+      await admin(page, origin, 'People', boards[0]);
+      await btn(page, 'Requests · 1').click();
+      await expect(page.getByLabel('Approve as')).toHaveValue('comment');
+      await btn(page, 'Approve').click();
+      await expect(page.getByText('No pending requests.')).toBeVisible();
+      await btn(page, 'People').click();
+      await expect(page.getByLabel('Role for Alex')).toHaveValue('comment');
     } finally {
       await recipient.close();
     }
@@ -71,21 +175,20 @@ for (const all of [false, true])
       await expect(page.getByRole('menuitem', { name: /Manage access|Your access/ })).toHaveCount(0);
       await withBox(async ({ origin, boards }) => {
         await page.goto(`${origin}/?board=${boards[0]}`);
-        await page.getByRole('button', { name: /^Board: Research/ }).click();
-        await page.getByRole('menuitem', { name: 'Manage access' }).click();
-        await expect(page.locator('nav [aria-current]')).toHaveText('This board: Research');
-        if (all) await page.getByRole('link', { name: 'All boards', exact: true }).click();
         const invite = async () => {
-          if (all) await page.getByLabel('Share', { exact: true }).selectOption('canvas');
-          await page.getByLabel('Invite role').selectOption(requestAccess ? 'read' : role);
-          if (!requestAccess) await page.getByLabel('Allow agents for new person').check();
-          await page.getByRole('button', { name: 'Create invite link' }).click();
-          await expect(page.getByRole('dialog', { name: 'Share this invite' })).toBeVisible();
+          await page.goto(`${origin}/?board=${boards[0]}`);
+          await expect(page.getByRole('button', { name: /^Board: Research/ })).toBeVisible();
+          await btn(page, 'Share').click();
+          await expect(page.getByRole('dialog')).toContainText('Only this board');
+          if (all) await btn(page, 'All boards').click();
+          if (!requestAccess) {
+            await btn(page, label).click();
+            await page.getByText('Link options').click();
+            await page.getByLabel('Allow agents', { exact: true }).check();
+          }
+          await btn(page, 'Copy invite link').click();
           const link = await page.getByLabel('Invite link', { exact: true }).inputValue();
-          await Promise.all([
-            page.waitForNavigation(),
-            page.getByRole('button', { name: 'Done', exact: true }).click(),
-          ]);
+          await btn(page, 'Close access').click();
           return link;
         };
         const guest = await browser.newContext();
@@ -94,9 +197,10 @@ for (const all of [false, true])
         const client = new Client({ name: 'pairing-agent', version: '1' });
         try {
           const revoked = await invite();
+          await admin(page, origin, 'Invites');
           await page.getByRole('button', { name: 'Revoke invite' }).click();
-          await page.getByRole('dialog').getByRole('button', { name: 'Revoke invite' }).click();
-          await expect(page.locator('.row').filter({ hasText: 'Revoked' })).toBeVisible();
+          await btn(page, 'Confirm').click();
+          await expect(page.locator('.share-row').filter({ hasText: 'Revoked' })).toBeVisible();
           expect((await guestPage.goto(revoked))?.status()).toBe(403);
           const link = await invite();
           const publicVisit = await fetch(link, { redirect: 'manual' });
@@ -104,31 +208,33 @@ for (const all of [false, true])
           expect((await publicVisit.text()) + publicVisit.headers.get('location')).not.toMatch(/Research|Review|Casey/);
           expect((await fetch(`${origin}/shared/snapshot?board=${boards[0]}`)).status).toBe(401);
           await guestPage.goto(link);
-          await expect(guestPage.getByRole('heading', { name: 'Your boards' })).toBeVisible();
-          await expect(guestPage.getByRole('link', { name: 'Research' })).toBeVisible();
-          await expect(guestPage.getByRole('link', { name: 'Review' })).toHaveCount(all ? 1 : 0);
+          const select = guestPage.getByLabel('Access scope');
+          await expect(select.locator('option').filter({ hasText: 'Research' })).toHaveCount(1);
+          await expect(select.locator('option').filter({ hasText: 'Review' })).toHaveCount(all ? 1 : 0);
           await expect(guestPage.locator('body')).not.toContainText('Past reviewer');
-          await expect(guestPage.getByRole('button', { name: 'Create invite link' })).toHaveCount(0);
+          await expect(btn(guestPage, 'Copy invite link')).toHaveCount(0);
           if (requestAccess) {
-            await expect(guestPage.locator('#line')).toHaveCount(0);
+            await btn(guestPage, 'Connect agent').click();
+            await expect(guestPage.getByLabel('Agent connection line')).toHaveCount(0);
+            await btn(guestPage, 'Request access').click();
             for (const decision of ['Deny', 'Approve']) {
               await guestPage.getByLabel('Board role').selectOption('edit');
               await guestPage.getByLabel('Request agent access').check();
               await guestPage.getByRole('button', { name: 'Send request' }).click();
               await expect(guestPage.getByText('pending', { exact: true })).toBeVisible();
-              await page.reload();
-              if (decision === 'Approve') await page.getByLabel('Board role', { exact: true }).selectOption('comment');
-              await Promise.all([
-                page.waitForNavigation(),
-                page.getByRole('button', { name: decision, exact: true }).click(),
-              ]);
-              await guestPage.reload();
+              await page.goto(origin + '/owner/access');
+              await page.getByRole('button', { name: /Requests · 1/ }).click();
+              if (decision === 'Approve') await page.getByLabel('Approve as').selectOption('comment');
+              await btn(page, decision).click();
+              await expect(page.getByText('No pending requests.')).toBeVisible();
+              await guestPage.goto(`${origin}/access?board=${boards[0]}`);
               await expect(
                 guestPage.getByText(decision === 'Deny' ? 'denied' : 'approved', { exact: true }),
               ).toBeVisible();
             }
           }
-          const line = await guestPage.locator('#line').innerText();
+          await btn(guestPage, 'Connect agent').click();
+          const line = await guestPage.getByLabel('Agent connection line').inputValue();
           const start = line.split(' ').at(-1)!;
           expect(await (await fetch(start)).text()).toContain('device_code');
           const post = (url: string, body: unknown) =>
@@ -169,8 +275,9 @@ for (const all of [false, true])
             });
           await guestPage.getByRole('button', { name: 'Approve connection' }).click();
           const { access_token: token, mcp_url } = await (await poll()).json();
-          await guestPage.reload();
-          await expect(guestPage.locator('.row').filter({ hasText: 'research-agent' })).toBeVisible();
+          await guestPage.goto(origin + '/access');
+          await btn(guestPage, 'Connect agent').click();
+          await expect(guestPage.locator('.share-row').filter({ hasText: 'research-agent' })).toBeVisible();
           expect((await poll()).status).toBe(403);
           await client.connect(
             new StreamableHTTPClientTransport(new URL(mcp_url), {
@@ -208,24 +315,31 @@ for (const all of [false, true])
                 })
               ).isError,
             ).not.toBe(true);
-          await page.reload();
-          await expect(page.locator('.row').filter({ hasText: 'Joined: Casey' })).toContainText('Used');
-          const agent = page.locator('.row').filter({ hasText: 'research-agent' });
+          await admin(page, origin, 'Invites');
+          await expect(page.locator('.share-row').filter({ hasText: 'Joined: Casey' })).toContainText('Used');
+          await btn(page, 'Agents').click();
+          const agent = page.locator('.share-row').filter({ hasText: 'research-agent' });
           await expect(agent).toContainText('Acts as Casey');
           const probe = () => fetch(mcp_url, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
           const revokeAgent = async () => {
             const screen = all ? page : guestPage;
-            await screen.goto(`${origin}/${all ? 'owner/access' : 'access'}`);
-            const row = screen.locator('.row').filter({ hasText: 'research-agent' });
+            if (!all && role === 'edit') {
+              // The editor reloads on its first denied poll. Follow the rendered 403 rather than racing that navigation.
+              await screen.getByRole('button', { name: 'Your access' }).click();
+              await expect(screen.getByText('No shared boards')).toBeVisible();
+              expect((await screen.reload())?.status()).toBe(200);
+            } else await screen.goto(`${origin}/${all ? 'owner/access' : 'access'}`);
+            await btn(screen, all ? 'Agents' : 'Connect agent').click();
+            const row = screen.locator('.share-row').filter({ hasText: 'research-agent' });
             await row.getByRole('button', { name: 'Revoke', exact: true }).click();
-            await screen.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();
+            await btn(screen, 'Confirm').click();
             await expect(row).toHaveCount(0);
             expect((await probe()).status).toBe(401);
           };
           if (role === 'read') await revokeAgent();
+          await admin(page, origin, 'People', all ? undefined : boards[0]);
           if (requestAccess) {
-            const style =
-              '#line{font-size:0}#line::after{content:"Connect to my PMX Canvas: https://canvas.example/agent/connect/…";font-size:14px}';
+            const style = 'input[readonly]{visibility:hidden}';
             await test.info().attach('Owner', {
               body: await page.screenshot({
                 path: test.info().outputPath('owner.png'),
@@ -242,14 +356,15 @@ for (const all of [false, true])
               }),
               contentType: 'image/png',
             });
-            const person = page.locator('.row').filter({ has: page.getByLabel('Role for Casey') });
+            const person = page.locator('.share-row').filter({ has: page.getByLabel('Role for Casey') });
             await person.getByRole('button', { name: 'Disable agents' }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'Disable agents' }).click();
+            await btn(page, 'Confirm').click();
             await expect(person).toContainText('Agent access: off');
             expect((await probe()).status).toBe(401);
             expect((await guestPage.goto(`${origin}/?board=${boards[0]}`))?.status()).toBe(200);
-            await guestPage.getByRole('link', { name: 'Your access' }).click();
-            await expect(guestPage.locator('#line')).toHaveCount(0);
+            await btn(guestPage, 'Share').click();
+            await btn(guestPage, 'Connect agent').click();
+            await expect(guestPage.getByLabel('Agent connection line')).toHaveCount(0);
             await person.getByRole('button', { name: 'Allow agents' }).click();
             await expect(person).toContainText('Agent access: on');
             expect((await probe()).status).toBe(401);
@@ -258,9 +373,9 @@ for (const all of [false, true])
             await fetch(`${origin}/shared/events?board=${boards[0]}`, { headers: { cookie: guestCookie } })
           ).body!.getReader();
           expect(new TextDecoder().decode((await stream.read()).value)).toContain('snapshot');
-          const remove = page.locator('.row').filter({ has: page.getByLabel('Role for Casey') });
+          const remove = page.locator('.share-row').filter({ has: page.getByLabel('Role for Casey') });
           await remove.getByRole('button', { name: 'Remove' }).click();
-          await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+          await btn(page, 'Confirm').click();
           await expect(remove).toHaveCount(0);
           let frame = await stream.read();
           while (!frame.done) {

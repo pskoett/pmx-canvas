@@ -190,8 +190,8 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     fault = '';
     const owner = session(await login());
     expect(owner).toBeDefined();
-    const ownerPage = await (await request('/owner/access', owner)).text();
-    expect(ownerPage).toContain('Create invite link');
+    const ownerPage = await (await request('/owner/access?format=json', owner)).text();
+    expect(JSON.parse(ownerPage).owner).toBe(true);
     const start = ownerPage.match(/\/agent\/connect\/[\w-]{32}/)![0];
     const jsonPost = (path: string, payload: unknown) =>
       fetch(base + path, {
@@ -269,11 +269,14 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     const ask = { action: 'request', board, level: 'edit', agents: 'yes' };
     writers.issue('owner-only', config.owner);
     const otherAgent = writers.list().find((w) => w.name === 'owner-only')!;
-    expect(await (await request('/access', guest)).text()).not.toContain(otherAgent.name);
+    expect(await (await request('/access?format=json', guest)).text()).not.toContain(otherAgent.name);
     expect((await asGuest({ action: 'revokeToken', name: otherAgent.name, version: otherAgent.version })).status).toBe(
       403,
     );
-    expect(await (await request('/access', guest)).text()).not.toContain('id="line"');
+    expect((await (await request('/access?format=json', guest)).json()).line).toBeNull();
+    const issue = { action: 'issueToken', name: 'manual', sponsor: person, version: grants.policy(person).version };
+    expect((await asGuest(issue)).status).toBe(403);
+    expect((await manage(issue)).status).toBe(409);
     expect((await asGuest({ ...ask, board: canvasState.createBoard('Private')!.id })).status).toBe(403);
     expect((await asGuest(ask)).status).toBe(200);
     expect((await asGuest(ask)).status).toBe(409);
@@ -290,7 +293,9 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     ).toBe(200);
     expect(requested()).toMatchObject({ status: 'approved', level: 'comment' });
     expect(grants.permission(person, board)).toBe('comment');
-    expect(await (await request('/access', guest)).text()).toContain('id="line"');
+    expect((await manage(issue)).status).toBe(409);
+    expect((await manage({ ...issue, version: grants.policy(person).version })).status).toBe(201);
+    expect((await (await request('/access?format=json', guest)).json()).line).toContain('/agent/connect/');
     const token = writers.issue('research', person, grants.policy(person).version);
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${board}`), {
