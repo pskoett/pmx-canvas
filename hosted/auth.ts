@@ -13,6 +13,7 @@ export function boxAuth(
   config: OwnerConfig,
   canRead: (subject: string, boardId: string) => boolean,
   presetIssuer?: string,
+  sharing?: { redeem: (subject: string, code: string) => string | null; hasAccess: (subject: string) => boolean },
 ) {
   const provider = loginProvider(config, presetIssuer);
   const audience = (name: string) => (config.oidc ? JSON.stringify([name, config.oidc.issuer, config.clientId]) : name);
@@ -54,6 +55,10 @@ export function boxAuth(
         nonce = random(),
         verifier = random();
       const board = url.searchParams.get('board') ?? '';
+      const invite = url.searchParams.get('invite') ?? '';
+      const approval = url.searchParams.get('approval') ?? '';
+      if ((invite && !/^[\w-]{43}$/.test(invite)) || (approval && !/^[\w-]{32}$/.test(approval)))
+        return new Response('Invalid link', { status: 400 });
       let location: string;
       try {
         location = await provider.authorize(state, nonce, verifier);
@@ -65,7 +70,12 @@ export function boxAuth(
         headers: {
           Location: location,
           'Cache-Control': 'no-store',
-          'Set-Cookie': cookie(transaction, await seal({ state, nonce, verifier, board }, transaction, 600), 600),
+          'Referrer-Policy': 'no-referrer',
+          'Set-Cookie': cookie(
+            transaction,
+            await seal({ state, nonce, verifier, board, invite, approval }, transaction, 600),
+            600,
+          ),
         },
       });
     }
@@ -88,14 +98,22 @@ export function boxAuth(
         return new Response('Invalid sign-in transaction', { status: 400, headers });
       try {
         const subject = await provider.identify(code, tx.nonce, tx.verifier, url.searchParams.get('iss'));
-        if (subject !== config.owner && !(typeof tx.board === 'string' && tx.board && canRead(subject, tx.board)))
+        let target = typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/';
+        if (typeof tx.invite === 'string' && tx.invite) {
+          const scope = subject !== config.owner && sharing?.redeem(subject, tx.invite);
+          if (!scope) return new Response('Invite unavailable for this account.', { status: 403, headers });
+          target = scope === 'canvas' ? '/access' : `/access?board=${encodeURIComponent(scope.slice(6))}`;
+        } else if (
+          subject !== config.owner &&
+          !(typeof tx.board === 'string' && tx.board && canRead(subject, tx.board)) &&
+          !(target === '/' && sharing?.hasAccess(subject))
+        )
           throw new Error('Sign-in refused');
+        else if (typeof tx.approval === 'string' && tx.approval) target = `/agent/approve?code=${tx.approval}`;
+        else if (subject !== config.owner && target === '/') target = '/access';
         // The session proves identity, not authority. Never put grants in it.
         headers.append('Set-Cookie', cookie(session, await seal({ sub: subject }, session, 28800), 28800));
-        headers.set(
-          'Location',
-          typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/',
-        );
+        headers.set('Location', target);
         return new Response(null, { status: 303, headers });
       } catch {
         return new Response('Sign-in refused', { status: 403, headers });
@@ -103,12 +121,18 @@ export function boxAuth(
     }
     const subject = (await read(req, session))?.sub;
     if (typeof subject === 'string' && acceptsPrincipal(config.oidc?.issuer, subject)) return subject;
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/workbench')) {
+    if (req.method === 'GET' && ['/', '/workbench', '/access', '/agent/approve'].includes(url.pathname)) {
       const board = url.searchParams.get('board');
+      const approval = url.pathname === '/agent/approve' && url.searchParams.get('code');
       return new Response(null, {
         status: 303,
         headers: {
-          Location: board ? `/auth/signin?board=${encodeURIComponent(board)}` : '/auth/signin',
+          Location: approval
+            ? `/auth/signin?approval=${encodeURIComponent(approval)}`
+            : board
+              ? `/auth/signin?board=${encodeURIComponent(board)}`
+              : '/auth/signin',
+          'Referrer-Policy': 'no-referrer',
           'Cache-Control': 'no-store',
         },
       });

@@ -6,6 +6,7 @@ import { OperationError } from '../src/server/operations/types.js';
 import { emitPrimaryWorkbenchEvent, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
+import { agentConnect } from './agent-connect.js';
 import { ownerAccess } from './owner-access.js';
 import { acceptsPrincipal, type OwnerConfig, ownerConfig } from './oidc.js';
 import { boardGrants } from './grants.js';
@@ -88,7 +89,20 @@ export function boxGate(
   grants: ReturnType<typeof boardGrants>,
   issuer?: string,
 ) {
-  const auth = config && boxAuth(config, (subject, board) => grants.permission(subject, board) !== null, issuer);
+  const provider = JSON.stringify([config?.oidc?.issuer ?? 'Amp', config?.clientId]);
+  const auth =
+    config &&
+    boxAuth(config, (subject, board) => grants.permission(subject, board) !== null, issuer, {
+      redeem: (subject, code) =>
+        grants.redeem(
+          provider,
+          code,
+          subject,
+          (scope) => scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope),
+        ),
+      hasAccess: (subject) => !!grants.discoveryLevel(subject) || writers.list().some((w) => w.sponsor === subject),
+    });
+  const connect = config && agentConnect(config, grants, writers);
   return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
     const url = new URL(req.url),
       path = url.pathname;
@@ -99,7 +113,7 @@ export function boxGate(
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
-    if (!auth || !config) return new Response('Owner sign-in is not configured.', { status: 503 });
+    if (!auth || !config || !connect) return new Response('Owner sign-in is not configured.', { status: 503 });
     const origin = req.headers.get('origin');
     if (origin && origin !== config.origin) return new Response('Origin refused', { status: 403 });
     const onBoard = async (id: string | null, run: () => Promise<Response>) => {
@@ -114,17 +128,31 @@ export function boxGate(
     };
     if (path === '/mcp') {
       const writer = writers.identify(req.headers.get('authorization'));
-      if (!writer || !acceptsPrincipal(config.oidc?.issuer, writer.sponsor))
+      if (
+        !writer ||
+        !acceptsPrincipal(config.oidc?.issuer, writer.sponsor) ||
+        connect.generation(writer.sponsor) !== writer.generation
+      )
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
       return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'));
     }
+    if (path.startsWith('/agent/connect/') || path === '/agent/token') return connect.device(req);
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
-    if (path === '/owner/access' || path === '/owner/access.js') {
-      if (principal !== config.owner || req.headers.has('authorization'))
-        return new Response('Owner session required', { status: 403 });
-      return ownerAccess(req, config, grants, writers);
+    if (path === '/agent/approve') return connect.approve(req, principal);
+    if (['/owner/access', '/access', '/access.js'].includes(path)) {
+      if ((path === '/owner/access' && principal !== config.owner) || req.headers.has('authorization'))
+        return new Response('Browser access required', { status: 403 });
+      return ownerAccess(req, config, grants, writers, principal, connect, provider);
     }
+    if (
+      path === '/' &&
+      req.method === 'GET' &&
+      !url.searchParams.has('board') &&
+      principal !== config.owner &&
+      grants.discoveryLevel(principal)
+    )
+      return new Response(null, { status: 303, headers: { Location: '/access', 'Cache-Control': 'no-store' } });
     if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
       if (req.method === 'GET' && path === '/shared/view.js') return viewerScript();
       if (req.method === 'GET' && readAsset.test(path)) return serve();
@@ -146,7 +174,7 @@ export function boxGate(
           return await editorHttp(req, view, id, principal, config.origin, async () => (await auth(req)) === principal);
         }
         if (req.method === 'GET' && ['/', '/shared', '/workbench'].includes(path))
-          return sharedShell(canvasState.theme);
+          return sharedShell(canvasState.theme, id);
         return await sharedHttp(req, view, id, config.origin, async () => (await auth(req)) === principal);
       } catch (error) {
         if (error instanceof OperationError && path === '/shared/edit' && error.status === 409)

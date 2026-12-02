@@ -118,12 +118,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       });
       expect(refused.status).toBe(403);
     }
-    const issued = await post('/owner/access', issue);
-    expect(issued.status).toBe(201);
-    expect(issued.headers.get('cache-control')).toContain('no-store');
-    const secret = (await issued.json()).token;
-    expect(typeof secret === 'string' && secret.length === 43).toBe(true);
-    expect((await post('/owner/access', issue)).status).toBe(409);
+    expect((await post('/owner/access', issue)).status).toBe(400);
+    const secret = writers.issue(issue.name, issue.sponsor);
     const access = await (await request('/owner/access')).text();
     expect(access).toContain('owner-console');
     expect(
@@ -179,7 +175,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect((await request(`/owner/access?board=${boardId}`)).status).toBe(403);
     expect((await post('/owner/access', issue)).status).toBe(403);
     grants.set(sub, `board:${boardId}`, 'comment');
-    for (const path of ['/', '/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll', '/api/workbench/events'])
+    expect((await request('/')).headers.get('location')).toBe('/access');
+    for (const path of ['/api/canvas/boards', '/api/canvas/state', '/api/workbench/poll', '/api/workbench/events'])
       expect((await request(path)).status).toBe(403);
     expect((await post('/api/canvas/node', { type: 'markdown', content: 'Not allowed' })).status).toBe(403);
     const shared = (path: string) => `/shared/${path}?board=${boardId}`;
@@ -251,7 +248,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     grants.revoke(sub, `board:${boardId}`);
     expect((await waiting).status).toBe(403);
     expect((await request(`/mcp?board=${boardId}`, { headers: { authorization: `Bearer ${agent}` } })).status).toBe(
-      403,
+      401,
     );
     await guestClient.close();
     expect((await login(boardId)).status).toBe(403);
@@ -414,6 +411,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
     grants.set('verified-guest', `board:${boardId}`, 'read');
+    expect((await request('/mcp', { headers: { authorization: `Bearer ${agent}` } })).status).toBe(401);
     const asGuest = (path: string) => request(path, { headers: { cookie: guestCookie } });
     const beforeEdits = (await (await asGuest(shared('poll'))).json()).tag;
     canvasState.withBoard(boardId, () =>
@@ -578,14 +576,20 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     for (const hidden of [second, 'Never in shared feed', 'private-source', 'private-edge'])
       expect(JSON.stringify(deleted)).not.toContain(hidden);
     const editorClient = new Client({ name: 'editor-agent', version: '1' });
-    await editorClient.connect(
-      new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
-        requestInit: { headers: { authorization: `Bearer ${agent}` } },
-      }),
-    );
+    const connectEditor = () =>
+      editorClient.connect(
+        new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${boardId}`), {
+          requestInit: {
+            headers: {
+              authorization: `Bearer ${writers.issue(crypto.randomUUID(), 'verified-guest', grants.policy('verified-guest').version)}`,
+            },
+          },
+        }),
+      );
     try {
       for (const scope of [`board:${boardId}` as const, 'canvas' as const]) {
         grants.set('verified-guest', scope, 'edit');
+        await connectEditor();
         expect(await (await asGuest('/api/canvas/imports')).json()).toEqual({ ok: true, imports: [] });
         const edit = {
           operation: 'node.add',
@@ -644,8 +648,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
           expect(JSON.stringify((await link(target)).content)).toContain('Target board unavailable');
         }
         grants.revoke('verified-guest', scope);
+        await editorClient.close();
       }
       grants.set('verified-guest', `board:${boardId}`, 'edit');
+      await connectEditor();
       const revision = async () => (await (await asGuest(shared('snapshot'))).json()).board.revision as number;
       const historyWrite = (direction: 'undo' | 'redo', rev: number, key = crypto.randomUUID()) =>
         request(`/api/canvas/${direction}`, {
@@ -877,7 +883,7 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     grants.revoke('guest', `board:${a}`);
     await expect(history(a)).rejects.toThrow('Board unavailable');
     grants.revoke('guest', `board:${b}`);
-    await expect(guest.listTools()).rejects.toThrow('Board unavailable');
+    await expect(guest.listTools()).rejects.toThrow('Writer token required');
     writers.revoke('owner-agent');
     await expect(owner.listTools()).rejects.toThrow('Writer token required');
   } finally {

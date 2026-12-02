@@ -30,7 +30,7 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
-The personal Box owner's board switcher opens [Access](design/OwnerAccess.dc.html) on the current board. People come first. Roles save on selection; removing a person or revoking a token asks for confirmation. All boards is a separate scope. A token acts as a person and appears only once. Local and guest workbenches have no menu entry.
+The hosted owner’s board switcher opens [Access](design/OwnerAccess.dc.html) on the current board. Single-use invitations name a role and expiry. All boards and agent access require explicit choices. Roles save on selection. Removing access asks for confirmation. People connect their own agents by pasting one line and approving in the browser. Collaborators can see their own boards, agents and requests; the owner can adjust and approve requests or deny them. Local workbenches have no Access entry.
 
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,

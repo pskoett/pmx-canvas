@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -6,6 +7,24 @@ import { join } from 'node:path';
 const levels = ['read', 'comment', 'edit'] as const;
 type GrantLevel = (typeof levels)[number];
 type Scope = 'canvas' | `board:${string}`;
+const digest = (code: string) => createHash('sha256').update(code).digest('hex');
+type Invite = {
+  id: string;
+  scope: Scope;
+  level: GrantLevel;
+  expires: number;
+  joined: string | null;
+  revoked: number;
+  agents: number;
+};
+type AccessRequest = {
+  id: string;
+  subject: string;
+  board: string;
+  level: GrantLevel | null;
+  agents: number;
+  status: 'pending' | 'approved' | 'denied' | 'superseded';
+};
 
 export function isScope(value: string | undefined): value is Scope {
   return value === 'canvas' || (value !== undefined && /^board:[^\s:]+$/.test(value));
@@ -62,6 +81,35 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   const missing = db.query<{ subject: string; scope: Scope }, []>(`SELECT g.subject,g.scope FROM grants g
     LEFT JOIN history_windows w USING(subject,scope) WHERE w.epoch IS NULL ORDER BY g.scope='canvas' DESC`);
   const current = db.query<{ rank: number }, [string, string]>('SELECT rank FROM grants WHERE subject=? AND scope=?');
+  db.exec(`CREATE TABLE IF NOT EXISTS invites (
+    id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, provider TEXT NOT NULL, scope TEXT NOT NULL,
+    level TEXT NOT NULL, expires INTEGER NOT NULL, joined TEXT, revoked INTEGER NOT NULL DEFAULT 0, agents INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS agent_policy (subject TEXT PRIMARY KEY, enabled INTEGER NOT NULL, version TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS access_requests (id TEXT PRIMARY KEY,subject TEXT NOT NULL,board TEXT NOT NULL,level TEXT,agents INTEGER NOT NULL,status TEXT NOT NULL) STRICT;
+  CREATE UNIQUE INDEX IF NOT EXISTS one_pending ON access_requests(subject,board) WHERE status='pending'`);
+  const anyGrant = (s: string) => !!db.query('SELECT 1 FROM grants WHERE subject=? LIMIT 1').get(s);
+  const policy = (s: string) =>
+    db
+      .query<{ enabled: number; version: string }, [string]>('SELECT enabled,version FROM agent_policy WHERE subject=?')
+      .get(s) ?? { enabled: 1, version: 'initial' };
+  const supersede = (subject: string, scope: Scope) =>
+    db
+      .query(
+        "UPDATE access_requests SET status='superseded' WHERE status='pending' AND subject=? AND (?='canvas' OR 'board:'||board=?)",
+      )
+      .run(subject, scope, scope);
+  const setPolicy = (s: string, enabled: boolean) => {
+    supersede(s, 'canvas');
+    db.query('INSERT OR REPLACE INTO agent_policy VALUES(?,?,?)').run(s, Number(enabled), crypto.randomUUID());
+  };
+  const rank = (s: string, b: string) =>
+    Math.max(current.get(s, 'canvas')?.rank ?? 0, current.get(s, `board:${b}`)?.rank ?? 0);
+  const writeGrant = (subject: string, scope: Scope, level: GrantLevel, attached: boolean) => {
+    start(subject, scope, attached);
+    if (current.get(subject, scope)?.rank !== levels.indexOf(level) + 1) supersede(subject, scope);
+    db.query('INSERT OR REPLACE INTO grants VALUES (?,?,?)').run(subject, scope, levels.indexOf(level) + 1);
+  };
   const matches = (subject: string, scope: Scope, expected: GrantLevel | null | undefined) =>
     expected === undefined ||
     (current.get(subject, scope)?.rank ?? 0) === (expected === null ? 0 : levels.indexOf(expected) + 1);
@@ -71,6 +119,96 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
       for (const { subject, scope } of missing.all()) start(subject, scope, attached);
     });
   return {
+    policy,
+    toggleAgents: db.transaction((s: string, enabled: boolean, previous: string) => {
+      if (!anyGrant(s) || policy(s).version !== previous) return false;
+      setPolicy(s, enabled);
+      return true;
+    }).immediate,
+    request: db.transaction((s: string, b: string, level: GrantLevel | null, agents: boolean) => {
+      const base = rank(s, b);
+      if (!base || (level && levels.indexOf(level) + 1 <= base) || (agents && policy(s).enabled) || (!level && !agents))
+        return false;
+      return !!db
+        .query("INSERT OR IGNORE INTO access_requests VALUES(?,?,?,?,?,'pending')")
+        .run(crypto.randomUUID(), s, b, level, Number(agents)).changes;
+    }).immediate,
+    requests: (subject: string | null) =>
+      db
+        .query<AccessRequest, [string | null, string | null]>(
+          'SELECT * FROM access_requests WHERE ? IS NULL OR subject=? ORDER BY rowid DESC',
+        )
+        .all(subject, subject),
+    decide(
+      id: string,
+      approve: boolean,
+      level: GrantLevel | null,
+      agents: boolean,
+      available: (subject: string, board: string) => boolean,
+    ) {
+      return atHead((attached) => {
+        const row = db
+          .query<AccessRequest, [string]>("SELECT * FROM access_requests WHERE id=? AND status='pending'")
+          .get(id);
+        if (!row) return false;
+        if (approve) {
+          if (!available(row.subject, row.board) || !rank(row.subject, row.board)) return false;
+          if (
+            (agents && !row.agents) ||
+            (level &&
+              (levels.indexOf(level) + 1 <= rank(row.subject, row.board) ||
+                levels.indexOf(level) > levels.indexOf(row.level ?? 'read'))) ||
+            (!level && !agents)
+          )
+            return false;
+          if (level) writeGrant(row.subject, `board:${row.board}`, level, attached);
+          if (agents) setPolicy(row.subject, true);
+        }
+        db.query('UPDATE access_requests SET status=?,level=?,agents=? WHERE id=?').run(
+          approve ? 'approved' : 'denied',
+          approve ? level : row.level,
+          approve ? Number(agents) : row.agents,
+          id,
+        );
+        return true;
+      });
+    },
+    invite(provider: string, scope: Scope, level: GrantLevel, days: number, agents = false) {
+      const code = randomBytes(32).toString('base64url');
+      const id = crypto.randomUUID();
+      db.query('INSERT INTO invites (id,digest,provider,scope,level,expires,agents) VALUES (?,?,?,?,?,?,?)').run(
+        id,
+        digest(code),
+        provider,
+        scope,
+        level,
+        Date.now() + days * 86400000,
+        Number(agents),
+      );
+      return { code, id };
+    },
+    invites: () =>
+      db
+        .query<Invite, []>('SELECT id,scope,level,expires,joined,revoked,agents FROM invites ORDER BY rowid DESC')
+        .all(),
+    revokeInvite: (id: string) =>
+      db
+        .query('UPDATE invites SET revoked=1 WHERE id=? AND revoked=0 AND joined IS NULL AND expires>?')
+        .run(id, Date.now()).changes,
+    redeem(provider: string, code: string, subject: string, available: (scope: Scope) => boolean) {
+      return atHead((attached) => {
+        const invite = db
+          .query<Invite, [string, string, number]>(`SELECT id,scope,level,expires,joined,revoked,agents FROM invites
+          WHERE digest=? AND provider=? AND expires>? AND revoked=0 AND joined IS NULL`)
+          .get(digest(code), provider, Date.now());
+        if (!invite || !available(invite.scope)) return null;
+        if (!anyGrant(subject)) setPolicy(subject, !!invite.agents);
+        if ((current.get(subject, invite.scope)?.rank ?? 0) < levels.indexOf(invite.level) + 1)
+          writeGrant(subject, invite.scope, invite.level, attached);
+        db.query('UPDATE invites SET joined=? WHERE id=?').run(subject, invite.id);
+        return invite.scope;
+      });
+    },
     /** Which tools to advertise, never authorization for a board operation. */
     discoveryLevel(subject: string): GrantLevel | null {
       const row = db
@@ -81,16 +219,17 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     set(subject: string, scope: Scope, level: GrantLevel, expected?: GrantLevel | null) {
       return atHead((attached) => {
         if (!matches(subject, scope, expected)) return false;
-        start(subject, scope, attached);
-        db.query(`INSERT INTO grants VALUES (?, ?, ?) ON CONFLICT(subject, scope)
-        DO UPDATE SET rank = excluded.rank`).run(subject, scope, levels.indexOf(level) + 1);
+        writeGrant(subject, scope, level, attached);
         return true;
       });
     },
     revoke(subject: string, scope: Scope, expected?: GrantLevel) {
       return atHead(() => {
         if (!matches(subject, scope, expected)) return false;
-        db.query('DELETE FROM grants WHERE subject = ? AND scope = ?').run(subject, scope);
+        if (db.query('DELETE FROM grants WHERE subject = ? AND scope = ?').run(subject, scope).changes) {
+          if (anyGrant(subject)) supersede(subject, scope);
+          else setPolicy(subject, Boolean(policy(subject).enabled));
+        }
         db.query(`DELETE FROM history_windows WHERE subject=? AND NOT EXISTS
         (SELECT 1 FROM grants g WHERE g.subject=history_windows.subject AND g.scope IN ('canvas',history_windows.scope))`).run(
           subject,
@@ -111,11 +250,7 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     },
     /** Grants add rights. Only these two exact scopes participate; never follow links. */
     permission(subject: string, boardId: string): GrantLevel | null {
-      const row = db
-        .query<{ rank: number }, [string, string]>(`SELECT rank FROM grants
-        WHERE subject = ? AND scope IN ('canvas', ?) ORDER BY rank DESC LIMIT 1`)
-        .get(subject, `board:${boardId}`);
-      return row ? (levels[row.rank - 1] ?? null) : null;
+      return levels[rank(subject, boardId) - 1] ?? null;
     },
     close: () => db.close(true),
   };

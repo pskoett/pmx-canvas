@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -171,8 +171,8 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
   const client = new Client({ name: 'test', version: '1' });
   try {
     const board = canvasState.createBoard('Shared')!.id;
-    async function login() {
-      const signin = await request(`/auth/signin?board=${board}`);
+    async function login(path = `/auth/signin?board=${board}`) {
+      const signin = await request(path);
       expect(signin.status).toBe(303);
       const redirect = await fetch(signin.headers.get('location')!, { redirect: 'manual' });
       const callback = new URL(redirect.headers.get('location')!);
@@ -190,7 +190,38 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     fault = '';
     const owner = session(await login());
     expect(owner).toBeDefined();
-    expect(await (await request('/owner/access', owner)).text()).toContain(`${prefix}&lt;sub&gt;`);
+    const ownerPage = await (await request('/owner/access', owner)).text();
+    expect(ownerPage).toContain('Create invite link');
+    const start = ownerPage.match(/\/agent\/connect\/[\w-]{32}/)![0];
+    const jsonPost = (path: string, payload: unknown) =>
+      fetch(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    const hand = await (await jsonPost(start, { name: 'expiry-check' })).json();
+    const approval = new URL(hand.verification_uri);
+    const confirm = await (await request(approval.pathname + approval.search, owner)).text();
+    const version = confirm.match(/name="version" value="(\w+)"/)![1]!;
+    expect(
+      (
+        await fetch(base + approval.pathname + approval.search, {
+          method: 'POST',
+          headers: { cookie: owner!, origin },
+          body: new URLSearchParams({ version, decision: 'approve' }),
+          redirect: 'manual',
+        })
+      ).status,
+    ).toBe(303);
+    expect(writers.list()).toHaveLength(0);
+    const future = Date.now() + 601000,
+      clock = spyOn(Date, 'now').mockReturnValue(future);
+    try {
+      expect((await jsonPost('/agent/token', { device_code: hand.device_code })).status).toBe(403);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(writers.list()).toHaveLength(0);
     const manage = (body: unknown) =>
       fetch(`${base}/owner/access`, {
         method: 'POST',
@@ -218,21 +249,70 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     sub = 'guest';
     grants.set('guest', `board:${board}`, 'read');
     expect((await login()).status).toBe(403);
-    expect(
-      (await manage({ action: 'grant', subject: prefix + sub, scope: `board:${board}`, level: 'read' })).status,
-    ).toBe(200);
-    const guest = session(await login());
+    const invite = new URL(
+      (await (await manage({ action: 'invite', scope: `board:${board}`, level: 'read', days: '7' })).json()).url,
+    );
+    const expired = grants.invite(JSON.stringify([issuer, config.clientId]), `board:${board}`, 'edit', -1);
+    expect((await login(`/auth/signin?invite=${expired.code}`)).status).toBe(403);
+    const guest = session(await login(invite.pathname + invite.search));
+    expect((await login(invite.pathname + invite.search)).status).toBe(403);
     expect(guest).toBeDefined();
     expect((await request(`/?board=${board}`, guest)).status).toBe(200);
     expect((await request('/api/canvas/boards', guest)).status).toBe(403);
-    const token = writers.issue('research', prefix + sub);
+    const asGuest = (body: unknown) =>
+      fetch(`${base}/access`, {
+        method: 'POST',
+        headers: { cookie: guest!, origin, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const person = prefix + sub;
+    const ask = { action: 'request', board, level: 'edit', agents: 'yes' };
+    writers.issue('owner-only', config.owner);
+    const otherAgent = writers.list().find((w) => w.name === 'owner-only')!;
+    expect(await (await request('/access', guest)).text()).not.toContain(otherAgent.name);
+    expect((await asGuest({ action: 'revokeToken', name: otherAgent.name, version: otherAgent.version })).status).toBe(
+      403,
+    );
+    expect(await (await request('/access', guest)).text()).not.toContain('id="line"');
+    expect((await asGuest({ ...ask, board: canvasState.createBoard('Private')!.id })).status).toBe(403);
+    expect((await asGuest(ask)).status).toBe(200);
+    expect((await asGuest(ask)).status).toBe(409);
+    const requested = () => grants.requests(person)[0]!;
+    expect(requested().status).toBe('pending');
+    expect((await asGuest({ action: 'approveRequest', id: requested().id, level: 'edit', agents: 'yes' })).status).toBe(
+      403,
+    );
+    expect((await manage({ action: 'denyRequest', id: requested().id })).status).toBe(200);
+    expect(requested().status).toBe('denied');
+    expect((await asGuest(ask)).status).toBe(200);
+    expect(
+      (await manage({ action: 'approveRequest', id: requested().id, level: 'comment', agents: 'yes' })).status,
+    ).toBe(200);
+    expect(requested()).toMatchObject({ status: 'approved', level: 'comment' });
+    expect(grants.permission(person, board)).toBe('comment');
+    expect(await (await request('/access', guest)).text()).toContain('id="line"');
+    const token = writers.issue('research', person, grants.policy(person).version);
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${board}`), {
         requestInit: { headers: { authorization: `Bearer ${token}` } },
       }),
     );
     expect((await client.listTools()).tools.map((t) => t.name)).toContain('canvas_get_layout');
+    expect((await asGuest({ action: 'request', board, level: 'edit' })).status).toBe(200);
+    const v = grants.policy(person).version;
+    expect((await manage({ action: 'toggleAgents', subject: person, version: v })).status).toBe(200);
+    expect((await manage({ action: 'toggleAgents', subject: person, version: v, agents: 'yes' })).status).toBe(409);
+    expect((await manage({ action: 'approveRequest', id: requested().id, level: 'edit' })).status).toBe(409);
+    expect(requested().status).toBe('superseded');
+    expect((await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
+    expect(
+      (await manage({ action: 'toggleAgents', subject: person, version: grants.policy(person).version, agents: 'yes' }))
+        .status,
+    ).toBe(200);
+    expect((await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
     const secondIssuer = `${provider.url.origin}/another`;
+    gate = boxGate({ ...config, owner: person }, writers, grants);
+    expect((await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
     gate = boxGate(
       { ...config, owner: `oidc:${secondIssuer}#owner`, oidc: { issuer: secondIssuer, userinfo: false } },
       writers,

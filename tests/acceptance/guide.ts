@@ -1191,7 +1191,8 @@ export const GUIDE: GuideRow[] = [
     id: '33',
     title: 'Personal Box and remote MCP',
     pass: [
-      'Only the hosted owner can manage board and canvas grants and issue one-time sponsor tokens. Revoking a token denies the next MCP request.',
+      'Only the hosted owner can invite one person to a board or all boards. Expired, used and revoked invites cannot grant access. The signed-in sponsor approves an agent before it can use MCP; either the sponsor or owner can revoke its token.',
+      'New invitees cannot connect agents unless allowed. A collaborator can request a higher role or agent access only on an accessible board. The owner can deny or partially approve a request; disabling agents permanently invalidates existing tokens without removing human access.',
       'One remote MCP connection lists only the sponsor’s accessible boards, targets reads and writes per call, and enforces live board permissions without changing the browser target. Board-pinned connections keep their existing calls.',
       'The owner and granted editors can use the workbench. A separately revocable agent reads pins and requested uploads, and its attributed edits survive reconnect and server restart.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',

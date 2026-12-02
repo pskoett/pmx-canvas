@@ -16,10 +16,10 @@ button,a,select,textarea,input{font:inherit;color:inherit}button,select,input,te
 section{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,25%);min-height:0}aside{overflow:auto}article{padding:12px;border-radius:8px;overflow-wrap:anywhere}article>*+*{margin-top:8px}small{color:var(--c-muted)}aside>*{margin-bottom:12px}aside article{margin:6px 0}textarea{width:100%;min-height:64px}
 @media(max-width:700px){section{grid-template-columns:1fr;grid-template-rows:minmax(200px,3fr) minmax(150px,2fr)}}`;
 
-export function sharedShell(theme: string) {
+export function sharedShell(theme: string, board: string) {
   return new Response(
     `<!doctype html><html lang="en" data-theme="${Bun.escapeHTML(theme)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shared board · PMX Canvas</title><link rel="stylesheet" href="/canvas/global.css"><style>${css}</style>
-    <main><header><h1>Shared board</h1><select aria-label="Boards" id="boards"></select><button id="pinBoard">Pin board</button><small>Pins are private</small><label>Find <input type="search" id="find"></label><a id="download">Export</a></header>
+    <main><header><h1>Shared board</h1><select aria-label="Boards" id="boards"></select><button id="pinBoard">Pin board</button><small>Pins are private</small><label>Find <input type="search" id="find"></label><a id="download">Export</a><a href="/access?board=${encodeURIComponent(board)}">Your access</a></header>
     <section><iframe title="Board canvas" id="stage" style="border:0;width:100%;height:100%" sandbox="allow-scripts"></iframe><aside><details id="cards"><summary>Cards and private pins</summary><div id="world"></div></details><h2>Comments</h2><small>Visible to everyone who can read this board.</small><div id="comments"></div>
     <form id="composer" hidden><p id="reply"></p><label>Comment to the owner<textarea aria-label="Comment" maxlength="8000" required></textarea></label><button>Post comment</button></form><p role="status" id="status"></p></aside></section></main><script src="/shared/view.js" defer></script></html>`,
     {
