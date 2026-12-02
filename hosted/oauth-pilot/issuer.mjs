@@ -102,10 +102,12 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === 'GET') {
         const client = String(interaction.params.client_id).replace(/[&<>"']/g, '');
+        // Chromium applies form-action through the issuer's redirect to the validated client callback.
+        const callbackOrigin = new URL(interaction.params.redirect_uri).origin;
         res.writeHead(200, {
           'content-type': 'text/html;charset=utf-8',
-          'content-security-policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
-          'referrer-policy': 'no-referrer',
+          'content-security-policy': `default-src 'none'; form-action 'self' ${callbackOrigin}; frame-ancestors 'none'`,
+          'referrer-policy': 'strict-origin',
         });
         res.end(
           `<!doctype html><title>Canvas OAuth pilot</title><h1>Authorize the Canvas pilot?</h1><p>${client} will be able to check its connection as your Box account until you disconnect. It cannot read or change boards.</p><form method="post"><button>Continue</button></form>`,
