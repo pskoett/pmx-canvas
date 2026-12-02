@@ -6,7 +6,8 @@
 !src/**
 !hosted/
 !hosted/*
-hosted/oauth-pilot/
+!hosted/oauth/page.ts
+!docs/design/PluginLogo.svg
 !dist/
 !dist/canvas/
 !dist/canvas/**

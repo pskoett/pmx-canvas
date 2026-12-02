@@ -38,7 +38,6 @@ test(
       env: {
         AMP_DEPLOYMENT_URL: origin,
         AMP_DEPLOYMENT_DATA_DIRECTORY: directory,
-        PMX_OAUTH_RUNTIME: 'boards',
         APP_SESSION_SECRET: config.sessionSecret,
         PMX_OWNER_ID: config.owner,
         AMP_OAUTH_CLIENT_ID: config.clientId,
@@ -123,17 +122,20 @@ test(
       expect(token.status).toBe(200);
       const tokens = await token.json();
       expect(typeof tokens.access_token).toBe('string');
+      const rpc = (method: string, params: object) =>
+        send('/mcp', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${tokens.access_token}`,
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
       return {
+        rpc,
         call: async (name: string, args: object) => {
-          const res = await send('/mcp', {
-            method: 'POST',
-            headers: {
-              authorization: `Bearer ${tokens.access_token}`,
-              'content-type': 'application/json',
-              accept: 'application/json, text/event-stream',
-            },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-          });
+          const res = await rpc('tools/call', { name, arguments: args });
           const json = await res.json().catch(() => ({}));
           return {
             status: res.status,
@@ -154,8 +156,7 @@ test(
       };
     }
     try {
-      for (let i = 0; i < 100 && !(await Bun.file(join(directory, 'oauth-pilot.sock')).exists()); i++)
-        await Bun.sleep(20);
+      for (let i = 0; i < 100 && !(await send('/health').then((r) => r.ok)); i++) await Bun.sleep(20);
       const a = canvasState.createBoard('Research')!.id,
         b = canvasState.createBoard('Private')!.id;
       grants.set('Alex', `board:${a}`, 'edit');
@@ -166,10 +167,84 @@ test(
         claude = await connect('Alex', 'claude-code'),
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,
         otherClaude = await connect('Alex', 'claude-code');
+      const editorAmp = await connect('Alex', 'amp-cli');
+      const edit = {
+        expectedBoardId: a,
+        operation: 'node.add',
+        args: { type: 'markdown', content: 'Amp fixture' },
+        requestId: crypto.randomUUID(),
+      };
+      const added = await editorAmp.call('canvas_edit_board', edit);
+      expect(added.data?.nodeId ?? added.data?.id).toBeString();
+      expect((await editorAmp.call('canvas_edit_board', edit)).data).toEqual(added.data);
+      const cardId = String(added.data.nodeId ?? added.data.id);
+      canvasState.withBoard(a, () =>
+        canvasState.updateNode(cardId, {
+          data: { content: 'See [[Private]]', wikiLinks: [{ ref: 'Private', target: { boardId: b } }] },
+        }),
+      );
+      const linked = (await editorAmp.call('canvas_get_layout', { boardId: a, id: cardId })).data;
+      expect(linked.display.content).toBe('See [[Private]]');
+      expect(
+        (
+          await editorAmp.call('canvas_edit_board', {
+            expectedBoardId: a,
+            operation: 'node.update',
+            expectedContentRevision: linked.contentRevision,
+            args: { id: cardId, content: `${linked.display.content}. Updated.` },
+            requestId: crypto.randomUUID(),
+          })
+        ).data?.ok,
+      ).toBe(true);
+      expect(canvasState.readBoard(a)?.layout.nodes.find((n) => n.id === cardId)?.data.content).toBe(
+        'See [[Private]]. Updated.',
+      );
+      expect((await editorAmp.call('canvas_list_imports', { boardId: a })).data).toEqual([]);
+      const job = canvasState.withBoard(a, () => {
+        const file = canvasState.storeAttachment({
+          boardId: a,
+          name: 'field.txt',
+          mime: 'text/plain',
+          bytes: Buffer.from('Field sample'),
+        })!;
+        canvasState.updateNode(cardId, { data: { attachmentId: file.id } });
+        const pending = canvasState.createDocumentImport(file.id, { x: 0, y: 0 })!;
+        return canvasState.withBoardWriter('Alex', null, () => canvasState.requestDocumentImport(pending.id))!;
+      });
+      expect((await amp.call('canvas_list_imports', { boardId: a })).data).toEqual([]);
+      expect((await editorAmp.call('canvas_read_attachment', { boardId: a, id: cardId })).data).toMatchObject({
+        base64: Buffer.from('Field sample').toString('base64'),
+        nextOffset: null,
+      });
+      expect(
+        (
+          await editorAmp.call('canvas_submit_import', {
+            expectedBoardId: a,
+            id: job.id,
+            requestId: crypto.randomUUID(),
+            sections: [{ title: 'Observation', markdown: 'Field sample' }],
+            agentDescription: 'Fixture',
+          })
+        ).data?.import.status,
+      ).toBe('drafted');
+      const legacy = writers.issue('old-writer', config.owner);
+      expect((await send('/mcp', { method: 'POST', headers: { authorization: `Bearer ${legacy}` } })).status).toBe(401);
+      const history = () => editorAmp.rpc('resources/read', { uri: `canvas://boards/${a}/history` });
+      expect(JSON.parse((await (await history()).json()).result.contents[0].text)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ operation: 'node.add', subject: 'Alex' })]),
+      );
+      const deniedBoard = canvasState.createBoard('Not shared')!.id;
+      expect((await editorAmp.call('canvas_edit_board', { ...edit, expectedBoardId: deniedBoard })).text).toContain(
+        'Session unavailable',
+      );
+      for (const path of ['/agent/connect/old', '/agent/token', '/agent/claim'])
+        expect((await send(path, { method: 'POST' })).status).toBe(404);
       if (process.env.PMX_SESSION_BROWSER_PROOF) {
-        grants.set('Robin', `board:${a}`, 'read');
+        const board = canvasState.createBoard('Field research')!.id;
+        grants.set('Alex', `board:${board}`, 'edit');
+        grants.set('Robin', `board:${board}`, 'read');
         grants.toggleAgents('Robin', false, grants.policy('Robin').version, config.owner);
-        canvasState.withBoard(a, () =>
+        canvasState.withBoard(board, () =>
           canvasState.addNode({
             id: 'field-notes',
             type: 'markdown',
@@ -184,23 +259,23 @@ test(
         await browserProof({
           base,
           origin,
-          board: a,
+          board,
           secret: config.sessionSecret,
           owner: config.owner,
-          connectionId,
           card: 'field-notes',
           out: process.env.PMX_SESSION_BROWSER_PROOF,
-          call: claude.call,
-          connectViewer: () => connect('Robin', 'claude-code'),
+          call: editorAmp.call,
+          connectViewer: () => connect('Robin', 'amp-cli'),
           allowViewer: async () => {
-            const request = grants.requests('Robin').find((r) => r.status === 'pending' && r.board === a)!;
+            const request = grants.requests('Robin').find((r) => r.status === 'pending' && r.board === board)!;
             expect(
               (await owner('/owner/access', { action: 'approveRequest', id: request.id, level: '', agents: 'yes' }))
                 .status,
             ).toBe(200);
           },
-          revoke: () => grants.revoke('Robin', `board:${a}`),
+          revoke: () => grants.revoke('Robin', `board:${board}`),
         });
+        grants.revoke('Alex', `board:${board}`);
       }
       const hint = await (await send('/?board=' + b)).json();
       expect(hint).toMatchObject({ mcp: origin + '/mcp', auth: 'oauth', boardId: b });
@@ -250,6 +325,18 @@ test(
       const peek = await (await owner('/agent/sessions?board=' + a)).json();
       expect(peek.sessions[0].activity).toBe('read');
       expect(JSON.stringify(peek)).not.toContain(body.instruction);
+      const taskEdit = {
+        sessionId,
+        operation: 'node.add',
+        args: { type: 'markdown', content: 'Private task result' },
+        requestId: crypto.randomUUID(),
+      };
+      expect((await claude.call('canvas_edit_board', taskEdit)).data?.ok).toBe(true);
+      const before = [a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion);
+      expect((await claude.call('canvas_edit_board', { ...taskEdit, expectedBoardId: b })).text).toContain(
+        'Specify a boardId or a handoff sessionId',
+      );
+      expect([a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion)).toEqual(before);
       const steer = await (
         await alex(`/agent/sessions/${sessionId}/steer`, { message: 'Read the brief', requestId: crypto.randomUUID() })
       ).json();
@@ -287,9 +374,10 @@ test(
       grants.revoke('Alex', `board:${a}`);
       grants.set('Alex', `board:${a}`, 'edit');
       expect((await claude.call('canvas_get_layout', { sessionId })).status).toBe(403);
+      expect(JSON.parse((await (await history()).json()).result.contents[0].text)).toEqual([]);
       const model = await (await alex('/access?format=json&board=' + a)).json();
       expect(model.mcp.auth).toBe('oauth');
-      expect(model.connections.length).toBe(2);
+      expect(model.connections.length).toBe(3);
       const chosen = model.connections.find((c: { id: string }) => c.id === body.connectionId);
       expect(model.board.canStart).toBe(true);
       expect(
@@ -309,6 +397,10 @@ test(
         (await owner('/owner/access', { action: 'toggleAgents', subject: config.owner, version: p.version })).status,
       ).toBe(200);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(401);
+      issuer.kill();
+      await issuer.exited;
+      expect((await send('/health')).status).toBe(503);
+      expect((await editorAmp.call('canvas_get_layout', { boardId: a })).status).toBe(503);
     } finally {
       issuer.kill();
       await issuer.exited;

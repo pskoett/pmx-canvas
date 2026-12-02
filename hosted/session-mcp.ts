@@ -1,8 +1,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
-import { commentInput, editInput } from './shared-board.js';
+import { canvasState } from '../src/server/canvas-state.js';
+import { registerBoardOperations, serveMcp } from './mcp.js';
+import { commentInput } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 
 export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
@@ -12,7 +13,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   const target = { boardId: z.string().min(1).optional(), sessionId: sessionId.optional() };
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
-  function task<T>(
+  const client = store.client(connection);
+  function admit<T>(
     input: { boardId?: string; sessionId?: string },
     need: 'read' | 'comment' | 'edit',
     fn: (ctx: ReturnType<BoardSessions['access']>) => T,
@@ -22,19 +24,57 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       if (!!input.sessionId === !!input.boardId)
         throw new OperationError('Specify a boardId or a handoff sessionId.', 400);
       const id = input.sessionId ?? store.direct(input.boardId!, connection, !emptyPoll);
-      if (!id) return text([]);
+      if (!id) return null;
+      // A direct read may include links to other granted boards. Recheck those grants at delivery too.
+      const stamp = input.boardId && !client.owner && store.grantStamp(client.subject);
       const check = () => {
         const ctx = store.access(id, connection);
         if ((need === 'edit' && ctx.effective !== 'edit') || (need === 'comment' && ctx.effective === 'read'))
           throw new OperationError(`${need} permission required.`, 403);
         return ctx;
       };
-      deliveryChecks.push(check);
+      deliveryChecks.push(() => {
+        check();
+        if (stamp && stamp !== store.grantStamp(client.subject))
+          throw new OperationError('Board access changed. Retry.', 409);
+      });
       const result = fn(check());
       store.contact(id);
-      return text(result);
+      return { result, id };
     });
   }
+  function task<T>(
+    input: { boardId?: string; sessionId?: string },
+    need: 'read' | 'edit' | 'comment',
+    fn: (ctx: ReturnType<BoardSessions['access']>) => T,
+    emptyPoll = false,
+  ) {
+    return text(admit(input, need, fn, emptyPoll)?.result ?? []);
+  }
+  registerBoardOperations(
+    server,
+    req,
+    { name: connection, sponsor: client.subject },
+    client.owner,
+    client.level,
+    null,
+    async (boardId, need, run, activity, sessionId) => {
+      const admitted = admit({ boardId, sessionId }, need, ({ s, view }) =>
+        canvasState.withBoardWriter(
+          s.subject,
+          connection,
+          () => canvasState.withBoard(s.board, () => run(view, s.board)),
+          view.mayEdit,
+          view.editFloor,
+        ),
+      );
+      if (!admitted) throw new OperationError('Board unavailable.', 403);
+      const result = await admitted.result;
+      if (activity) store.activity(store.access(admitted.id, connection).s, activity.kind, activity.node);
+      return result;
+    },
+    true,
+  );
   server.registerTool(
     'canvas_list_boards',
     { description: 'List boards you can access directly with this connection.', inputSchema: z.strictObject({}) },
@@ -85,19 +125,6 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       }),
   );
   server.registerTool(
-    'canvas_edit_board',
-    {
-      description: 'Change a card on the addressed board using its revision and a unique requestId.',
-      inputSchema: z.strictObject({ ...target, edit: editInput }),
-    },
-    ({ edit, ...scope }) =>
-      task(scope, 'edit', ({ s, view }) => {
-        const result = view.edit(edit, s.id);
-        store.activity(s, edit.action === 'delete' ? 'delete' : 'edit', edit.id);
-        return result;
-      }),
-  );
-  server.registerTool(
     'canvas_comment',
     {
       description: 'Comment on the addressed board. Visible to people with board access.',
@@ -124,16 +151,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         input.action === 'claim',
       ),
   );
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-  try {
-    await server.connect(transport);
-    const response = await transport.handleRequest(req);
+  return serveMcp(server, req, () => {
     for (const check of deliveryChecks) check();
-    return response;
-  } finally {
-    await server.close();
-  }
+  });
 }

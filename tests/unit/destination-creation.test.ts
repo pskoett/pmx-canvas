@@ -153,7 +153,7 @@ test('batch retries retain named refs and prefix commits without duplicating sta
   expect(retry.results.map((result) => result.id)).toEqual(first.results.map((result) => result.id));
   const nodes = canvasState.readBoard(b)!.layout.nodes;
   expect(nodes).toHaveLength(2);
-  expect(nodes[1]!.data.content).toBe(first.results[0]!.id);
+  expect(nodes.find((node) => node.id === first.results[1]!.id)?.data.content).toBe(first.results[0]!.id);
   expect(canvasState.activeBoardId).toBe(a);
 });
 

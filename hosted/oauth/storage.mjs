@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 // Provider payloads can contain bearer identifiers and client state. Keep lookup keys
 // keyed and payloads sealed, including the provider's own persistent signing key.
-export function storage(file, secret, policy = null) {
+export function storage(file, secret, policy) {
   const db = new DatabaseSync(file);
   db.exec(`CREATE TABLE IF NOT EXISTS records(model TEXT, id TEXT, uid TEXT, grantId TEXT,
     payload BLOB, expires INTEGER, consumed INTEGER, PRIMARY KEY(model,id));
@@ -47,7 +47,7 @@ export function storage(file, secret, policy = null) {
           .get(this.model, hash(id)),
       );
       const family = this.model === 'Grant' ? id : payload?.grantId;
-      return policy && family && !policy.liveGrant(family) ? undefined : payload;
+      return family && !policy.liveGrant(family) ? undefined : payload;
     }
     findByUid(uid) {
       return this.read(
@@ -56,7 +56,7 @@ export function storage(file, secret, policy = null) {
     }
     destroy(id) {
       db.prepare('DELETE FROM records WHERE model=? AND id=?').run(this.model, hash(id));
-      if (this.model === 'Grant') policy?.revoke(id);
+      if (this.model === 'Grant') policy.revoke(id);
     }
     consume(id) {
       if (
@@ -67,7 +67,7 @@ export function storage(file, secret, policy = null) {
         throw new Error('Already consumed');
     }
     revokeByGrantId(id) {
-      policy?.revoke(id);
+      policy.revoke(id);
       db.prepare('DELETE FROM records WHERE grantId=?').run(hash(id));
     }
   };

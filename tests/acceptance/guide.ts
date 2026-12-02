@@ -1263,6 +1263,7 @@ export const GUIDE: GuideRow[] = [
       'hosted/agent-launch.ts',
       'hosted/board-sessions.ts',
       'hosted/oauth-gateway.ts',
+      'hosted/oauth/*',
       'hosted/session-mcp.ts',
       'hosted/session-ui.tsx',
       'hosted/server.ts',
@@ -1271,7 +1272,7 @@ export const GUIDE: GuideRow[] = [
       'src/client/canvas/CommandBar.tsx',
     ],
     e2e: [],
-    unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth-pilot/runtime.test.ts'],
+    unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',
       'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',

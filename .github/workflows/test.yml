@@ -60,6 +60,9 @@ jobs:
       - name: Typecheck (src + tests)
         run: bun run typecheck
 
+      - name: Box OAuth integration
+        run: bun install --cwd hosted/oauth --frozen-lockfile && bun test hosted/oauth/runtime.test.ts
+
       - name: Unit tests with coverage
         run: bun run test:coverage
 

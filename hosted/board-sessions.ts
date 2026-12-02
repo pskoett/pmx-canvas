@@ -81,7 +81,7 @@ export function boardSessions(
       deny();
     if (join && s.state === 'waiting') db.query("UPDATE board_sessions SET state='connected' WHERE id=?").run(s.id);
     const effective = role(s.subject, s.board)!;
-    return { s, effective, view: sharedBoard(s.subject, owner, grants, s.board, true) };
+    return { s, effective, view: sharedBoard(s.subject, owner, grants, s.board, s.body !== '') };
   }
   function contact(id: string) {
     db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), id);
@@ -140,6 +140,23 @@ export function boardSessions(
     };
   }
   return {
+    client(connection: string) {
+      const { subject } = connected(connection);
+      const level = subject === owner ? 'edit' : grants.discoveryLevel(subject);
+      if (!level) return deny();
+      return { subject, owner: subject === owner, level };
+    },
+    grantStamp(subject: string) {
+      return JSON.stringify(
+        canvasState
+          .listBoards()
+          .flatMap(({ id }) => {
+            const permission = role(subject, id);
+            return permission ? [[id, permission, epoch(subject, id)]] : [];
+          })
+          .sort(([a], [b]) => a!.localeCompare(b!)),
+      );
+    },
     boards(connection: string) {
       const c = connected(connection);
       return canvasState.listBoards().flatMap(({ id, name }) => {

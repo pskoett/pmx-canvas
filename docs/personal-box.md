@@ -1,12 +1,14 @@
-# Personal Box pilot
+# Personal Box
 
-One owner, one Bun process and one SQLite workspace. This edition starts empty. It never mounts your checkout or syncs a local board. The local CLI, SDK, stdio MCP, file watchers and static export do not use this deployment.
+One owner and one SQLite workspace. Bun serves the board; a private Node service issues OAuth credentials. The Box starts empty and never mounts your checkout or syncs a local board. The local CLI, SDK, stdio MCP, file watchers and static export do not use either service.
 
 **Agent access on the OAuth Box.** Each person authorizes their own MCP client. In **Share → Manage connections**, copy the server URL for the client. Under **Settings → Access → People**, the owner can change **Allow agents** for anyone, including **You (Owner)**. This policy applies across that person’s boards. Under **Connections**, disconnect one OAuth consent without changing anyone’s board roles or other connections. Owners see everyone’s clients; collaborators see only their own. Use `/access` to reach your settings without a board link. Share never creates an agent credential or starts a task.
 
-### Connect from a shared board link (OAuth runtime, not deployed)
+**Cutover from writer tokens.** Deploy the gateway and issuer together. `/health` must return 200 before accepting traffic. `/mcp` accepts only OAuth access tokens for this origin; there is no fallback to legacy credentials, pairing or one-time claims. Each person must authorize Amp on this origin. Pilot consent on a different hostname does not carry over. Verify `/agent/token` and `/agent/claim` return 404 and an old writer token returns 401. Before rolling back to any version that accepts writer tokens, stop traffic and retire the legacy writer store so rollback cannot reactivate credentials. Never roll back authorization databases from a board backup.
 
-Open the shared link and sign in with the account that received access. Choose **Connect your agent** in the top bar. Choose **Connect in Amp** and send the setup prompt, or choose **Claude Code**, copy the setup command, and authenticate from `/mcp`. Return to the board after consent. If agents are disabled, request agent access there without changing your board role. No sender credentials or separate setup link are needed.
+### Connect from a shared board link
+
+Open the shared link and sign in with the account that received access. Choose **Connect your agent**, then **Connect in Amp** and send the setup prompt from your own Amp account. Return to the board after consent. If agents are disabled, request agent access there without changing your board role. No sender credentials or separate setup link are needed.
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
@@ -38,26 +40,11 @@ For the OAuth Box, check invitations and client consent in separate owner and co
 
 Also invite a viewer without agents. Confirm they cannot connect until approved. Deny a request, then approve a second request with a lower role than requested. Disable agents under People and check the existing token returns 401, even after agent access is re-enabled. Check the human can still use the board.
 
-### Plain self-hosted runtime without the OAuth issuer
+The board link is not a credential. Add the Box’s `/mcp` URL as a personal Streamable HTTP server in Amp and complete consent in your browser. Amp manages the credentials. Do not copy tokens into prompts. A browser login alone does not authorize MCP.
 
-Manual credentials are managed outside the workbench. On the owner's trusted terminal, issue a separate credential for each agent. Capture stdout directly in a protected file or secret manager; never paste it in a thread or commit it.
+`canvas_list_boards` lists accessible boards and current roles. Pass `boardId` to `canvas_get_layout` and `canvas_comment`, or `expectedBoardId` to `canvas_edit_board`. Use a private `sessionId` instead for a task-bound call. Read resources at `canvas://boards/{boardId}/pinned-context`, `canvas://boards/{boardId}/history`, or, with edit permission, `canvas://boards/{boardId}/snapshots`. There is no default board. Calls do not change the board open in a browser.
 
-```sh
-umask 077
-amp boxes exec <namespace>/<box> --deployment <deployment> --as-app -- ./box-runtime/bun box-runtime/writers.ts issue <writer-name> <sponsor-id> > writer.token
-```
-
-Configure the agent for **Streamable HTTP** at `<deployment origin>/mcp`, sending `Authorization: Bearer <token>` on every request. Call `canvas_list_boards` to get the IDs, names and effective permissions of the sponsor's accessible boards. The owner and whole-canvas grant holders see every board. Other sponsors see only their granted boards.
-
-Pass `boardId` to read tools such as `canvas_get_layout`, and `expectedBoardId` to writes such as `canvas_comment` and `canvas_edit_board`. Read resources at `canvas://boards/{boardId}/pinned-context`, `canvas://boards/{boardId}/history`, or, with edit permission, `canvas://boards/{boardId}/snapshots`. Each call checks the sponsor's permission on its target. There is no default board and calls do not change the board open in a browser.
-
-To pin the connection to one board, keep using `<deployment origin>/mcp?board=<board-id>` with the `board` value from its browser URL. Existing calls and short resource URIs such as `canvas://pinned-context` still work there. A board ID selects a target; it is not a credential or a permission grant.
-
-Revoke with the same command using `revoke <writer-name>` instead of `issue`, without the output redirection. Revocation applies to subsequent requests immediately and leaves other writers connected. Reissue only after revoking the old name. Browser sessions cannot authenticate MCP and writer tokens cannot authenticate the workbench, event stream or byte-download URLs.
-
-## Use and check the pilot
-
-Tokens issued before sponsor binding have no verified sponsor and stop authenticating. Revoke and reissue them from the trusted Box terminal rather than treating an unbound credential as the owner.
+## Use and check the Box
 
 On a shared board, an `edit` grant lets the signed-in human and agents they sponsor edit alongside the owner. Stale edits are rejected rather than merged. A conflicting Markdown edit keeps your draft beside the committed text until you choose one; a stale drag refreshes the board instead of moving the card again.
 
@@ -75,13 +62,13 @@ Create and open a board. Drop a file (nonempty, up to 20 MiB) to attach the orig
 
 Hosted routes are explicitly enabled. Local path reads/writes, local file nodes and watches, command execution, artifact builds, WebView and the full local MCP surface are not exposed. Sponsored editors use `canvas_edit_board` for board commands; structure and geometry writes take the observed board revision. A cross-board edit needs edit access to every board it changes. Deleting a shared card does not disclose private boards that link to it.
 
-Boards and original upload bytes live in `$AMP_DEPLOYMENT_DATA_DIRECTORY/.pmx-canvas/canvas.db`; writer token hashes live in `writers.sqlite` beside `.pmx-canvas`. Disk survives restarts and redeploys, not Box deletion. Start with disposable data until recovery has been checked.
+Boards and original upload bytes live in `$AMP_DEPLOYMENT_DATA_DIRECTORY/.pmx-canvas/canvas.db`. Box grants and connections live in `grants.sqlite`, issuer credentials in `oauth.sqlite`. Disk survives restarts and redeploys, not Box deletion. Start with disposable data until recovery has been checked.
 
 Before relying on the Box, take a known file through upload, owner consent, agent read, attributed edit, browser reconnect, token revocation and a full Box stop/start. Compare downloaded bytes and saved edits. Measure actual remote round trips for a named workload (file size, board size, network, repeated samples), separately from local checks. Record what worked in real daily use before expanding the pilot.
 
 ## Share a board with a named guest
 
-From the same trusted Box terminal used for `writers.ts`, run `./box-runtime/bun box-runtime/grants.ts` with one of these arguments:
+On a trusted Box terminal, run `./box-runtime/bun box-runtime/grants.ts` with one of these arguments:
 
 | Arguments | Result |
 |---|---|
@@ -95,37 +82,15 @@ Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the 
 
 Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
 
-Everyone who can read the board sees every comment and reply. A comment grant allows posting to the owner or replying, not editing ordinary cards. The owner can open **View board comments** in the board switcher. Board and card pins are personal; a guest agent reading pinned context gets its sponsor’s brief, not the owner's. Issue a separate writer token naming that guest as sponsor. Removing the last grant covering a board removes that agent’s access to it too.
+Everyone who can read the board sees every comment and reply. A comment grant allows posting or replying, not editing ordinary cards. Board and card pins are personal; a guest’s Amp connection reads their brief, not the owner's. Removing the last grant covering a board removes that agent’s access to it too.
 
-Comments and private pins live with the board in `canvas.db`. Grants live in `grants.sqlite` beside `writers.sqlite`, not in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
+Comments and private pins live with the board in `canvas.db`. A content restore must never restore old grants; re-grant deliberately on a fresh deployment.
 
 For an in-place rollback to an older `canvas.db`, stop the service and revoke all board and canvas grants before replacing the database. After recovery, grant access again against the restored board heads. Sequence numbers alone cannot establish that two copies of a board have the same history.
 
-## Start agents on a Box
-
-Anyone with access to a board can start an Amp agent on it: **Start agent** in the workbench
-selection bar, or the **Agents** form on the shared view, which uses that person's pinned cards.
-The agent always runs on the Amp account of the person who starts it. The Box opens
-ampcode.com's composer with the task prefilled, and that person sends it from their own
-session. The Box never holds an Amp credential, and the owner's account is never used for a guest.
-
-The prompt carries a single-use code that expires after 15 minutes. The agent exchanges it once
-at `POST /agent/claim` for a writer token sponsored by the person who started it, so every MCP
-call is checked against that person's current grant: a viewer's agent can only read, and removing
-their grant stops it. Revoke the token like any other agent token. The **Agents** list on the
-board shows each agent's label, who started it, and whether it has connected. That list is kept
-in memory and clears when the Box restarts; the tokens do not. There are no owner-sponsored agents.
-
-**Steering.** Only the person who started an agent can steer it, because steering spends their Amp
-account. Owners and editors use the workbench composer, which appears once one of their agents is
-connected. Viewers and commenters use the **Steer** field beside each of their connected agents.
-Steers are addressed to one agent; the Box refuses broadcasts and steers to someone else's agent.
-The agent receives them with the `canvas_steering` MCP tool between steps and keeps waiting for up
-to 10 minutes after its task. Later steers stay queued until its next turn in Amp.
-
 ## Restore drill before storing valuable data
 
-1. Use disposable boards. Record their IDs, a known saved edit and the SHA-256 of an uploaded original. Issue a disposable writer token. Pause owner and agent writes, gracefully stop the canvas service so pending edits flush, and keep it stopped while copying. Do not copy a running `canvas.db` alone: recent commits may still be in the WAL.
+1. Use disposable boards. Record their IDs, a known saved edit and the SHA-256 of an uploaded original. Authorize a disposable Amp connection. Pause owner and agent writes, gracefully stop the canvas service so pending edits flush, and keep it stopped while copying. Do not copy a running `canvas.db` alone: recent commits may still be in the WAL.
 2. Make a consistent snapshot of `.pmx-canvas/canvas.db` with SQLite `VACUUM INTO` to a new file. This captures all boards and uploaded bytes together. Transfer the snapshot to owner-controlled, encrypted storage **off the Box** using `amp boxes cp --deployment <deployment> <namespace>/<box>:<snapshot> <local-file>`. Compare its SHA-256 at both ends. Record the deployed commit alongside it. Repeat before each schema migration and retain that pre-migration copy: rolling back code does not roll back the database.
-3. Revoke the disposable token **after** the snapshot. Restore from the off-Box file into an empty `.pmx-canvas/canvas.db` location in a separate, stopped, personal test deployment. Use the matching code version. Do not overwrite the live pilot, copy old WAL/SHM files, or restore `writers.sqlite` or deployment secrets from the snapshot. Keep the current credential store for an in-place recovery; for a fresh restore, start with an empty credential store and issue replacements.
+3. Disconnect the disposable client **after** the snapshot. Restore the off-Box file into an empty `.pmx-canvas/canvas.db` location in a separate, stopped personal test deployment. Use the matching code version. Do not overwrite the live deployment, copy old WAL/SHM files, or restore grants, issuer records or deployment secrets from the snapshot. For a fresh restore, start with empty authorization databases and authorize new connections.
 4. Start the restored service. Sign in, reopen the recorded boards, check the edit, and download and hash the original. The token revoked after backup must return 401 at `/mcp`; a newly issued token must be able to read pins. Record the commit, backup checksum and results, never tokens. A Box restart, an on-Box copy or a checksum alone does not pass this drill.

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { boardGrants } from './grants.js';
 import type { OwnerConfig } from './oidc.js';
-import { pilotPage } from './oauth-pilot/page.js';
+import { oauthPage } from './oauth/page.js';
 
 export function oauthGateway(
   directory: string,
@@ -15,10 +15,12 @@ export function oauthGateway(
   const forward = (path: string, init: RequestInit) =>
     fetch(`http://localhost${path}`, {
       ...init,
-      unix: join(directory, 'oauth-pilot.sock'),
+      unix: join(directory, 'oauth.sock'),
       redirect: 'manual',
       decompress: false,
-    });
+    }).catch(
+      () => new Response('OAuth service unavailable.', { status: 503, headers: { 'cache-control': 'no-store' } }),
+    );
   const denied = () =>
     new Response('MCP authorization required.', {
       status: 401,
@@ -29,17 +31,14 @@ export function oauthGateway(
     });
   return {
     async ready() {
-      try {
-        const res = await forward('/internal/ready', { signal: AbortSignal.timeout(1000) });
-        return res.status === 204;
-      } catch {
-        return false;
-      }
+      const res = await forward('/internal/ready', { signal: AbortSignal.timeout(1000) });
+      return res.status === 204;
     },
     async identify(req: Request) {
       const authorization = req.headers.get('authorization');
       if (!authorization) return denied();
       const res = await forward('/internal/check', { headers: { authorization } });
+      if (res.status === 503) return res;
       if (!res.ok) return denied();
       const id = await res.text();
       return grants.connection(id, provider, config.owner) ? id : denied();
@@ -76,7 +75,7 @@ export function oauthGateway(
       if (authorize || interaction || resume || confirm) {
         const who = await auth(req);
         if (who instanceof Response) {
-          const page = pilotPage(
+          const page = oauthPage(
             'Sign in to PMX Canvas',
             'Sign in in a new tab, then return here and reload to connect your client.',
             '<a class="primary" href="/auth/signin" target="_blank" rel="noreferrer">Sign in</a>',
@@ -85,10 +84,10 @@ export function oauthGateway(
         }
         const account = grants.oauthAccount(provider, who, config.owner);
         if (!account) {
-          const page = pilotPage('Agent access is off', 'Ask the Box owner to allow agents for your account.');
+          const page = oauthPage('Agent access is off', 'Ask the Box owner to allow agents for your account.');
           return new Response(page.html, { status: 403, headers: page.headers });
         }
-        headers.set('x-pilot-account', account);
+        headers.set('x-canvas-account', account);
         if (!authorize)
           headers.set(
             'cookie',

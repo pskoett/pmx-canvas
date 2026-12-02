@@ -9,6 +9,16 @@ import { editorOps, editOperation } from './editor.js';
 import type { boardGrants } from './grants.js';
 import { commentInput, sharedBoard, type SharedBoard } from './shared-board.js';
 
+type Permission = ReturnType<SharedBoard['requireBoard']>;
+type BoardCall = <T>(
+  board: string | undefined,
+  need: Permission,
+  run: (view: SharedBoard, id: string) => T,
+  activity?: { kind: 'read' | 'edit' | 'delete'; node?: string },
+  sessionId?: string,
+) => T | Promise<T>;
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
+
 /** Stateless Streamable HTTP. The authenticated writer, never tool arguments, supplies attribution. */
 export async function hostedMcp(
   req: Request,
@@ -29,7 +39,6 @@ export async function hostedMcp(
   const server = new McpServer({ name: 'pmx-canvas-box', version: '1' });
   const board = z.string().min(1);
   const target = pinned === null ? board : board.optional();
-  type Permission = ReturnType<SharedBoard['requireBoard']>;
   function onBoard<T>(id: string | undefined, need: Permission, run: (view: SharedBoard, id: string) => T) {
     const boardId = id ?? pinned;
     if (!boardId || (pinned !== null && pinned !== boardId)) throw new Error('Board unavailable.');
@@ -47,21 +56,6 @@ export async function hostedMcp(
   }
   const invoke = (name: string, input: Record<string, unknown> = {}) =>
     executeOperation(name, { ...input, agentId: writer.name }, { source: 'mcp', signal: req.signal });
-  const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-  function resource(name: string, path: string, need: Permission, get: (view: SharedBoard) => unknown) {
-    const meta = { mimeType: 'application/json' };
-    const read = async (uri: URL, id?: string) => ({
-      contents: [{ uri: uri.href, ...meta, text: JSON.stringify(await onBoard(id, need, get)) }],
-    });
-    if (pinned !== null) server.registerResource(name, `canvas://${path}`, meta, (uri) => read(uri));
-    else
-      server.registerResource(
-        name,
-        new ResourceTemplate(`canvas://boards/{boardId}/${path}`, { list: undefined }),
-        meta,
-        (uri, vars) => read(uri, board.parse(vars.boardId)),
-      );
-  }
   if (pinned === null)
     server.registerTool(
       'canvas_list_boards',
@@ -77,8 +71,6 @@ export async function hostedMcp(
           }),
         ),
     );
-  resource('Board changes', 'history', 'read', (view) => view.history());
-  resource('Pinned context', 'pinned-context', 'read', (view) => (owner ? invoke('pinned-context.get') : view.brief()));
   server.registerTool(
     'canvas_get_layout',
     {
@@ -130,6 +122,41 @@ export async function hostedMcp(
       async ({ expectedBoardId, ...input }) =>
         text(onBoard(expectedBoardId, 'comment', (view) => view.comment(input, writer.name))),
     );
+  registerBoardOperations(server, req, writer, owner, level, pinned, onBoard);
+  return serveMcp(server, req);
+}
+
+/** The same authoring, import and resource contracts for both hosting modes. */
+export function registerBoardOperations(
+  server: McpServer,
+  req: Request,
+  writer: { name: string; sponsor: string },
+  owner: boolean,
+  level: Permission,
+  pinned: string | null,
+  onBoard: BoardCall,
+  sessions = false,
+) {
+  const board = z.string().min(1);
+  const target = pinned === null ? board : board.optional();
+  const invoke = (name: string, input: Record<string, unknown> = {}) =>
+    executeOperation(name, { ...input, agentId: writer.name }, { source: 'mcp', signal: req.signal });
+  function resource(name: string, path: string, need: Permission, get: (view: SharedBoard) => unknown) {
+    const meta = { mimeType: 'application/json' };
+    const read = async (uri: URL, id?: string) => ({
+      contents: [{ uri: uri.href, ...meta, text: JSON.stringify(await onBoard(id, need, get, { kind: 'read' })) }],
+    });
+    if (pinned !== null) server.registerResource(name, `canvas://${path}`, meta, (uri) => read(uri));
+    else
+      server.registerResource(
+        name,
+        new ResourceTemplate(`canvas://boards/{boardId}/${path}`, { list: undefined }),
+        meta,
+        (uri, vars) => read(uri, board.parse(vars.boardId)),
+      );
+  }
+  resource('Board changes', 'history', 'read', (view) => view.history());
+  resource('Pinned context', 'pinned-context', 'read', (view) => (owner ? invoke('pinned-context.get') : view.brief()));
   if (owner) {
     server.registerTool(
       'canvas_add_node',
@@ -143,7 +170,11 @@ export async function hostedMcp(
         }),
       },
       async (input) =>
-        text(await onBoard(input.expectedBoardId, 'edit', () => invoke('node.add', { ...input, type: 'markdown' }))),
+        text(
+          await onBoard(input.expectedBoardId, 'edit', () => invoke('node.add', { ...input, type: 'markdown' }), {
+            kind: 'edit',
+          }),
+        ),
     );
     server.registerTool(
       'canvas_update_node',
@@ -158,7 +189,12 @@ export async function hostedMcp(
         }),
       },
       async ({ expectedBoardId, ...card }) =>
-        text(onBoard(expectedBoardId, 'edit', (view) => view.edit({ ...card, action: 'text' }, writer.name))),
+        text(
+          await onBoard(expectedBoardId, 'edit', (view) => view.edit({ ...card, action: 'text' }, writer.name), {
+            kind: 'edit',
+            node: card.id,
+          }),
+        ),
     );
   }
   if (level === 'edit') {
@@ -171,7 +207,8 @@ export async function hostedMcp(
         description:
           'Edit this board. Use the board revision from the layout for structure or geometry, or a content revision for text. Reuse the request ID only to retry the same edit.',
         inputSchema: {
-          expectedBoardId: target,
+          expectedBoardId: sessions ? board.optional() : target,
+          ...(sessions ? { sessionId: z.uuid().optional() } : {}),
           operation: z.enum(editorOps),
           requestId: z.uuid(),
           expectedBoardRevision: z.number().int().optional(),
@@ -180,10 +217,18 @@ export async function hostedMcp(
           args: z.record(z.string(), z.unknown()),
         },
       },
-      async ({ expectedBoardId, operation, args, ...preconditions }) =>
+      async ({ expectedBoardId, sessionId, operation, args, ...preconditions }) =>
         text(
-          await onBoard(expectedBoardId, 'edit', (view, id) =>
-            editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }),
+          await onBoard(
+            expectedBoardId,
+            'edit',
+            (view, id) =>
+              editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }),
+            {
+              kind: operation === 'node.remove' ? 'delete' : 'edit',
+              node: typeof args.id === 'string' ? args.id : undefined,
+            },
+            sessionId,
           ),
         ),
     );
@@ -193,7 +238,8 @@ export async function hostedMcp(
         description: 'List your sponsor’s requested imports on the selected board.',
         inputSchema: z.strictObject({ boardId: target }),
       },
-      async ({ boardId }) => text(onBoard(boardId, 'edit', () => canvasState.sponsoredImportRequests())),
+      async ({ boardId }) =>
+        text(await onBoard(boardId, 'edit', () => canvasState.sponsoredImportRequests(), { kind: 'read' })),
     );
     for (const action of ['submit', 'unavailable']) {
       const op = getOperation(`import.${action}`);
@@ -205,7 +251,9 @@ export async function hostedMcp(
         },
         async ({ expectedBoardId, ...input }) =>
           text(
-            await onBoard(expectedBoardId, 'edit', () => invoke(op.name, { ...input, expectedStatus: 'requested' })),
+            await onBoard(expectedBoardId, 'edit', () => invoke(op.name, { ...input, expectedStatus: 'requested' }), {
+              kind: 'edit',
+            }),
           ),
       );
     }
@@ -222,29 +270,39 @@ export async function hostedMcp(
       },
       async ({ boardId, id, offset }) =>
         text(
-          onBoard(boardId, 'edit', () => {
-            const attachment = canvasState.getNode(id)?.data.attachmentId;
-            if (!canvasState.sponsoredImportRequests().some((job) => job.attachmentId === attachment))
-              throw new Error('Ask your sponsor to request import for this file first.');
-            const bytes = typeof attachment === 'string' ? canvasState.readAttachmentBytes(attachment) : null;
-            if (!bytes || offset >= bytes.length) throw new Error('No uploaded bytes at this offset.');
-            const end = Math.min(offset + 256 * 1024, bytes.length);
-            return {
-              base64: Buffer.from(bytes.subarray(offset, end)).toString('base64'),
-              size: bytes.length,
-              nextOffset: end < bytes.length ? end : null,
-            };
-          }),
+          await onBoard(
+            boardId,
+            'edit',
+            () => {
+              const attachment = canvasState.getNode(id)?.data.attachmentId;
+              if (!canvasState.sponsoredImportRequests().some((job) => job.attachmentId === attachment))
+                throw new Error('Ask your sponsor to request import for this file first.');
+              const bytes = typeof attachment === 'string' ? canvasState.readAttachmentBytes(attachment) : null;
+              if (!bytes || offset >= bytes.length) throw new Error('No uploaded bytes at this offset.');
+              const end = Math.min(offset + 256 * 1024, bytes.length);
+              return {
+                base64: Buffer.from(bytes.subarray(offset, end)).toString('base64'),
+                size: bytes.length,
+                nextOffset: end < bytes.length ? end : null,
+              };
+            },
+            { kind: 'read', node: id },
+          ),
         ),
     );
   }
+}
+
+export async function serveMcp(server: McpServer, req: Request, check?: () => void) {
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
   try {
     await server.connect(transport);
-    return await transport.handleRequest(req);
+    const response = await transport.handleRequest(req);
+    check?.();
+    return response;
   } finally {
     await server.close();
   }

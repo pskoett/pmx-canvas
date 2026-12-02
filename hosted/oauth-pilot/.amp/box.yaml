@@ -1,9 +1,0 @@
-include: [.., ../../docs/design]
-build: bun install --frozen-lockfile && ln -s oauth-pilot/node_modules ../node_modules && mkdir -p runtime && cp "$(command -v bun)" runtime/bun && bun build web.ts --target=bun --outfile=runtime/web.js && bun build issuer.mjs --target=node --outfile=runtime/issuer.mjs
-source: false
-artifacts: [runtime]
-services:
-  web:
-    command: ./runtime/bun runtime/web.js
-  issuer:
-    command: node runtime/issuer.mjs

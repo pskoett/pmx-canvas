@@ -5,6 +5,7 @@ RUN bun install --frozen-lockfile
 COPY tsconfig.json ./
 COPY src ./src
 COPY hosted ./hosted
+COPY docs/design/PluginLogo.svg ./docs/design/PluginLogo.svg
 RUN bun run build:hosted
 
 FROM oven/bun:1.4.4

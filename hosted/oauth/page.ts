@@ -2,7 +2,7 @@ import logo from '../../docs/design/PluginLogo.svg' with { type: 'text' };
 import accessCss from '../access.css.txt' with { type: 'text' };
 
 // Use the workbench Access panel in both runtimes, without loading the canvas SPA.
-export function pilotPage(title: string, message: string, action = '', callbackOrigin = '') {
+export function oauthPage(title: string, message: string, action = '', callbackOrigin = '') {
   const text = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const headers = {
     'content-type': 'text/html; charset=utf-8',

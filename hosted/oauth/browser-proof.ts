@@ -10,7 +10,6 @@ export async function browserProof(o: {
   origin: string;
   secret: string;
   board: string;
-  connectionId: string;
   out: string;
   owner: string;
   card: string;
@@ -82,13 +81,11 @@ export async function browserProof(o: {
     await viewer.screenshot({ path: join(o.out, 'shared-link-mobile.png'), animations: 'disabled' });
     await viewer.getByText('Set up manually').tap();
     await expect(viewer.getByLabel('Personal MCP server')).toHaveText(`${o.origin}/mcp`);
-    await viewer.getByLabel('Client', { exact: true }).selectOption('Claude Code');
-    await expect(viewer.getByRole('button', { name: 'Copy setup command' })).toBeVisible();
-    await viewer.screenshot({ path: join(o.out, 'claude-setup-mobile.png'), animations: 'disabled' });
+    await expect(viewer.getByRole('button', { name: 'Copy server URL' })).toBeVisible();
     const robin = await o.connectViewer();
     await expect(viewer.getByText('Your connected client can open this board', { exact: false })).toBeVisible();
     await viewer.getByRole('button', { name: 'Connect another client' }).tap();
-    await expect(viewer.getByRole('button', { name: 'Copy setup command' })).toBeVisible();
+    await expect(viewer.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
     await viewer.getByRole('button', { name: 'Use existing connection' }).tap();
     await viewer.getByLabel('Close sessions').tap();
     expect((await robin.call('canvas_get_layout', { boardId: o.board, id: o.card })).data).toMatchObject({
@@ -117,12 +114,9 @@ export async function browserProof(o: {
     await viewer.getByLabel('Close sessions').tap();
     await editor.mouse.move(560, 40, { steps: 15 });
     await editor.locator('.task-chip').click();
-    await expect(editor.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
-    await editor.screenshot({ path: join(o.out, 'session-first-use.png'), animations: 'disabled' });
-    await editor.getByLabel('Client', { exact: true }).selectOption('Claude Code');
-    await editor.getByLabel('Task', { exact: true }).fill('Review the field notes.');
     await expect(editor.getByRole('button', { name: 'Create session' })).toBeDisabled();
-    await editor.getByLabel('Personal connection', { exact: true }).selectOption(o.connectionId);
+    await editor.getByLabel('Task', { exact: true }).fill('Review the field notes.');
+    await expect(editor.getByRole('button', { name: 'Create session' })).toBeEnabled();
     await editor.screenshot({ path: join(o.out, 'session-compose.png') });
     const started = editor.waitForResponse(
       (r) => r.url().endsWith('/agent/sessions') && r.request().method() === 'POST',
@@ -134,18 +128,18 @@ export async function browserProof(o: {
     const card = (await o.call('canvas_get_layout', { sessionId, id: o.card })).data as { contentRevision: number };
     await expect(owner.locator('[data-task-focus]')).toBeVisible();
     await expect(
-      viewer.frameLocator('#stage').locator('[data-node-id]').filter({ hasText: 'Claude Code · Reading' }),
+      viewer.frameLocator('#stage').locator('[data-node-id]').filter({ hasText: 'Amp · Reading' }),
     ).toBeVisible();
     await owner.screenshot({ path: join(o.out, 'session-reading.png') });
     expect(
       (
         await o.call('canvas_edit_board', {
           sessionId,
-          edit: {
-            action: 'text',
+          operation: 'node.update',
+          expectedContentRevision: card.contentRevision,
+          requestId: crypto.randomUUID(),
+          args: {
             id: o.card,
-            expectedContentRevision: card.contentRevision,
-            requestId: crypto.randomUUID(),
             content: 'Field notes updated after review.',
           },
         })
