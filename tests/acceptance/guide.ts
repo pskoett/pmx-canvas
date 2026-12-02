@@ -96,6 +96,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Hints are styled and legible; no hidden essential controls, horizontal overflow or title-chip collisions.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
+      'Settings and the board switcher close when a person clicks a card or empty canvas.',
       'A pointer click on Send queues addressed steering with the Session panel expanded or collapsed, including at 600 px.',
       'Human-facing counts, hints and actions call canvas objects cards, while API node names stay unchanged.',
       'Blue pins, violet read marks and amber review warnings are visible in every theme.',
@@ -122,6 +123,7 @@ export const GUIDE: GuideRow[] = [
       'narrow screens keep the rail chrome fully usable',
       'steering Send delivers by pointer',
       'rail popovers anchor beside their trigger',
+      'Settings and the board switcher dismiss on the canvas and on cards',
       'populated multi-agent bars keep view controls reachable',
       'desktop theme picker lists every registered theme',
       'command palette selects every registered theme on Home and an open board',
@@ -1205,6 +1207,7 @@ export const GUIDE: GuideRow[] = [
       'Amp login keeps its existing configuration. Discovered OIDC providers require a verified ID token. Owner, guest and writer access cannot transfer across issuers or follow an email claim.',
       'Named subjects combine per-board and whole-canvas read/comment grants without inheriting rights through links. Guest sessions cannot enter unfiltered workbench routes.',
       'Share opens over the current board, or All boards from Home. The two-click default is view-only for seven days with agents off. Settings → Access manages grants and one-time agent credentials in the workbench. Local workbenches have neither control. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
+      'Clicking the backdrop dismisses Share and Access, but preserves an active confirmation or one-time token.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
       'Stage B requires a personal Box until Stage C, one editing writer at a time until Stage D, and a verified off-Box restore before valuable data is stored.',
     ],
@@ -1221,6 +1224,7 @@ export const GUIDE: GuideRow[] = [
       'Box tabs keep their boards and cameras',
       'Box editors reconcile competing geometry and text',
       'Box owner manages grants and agent tokens',
+      'Box Share and Settings dismiss over the canvas and cards',
     ],
     unit: ['tests/unit/hosted-box.test.ts', 'tests/unit/hosted-oidc.test.ts', 'tests/unit/relation-revisions.test.ts'],
     ownerChecks: [

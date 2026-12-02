@@ -158,6 +158,10 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
   const active = tabs.includes(tab) ? tab : tabs[0];
   const agentTab = active === 'Agents' || active === 'Connect agent';
   const requests = data?.requests.filter((r) => scope === all || `board:${r.board}` === scope) ?? [];
+  const peopleCount =
+    data &&
+    new Set([data.principal, ...data.grants.filter((g) => g.scope === all || g.scope === scope).map((g) => g.subject)])
+      .size;
   const title = settings
     ? 'Settings'
     : data && !data.owner
@@ -443,6 +447,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
     <dialog
       ref={dialog}
       class="share-dialog"
+      closedby={busy || question || token ? 'closerequest' : 'any'}
       aria-label={token ? 'Copy agent token' : title}
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
@@ -612,7 +617,7 @@ function Access({ mode: initialMode, board, onClose }: { mode: Mode; board: stri
                     {['People', 'Requests', 'Agents'].map((t) =>
                       button(
                         t === 'People'
-                          ? `${new Set([data.principal, ...data.grants.filter((g) => g.scope === all || g.scope === scope).map((g) => g.subject)]).size} people`
+                          ? `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}`
                           : t === 'Requests' && requests.length
                             ? `Requests · ${requests.length}`
                             : t,

@@ -9,6 +9,43 @@ test.beforeAll(() => {
   process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 });
 const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+test('Box Share and Settings dismiss over the canvas and cards', async ({ page }) => {
+  await withBox(async ({ origin, boards }) => {
+    await page.goto(`${origin}/?board=${boards[1]}`);
+    const card = page.getByText('Reading Review', { exact: true });
+    await expect(card).toBeInViewport();
+    for (const target of [card, page.locator('.canvas-viewport')]) {
+      const bounds = (await target.boundingBox())!;
+      const x = bounds.x + 5,
+        y = bounds.y + 5;
+      for (const surface of ['Share', 'General', 'Access']) {
+        if (surface === 'Share') {
+          await btn(page, 'Share').click();
+          await page.getByText('Link options').click();
+          await page.getByLabel('Expires in').click();
+          await page.keyboard.press('End');
+          await page.keyboard.press('Enter');
+          await expect(page.getByLabel('Expires in')).toHaveValue('30');
+        } else {
+          await btn(page, 'Settings').click();
+          await page.getByRole('menuitem', { name: surface, exact: true }).click();
+        }
+        const open = surface === 'General' ? page.getByRole('menu', { name: 'Settings' }) : page.getByRole('dialog');
+        await expect(open).toBeVisible();
+        const box = (await open.boundingBox())!;
+        expect(x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height).toBe(true);
+        await page.mouse.click(x, y);
+        await expect(open).toBeHidden();
+      }
+    }
+    const trigger = (await btn(page, 'Share').boundingBox())!;
+    await btn(page, 'Share').click();
+    await expect(btn(page, '1 person')).toBeVisible();
+    await page.mouse.click(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2);
+    await expect(page.getByRole('dialog')).toBeHidden();
+  });
+});
+
 test('Box owner manages grants and agent tokens: Share on boards and Home in every theme', async ({ page }) => {
   await page.goto('/workbench');
   await expect(btn(page, 'Share')).toHaveCount(0);
@@ -35,6 +72,7 @@ test('Box owner manages grants and agent tokens: Share on boards and Home in eve
       const dialog = page.getByRole('dialog', { name: 'Share board' });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(dialog).toContainText('Research');
+      await expect(btn(page, '4 people')).toBeVisible();
       await expect(btn(page, 'Can view')).toHaveAttribute('aria-pressed', 'true');
       await expect(dialog).toContainText('7 days · No agents');
       await expect(btn(page, 'Copy invite link')).toBeInViewport();
@@ -60,6 +98,8 @@ test('Box owner manages grants and agent tokens: Share on boards and Home in eve
     await page.getByLabel('Agent name').fill('review-agent');
     await btn(page, 'Create token').click();
     const secret = await page.getByLabel('Agent token', { exact: true }).inputValue();
+    await page.mouse.click(8, 60);
+    await expect(page.getByLabel('Agent token', { exact: true })).toBeVisible();
     expect(secret.length).toBe(43);
     const agent = new Client({ name: 'manual-agent', version: '1' });
     try {
@@ -137,6 +177,8 @@ test('Box owner manages grants and agent tokens: overlapping roles and stale for
       await expect(dialog.getByRole('status')).toContainText('Role saved');
       await row.getByRole('button', { name: 'Remove' }).click();
       await expect(page.getByRole('dialog')).toContainText('They keep their All boards role');
+      await page.mouse.click(8, 60);
+      await expect(btn(page, 'Confirm')).toBeVisible();
       await btn(page, 'Confirm').click();
       await expect(row.getByLabel('Role for Alex')).toHaveCount(0);
       await expect(row).toContainText('Via All boards: Can view');
@@ -144,6 +186,10 @@ test('Box owner manages grants and agent tokens: overlapping roles and stale for
       await expect(stale.getByRole('dialog').getByRole('status')).toContainText('Access changed');
       await stale.close();
       await guest.goto(`${origin}/access?board=${boards[0]}`);
+      await guest.getByLabel('Board role').selectOption('comment');
+      await guest.mouse.click(8, 60);
+      await expect(guest.getByRole('dialog')).toBeHidden();
+      await btn(guest, 'Share').click();
       await guest.getByLabel('Board role').selectOption('comment');
       await btn(guest, 'Send request').click();
       await expect(guest.getByText('pending', { exact: true })).toBeVisible();

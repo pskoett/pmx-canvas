@@ -56,6 +56,38 @@ async function note(
   return ((await response.json()) as { id: string }).id;
 }
 
+test('Settings and the board switcher dismiss on the canvas and on cards', async ({ page, request }) => {
+  await note(request, 'Menu dismissal', 550);
+  await page.goto('/workbench');
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  for (const trigger of [settings, page.getByRole('button', { name: /^Board:/ })]) {
+    for (const [target, x] of [
+      [page.getByText('Menu dismissal body'), 5],
+      [page.locator('.canvas-viewport'), 900],
+    ] as const) {
+      await trigger.click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await target.click({ position: { x, y: 5 } });
+      await expect(page.getByRole('menu')).toBeHidden();
+    }
+  }
+  await settings.click();
+  await page.getByRole('menuitem', { name: /Theme/ }).click();
+  await expect(page.getByRole('menu', { name: 'Theme' })).toBeVisible();
+  await settings.click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  const card = page.getByText('Menu dismissal body');
+  await settings.click();
+  await page.getByRole('menuitem', { name: /Snapshots/ }).click();
+  await expect(page.getByRole('dialog', { name: 'History' })).toBeVisible();
+  await card.click();
+  await expect(page.getByRole('dialog', { name: 'History' })).toBeHidden();
+  await page.getByTestId('context-chip').click();
+  await expect(page.getByRole('dialog', { name: /agent's context/ })).toBeVisible();
+  await card.click();
+  await expect(page.getByRole('dialog', { name: /agent's context/ })).toBeHidden();
+});
+
 test('command palette selects every registered theme on Home and an open board', async ({ page, request }) => {
   for (const onHome of [true, false]) {
     if (!onHome) await note(request, 'Theme reference');
@@ -421,6 +453,9 @@ test('group move refuses an active binding and a late move reply never overrides
   ).id;
   await page.goto('/workbench');
   const menu = () => page.locator(`[data-node-id="${group}"]`).getByRole('button', { name: 'Group menu' });
+  await menu().click();
+  await page.locator('.canvas-viewport').click({ position: { x: 900, y: 5 } });
+  await expect(menu()).toHaveAttribute('aria-expanded', 'false');
   await menu().click();
   await page.getByRole('menuitem', { name: 'Move to new board' }).click();
   const dialog = page.getByRole('dialog', { name: 'Move to new board' });

@@ -496,6 +496,15 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
       )
     : [];
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const groupActions = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!groupMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !groupActions.current?.contains(event.target)) setGroupMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [groupMenuOpen]);
   const dropTarget = dragDropTarget.value;
   const isDropTarget = isGroup && dropTarget?.groupId === node.id && dropTarget.mode === 'add';
   const isDropSource = isGroup && dropTarget?.groupId === node.id && dropTarget.mode === 'remove';
@@ -628,7 +637,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                 </span>
               </span>
               <span class="group-edge-spacer" />
-              <span class="group-actions" role="toolbar" aria-label={`${title} actions`}>
+              <span class="group-actions" ref={groupActions} role="toolbar" aria-label={`${title} actions`}>
                 <BarHint label="Auto-arrange children" align="end">
                   <button
                     type="button"

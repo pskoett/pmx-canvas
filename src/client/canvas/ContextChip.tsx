@@ -70,10 +70,10 @@ export function ContextChip() {
       if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerdown', onDown, true);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerdown', onDown, true);
     };
   }, [open]);
 

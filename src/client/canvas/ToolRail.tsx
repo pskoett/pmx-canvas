@@ -278,7 +278,7 @@ export function ToolRail({
   // The Settings menu (docs/design/Chrome.dc.html §7) and the view it shows.
   const [openMenu, setOpenMenu] = useState<null | 'settings' | 'theme'>(null);
   const [menuAnchor, setMenuAnchor] = useState<{ bottom: number; right: number } | null>(null);
-  const railRef = useRef<HTMLDivElement>(null);
+  const settingsAnchor = useRef<HTMLSpanElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const onHome = activeBoardId.value === null || browsingMemory.value;
 
@@ -326,7 +326,7 @@ export function ToolRail({
   useLayoutEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (railRef.current && e.target instanceof Node && !railRef.current.contains(e.target)) setOpenMenu(null);
+      if (e.target instanceof Node && !settingsAnchor.current?.contains(e.target)) setOpenMenu(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -336,11 +336,11 @@ export function ToolRail({
         snapshotBtnRef.current?.focus({ preventScroll: true });
       }
     };
-    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
     // Own Escape even when a saving toggle has temporarily moved focus to body.
     document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [openMenu]);
@@ -365,7 +365,7 @@ export function ToolRail({
 
   return (
     <>
-      <div class="tool-rail" ref={railRef} role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+      <div class="tool-rail" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
         <RailButton
           label="Home"
           ariaLabel="PMX Canvas — Home"
@@ -507,7 +507,7 @@ export function ToolRail({
           </RailButton>
         )}
         <div class="rail-spacer" />
-        <span class="toolbar-menu-anchor">
+        <span class="toolbar-menu-anchor" ref={settingsAnchor}>
           <RailButton
             label="Settings"
             detail="Appearance, board tools, beta features, and feedback"
