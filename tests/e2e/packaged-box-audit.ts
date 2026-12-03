@@ -1,0 +1,514 @@
+// Run via scripts/audit-box.sh. Only the upstream human identity provider is a fixture.
+import { chromium, devices, expect, type Page } from '@playwright/test';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { Database } from 'bun:sqlite';
+
+const [work, output] = process.argv.slice(2) as [string, string];
+const out = resolve(output);
+mkdirSync(out, { recursive: true });
+const tls = { cert: Bun.file(`${work}/cert`), key: Bun.file(`${work}/key`) };
+const { publicKey, privateKey } = await generateKeyPair('RS256');
+const key = { ...(await exportJWK(publicKey)), kid: 'fixture', alg: 'RS256' };
+const codes = new Map<string, { nonce: string; sub: string }>();
+const idp = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  tls,
+  async fetch(req) {
+    const u = new URL(req.url),
+      origin = u.origin;
+    if (u.pathname === '/.well-known/openid-configuration')
+      return Response.json({
+        issuer: origin,
+        authorization_endpoint: `${origin}/authorize`,
+        token_endpoint: `${origin}/token`,
+        jwks_uri: `${origin}/keys`,
+      });
+    if (u.pathname === '/keys') return Response.json({ keys: [key] });
+    if (u.pathname === '/authorize') {
+      const code = crypto.randomUUID(),
+        sub = new Bun.CookieMap(req.headers.get('cookie') ?? '').get('fixture-subject');
+      if (!sub) return new Response('Choose a fixture identity', { status: 403 });
+      codes.set(code, { sub, nonce: u.searchParams.get('nonce')! });
+      const callback = new URL('/auth/callback', front.url);
+      callback.search = new URLSearchParams({ code, state: u.searchParams.get('state')! }).toString();
+      return Response.redirect(callback);
+    }
+    if (u.pathname === '/token') {
+      const code = String((await req.formData()).get('code')),
+        tx = codes.get(code);
+      codes.delete(code);
+      if (!tx) return new Response(null, { status: 403 });
+      return Response.json({
+        access_token: 'identity-fixture',
+        token_type: 'Bearer',
+        id_token: await new SignJWT({ nonce: tx.nonce })
+          .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
+          .setIssuer(origin)
+          .setSubject(tx.sub)
+          .setAudience('audit')
+          .setIssuedAt()
+          .setExpirationTime('5m')
+          .sign(privateKey),
+      });
+    }
+    return new Response(null, { status: 404 });
+  },
+});
+const reservation = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
+const base = `http://127.0.0.1:${reservation.port}`;
+const front = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  tls,
+  idleTimeout: 0,
+  fetch(req) {
+    const u = new URL(req.url);
+    return fetch(base + u.pathname + u.search, {
+      method: req.method,
+      headers: req.headers,
+      body: req.body,
+      redirect: 'manual',
+      decompress: false,
+      signal: req.signal,
+    });
+  },
+});
+const origin = front.url.origin,
+  subject = `oidc:${idp.url.origin}#`;
+const env = {
+  PATH: process.env.PATH,
+  PORT: String(reservation.port),
+  HOME: work,
+  NODE_EXTRA_CA_CERTS: `${work}/cert`,
+  SSL_CERT_FILE: `${work}/cert`,
+  AMP_DEPLOYMENT_DATA_DIRECTORY: `${work}/data`,
+  AMP_DEPLOYMENT_URL: origin,
+  PMX_OIDC_ISSUER: idp.url.origin,
+  PMX_OIDC_CLIENT_ID: 'audit',
+  PMX_OIDC_CLIENT_SECRET: 'fixture',
+  PMX_OWNER_ID: `${subject}Owner`,
+  APP_SESSION_SECRET: randomBytes(32).toString('hex'),
+};
+reservation.stop();
+const spawn = (bin: string, entry: string) =>
+  Bun.spawn([`${work}/pkg/box-runtime/${bin}`, `box-runtime/server/${entry}`], {
+    cwd: `${work}/pkg`,
+    env,
+    stdout: 'ignore',
+    stderr: 'inherit',
+  });
+const web = spawn('bun', 'index.js'),
+  issuer = spawn('node', 'issuer.mjs');
+const browser = await chromium.launch({ headless: false, executablePath: process.env.CHROME_BIN });
+const redirect = 'http://127.0.0.1:8976/oauth/callback';
+const callback = Bun.serve({ hostname: '127.0.0.1', port: 8976, fetch: () => new Response('Client connected.') });
+const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+async function open(who: string, phone = false) {
+  const ctx = await browser.newContext({
+    ...(phone ? devices['iPhone 13'] : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }),
+    ignoreHTTPSErrors: true,
+  });
+  await ctx.addCookies([{ url: idp.url.origin, name: 'fixture-subject', value: who }]);
+  await ctx.route(/^https?:/, (route) =>
+    [origin, idp.url.origin, new URL(redirect).origin].includes(new URL(route.request().url()).origin)
+      ? route.continue()
+      : route.abort(),
+  );
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(7000);
+  return p;
+}
+async function connect(p: Page) {
+  const verifier = randomBytes(32).toString('base64url'),
+    resource = `${origin}/mcp`;
+  const tab = await p.context().newPage();
+  await tab.goto(
+    origin +
+      '/oauth/authorize?' +
+      new URLSearchParams({
+        client_id: 'amp-cli',
+        redirect_uri: redirect,
+        resource,
+        scope: 'canvas:session',
+        response_type: 'code',
+        state: 'audit',
+        code_challenge_method: 'S256',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      }),
+  );
+  for (let i = 0; i < 3 && !tab.url().startsWith(`${redirect}?`); i++) {
+    const btn = tab.getByRole('button', { name: /^Continue$|^Connect client$/ });
+    const previous = tab.url();
+    await Promise.all([tab.waitForURL((u) => u.href !== previous, { waitUntil: 'domcontentloaded' }), btn.click()]);
+  }
+  const code = new URL(tab.url()).searchParams.get('code') ?? '';
+  expect(code.length).toBeGreaterThan(0);
+  await tab.close();
+  const res = await p.request.post(`${origin}/oauth/token`, {
+    form: {
+      client_id: 'amp-cli',
+      redirect_uri: redirect,
+      resource,
+      grant_type: 'authorization_code',
+      code,
+      code_verifier: verifier,
+    },
+  });
+  expect(res.status()).toBe(200);
+  const token = (await res.json()).access_token;
+  return async (name: string, args: object = {}) => {
+    const res = await p.request.post(`${origin}/mcp`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+    });
+    const msg = await res.json().catch(() => null);
+    return {
+      status: res.status(),
+      error: msg?.error?.message ?? (msg?.result?.isError ? msg.result.content[0]?.text : undefined),
+      data: msg?.result?.content?.[0] && !msg.result.isError ? JSON.parse(msg.result.content[0].text) : null,
+    };
+  };
+}
+async function access(p: Page) {
+  await button(p, 'Settings').click();
+  await p.getByRole('menuitem', { name: 'Access', exact: true }).click();
+  await expect(p.getByText('People & roles')).toBeVisible();
+}
+async function action(p: Page, name: 'Export' | 'Comments') {
+  if (await button(p, name).isVisible()) return button(p, name).click();
+  await p.getByRole('button', { name: /^More: export/ }).click();
+  await p.getByRole('menuitem', { name: name === 'Export' ? 'Export board' : name, exact: true }).click();
+}
+async function capture(p: Page, name: string) {
+  await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 80, scale: 'css' });
+}
+try {
+  await expect
+    .poll(async () =>
+      fetch(`${base}/health`)
+        .then((r) => r.status)
+        .catch(() => 0),
+    )
+    .toBe(200);
+  const owner = await open('Owner'),
+    guest = await open('Guest', true);
+  const signin = await owner.goto(`${origin}/auth/signin`);
+  if (!signin?.ok()) throw Error(`Fixture sign-in: ${signin?.status()} ${await owner.locator('body').innerText()}`);
+  const post = async (p: Page, path: string, data: object, extra = {}) => {
+    const res = await p.request.post(origin + path, {
+      headers: { origin, 'x-pmx-workbench': '1', 'idempotency-key': crypto.randomUUID(), ...extra },
+      data,
+    });
+    if (!res.ok()) throw Error(`${path}: ${res.status()} ${await res.text()}`);
+    return res;
+  };
+  const created = await post(owner, '/api/canvas/boards', { name: 'Field study' });
+  expect(created.ok(), await created.text()).toBe(true);
+  const board = (await created.json()).board.id,
+    url = `${origin}/?board=${board}`;
+  for (const [i, title] of ['Field notes', 'Untouched control'].entries())
+    expect(
+      (
+        await post(
+          owner,
+          '/api/canvas/node',
+          {
+            type: 'markdown',
+            title,
+            content: `Observation ${i + 1}`,
+            x: 100 + i * 550,
+            y: 90,
+            width: 280,
+            height: 170,
+          },
+          { 'x-pmx-board': board },
+        )
+      ).ok(),
+    ).toBe(true);
+  await owner.goto(url);
+  const node = owner.locator('.canvas-node').filter({ hasText: 'Field notes' });
+  await expect(node).toBeVisible();
+  const id = await node.getAttribute('data-node-id');
+  const script = await owner.request.get(`${origin}/canvas/index.js`);
+  expect(
+    Buffer.compare(await script.body(), Buffer.from(await Bun.file(`${work}/pkg/dist/canvas/index.js`).arrayBuffer())),
+  ).toBe(0);
+  console.log(`Packaged web/issuer healthy; verified served bundle; Chromium ${browser.version()}`);
+  for (const width of [1440, 2560, 390]) {
+    await owner.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    for (const surface of ['Share', 'Access'])
+      for (const close of ['backdrop', 'Escape']) {
+        if (surface === 'Share') await button(owner, 'Share').click();
+        else await access(owner);
+        const dlg = owner.getByRole('dialog');
+        await expect(dlg).toBeVisible();
+        if (surface === 'Share') await expect(button(owner, 'Copy invite link')).toBeVisible();
+        if (width === 390 && close === 'Escape') await capture(owner, `phone-${surface}`);
+        expect(await dlg.evaluate((e) => e.clientWidth >= e.scrollWidth)).toBe(true);
+        if (close === 'Escape') await owner.keyboard.press('Escape');
+        else await owner.mouse.click(2, 60);
+        await expect(dlg).toBeHidden();
+      }
+  }
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  await capture(owner, 'owner-toolbar');
+  const checkExport = async (p: Page) => {
+    const pending = p.waitForEvent('download');
+    await action(p, 'Export');
+    const dl = await pending;
+    expect(dl.suggestedFilename()).toMatch(/\.html$/);
+    const file = `${work}/export.html`;
+    await dl.saveAs(file);
+    const offline = await browser.newContext({ offline: true });
+    try {
+      const tab = await offline.newPage();
+      await tab.goto(pathToFileURL(file).href);
+      for (const title of ['Field notes', 'Untouched control', 'Observation 1', 'Observation 2'])
+        await expect(tab.getByText(title, { exact: true }).first()).toBeVisible();
+      if (p === owner) await capture(tab, 'export');
+    } finally {
+      await offline.close();
+    }
+  };
+  await checkExport(owner);
+  await button(owner, 'Share').click();
+  await expect(button(owner, 'Can view')).toHaveAttribute('aria-pressed', 'true');
+  await expect(owner.getByRole('dialog')).toContainText('No agents');
+  await button(owner, 'Copy invite link').click();
+  await guest.goto(await owner.getByLabel('Invite link', { exact: true }).inputValue());
+  await button(owner, 'Close access').click();
+  await button(guest, 'Close access').click();
+  expect(new URL(guest.url()).pathname).toBe('/');
+  expect(new URL(guest.url()).searchParams.get('board')).toBe(board);
+  await expect(guest.locator('html')).toHaveAttribute('data-board-role', 'read');
+  await expect(button(guest, 'Attach files')).toHaveCount(0);
+  await checkExport(guest);
+  await action(guest, 'Comments');
+  await expect(guest.getByLabel('Board comments').getByRole('textbox')).toHaveCount(0);
+  await button(guest, 'Close comments').click();
+  await guest.locator('.task-chip').tap();
+  await button(guest, 'Request agent access').tap();
+  await expect(guest.getByText('Access request pending.')).toBeVisible();
+  await access(owner);
+  await owner.getByRole('button', { name: /Requests · 1/ }).click();
+  await expect(owner.getByLabel('Approve as')).toHaveValue('');
+  await button(owner, 'Approve').click();
+  await expect(owner.getByText('No pending requests.')).toBeVisible();
+  await button(owner, 'Close access').click();
+  await expect(guest.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
+  await expect(guest.locator('html')).toHaveAttribute('data-board-role', 'read');
+  const viewer = await connect(guest),
+    amp = await connect(owner);
+  // A brief write by the other Box process must not become a browser 500 or invalidate a client.
+  {
+    using writer = new Database(`${work}/data/grants.sqlite`);
+    writer.exec('BEGIN EXCLUSIVE');
+    const [accessResponse, list] = await Promise.all([
+      owner.request.get(`${origin}/access?format=json`),
+      viewer('canvas_list_boards'),
+      Bun.sleep(200).then(() => writer.exec('COMMIT')),
+    ]);
+    expect(accessResponse.status()).toBe(200);
+    expect(list.data).toContainEqual(expect.objectContaining({ id: board }));
+  }
+  expect((await amp('canvas_list_boards')).data).toContainEqual(expect.objectContaining({ id: board }));
+  await button(guest, 'Close sessions').click();
+  expect((await viewer('canvas_list_boards')).data.map((b: { id: string }) => b.id)).toEqual([board]);
+  expect((await viewer('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
+  expect(
+    (await viewer('canvas_comment', { boardId: board, body: 'Denied', requestId: crypto.randomUUID() })).status,
+  ).toBe(403);
+  expect(
+    (
+      await viewer('canvas_edit_board', {
+        expectedBoardId: board,
+        operation: 'node.add',
+        args: { type: 'markdown', content: 'Denied' },
+        requestId: crypto.randomUUID(),
+      })
+    ).error,
+  ).toContain('Tool canvas_edit_board not found');
+  await expect(node).toHaveAttribute('data-task-focus', 'Amp · Reading');
+  await owner.locator('.task-chip').click();
+  await expect(owner.getByText(/Started by Member/)).toBeVisible();
+  await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
+  await guest.getByLabel('Steer the agent').fill('Private guest instruction');
+  await guest.getByLabel('Steer the agent').press('Enter');
+  await expect(guest.getByText('Queued for next turn.', { exact: true })).toBeVisible();
+  const projected = await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json();
+  expect(projected.sessions[0]).toMatchObject({ mine: false, canSteer: false });
+  expect(projected.sessions[0]).not.toHaveProperty('instruction');
+  expect(projected.sessions[0]).not.toHaveProperty('steering');
+  expect(
+    (
+      await owner.request.post(`${origin}/agent/sessions/${projected.sessions[0].sessionId}/steer`, {
+        headers: { origin },
+        data: { requestId: crypto.randomUUID(), message: 'Not my agent' },
+      })
+    ).status(),
+  ).toBe(403);
+  await button(owner, 'Close sessions').click();
+  await guest.locator('.task-chip').tap();
+  await expect(guest.getByText(/Started by you/)).toBeVisible();
+  await button(guest, 'End session').tap();
+  await guest.getByText('Session receipt · 1 touch', { exact: true }).click();
+  await expect(guest.locator('article details p')).toHaveText(['Read · Field notes']);
+  await button(guest, 'Close sessions').tap();
+  console.log('Viewer invite, request, OAuth, private session and exact receipt passed');
+  await node.locator('.node-titlebar .node-type-icon').click();
+  await button(owner, 'Start agent').click();
+  await owner.getByLabel('Task', { exact: true }).fill('Review this note privately');
+  const start = owner.waitForResponse((r) => r.url().endsWith('/agent/sessions') && r.request().method() === 'POST');
+  await button(owner, 'Create session').click();
+  const { sessionId } = await (await start).json();
+  expect((await amp('canvas_session', { sessionId, action: 'join' })).data.selected).toMatchObject([{ id }]);
+  const card = (await amp('canvas_get_layout', { sessionId, id })).data;
+  await expect(owner.locator('.task-chip')).toContainText('Reading');
+  await button(owner, 'Close sessions').click();
+  const steer = owner.getByLabel('Steer the agent');
+  let messageId = '';
+  await Promise.all([
+    expect
+      .poll(async () => {
+        const claimed = (await amp('canvas_steering', { sessionId, action: 'claim' })).data;
+        messageId = claimed[0]?.id;
+        return claimed[0]?.message;
+      })
+      .toBe('Add the second observation'),
+    (async () => {
+      await steer.fill('Add the second observation');
+      await steer.press('Enter');
+    })(),
+  ]);
+  expect(
+    (
+      await amp('canvas_edit_board', {
+        sessionId,
+        operation: 'node.update',
+        expectedContentRevision: card.contentRevision,
+        args: { id, content: 'Second observation added' },
+        requestId: crypto.randomUUID(),
+      })
+    ).data.ok,
+  ).toBe(true);
+  await expect(node).toContainText('Second observation added');
+  expect((await amp('canvas_steering', { sessionId, action: 'mark', id: messageId })).data.acknowledged).toBe(true);
+  await owner.setViewportSize({ width: 2560, height: 1000 });
+  await owner.locator('.task-chip').click();
+  await expect(owner.getByText('Instructions: 0 queued · 1 received')).toBeVisible();
+  await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
+  await capture(owner, 'ultrawide-sessions');
+  for (const pill of await owner.locator('.task-state').all())
+    expect(
+      await pill.evaluate((e) => {
+        const b = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(b.right - 1, b.top + b.height / 2));
+      }),
+    ).toBe(true);
+  await button(owner, 'End session').click();
+  const row = owner.locator('article').filter({ hasText: 'Started by you' });
+  await row.locator('summary').click();
+  await expect(row.locator('details p')).toHaveText(['Edited · Field notes', 'Read · Field notes']);
+  await capture(owner, 'receipt');
+  await button(owner, 'Close sessions').click();
+  console.log('Selected-card task, active steer, resulting edit, acknowledgement and receipt passed');
+  await access(owner);
+  const role = owner.getByLabel(`Role for ${subject}Guest`);
+  for (const level of ['comment', 'edit']) {
+    await role.selectOption(level);
+    await expect(guest.locator('html')).toHaveAttribute('data-board-role', level);
+    await action(guest, 'Comments');
+    const panel = guest.getByLabel('Board comments');
+    await panel.getByRole('textbox').fill(`${level} role`);
+    await button(guest, 'Post comment').tap();
+    await expect(panel.getByText(`${level} role`, { exact: true })).toBeVisible();
+    await button(guest, 'Close comments').tap();
+    await expect(button(guest, 'Attach files')).toHaveCount(level === 'edit' ? 1 : 0);
+  }
+  const guestNote = guest.locator('.canvas-node').filter({ hasText: 'Field notes' });
+  await guest.getByRole('button', { name: /^More: export/ }).tap();
+  await guest.getByRole('menuitem', { name: /Fit all/ }).tap();
+  await guestNote.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = guest.locator('.expanded-overlay-panel .md-reader-content');
+  await editor.fill('Updated by the editor');
+  await editor.press('Tab');
+  await expect(node).toContainText('Updated by the editor');
+  await guest.keyboard.press('Escape');
+  const policy = async (label: string, client: typeof viewer, p: Page) => {
+    const toggle = owner.locator('.share-row').filter({ hasText: label }).getByRole('button', { name: 'Allow agents' });
+    await toggle.click();
+    await button(owner, 'Confirm').click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect((await client('canvas_list_boards')).status).toBe(401);
+    const control = await p.context().newPage();
+    await control.goto(url);
+    await expect(control.locator('.canvas-node').filter({ hasText: 'Updated by the editor' })).toBeVisible();
+    await control.close();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect((await client('canvas_list_boards')).status).toBe(401);
+  };
+  await policy(`${subject}Guest`, viewer, guest);
+  await policy('You (Owner)', amp, owner);
+  const renewed = await connect(guest),
+    independent = await connect(owner);
+  await button(owner, 'Close access').click();
+  expect((await renewed('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
+  expect((await independent('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
+  expect(
+    (
+      await independent('canvas_edit_board', {
+        expectedBoardId: board,
+        operation: 'node.add',
+        args: { type: 'markdown', title: 'Direct client result', content: 'Confirmed from OAuth' },
+        requestId: crypto.randomUUID(),
+      })
+    ).data.ok,
+  ).toBe(true);
+  await expect(owner.locator('.canvas-node').filter({ hasText: 'Direct client result' })).toContainText(
+    'Confirmed from OAuth',
+  );
+  await expect(owner.locator('.canvas-node').filter({ hasText: 'Direct client result' })).toHaveAttribute(
+    'data-task-focus',
+    'Amp · Editing',
+  );
+  await owner.locator('.task-chip').click();
+  const own = owner.locator('article').filter({ has: button(owner, 'End session') });
+  const directLabel = await own.locator('.task-byline b').innerText();
+  await button(owner, 'End session').click();
+  const direct = owner.locator('article').filter({ hasText: directLabel });
+  await direct.locator('summary').click();
+  await expect(direct.locator('details p')).toHaveText(['Edited · Direct client result', 'Read · Field notes']);
+  await capture(owner, 'direct-receipt');
+  await button(owner, 'Close sessions').click();
+  await access(owner);
+  await button(owner, 'Connections').click();
+  const mine = owner.locator('.share-row').filter({ hasText: 'Owner' }).filter({ hasText: 'active' });
+  await mine.getByRole('button', { name: 'Disconnect' }).click();
+  await button(owner, 'Confirm').click();
+  await expect(mine).toHaveCount(0);
+  expect((await independent('canvas_list_boards')).status).toBe(401);
+  expect((await renewed('canvas_list_boards')).data).toContainEqual(expect.objectContaining({ id: board }));
+  await button(owner, 'People').click();
+  await owner.locator('.share-row').filter({ has: role }).getByRole('button', { name: 'Remove' }).click();
+  await button(owner, 'Confirm').click();
+  await expect(guest.getByText('Board unavailable.', { exact: true })).toBeVisible();
+  const revoked = await renewed('canvas_get_layout', { boardId: board, id });
+  expect(revoked.data).toBeNull();
+  if (revoked.status === 200) expect(revoked.error).toContain('Session unavailable');
+  else expect([401, 403]).toContain(revoked.status);
+  console.log('Live role transitions, client disconnect, both agent switches and grant removal passed');
+} finally {
+  await browser.close();
+  web.kill();
+  issuer.kill();
+  await Promise.all([web.exited, issuer.exited]);
+  await front.stop(true);
+  await idp.stop(true);
+  await callback.stop(true);
+}

@@ -76,7 +76,17 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       );
       if (!admitted) throw new OperationError('Board unavailable.', 403);
       const result = await admitted.result;
-      if (activity) store.activity(store.access(admitted.id, connection).s, activity.kind, activity.node);
+      if (activity) {
+        const created =
+          activity.kind === 'edit' && result && typeof result === 'object' && 'nodeId' in result
+            ? result.nodeId
+            : undefined;
+        store.activity(
+          store.access(admitted.id, connection).s,
+          activity.kind,
+          activity.node ?? (typeof created === 'string' ? created : undefined),
+        );
+      }
       return result;
     },
     true,

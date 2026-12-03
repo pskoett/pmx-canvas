@@ -15,7 +15,7 @@ const resource = `${origin}/mcp`;
 const scope = 'canvas:session';
 if (!origin.startsWith('https://') || !env.PMX_OWNER_ID || !(env.APP_SESSION_SECRET?.length >= 32))
   throw new Error('Incomplete Box configuration');
-const policy = new DatabaseSync(join(directory, 'grants.sqlite'));
+const policy = new DatabaseSync(join(directory, 'grants.sqlite'), { timeout: 1000 });
 const namespace = JSON.stringify([env.PMX_OIDC_ISSUER ?? 'Amp', env.PMX_OIDC_CLIENT_ID ?? env.AMP_OAUTH_CLIENT_ID]);
 const liveAccount = (id) =>
   policy

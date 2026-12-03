@@ -284,6 +284,9 @@ test(
       expect(added.data?.nodeId ?? added.data?.id).toBeString();
       expect((await editorAmp.call('canvas_edit_board', edit)).data).toEqual(added.data);
       const cardId = String(added.data.nodeId ?? added.data.id);
+      const creation = (await (await alex(`/agent/sessions?board=${a}`)).json()).sessions[0];
+      expect(creation.focusNodeId).toBe(cardId);
+      expect(creation.visibleTouches).toMatchObject([{ kind: 'edit', node: cardId }]);
       canvasState.withBoard(a, () =>
         canvasState.updateNode(cardId, {
           data: { content: 'See [[Private]]', wikiLinks: [{ ref: 'Private', target: { boardId: b } }] },

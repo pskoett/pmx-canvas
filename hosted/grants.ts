@@ -33,6 +33,7 @@ export function isScope(value: string | undefined): value is Scope {
 /** Box access policy is operator data, never restored from a board backup. */
 export function boardGrants(directory: string, canvasPath = join(directory, '.pmx-canvas', 'canvas.db')) {
   const db = new Database(join(directory, 'grants.sqlite'), { create: true });
+  db.exec('PRAGMA busy_timeout=1000'); // The Box issuer writes this file from a separate process.
   db.exec(`CREATE TABLE IF NOT EXISTS grants (
     subject TEXT NOT NULL CHECK(length(subject) > 0),
     scope TEXT NOT NULL CHECK(scope = 'canvas' OR scope GLOB 'board:?*'),

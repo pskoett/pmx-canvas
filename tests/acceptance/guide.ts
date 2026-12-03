@@ -1220,6 +1220,8 @@ export const GUIDE: GuideRow[] = [
     touches: [
       'hosted/**',
       '.amp/box.yaml',
+      'scripts/audit-box.sh',
+      'tests/e2e/packaged-box-audit.ts',
       'docs/personal-box.md',
       'docs/self-hosting.md',
       'Dockerfile',
@@ -1246,6 +1248,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/relation-revisions.test.ts',
     ],
     ownerChecks: [
+      'Run bash scripts/audit-box.sh to check the packaged Box web and issuer, two browser identities, fresh OAuth clients, exact session receipts, role changes and live revocation without using a personal account.',
       'Run bun tests/acceptance/check-self-host.ts against the packed consumer CLI on a plain Bun host with OpenSSL. Repeat the documented restore drill with Docker Compose on a Docker host.',
       'Verify personal ownership in the Box namespace. Do not use a workspace Box: members can read operator data through live threads. Exercise an explicit owner-to-agent editing handoff; tokens are not a concurrency lock.',
       'On the deployed Box, use real Amp sign-in, a remote agent and an uploaded file. Check upload, edit and reconnect latency, verify originals and edits after a full Box restart, and record daily usage separately.',
@@ -1278,8 +1281,10 @@ export const GUIDE: GuideRow[] = [
       'hosted/comments.tsx',
       'hosted/mcp.ts',
       'src/client/canvas/CommandBar.tsx',
+      'tests/e2e/offline-launch.pw.ts',
+      'tests/fixtures/offline-amp.ts',
     ],
-    e2e: [],
+    e2e: ['offline local Amp launch passes selected cards'],
     unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',

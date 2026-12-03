@@ -44,6 +44,7 @@ export function boardSessions(
   origin: string,
 ) {
   const db = new Database(join(directory, 'grants.sqlite'));
+  db.exec('PRAGMA busy_timeout=1000');
   db.exec(`CREATE TABLE IF NOT EXISTS board_sessions(id TEXT PRIMARY KEY,board TEXT NOT NULL,subject TEXT NOT NULL,provider TEXT NOT NULL,epoch TEXT NOT NULL,generation TEXT NOT NULL,instruction TEXT NOT NULL,selection TEXT NOT NULL,connection TEXT,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER,request TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(subject,request)) STRICT;
     CREATE TABLE IF NOT EXISTS session_inbox(id TEXT PRIMARY KEY,session TEXT NOT NULL,request TEXT NOT NULL,message TEXT NOT NULL,lease INTEGER,acked INTEGER,UNIQUE(session,request)) STRICT;
     CREATE TABLE IF NOT EXISTS session_touches(session TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(session,node,kind)) STRICT;
