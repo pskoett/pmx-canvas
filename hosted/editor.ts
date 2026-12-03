@@ -368,7 +368,7 @@ export async function editorHttp(
     (path === `/api/canvas/boards/${encodeURIComponent(board)}/pin` ||
       path === `/api/canvas/boards/${encodeURIComponent(board)}/unpin`)
   ) {
-    view.pin({ cardId: null, pinned: path.endsWith('/pin') });
+    view.pinBoard(path.endsWith('/pin'));
     return json({ ok: true, ...catalog(view.snapshot()) });
   }
   if (!editable && !(req.method === 'POST' && ['/api/render', '/api/canvas/context-pins'].includes(path)))

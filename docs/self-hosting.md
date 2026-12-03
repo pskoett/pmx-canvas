@@ -4,6 +4,8 @@ Run one Bun process and one SQLite workspace per data directory. A plain `pmx-ca
 
 ## Configure sign-in
 
+The one-process Bun and Docker hosts described here use writer tokens for remote MCP. The personal Amp Box uses a separate Node issuer and OAuth connections. The offline workbench needs neither.
+
 Choose a public HTTPS origin, for example `https://canvas.example.org`. Register `<origin>/auth/callback` as the exact redirect URI of a confidential web client. Put the following settings in the service's private environment. Keep secrets out of shell history, Docker images and source control.
 
 | Setting | Standard OpenID Connect | Sign in with Amp |

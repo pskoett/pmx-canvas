@@ -48,7 +48,7 @@ const issuer = Bun.serve({
     });
   },
 });
-const writers = writerStore(directory);
+const writers = oauth || process.argv[3] === 'sessions' ? null : writerStore(directory);
 const grants = boardGrants(directory);
 const origin: string = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
 const gate = boxGate(
@@ -59,10 +59,9 @@ const gate = boxGate(
     owner: 'owner',
     sessionSecret: randomBytes(32).toString('hex'),
   },
-  writers,
+  writers ?? { oauthDirectory: directory },
   grants,
   issuer.url.origin,
-  oauth || process.argv[3] === 'sessions' ? directory : undefined,
 );
 const boards: string[] = [];
 for (const name of ['Research', 'Review']) {
@@ -187,7 +186,7 @@ if (process.argv[3] === 'sessions') {
 console.log(JSON.stringify({ origin, boards }));
 process.on('SIGTERM', () => {
   stopCanvasServer();
-  writers.close();
+  writers?.close();
   grants.close();
   issuer.stop(true);
   process.exit(0);

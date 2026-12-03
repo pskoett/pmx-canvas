@@ -15,7 +15,6 @@ export const commentInput = z.strictObject({
   parent: z.string().uuid().nullable().default(null),
   requestId: z.string().uuid(),
 });
-export const pinInput = z.strictObject({ cardId: z.string().min(1).nullable(), pinned: z.boolean() });
 const revision = z.number().int().nonnegative();
 const card = { requestId: z.string().uuid(), id: z.string().min(1) };
 export const editInput = z.discriminatedUnion('action', [
@@ -251,24 +250,11 @@ export function sharedBoard(
       }),
     );
   }
-  function pin(input: z.infer<typeof pinInput>) {
+  function pinBoard(pinned: boolean) {
     requireBoard();
-    if (input.cardId && !canvasState.withBoard(board, () => canvasState.getNode(input.cardId!)))
-      throw new OperationError('Card unavailable.', 404);
-    return notes((store) => {
-      if (subject !== owner) store.pin(subject, board, input.cardId, input.pinned);
-      else if (input.cardId === null) {
-        if (input.pinned) canvasState.pinBoard(board);
-        else canvasState.unpinBoard(board);
-      } else
-        canvasState.withBoard(board, () => {
-          const pins = canvasState.contextPinnedNodeIds;
-          if (input.pinned) pins.add(input.cardId!);
-          else pins.delete(input.cardId!);
-          canvasState.setContextPins([...pins]);
-        });
-      return personalPins(store, board);
-    });
+    if (subject !== owner) notes((store) => store.pin(subject, board, null, pinned));
+    else if (pinned) canvasState.pinBoard(board);
+    else canvasState.unpinBoard(board);
   }
   function comment(input: z.infer<typeof commentInput>, agent: string | null) {
     return notes((store) =>
@@ -412,7 +398,7 @@ export function sharedBoard(
     history,
     delivery,
     brief,
-    pin,
+    pinBoard,
     replacePins,
     comments() {
       const permission = requireBoard();
@@ -426,4 +412,4 @@ export function sharedBoard(
 
 export type SharedBoard = ReturnType<typeof sharedBoard>;
 export type SharedSnapshot = ReturnType<SharedBoard['snapshot']>;
-export const snapshotTag = (body: string) => createHash('sha256').update(body).digest('hex');
+const snapshotTag = (body: string) => createHash('sha256').update(body).digest('hex');

@@ -72,7 +72,7 @@ test(
     const grants = boardGrants(directory),
       writers = writerStore(directory);
     initializeLocalWorkbench();
-    const base = startBoxCanvasServer(directory, 0, boxGate(config, writers, grants, undefined, directory))!;
+    const base = startBoxCanvasServer(directory, 0, boxGate(config, { oauthDirectory: directory }, grants))!;
     const built = await Bun.build({
       entrypoints: [join(import.meta.dir, 'issuer.mjs')],
       target: 'node',

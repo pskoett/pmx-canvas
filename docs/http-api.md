@@ -1135,8 +1135,8 @@ and `PATCH /ax/review/:id` return 404 for unknown IDs; approval resolve returns
 person's own `amp -x` CLI on the active board and returns `{ ok, mode: "local", consumer, label,
 threadId, threadUrl }`. It requires the workbench token (`x-pmx-workbench-token`), so only the
 open workbench can start an agent. `boardId` must be the active board and every `nodeIds` entry a
-card on it (409 otherwise). Returns 409 when the Amp CLI is not installed. Hosted Box routes are
-in [personal-box.md](personal-box.md#start-agents-on-a-box).
+card on it (409 otherwise). Returns 409 when the Amp CLI is not installed. On a personal Box,
+[connect an OAuth client from the board](https://github.com/pskoett/pmx-canvas/blob/main/docs/personal-box.md#connect-from-a-shared-board-link) instead.
 
 ## Agent presence
 

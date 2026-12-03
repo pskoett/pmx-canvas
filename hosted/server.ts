@@ -95,11 +95,12 @@ const edit = z.strictObject({
 /** Only reviewed requests reach the workbench, already bound to their board. */
 export function boxGate(
   config: OwnerConfig | null,
-  writers: ReturnType<typeof writerStore>,
+  agentAuth: ReturnType<typeof writerStore> | { oauthDirectory: string },
   grants: ReturnType<typeof boardGrants>,
   issuer?: string,
-  directory?: string,
 ) {
+  const directory = 'oauthDirectory' in agentAuth ? agentAuth.oauthDirectory : null;
+  const writers = 'oauthDirectory' in agentAuth ? null : agentAuth;
   const provider = JSON.stringify([config?.oidc?.issuer ?? 'Amp', config?.clientId]);
   const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
@@ -115,18 +116,19 @@ export function boxGate(
         ),
       hasAccess: (subject) =>
         !!grants.discoveryLevel(subject) ||
-        (oauth
-          ? grants.connections(provider, subject, config.owner).length > 0
-          : writers.list().some((w) => w.sponsor === subject)),
+        (writers
+          ? writers.list().some((w) => w.sponsor === subject)
+          : grants.connections(provider, subject, config.owner).length > 0),
     });
-  const connect = config && agentConnect(config, grants, writers);
+  const connect = config && writers && agentConnect(config, grants, writers);
   const launches =
     config &&
+    connect &&
     agentLaunches(
-      writers,
+      connect.writers,
       config.origin,
       (sponsor, board) => sponsor === config.owner || grants.permission(sponsor, board) !== null,
-      (sponsor) => connect?.generation(sponsor) ?? null,
+      connect.generation,
     );
   return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
     const url = new URL(req.url),
@@ -138,7 +140,7 @@ export function boxGate(
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
-    if (!auth || !config || !connect) return new Response('Owner sign-in is not configured.', { status: 503 });
+    if (!auth || !config) return new Response('Owner sign-in is not configured.', { status: 503 });
     if (req.method === 'GET' && path === '/shared') {
       const id = url.searchParams.get('board');
       return new Response(null, {
@@ -226,8 +228,8 @@ export function boxGate(
         throw error;
       }
     };
-    if (path === '/mcp') {
-      const writer = writers.identify(req.headers.get('authorization'));
+    if (connect && path === '/mcp') {
+      const writer = connect.writers.identify(req.headers.get('authorization'));
       if (
         !writer ||
         !acceptsPrincipal(config.oidc?.issuer, writer.sponsor) ||
@@ -236,7 +238,7 @@ export function boxGate(
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
       return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'));
     }
-    if (path.startsWith('/agent/connect/') || path === '/agent/token') return connect.device(req);
+    if (connect && (path.startsWith('/agent/connect/') || path === '/agent/token')) return connect.device(req);
     if (path === '/agent/claim' && req.method === 'POST' && launches) {
       // The agent proves possession of the single-use code its starter's prompt carried.
       const body = (await req.json().catch(() => null)) as { code?: unknown } | null;
@@ -253,19 +255,19 @@ export function boxGate(
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
-    if (path === '/agent/approve') return connect.approve(req, principal);
-    if (path === '/api/canvas/ax/steer' && req.method === 'POST') {
+    if (connect && path === '/agent/approve') return connect.approve(req, principal);
+    if (connect && path === '/api/canvas/ax/steer' && req.method === 'POST') {
       // Box steering is addressed to one agent its sender started: steering spends the agent's
       // sponsor's Amp account, so nobody else may steer it and broadcasts are refused.
       if (origin !== config.origin || req.headers.has('authorization'))
         return new Response('Same-origin browser required', { status: 403 });
       const body = (await req.json().catch(() => null)) as { message?: unknown; target?: unknown } | null;
       const target = body?.target;
-      const current = connect?.generation(principal);
+      const current = connect.generation(principal);
       if (
         typeof target !== 'string' ||
         !current ||
-        !writers.list().some((w) => w.name === target && w.sponsor === principal && w.generation === current)
+        !connect.writers.list().some((w) => w.name === target && w.sponsor === principal && w.generation === current)
       )
         return Response.json({ ok: false, error: 'You can steer only agents you started.' }, { status: 403 });
       if (typeof body?.message !== 'string' || body.message.length > 4000)
@@ -285,7 +287,7 @@ export function boxGate(
         throw error;
       }
     }
-    if ((path === '/agent/start' || path === '/agent/launches') && launches) {
+    if ((path === '/agent/start' || path === '/agent/launches') && launches && connect) {
       if (req.headers.has('authorization')) return new Response('Browser session required', { status: 403 });
       const boardId = path === '/agent/launches' ? url.searchParams.get('board') : req.headers.get('x-pmx-board');
       const role = !boardId ? null : principal === config.owner ? 'edit' : grants.permission(principal, boardId);
@@ -332,7 +334,7 @@ export function boxGate(
     if (['/owner/access', '/access'].includes(path)) {
       if ((path === '/owner/access' && principal !== config.owner) || req.headers.has('authorization'))
         return new Response('Browser access required', { status: 403 });
-      return ownerAccess(req, config, grants, writers, principal, connect, provider, !!oauth);
+      return ownerAccess(req, config, grants, principal, provider, connect);
     }
     if (
       path === '/' &&
@@ -544,22 +546,15 @@ export function startHosted(
   host?: string,
   withIssuer = false,
 ) {
-  const writers = writerStore(directory);
+  const writers = withIssuer ? null : writerStore(directory);
   const grants = boardGrants(directory);
   process.env.PMX_CANVAS_DB_PATH = join(directory, '.pmx-canvas', 'canvas.db');
-  if (
-    !startBoxCanvasServer(
-      directory,
-      port,
-      boxGate(config, writers, grants, undefined, withIssuer ? directory : undefined),
-      host,
-    )
-  )
+  if (!startBoxCanvasServer(directory, port, boxGate(config, writers ?? { oauthDirectory: directory }, grants), host))
     throw new Error('Could not start hosted canvas.');
   if (!canvasState.databasePath) throw new Error('Hosted workspace requires a writable canvas database.');
   const stop = () => {
     stopCanvasServer();
-    writers.close();
+    writers?.close();
     grants.close();
     process.exit(0);
   };

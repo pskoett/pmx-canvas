@@ -202,7 +202,7 @@ test('Box OAuth access: owner policy and independent client consents', async ({ 
     }
   }, 'oauth');
 });
-test('Box owner manages grants and agent tokens: overlapping roles and stale forms', async ({ browser, page }) => {
+test('Box OAuth access: overlapping roles and stale forms', async ({ browser, page }) => {
   await withBox(async ({ origin, boards }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     await page.goto(origin + '/');
@@ -275,7 +275,7 @@ for (const all of [false, true])
     const requestAccess = scenario === 'request';
     const role = requestAccess ? 'comment' : scenario;
     const label = { read: 'Can view', comment: 'Can comment', edit: 'Can edit' }[role];
-    test(`Box owner manages grants and agent tokens: ${all ? 'canvas' : 'board'} ${scenario}`, async ({
+    test(`Single-process host manages grants and writer tokens: ${all ? 'canvas' : 'board'} ${scenario}`, async ({
       browser,
       page,
     }) => {

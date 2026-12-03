@@ -127,9 +127,10 @@ export async function browserProof(o: {
     expect((await o.call('canvas_session', { sessionId, action: 'join' })).status).toBe(200);
     const card = (await o.call('canvas_get_layout', { sessionId, id: o.card })).data as { contentRevision: number };
     await expect(owner.locator('[data-task-focus]')).toBeVisible();
-    await expect(
-      viewer.frameLocator('#stage').locator('[data-node-id]').filter({ hasText: 'Amp · Reading' }),
-    ).toBeVisible();
+    await expect(viewer.locator(`.canvas-node[data-node-id="${o.card}"]`)).toHaveAttribute(
+      'data-task-focus',
+      'Amp · Reading',
+    );
     await owner.screenshot({ path: join(o.out, 'session-reading.png') });
     expect(
       (
@@ -163,7 +164,7 @@ export async function browserProof(o: {
     await expect(viewer.getByLabel('Session', { exact: true })).toContainText('Edited · Field notes');
     await viewer.screenshot({ path: join(o.out, 'session-receipt.png') });
     o.revoke();
-    await expect(viewer.getByText('Board unavailable. Reload to reconnect.')).toBeVisible();
+    await expect(viewer.getByText('Board unavailable.', { exact: true })).toBeVisible();
     await expect(viewer.getByText('Edited · Field notes')).toHaveCount(0);
     expect(await viewer.locator('[data-task-focus]').count()).toBe(0);
     const video = editor.video();

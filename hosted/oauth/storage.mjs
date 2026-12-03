@@ -9,6 +9,7 @@ export function storage(file, secret, policy) {
     payload BLOB, expires INTEGER, consumed INTEGER, PRIMARY KEY(model,id));
     CREATE INDEX IF NOT EXISTS grants ON records(grantId);
     CREATE INDEX IF NOT EXISTS sessions ON records(model,uid);`);
+  // This label is part of the on-disk format. Renaming it would make existing issuer records unreadable.
   const key = hkdfSync('sha256', secret, '', 'pilot records', 32);
   const hash = (v) => (v ? createHmac('sha256', secret).update(v).digest('hex') : null);
   return class Adapter {

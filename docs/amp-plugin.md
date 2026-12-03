@@ -18,7 +18,7 @@ own Amp account:
   `pmx-canvas pump` continues the same thread for each steer sent to it from the board's
   composer. Only the open workbench can start one. Without the Amp CLI the board says so and
   everything else works as before.
-- **Hosted Box:** see [Start agents on a Box](personal-box.md#start-agents-on-a-box).
+- **Personal Box:** [connect your own OAuth client from the shared board link](https://github.com/pskoett/pmx-canvas/blob/main/docs/personal-box.md#connect-from-a-shared-board-link).
 
 ## Install locally
 

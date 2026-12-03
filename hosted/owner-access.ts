@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
 import { type boardGrants, isScope } from './grants.js';
 import { acceptsPrincipal, type OwnerConfig } from './oidc.js';
-import { WriterExists, type writerStore } from './writers.js';
+import { WriterExists } from './writers.js';
 import type { agentConnect } from './agent-connect.js';
 
 const headers = {
@@ -45,11 +45,9 @@ export async function ownerAccess(
   req: Request,
   config: OwnerConfig,
   grants: ReturnType<typeof boardGrants>,
-  writers: ReturnType<typeof writerStore>,
   principal: string,
-  connect: ReturnType<typeof agentConnect>,
   provider: string,
-  oauth = false,
+  pairing: ReturnType<typeof agentConnect> | null,
 ) {
   const url = new URL(req.url);
   const json = (body: unknown, status = 200) => Response.json(body, { headers, status });
@@ -65,8 +63,6 @@ export async function ownerAccess(
     const result = mutation.safeParse(await req.json().catch(() => null));
     if (!result.success) return json({ error: 'Check the fields and try again.' }, 400);
     const m = result.data;
-    if (oauth && (m.action === 'issueToken' || m.action === 'revokeToken'))
-      return json({ error: 'Connect your personal MCP client with OAuth.' }, 400);
     if (!owner && m.action !== 'revokeToken' && m.action !== 'request' && m.action !== 'disconnectClient')
       return json({ error: 'Owner session required.' }, 403);
     const conflict = () => json({ error: 'Access changed. Refresh and check the current row.' }, 409);
@@ -94,14 +90,17 @@ export async function ownerAccess(
       )
         return conflict();
     } else if (m.action === 'issueToken') {
-      if (!acceptsPrincipal(issuer, m.sponsor) || connect.generation(m.sponsor) !== m.version) return conflict();
+      if (!pairing) return json({ error: 'Connect your personal MCP client with OAuth.' }, 400);
+      if (!acceptsPrincipal(issuer, m.sponsor) || pairing.generation(m.sponsor) !== m.version) return conflict();
       try {
-        return json({ token: writers.issue(m.name, m.sponsor, m.version) }, 201);
+        return json({ token: pairing.writers.issue(m.name, m.sponsor, m.version) }, 201);
       } catch (error) {
         if (error instanceof WriterExists) return json({ error: error.message }, 409);
         throw error;
       }
     } else if (m.action === 'revokeToken') {
+      if (!pairing) return json({ error: 'Connect your personal MCP client with OAuth.' }, 400);
+      const { writers } = pairing;
       if (!owner && !writers.list().some((w) => w.name === m.name && w.sponsor === principal))
         return json({ error: 'Agent unavailable.' }, 403);
       if (!writers.revoke(m.name, m.version)) return conflict();
@@ -138,10 +137,11 @@ export async function ownerAccess(
     return new Response(null, { status: 303, headers: { ...headers, Location: `/?${query}` } });
   }
   const entries = owner ? grants.list() : [];
+  const canStart = !!grants.agentGeneration(principal, config.owner);
   return json({
     owner,
     principal,
-    ...(oauth
+    ...(!pairing
       ? {
           mcp: { url: `${config.origin}/mcp`, auth: 'oauth' },
           myAgentPolicy: { ...grants.policy(principal), enabled: !!grants.policy(principal).enabled },
@@ -150,19 +150,19 @@ export async function ownerAccess(
             ? {
                 id: selected.id,
                 role: owner ? 'edit' : grants.permission(principal, selected.id),
-                canStart: !!connect.generation(principal),
-                blockedReason: connect.generation(principal) ? null : 'Agent access is off.',
+                canStart,
+                blockedReason: canStart ? null : 'Agent access is off.',
               }
             : null,
         }
-      : { line: connect.line(principal) }),
+      : { line: pairing.line(principal) }),
     boards: available.map(({ id, name }) => ({ id, name, level: owner ? 'edit' : grants.permission(principal, id) })),
     grants: entries,
     people: owner
       ? [...new Set([principal, ...entries.map((g) => g.subject)])].map((subject) => ({
           subject,
           ...grants.policy(subject),
-          generation: acceptsPrincipal(issuer, subject) ? connect.generation(subject) : null,
+          generation: acceptsPrincipal(issuer, subject) ? grants.agentGeneration(subject, config.owner) : null,
         }))
       : [],
     invites: owner ? grants.invites() : [],
@@ -172,17 +172,17 @@ export async function ownerAccess(
         owner ? r.status === 'pending' && acceptsPrincipal(issuer, r.subject) : available.some((b) => b.id === r.board),
       )
       .map((r) => ({ ...r, current: grants.permission(r.subject, r.board) })),
-    ...(oauth
+    ...(!pairing
       ? {}
       : {
-          tokens: writers
+          tokens: pairing.writers
             .list()
             .filter((w) => owner || w.sponsor === principal)
             .map(({ name, sponsor, version, generation }) => ({
               name,
               sponsor,
               version,
-              active: !!sponsor && acceptsPrincipal(issuer, sponsor) && connect.generation(sponsor) === generation,
+              active: !!sponsor && acceptsPrincipal(issuer, sponsor) && pairing.generation(sponsor) === generation,
             })),
         }),
   });

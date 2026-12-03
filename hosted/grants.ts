@@ -103,6 +103,10 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     db
       .query<{ enabled: number; version: string }, [string]>('SELECT enabled,version FROM agent_policy WHERE subject=?')
       .get(s) ?? { enabled: 1, version: 'initial' };
+  const agentGeneration = (subject: string, owner: string) => {
+    const p = policy(subject);
+    return p.enabled && (subject === owner || anyGrant(subject)) ? p.version : null;
+  };
   const supersede = (subject: string, scope: Scope) =>
     db
       .query(
@@ -130,20 +134,21 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     });
   return {
     policy,
+    agentGeneration,
     oauthAccount(provider: string, subject: string, owner: string) {
-      const p = policy(subject);
-      if (!p.enabled || (subject !== owner && !anyGrant(subject))) return null;
+      const generation = agentGeneration(subject, owner);
+      if (!generation) return null;
       db.query('INSERT OR IGNORE INTO oauth_accounts VALUES(?,?,?,?)').run(
         crypto.randomUUID(),
         provider,
         subject,
-        p.version,
+        generation,
       );
       return db
         .query<{ id: string }, [string, string, string]>(
           'SELECT id FROM oauth_accounts WHERE provider=? AND subject=? AND generation=?',
         )
-        .get(provider, subject, p.version)!.id;
+        .get(provider, subject, generation)!.id;
     },
     connections(provider: string, me: string, owner: string) {
       return db
@@ -190,9 +195,7 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
           `SELECT a.subject,a.generation,c.client FROM oauth_connections c JOIN oauth_accounts a ON c.account=a.id WHERE c.id=? AND a.provider=? AND c.revokedAt IS NULL AND c.expiresAt>unixepoch('subsec')*1000`,
         )
         .get(id, provider);
-      if (!row || (row.subject !== owner && !anyGrant(row.subject))) return null;
-      const p = policy(row.subject);
-      return p.enabled && p.version === row.generation ? row : null;
+      return row && agentGeneration(row.subject, owner) === row.generation ? row : null;
     },
     toggleAgents: db.transaction((s: string, enabled: boolean, previous: string, owner?: string) => {
       if ((s !== owner && !anyGrant(s)) || policy(s).version !== previous) return false;

@@ -1,6 +1,6 @@
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
-import { commentInput, editInput, pinInput, type SharedBoard } from './shared-board.js';
+import { commentInput, editInput, type SharedBoard } from './shared-board.js';
 
 const headers = {
   'Cache-Control': 'private, no-store',
@@ -116,19 +116,16 @@ export async function sharedHttp(
   if (
     req.method === 'POST' &&
     req.headers.get('origin') === origin &&
-    (path === '/shared/comment' || path === '/shared/pin' || path === '/shared/edit')
+    (path === '/shared/comment' || path === '/shared/edit')
   ) {
     const body: unknown = await req.json().catch(() => null);
     await check();
     if (path === '/shared/comment') {
       const input = commentInput.safeParse(body);
       if (input.success) return json(view.comment(input.data, null));
-    } else if (path === '/shared/edit') {
+    } else {
       const input = editInput.safeParse(body);
       if (input.success) return json(view.edit(input.data, null));
-    } else {
-      const input = pinInput.safeParse(body);
-      if (input.success) return json(view.pin(input.data));
     }
     throw new OperationError('Invalid request.', 400);
   }

@@ -6,7 +6,7 @@ import type { OwnerConfig } from './oidc.js';
 import type { writerStore } from './writers.js';
 import { interstitial } from './interstitial.js';
 
-export const roles = { read: 'Can view', comment: 'Can comment', edit: 'Can edit' };
+const roles = { read: 'Can view', comment: 'Can comment', edit: 'Can edit' };
 const headers = {
   'Cache-Control': 'private, no-store',
   'Referrer-Policy': 'no-referrer',
@@ -27,14 +27,12 @@ export function agentConnect(
   function prune() {
     for (const map of [starts, pairs]) for (const [key, row] of map) if (row.expires <= Date.now()) map.delete(key);
   }
-  const generation = (sponsor: string) => {
-    const policy = grants.policy(sponsor);
-    return policy.enabled && (sponsor === config.owner || grants.discoveryLevel(sponsor)) ? policy.version : null;
-  };
+  const generation = (sponsor: string) => grants.agentGeneration(sponsor, config.owner);
   const json = (value: unknown, status = 200) => Response.json(value, { headers, status });
   const denied = () => json({ error: 'Connection unavailable. Start again from Access.' }, 403);
   const h = Bun.escapeHTML;
   return {
+    writers,
     generation,
     line(sponsor: string) {
       prune();
