@@ -10,7 +10,7 @@ import { useAxSurfaceBridge } from './use-ax-surface-bridge';
 import { useIframeContentHeight } from './use-iframe-content-height';
 import { useSurfaceFrame } from './use-surface-frame';
 import { restoreViewerRuntimeState } from './viewer-runtime-state';
-import { isHostedWorkbench } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 
 function withViewerParams(
   url: string,
@@ -59,6 +59,13 @@ export function isSameOriginFrameDocumentUrl(url: string, origin = window.locati
 }
 
 export function McpAppNode({ node, expanded = false }: { node: CanvasNodeState; expanded?: boolean }) {
+  if (node.type === 'mcp-app' && isBoxWorkbench()) {
+    const html = node.data.content;
+    if (typeof html !== 'string' || !html.trim())
+      return <div>No app viewer document. Set the card content to the app’s self-contained HTML.</div>;
+    // Neither a saved local session nor author-provided transport metadata grants Box capabilities.
+    return <ExtAppFrame node={{ ...node, data: { html } }} expanded={expanded} />;
+  }
   if (node.data.mode === 'ext-app') {
     return <ExtAppFrame node={node} expanded={expanded} />;
   }

@@ -90,6 +90,24 @@ if [[ "${READY}" -ne 1 ]]; then
   exit 1
 fi
 
+# Prove the installed server embeds its shipped viewer JS and themed CSS, without the checkout or hosted bundle.
+(
+  cd "${CONSUMER_DIR}"
+  PORT="$PORT" "$BUN_BIN" - <<'JS'
+const origin = `http://127.0.0.1:${process.env.PORT}`;
+const dist = 'node_modules/pmx-canvas/dist';
+const css = await Bun.file(`${dist}/json-render/index.css`).text();
+const js = await Bun.file(`${dist}/json-render/index.js`).text();
+const theme = await Bun.file(`${dist}/canvas/surface-theme.css`).text();
+if (!theme.trim() || !css.includes(theme) || !js.trim()) throw Error('Missing packaged viewer assets');
+const res = await fetch(`${origin}/api/canvas/graph`, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({title:'Packed chart', graphType:'bar', data:[{day:'Mon', value:4}], xKey:'day', yKey:'value'})});
+const {id} = await res.json();
+const html = await (await fetch(`${origin}/api/canvas/json-render/view?nodeId=${encodeURIComponent(id)}`)).text();
+if (!res.ok || !html.includes(css) || !html.includes(js.replace(/<\/script/gi, '<\\/script'))) throw Error('Installed viewer did not serve the shipped assets');
+console.log('Packed standalone viewer served its themed CSS and renderer JS');
+JS
+)
+
 cat > "${CONSUMER_DIR}/App.tsx" <<'TSX'
 export default function App() {
   return <main>Packaged cache recovery</main>;

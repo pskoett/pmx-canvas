@@ -136,7 +136,11 @@ function layout(data: SharedSnapshot) {
         title: n.title,
         axCapabilities: { enabled: false },
         ...(n.type === 'graph' || n.type === 'json-render'
-          ? { url: `/api/canvas/json-render/view?nodeId=${encodeURIComponent(n.id)}`, specVersion: n.contentRevision }
+          ? {
+              url: `/api/canvas/json-render/view?nodeId=${encodeURIComponent(n.id)}`,
+              specVersion: n.contentRevision,
+              trustedDomain: true,
+            }
           : {}),
         ...(n.attachmentId ? { attachmentId: n.attachmentId } : {}),
       },
@@ -224,6 +228,11 @@ export async function editOperation(
             }
             if (input.type === 'image' && !/^(https?:\/\/|data:image\/)/i.test(String(input.content ?? '')))
               throw new OperationError('Use an uploaded image or URL.');
+            if (
+              (input.type === 'mcp-app' || (node?.type === 'mcp-app' && input.content !== undefined)) &&
+              !String(input.content ?? '').trim()
+            )
+              throw new OperationError('Supply the self-contained MCP app viewer document in content.');
             if (node && typeof input.content === 'string')
               return { ...input, content: view.editableText(node, input.content) };
             return input;

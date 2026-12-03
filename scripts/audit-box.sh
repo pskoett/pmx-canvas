@@ -9,7 +9,11 @@ mkdir "$work/src" "$work/data"
 git ls-files --cached --others --exclude-standard -z -- src scripts hosted docs/design dist/canvas package.json bun.lock tsconfig.json | tar --null -T - -cf - | tar -xf - -C "$work/src"
 build=$(bun -e 'console.log(Bun.YAML.parse(await Bun.file(".amp/box.yaml").text()).build)')
 (cd "$work/src" && bash -ec "$build")
-mkdir -p "$work/pkg/dist"; mv "$work/src/box-runtime" "$work/src/package.json" "$work/pkg/"; mv "$work/src/dist/canvas" "$work/pkg/dist/"
+mkdir "$work/pkg"
+while IFS= read -r artifact; do
+  mkdir -p "$work/pkg/$(dirname "$artifact")"
+  mv "$work/src/$artifact" "$work/pkg/$artifact"
+done < <(bun -e 'console.log(Bun.YAML.parse(await Bun.file(".amp/box.yaml").text()).artifacts.join("\n"))')
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key" -out "$work/cert" -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1,DNS:localhost >/dev/null 2>&1
 bun tests/e2e/packaged-box-audit.ts "$work" "${1:-$root/test-results/box-audit}"
 # Match the packaged OAuth card focus, receipt and offline export with the standalone flows.
@@ -18,5 +22,6 @@ flows='One hosted workbench for all four roles|offline local Amp launch|inline m
 flows+='|human-started session: start from the quiet board|first spreadsheet appears on an empty|export a board from the top bar and open the file with no server'
 flows+='|standalone stdio MCP cursor moves between created cards'
 flows+='|five standalone stdio MCP cursor labels'
+flows+='|renders every canvas node type in the browser|hosts a standard MCP App node and proxies app-only tool calls'
 PMX_PLAYWRIGHT_DB_PATH="$work/local.db" bunx playwright test --headed --project=desktop --output "$work/playwright-results" -g "$flows"
 find "$work/playwright-results" \( -name 'sessions-*.png' -o -name 'five-local-*.png' \) -exec cp {} "${1:-$root/test-results/box-audit}/" \;

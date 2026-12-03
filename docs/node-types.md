@@ -241,6 +241,8 @@ on the canvas as sandboxed iframes. Any server implementing the
 [MCP Apps extension](https://modelcontextprotocol.io/docs/extensions/apps)
 can be opened with `canvas_app { action: "open-mcp-app" }`.
 
+On a personal Box, create or update an `mcp-app` card with its self-contained UI resource HTML in `content`. The board viewer uses the same app initialization and display bridge in a scripts-only sandbox. It does not start an MCP server, load workspace paths, or proxy tool calls. Bundle the viewer's scripts and styles inline.
+
 Generic `pmx-canvas node add --type mcp-app` is intentionally rejected —
 these nodes need tool/session metadata. Use `canvas_app { action:
 "open-mcp-app" }` (or the `canvas_app { action: "diagram" }` Excalidraw

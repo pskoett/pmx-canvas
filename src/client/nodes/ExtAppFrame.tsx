@@ -27,7 +27,7 @@ import {
   persistLayout,
   resizeNode,
 } from '../state/canvas-store';
-import { workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, workbenchFetch } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 import { useIframeDocument } from './iframe-document-url';
 import { useAxSurfaceBridge } from './use-ax-surface-bridge';
@@ -198,11 +198,16 @@ export function ExtAppFrame({ node, expanded = false }: { node: CanvasNodeState;
     | undefined;
   const axToken = useMemo(() => `ax-${crypto.randomUUID()}`, []);
   const axEnabled = (node.data.axCapabilities as { enabled?: boolean } | undefined)?.enabled === true;
-  const documentHtml = injectExtAppAxBridgeScript(
+  const bridgedHtml = injectExtAppAxBridgeScript(
     html,
     buildExtAppSurfaceBaseStyles() + buildExtAppAxBridgeScript(axToken, node.id),
   );
-  const frameDocument = useIframeDocument(documentHtml, DEFAULT_EXT_APP_SANDBOX);
+  const box = isBoxWorkbench();
+  const sandbox = box ? 'allow-scripts' : DEFAULT_EXT_APP_SANDBOX;
+  const documentHtml = box
+    ? `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">${bridgedHtml}`
+    : bridgedHtml;
+  const frameDocument = useIframeDocument(documentHtml, sandbox);
   useAxSurfaceBridge({
     enabled: axEnabled,
     token: axToken,
@@ -246,7 +251,7 @@ export function ExtAppFrame({ node, expanded = false }: { node: CanvasNodeState;
       null,
       { name: 'PMX Canvas', version: '1.0.0' },
       {
-        openLinks: {},
+        ...(box ? {} : { openLinks: {} }),
         serverTools: { listChanged: false },
         serverResources: { listChanged: false },
         logging: {},
@@ -306,6 +311,7 @@ export function ExtAppFrame({ node, expanded = false }: { node: CanvasNodeState;
       void boot().catch(fail);
     };
     bridge.onsizechange = async ({ height }) => {
+      if (box) return {};
       const current = nodes.value.get(node.id);
       if (!current || current.data.userResized === true) return {};
       if (shouldApplyExtAppSizeChange(height, expanded || expandedNodeId.value === node.id)) {
@@ -318,14 +324,15 @@ export function ExtAppFrame({ node, expanded = false }: { node: CanvasNodeState;
       }
       return {};
     };
-    bridge.onopenlink = async ({ url }) => {
-      window.open(url, '_blank', 'noopener');
-      return {};
-    };
+    if (!box)
+      bridge.onopenlink = async ({ url }) => {
+        window.open(url, '_blank', 'noopener');
+        return {};
+      };
     bridge.onsandboxready = async () => {
       await bridge.sendSandboxResourceReady({
         html: documentHtml,
-        sandbox: DEFAULT_EXT_APP_SANDBOX,
+        sandbox,
         ...(resourceMeta?.csp ? { csp: resourceMeta.csp } : {}),
         ...(resourceMeta?.permissions ? { permissions: resourceMeta.permissions } : {}),
       });
@@ -428,7 +435,7 @@ export function ExtAppFrame({ node, expanded = false }: { node: CanvasNodeState;
           return waitForViewerPaint(frame, axToken, signal, true);
         }}
         onOpen={expanded ? undefined : () => expandNode(node.id)}
-        sandbox={DEFAULT_EXT_APP_SANDBOX}
+        sandbox={sandbox}
         allow={buildAllowAttribute(resourceMeta?.permissions)}
         className="ext-app-frame"
         title={`Ext App: ${node.data.toolName ?? 'ext-app'}`}

@@ -1198,6 +1198,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Personal Box and remote MCP',
     pass: [
       'The Box OAuth MCP serves only hosted guidance, with verified files and no access after agent disablement or disconnection.',
+      'Every card type paints its content from the packaged Box, including graphs, JSON Render and sandboxed MCP app documents.',
       'Only the hosted owner can invite one person to a board or all boards. Expired, used and revoked invites cannot grant access. The signed-in sponsor approves an agent before it can use MCP; either the sponsor or owner can revoke its token.',
       'New invitees cannot connect agents unless allowed. A collaborator can request a higher role or agent access only on an accessible board. The owner can deny or partially approve a request; disabling agents permanently invalidates existing tokens without removing human access.',
       'One personal OAuth connection lists only the person’s accessible boards, targets each call by board or session, and enforces live permissions without changing the browser target. Board-pinned writer connections apply only to the single-process self-host.',
@@ -1227,6 +1228,7 @@ export const GUIDE: GuideRow[] = [
       '.amp/box.yaml',
       'scripts/audit-box.sh',
       'tests/e2e/packaged-box-audit.ts',
+      'tests/e2e/packaged-card-viewers.ts',
       'tests/e2e/cursor-labels.ts',
       'src/client/canvas/AgentPresenceLayer.tsx',
       'src/client/theme/shell-session.css',

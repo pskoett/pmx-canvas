@@ -42,7 +42,7 @@ const displayFields = {
   mermaid: ['content', 'fit'],
   graph: ['spec'],
   'json-render': ['spec'],
-  'mcp-app': [],
+  'mcp-app': ['content'],
   webpage: ['description', 'excerpt', 'url'],
   image: ['alt', 'caption'],
   prompt: ['text'],

@@ -185,7 +185,7 @@ function rebuildJsonRenderBundle(): Promise<void> {
   if (rebuildInFlight) return rebuildInFlight;
   rebuildInFlight = new Promise<void>((resolvePromise) => {
     const child = spawn('bun', ['run', 'build:json-render'], {
-      cwd: process.cwd(),
+      cwd: join(import.meta.dir, '..', '..'),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const timer = setTimeout(() => {
@@ -215,7 +215,7 @@ async function ensureJsonRenderBundle(): Promise<void> {
   const needsBuild =
     !existsSync(jsPath) || !existsSync(cssPath) || process.env.PMX_CANVAS_FORCE_JSON_RENDER_REBUILD === '1';
 
-  if (needsBuild) {
+  if (needsBuild && existsSync(join(import.meta.dir, '..', '..', 'scripts/build-json-render.sh'))) {
     await rebuildJsonRenderBundle();
   }
 }
@@ -1023,10 +1023,8 @@ export async function readJsonRenderBundle(): Promise<{ js: string; css: string 
   const jsPath = join(dir, 'index.js');
   const cssPath = join(dir, 'index.css');
   return {
-    js: existsSync(jsPath)
-      ? readFileSync(jsPath, 'utf-8')
-      : 'document.body.innerHTML = "<pre>json-render bundle missing</pre>";',
-    css: existsSync(cssPath) ? readFileSync(cssPath, 'utf-8') : '',
+    js: readFileSync(jsPath, 'utf-8'),
+    css: readFileSync(cssPath, 'utf-8'),
   };
 }
 
@@ -1079,12 +1077,12 @@ export async function buildJsonRenderViewerHtml(options: {
     const heightReporter = options.frameToken ? contentHeightReporterTag(options.frameToken) : '';
     return buildAppHtml({
       title: options.title,
-      css: `${readFileSync(join(import.meta.dir, '../client/theme/surface-theme.css'), 'utf-8')}\n${cssBundle}`,
+      css: cssBundle,
       js: escapeInlineScriptSource(boot),
       head: `<meta name="color-scheme" content="light dark" />${heightReporter}`,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return buildErrorHtml(`Failed to load the json-render viewer bundle.\n\n${message}`);
+    console.error('[json-render] Failed to load viewer bundle:', error);
+    return buildErrorHtml('Failed to load the json-render viewer bundle.');
   }
 }

@@ -35,7 +35,8 @@ const fontCss = faces.join("\n").replace(
   (_, file) => `url("data:font/woff2;base64,${readFileSync(`dist/canvas/fonts/${file}`).toString("base64")}")`,
 );
 const cssPath = "dist/json-render/index.css";
-writeFileSync(cssPath, fontCss + "\n" + readFileSync(cssPath, "utf8"));
+const theme = readFileSync("dist/canvas/surface-theme.css", "utf8");
+writeFileSync(cssPath, theme + "\n" + fontCss + "\n" + readFileSync(cssPath, "utf8"));
 JS
 
 # Stale-bundle gate (Bun script — the build must not depend on python3): the

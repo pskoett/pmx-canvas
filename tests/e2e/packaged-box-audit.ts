@@ -1,12 +1,13 @@
 // Run via scripts/audit-box.sh. Only the upstream human identity provider is a fixture.
 import { chromium, devices, expect, type Page } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, renameSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Database } from 'bun:sqlite';
 import { checkCursorLabels, cursorCards } from './cursor-labels';
+import { appDocument, checkViewerBoard, seedViewerBoard } from './packaged-card-viewers';
 
 const [work, output] = process.argv.slice(2) as [string, string];
 const out = resolve(output);
@@ -103,6 +104,7 @@ const spawn = (bin: string, entry: string) =>
     stdout: 'ignore',
     stderr: 'inherit',
   });
+const viewerBoard = seedViewerBoard(`${work}/data`);
 const web = spawn('bun', 'index.js'),
   issuer = spawn('node', 'issuer.mjs');
 const browser = await chromium.launch({ headless: false, executablePath: process.env.CHROME_BIN });
@@ -339,6 +341,75 @@ try {
   await expect(guest.locator('html')).toHaveAttribute('data-board-role', 'read');
   const viewer = await connect(guest),
     amp = await connect(owner);
+  const cardsPage = await owner.context().newPage();
+  for (const [i, [operation, args]] of (
+    [
+      [
+        'graph.add',
+        {
+          title: 'Weekly samples',
+          graphType: 'bar',
+          data: [
+            { day: 'Mon', count: 2 },
+            { day: 'Tue', count: 5 },
+          ],
+          xKey: 'day',
+          yKey: 'count',
+        },
+      ],
+      [
+        'jsonrender.add',
+        {
+          title: 'Sample result',
+          spec: {
+            root: 'text',
+            elements: { text: { type: 'Text', props: { text: 'Field sample confirmed' }, children: [] } },
+          },
+        },
+      ],
+      ['node.add', { type: 'mcp-app', title: 'Instrument', content: appDocument }],
+    ] as const
+  ).entries()) {
+    const snapshot = await amp('canvas_get_layout', { boardId: viewerBoard });
+    const write = await amp('canvas_edit_board', {
+      sessionId: snapshot.data.sessionId,
+      operation,
+      expectedBoardRevision: snapshot.data.revision,
+      requestId: crypto.randomUUID(),
+      args: { ...args, x: 30 + i * 430, y: 60, width: 400 },
+    });
+    expect(write.error).toBeUndefined();
+  }
+  await cardsPage.goto(`${origin}/?board=${viewerBoard}`);
+  await checkViewerBoard(cardsPage, out);
+  // A reader receives the board projection, not the owner's raw node. The app must still receive its host input.
+  await button(cardsPage, 'Share').click();
+  await button(cardsPage, 'Copy invite link').click();
+  const appReader = await open('Reader');
+  await appReader.goto(await cardsPage.getByLabel('Invite link', { exact: true }).inputValue());
+  await button(appReader, 'Close access').click();
+  await expect(appReader.locator('html')).toHaveAttribute('data-board-role', 'read');
+  await expect(
+    appReader.locator('[data-node-type="mcp-app"]').frameLocator('iframe').getByText('Reading received'),
+  ).toBeVisible();
+  await appReader.context().close();
+  // Exercise a broken installation too: diagnostics belong in the server log, not the document.
+  const chart = await cardsPage.locator('.canvas-node[data-node-type="graph"]').getAttribute('data-node-id');
+  const stylesheet = `${work}/pkg/dist/json-render/index.css`;
+  renameSync(stylesheet, `${stylesheet}.disabled`);
+  try {
+    const document = await (
+      await cardsPage.request.get(`${origin}/api/canvas/json-render/view?nodeId=${chart}`, {
+        headers: { 'x-pmx-board': viewerBoard },
+      })
+    ).text();
+    expect(document).toContain('Failed to load the json-render viewer bundle.');
+    expect(document).not.toMatch(/ENOENT|box-runtime|index\.css/);
+    expect(document).not.toContain(work);
+  } finally {
+    renameSync(`${stylesheet}.disabled`, stylesheet);
+  }
+  await cardsPage.close();
   await owner.getByRole('button', { name: /Switch board/ }).click();
   await owner.getByRole('menuitem', { name: 'All boards (Home)' }).click();
   await owner.locator('.task-chip').click();

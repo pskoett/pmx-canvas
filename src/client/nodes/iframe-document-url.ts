@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { workbenchConnectionEpoch } from '../state/canvas-store';
 import { iframeMode } from '../state/iframe-mode';
-import { workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, workbenchFetch } from '../state/workbench-transport';
 import { VIEWER_LOAD_DEADLINE_MS, type ViewerSource } from './ViewerFrame';
 
 interface FrameDocumentCreateResponse {
@@ -43,7 +43,7 @@ export function useIframeDocument(html: string, sandbox: string): ViewerSource {
   // Boot-wide embed probe (state/iframe-mode.ts): srcdoc mode means src-URL
   // iframes are blocked here (nested-iframe hosts like Amp orb portals), so the
   // frame-documents round-trip would produce a URL the browser refuses to load.
-  const mode = iframeMode.value;
+  const mode = isBoxWorkbench() ? 'srcdoc' : iframeMode.value;
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [remintNonce, setRemintNonce] = useState(0);
