@@ -661,6 +661,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Scope fences, transport parity & bounded context',
     pass: [
       'CLI and stdio MCP give the same reads; fenced writes refuse.',
+      'July MCP clients discover and verify packaged skills over stdio without starting a board.',
       'Clipped relations are not marked seen; incomplete snapshots require a recheck.',
       'Search ranks distinct topic coverage above question-word noise and returns matching card/README passages without switching boards; Home excerpts fit at 600, 1024 and 1920 px.',
     ],
@@ -694,6 +695,7 @@ export const GUIDE: GuideRow[] = [
     unit: [
       'tests/unit/scope-fence.test.ts',
       'tests/unit/scope-fence-api.test.ts',
+      'tests/unit/mcp-skills.test.ts',
       'tests/unit/operation-parity.test.ts',
       'tests/unit/context-brief-cursor.test.ts',
       { file: 'tests/unit/agent-context.test.ts', name: 'search' },
@@ -1193,6 +1195,7 @@ export const GUIDE: GuideRow[] = [
     id: '33',
     title: 'Personal Box and remote MCP',
     pass: [
+      'The Box OAuth MCP serves only hosted guidance, with verified files and no access after agent disablement or disconnection.',
       'Only the hosted owner can invite one person to a board or all boards. Expired, used and revoked invites cannot grant access. The signed-in sponsor approves an agent before it can use MCP; either the sponsor or owner can revoke its token.',
       'New invitees cannot connect agents unless allowed. A collaborator can request a higher role or agent access only on an accessible board. The owner can deny or partially approve a request; disabling agents permanently invalidates existing tokens without removing human access.',
       'One remote MCP connection lists only the sponsor’s accessible boards, targets reads and writes per call, and enforces live board permissions without changing the browser target. Board-pinned connections keep their existing calls.',
@@ -1234,6 +1237,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/unit/hosted-box.test.ts',
+      'hosted/oauth/runtime.test.ts',
       'tests/unit/hosted-oidc.test.ts',
       'tests/unit/backup.test.ts',
       'tests/unit/relation-revisions.test.ts',

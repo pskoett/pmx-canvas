@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { listOperations, OperationError } from '../server/operations/index.js';
 import { matchOperationPath, readOperationInput } from '../server/operations/http.js';

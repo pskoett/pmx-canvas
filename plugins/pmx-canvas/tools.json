@@ -11,7 +11,7 @@
             "minLength": 1
           }
         },
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
       "outputSchema": {
         "type": "object",
@@ -67,7 +67,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -75,9 +75,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -120,7 +117,7 @@
         "required": [
           "nodeIds"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -257,7 +254,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -265,9 +262,6 @@
         "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -317,7 +311,7 @@
         "required": [
           "name"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -460,7 +454,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -468,9 +462,6 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -529,7 +520,7 @@
         "required": [
           "operations"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -881,7 +872,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -889,9 +880,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -979,7 +967,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -1281,7 +1269,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -1289,9 +1277,6 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -1378,7 +1363,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -1771,7 +1756,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -1779,9 +1764,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -2118,7 +2100,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -2845,7 +2827,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -2853,9 +2835,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -3216,7 +3195,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -3646,7 +3625,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -3654,9 +3633,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -3952,7 +3928,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -4334,7 +4310,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -4342,9 +4318,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -4442,7 +4415,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -4660,7 +4633,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -4668,9 +4641,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -4764,7 +4734,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -5008,7 +4978,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -5016,9 +4986,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -5049,7 +5016,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -5194,7 +5161,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -5202,9 +5169,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -5571,7 +5535,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -6529,7 +6493,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -6537,9 +6501,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -6658,7 +6619,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -7153,7 +7114,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -7161,9 +7122,6 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -7386,7 +7344,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -7660,7 +7618,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -7668,9 +7626,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -7741,7 +7696,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -7960,7 +7915,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -7968,9 +7923,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -8189,7 +8141,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -8377,7 +8329,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -8385,9 +8337,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -8495,7 +8444,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -8730,7 +8679,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -8738,9 +8687,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -8848,7 +8794,7 @@
           "action",
           "kind"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -9449,7 +9395,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -9457,9 +9403,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -9547,7 +9490,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -9862,7 +9805,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -9870,9 +9813,6 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -9938,7 +9878,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -10120,7 +10060,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -10128,9 +10068,6 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -10259,7 +10196,7 @@
         "required": [
           "action"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "outputSchema": {
@@ -10484,7 +10421,7 @@
         "required": [
           "result"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -10492,9 +10429,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -10574,7 +10508,7 @@
           "type",
           "sourceNodeId"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
       "outputSchema": {
         "type": "object",
@@ -10612,7 +10546,7 @@
           "sourceNodeId",
           "primitive"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": {}
       },
       "annotations": {
@@ -10620,9 +10554,6 @@
         "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -10819,7 +10750,7 @@
           "kind",
           "title"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
       "outputSchema": {
         "type": "object",
@@ -10905,7 +10836,7 @@
           "evidence",
           "review"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -10913,9 +10844,6 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     },
     {
@@ -10942,7 +10870,7 @@
             "type": "number"
           }
         },
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
       },
       "outputSchema": {
         "type": "object",
@@ -11002,7 +10930,7 @@
           "height",
           "mimeType"
         ],
-        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false
       },
       "annotations": {
@@ -11010,9 +10938,6 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
-      },
-      "execution": {
-        "taskSupport": "forbidden"
       }
     }
   ]

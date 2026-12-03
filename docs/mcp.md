@@ -2,9 +2,7 @@
 
 PMX Canvas ships an MCP stdio server with **25 tools**, **15 static canvas
 resources**, and two canvas resource templates, plus per-skill resources at
-`canvas://skills/<name>` and the `skill://{name}/{+path}` template. The server emits
-`notifications/resources/updated` to subscribed connections when canvas state changes.
-This uses MCP SDK v1, not SDK v2.
+`canvas://skills/<name>` and the `skill://{+path}` template. The server uses MCP SDK 2.4 and supports July 2026 discovery as well as initialization by older clients.
 
 On Home, `canvas_query` layout results (compact and full) and the `canvas://layout`,
 `canvas://summary`, `canvas://spatial-context` and `canvas://pinned-context` resources
@@ -101,7 +99,7 @@ The TypeScript MCP SDK's `onprogress` callback is not a wire-delivery counter. W
 
 ## Resource subscriptions (0.10)
 
-The server advertises `resources.subscribe`. Send `resources/subscribe` with an
+On initialization-based connections the server advertises `resources.subscribe`. The July revision does not advertise live canvas resource subscriptions; read the resource again for current state. On an initialized connection, send `resources/subscribe` with an
 exact live URI, then `resources/unsubscribe` to stop. Subscriptions belong to the
 connection and disappear on close; reconnecting clients must subscribe again.
 
@@ -736,7 +734,7 @@ migrating an older integration.
 
 There are 15 static canvas resources below and two URI-template resources,
 `canvas://context{?budget,consumer,since}` and `canvas://graph{?focus,depth}`. Bundled skills add the static
-`canvas://skills/<name>` resources and a separate `skill://{name}/{+path}` file
+`canvas://skills/<name>` resources and a separate `skill://{+path}` file
 template; those dynamic package entries are not part of the core count.
 
 | Resource | Description |
@@ -784,8 +782,9 @@ stale cards before acting. Read marks prove delivery, not understanding or appro
 
 ### Skills extension (SEP-2640)
 
-PMX advertises `capabilities.extensions["io.modelcontextprotocol/skills"] = {}`
-alongside the base `resources` capability. This adds protocol methods, not canvas tools:
+The local `--mcp` server publishes the packaged skills. The Box OAuth `/mcp` endpoint publishes only `skill://working-on-canvas/SKILL.md`, for working with boards, private handoffs and steering. It requires an active OAuth connection even to list skills. Discovery does not change the caller's board permissions.
+
+Both use `server/discover` on revision `2026-07-28` and advertise `io.modelcontextprotocol/skills` and `resources`. Older clients can still connect with `initialize`. Skills are protocol methods, not canvas tools:
 
 | Method | Parameters | Result |
 |--------|------------|--------|
@@ -799,11 +798,7 @@ Each skill entry contains its `SKILL.md` URI, full parsed YAML `frontmatter`, an
 Resolve relative references against the skill directory. Files are loaded by the host on demand;
 discovery does not load all instructions into model context or start a canvas daemon.
 
-The packaged catalog fits in one page, so no `nextCursor` is returned and supplied cursors are
-rejected with `-32602`. Unknown skill/file URIs also return `-32602`. Optional
-`resources/directory/read` is not advertised or implemented; manifests already enumerate files.
-PMX currently negotiates the SDK's supported base protocol (up to `2025-11-25`), so the
-`2026-07-28` list-caching fields are not emitted.
+The July revision includes `ttlMs: 0` and `cacheScope: "private"` on `skills/list` and `skills/get`. Use `resources/directory/read` to list a skill directory's children.
 
 The server snapshots packaged files at MCP startup. Restart the MCP process after an upgrade to
 get new instructions and manifests. Invalid frontmatter, symbolic links, non-regular files, and
@@ -814,7 +809,7 @@ Hosts must implement the extension's origin tagging, integrity verification, act
 approval rules. Reading a resource does not itself activate a skill or authorize local execution.
 Automatic skill loading depends on host support; ordinary resource reads and filesystem installs
 remain available. Use `pmx-canvas skills sync` for installed local mirrors. See the
-[final specification](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/2640-skills-extension.md).
+[extension specification](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx).
 
 ## Node interactions (capability-gated)
 

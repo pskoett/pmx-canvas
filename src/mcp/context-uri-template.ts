@@ -1,4 +1,4 @@
-import { UriTemplate } from '@modelcontextprotocol/sdk/shared/uriTemplate.js';
+import { UriTemplate } from '@modelcontextprotocol/server';
 
 /** SDK v1 matches {?a,b} as two required, ordered parameters, unlike its expansion. */
 export class ContextUriTemplate extends UriTemplate {

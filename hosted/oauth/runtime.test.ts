@@ -3,13 +3,59 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { McpServer } from '@modelcontextprotocol/server';
 import { EncryptJWT } from 'jose';
+import { serveMcp } from '../mcp.js';
 import { boxGate } from '../server.js';
 import { writerStore } from '../writers.js';
 import { boardGrants } from '../grants.js';
 import { canvasState } from '../../src/server/canvas-state.js';
 import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 import { browserProof } from './browser-proof.js';
+
+test('Box withholds a July resource response if its connection is revoked during the read', async () => {
+  const server = new McpServer({ name: 'fixture', version: '1' });
+  const uri = 'canvas://fixture';
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  server.registerResource('fixture', uri, {}, async () => {
+    started.resolve();
+    await resume.promise;
+    return { contents: [{ uri, text: 'board content' }] };
+  });
+  const method = 'resources/read';
+  const version = '2026-07-28';
+  let connected = true;
+  const request = new Request('https://canvas.example/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'mcp-protocol-version': version,
+      'mcp-method': method,
+      'mcp-name': uri,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method,
+      params: {
+        uri,
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': version,
+          'io.modelcontextprotocol/clientInfo': { name: 'fixture', version: '1' },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    }),
+  });
+  const delivery = serveMcp(server, request, () => {
+    if (!connected) throw new Error('Connection revoked');
+  });
+  await started.promise;
+  connected = false;
+  resume.resolve();
+  await expect(delivery).rejects.toThrow('Connection revoked');
+});
 
 test(
   'personal clients use granted boards directly and receive only their own private handoffs',
@@ -122,18 +168,36 @@ test(
       expect(token.status).toBe(200);
       const tokens = await token.json();
       expect(typeof tokens.access_token).toBe('string');
-      const rpc = (method: string, params: object) =>
+      const rpc = (method: string, params: object, headers: Record<string, string> = {}) =>
         send('/mcp', {
           method: 'POST',
           headers: {
             authorization: `Bearer ${tokens.access_token}`,
             'content-type': 'application/json',
             accept: 'application/json, text/event-stream',
+            ...headers,
           },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
         });
       return {
         rpc,
+        modern: (method: string, params: { uri?: string; name?: string; arguments?: object } = {}) =>
+          rpc(
+            method,
+            {
+              ...params,
+              _meta: {
+                'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+                'io.modelcontextprotocol/clientInfo': { name: client, version: '1' },
+                'io.modelcontextprotocol/clientCapabilities': {},
+              },
+            },
+            {
+              'MCP-Protocol-Version': '2026-07-28',
+              'Mcp-Method': method,
+              ...(params.name || params.uri ? { 'Mcp-Name': params.name ?? params.uri! } : {}),
+            },
+          ),
         call: async (name: string, args: object) => {
           const res = await rpc('tools/call', { name, arguments: args });
           const json = await res.json().catch(() => ({}));
@@ -168,6 +232,48 @@ test(
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,
         otherClaude = await connect('Alex', 'claude-code');
       const editorAmp = await connect('Alex', 'amp-cli');
+      const skillUri = 'skill://working-on-canvas/SKILL.md';
+      expect((await send('/mcp', { method: 'POST' })).status).toBe(401);
+      const handshake = await (
+        await claude.rpc('initialize', {
+          protocolVersion: '2025-11-25',
+          clientInfo: { name: 'fixture', version: '1' },
+          capabilities: {},
+        })
+      ).json();
+      expect(handshake.result.protocolVersion).toBe('2025-11-25');
+      const discovery = await (await claude.modern('server/discover')).json();
+      expect(discovery.result.supportedVersions).toContain('2026-07-28');
+      expect(discovery.result).toMatchObject({
+        capabilities: {
+          tools: { listChanged: false },
+          resources: { listChanged: false },
+          extensions: { 'io.modelcontextprotocol/skills': { directoryRead: true } },
+        },
+      });
+      const listing = await (await claude.modern('skills/list')).json();
+      expect(listing.result).toMatchObject({
+        resultType: 'complete',
+        ttlMs: 0,
+        cacheScope: 'private',
+        skills: [{ uri: skillUri }],
+      });
+      const fetched = await (await claude.modern('skills/get', { uri: skillUri })).json();
+      expect(fetched.result).toMatchObject({
+        resultType: 'complete',
+        ttlMs: 0,
+        cacheScope: 'private',
+        skill: listing.result.skills[0],
+      });
+      const file = (await (await claude.modern('resources/read', { uri: skillUri })).json()).result.contents[0];
+      expect(file.text).toContain('canvas_steering');
+      expect(fetched.result.skill.resources).toEqual([
+        {
+          uri: skillUri,
+          digest: 'sha256:' + createHash('sha256').update(file.text).digest('hex'),
+          size: Buffer.byteLength(file.text),
+        },
+      ]);
       const edit = {
         expectedBoardId: a,
         operation: 'node.add',
@@ -183,7 +289,10 @@ test(
           data: { content: 'See [[Private]]', wikiLinks: [{ ref: 'Private', target: { boardId: b } }] },
         }),
       );
-      const linked = (await editorAmp.call('canvas_get_layout', { boardId: a, id: cardId })).data;
+      const layoutResult = await (
+        await editorAmp.modern('tools/call', { name: 'canvas_get_layout', arguments: { boardId: a, id: cardId } })
+      ).json();
+      const linked = JSON.parse(layoutResult.result.content[0].text);
       expect(linked.display.content).toBe('See [[Private]]');
       expect(
         (
@@ -229,7 +338,7 @@ test(
       ).toBe('drafted');
       const legacy = writers.issue('old-writer', config.owner);
       expect((await send('/mcp', { method: 'POST', headers: { authorization: `Bearer ${legacy}` } })).status).toBe(401);
-      const history = () => editorAmp.rpc('resources/read', { uri: `canvas://boards/${a}/history` });
+      const history = () => editorAmp.modern('resources/read', { uri: `canvas://boards/${a}/history` });
       expect(JSON.parse((await (await history()).json()).result.contents[0].text)).toEqual(
         expect.arrayContaining([expect.objectContaining({ operation: 'node.add', subject: 'Alex' })]),
       );
@@ -390,6 +499,7 @@ test(
         ).status,
       ).toBe(200);
       expect((await claude.call('canvas_get_layout', { sessionId })).status).toBe(401);
+      expect((await claude.modern('resources/read', { uri: skillUri })).status).toBe(401);
       expect((await claude.refresh()).status).toBe(400);
       expect((await otherClaude.refresh()).status).toBe(200);
       const p = grants.policy(config.owner);
@@ -397,6 +507,7 @@ test(
         (await owner('/owner/access', { action: 'toggleAgents', subject: config.owner, version: p.version })).status,
       ).toBe(200);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(401);
+      expect((await amp.modern('skills/list')).status).toBe(401);
       issuer.kill();
       await issuer.exited;
       expect((await send('/health')).status).toBe(503);

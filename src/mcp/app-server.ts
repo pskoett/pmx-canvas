@@ -1,5 +1,5 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { version } from '../../package.json';
 import { stopCanvasServer } from '../server/index.js';
@@ -47,7 +47,6 @@ export function createCanvasAppServer(): McpServer {
 }
 
 if (import.meta.main) {
-  const server = createCanvasAppServer();
   const shutdown = () => {
     try {
       stopCanvasServer();
@@ -56,8 +55,7 @@ if (import.meta.main) {
       console.error('Could not save canvas changes; shutdown refused.', error);
     }
   };
-  await server.connect(new StdioServerTransport());
-  server.server.onclose = shutdown;
+  serveStdio(createCanvasAppServer);
   process.stdin.on('end', shutdown);
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

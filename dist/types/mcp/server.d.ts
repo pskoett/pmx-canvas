@@ -19,6 +19,6 @@
  * }
  * ```
  */
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-export declare function createMcpServer(): McpServer;
+import { McpServer } from '@modelcontextprotocol/server';
+export declare function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServer>;
 export declare function startMcpServer(): Promise<void>;

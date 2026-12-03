@@ -44,6 +44,13 @@ JSON
 (
   cd "${CONSUMER_DIR}"
   "${BUN_BIN}" add "${TARBALL_PATH}" >/dev/null
+  if [[ -n "$(find node_modules -name oidc-provider -print -quit)" || -e node_modules/pmx-canvas/hosted/oauth ]] || grep -RqF 'oidc-provider' node_modules/pmx-canvas/dist/hosted; then
+    echo 'Packed standalone install includes the Box OAuth issuer' >&2
+    exit 1
+  fi
+  # Only this disposable install loses its hosted bundle. Local CLI and SDK must still run.
+  rm -r node_modules/pmx-canvas/dist/hosted
+  PMX_SKILLS_TEST_PACKAGE="$PWD/node_modules/pmx-canvas" "${BUN_BIN}" test "${ROOT_DIR}/tests/unit/mcp-skills.test.ts" -t 'stdio serves every packaged skill file'
   "${BUN_BIN}" - <<'JS'
 const root = 'node_modules/pmx-canvas';
 const { version } = await Bun.file(`${root}/package.json`).json();
@@ -59,7 +66,7 @@ for (const path of [
 }
 console.log(`Packed plugin manifest and runtime pins match ${version}`);
 JS
-  "${BUN_BIN}" -e "import { createCanvas } from 'pmx-canvas'; if (typeof createCanvas !== 'function') throw new Error('Expected createCanvas export.');"
+  "${BUN_BIN}" -e "import { createCanvas } from 'pmx-canvas'; const c = createCanvas(); const n = c.addNode({type:'markdown', title:'Offline SDK'}); if (c.getNode(n.id)?.data.title !== 'Offline SDK') throw Error('Offline SDK read failed');"
   ./node_modules/.bin/pmx-canvas --help >/dev/null
   PMX_CANVAS_DISABLE_BROWSER_OPEN=1 ./node_modules/.bin/pmx-canvas --no-open --port="${PORT}" >"${SERVER_LOG}" 2>&1 &
   echo $! > .pmx-canvas.pid

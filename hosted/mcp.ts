@@ -1,5 +1,10 @@
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  ResourceTemplate,
+  WebStandardStreamableHTTPServerTransport,
+} from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { agentPresence } from '../src/server/agent-presence.js';
 import { waitForAxCondition } from '../src/server/ax-wait.js';
@@ -228,7 +233,7 @@ export function registerBoardOperations(
               kind: operation === 'node.remove' ? 'delete' : 'edit',
               node: typeof args.id === 'string' ? args.id : undefined,
             },
-            sessionId,
+            typeof sessionId === 'string' ? sessionId : undefined,
           ),
         ),
     );
@@ -294,6 +299,17 @@ export function registerBoardOperations(
 }
 
 export async function serveMcp(server: McpServer, req: Request, check?: () => void) {
+  // Neither stateless Box transport keeps a change feed between requests.
+  server.server.registerCapabilities({ tools: { listChanged: false }, resources: { listChanged: false } });
+  if (!(await isLegacyRequest(req))) {
+    const response = await createMcpHandler(() => server, {
+      legacy: 'reject',
+      responseMode: 'json',
+      maxSubscriptions: 0,
+    }).fetch(req);
+    check?.();
+    return response;
+  }
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

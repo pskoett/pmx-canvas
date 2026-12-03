@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { RESOURCE_MIME_TYPE, RESOURCE_URI_META_KEY } from '@modelcontextprotocol/ext-apps/server';
+import type { McpServer } from '@modelcontextprotocol/server';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { summarizeNodeForAgentContext } from '../shared/agent-context.js';
@@ -129,8 +129,7 @@ export function registerCanvasApp(server: McpServer, ensureCanvas: () => Promise
       const result = await (await ensureCanvas()).invoker().invoke(operation, input);
       return { content: [{ type: 'text', text: JSON.stringify(result) }] };
     });
-  registerAppTool(
-    server,
+  server.registerTool(
     'pmx_open_canvas',
     {
       title: 'PMX Canvas',
@@ -140,14 +139,14 @@ export function registerCanvasApp(server: McpServer, ensureCanvas: () => Promise
       annotations: readOnly,
       _meta: {
         ui: { resourceUri: CANVAS_APP_URI },
+        [RESOURCE_URI_META_KEY]: CANVAS_APP_URI,
         // ChatGPT-specific extensions are confined to this launcher descriptor.
         'openai/ui': { entrypoints: [{ type: 'global' }, { type: 'thread' }], preferredModelDisplayMode: 'fullscreen' },
       },
     },
     read,
   );
-  registerAppTool(
-    server,
+  server.registerTool(
     'pmx_read_canvas',
     {
       title: 'Read PMX Canvas',
@@ -315,7 +314,7 @@ export function registerCanvasApp(server: McpServer, ensureCanvas: () => Promise
       }),
   );
 
-  registerAppResource(server, 'PMX Canvas', CANVAS_APP_URI, { mimeType: RESOURCE_MIME_TYPE }, async () => ({
+  server.registerResource('PMX Canvas', CANVAS_APP_URI, { mimeType: RESOURCE_MIME_TYPE }, async () => ({
     contents: [
       {
         uri: CANVAS_APP_URI,

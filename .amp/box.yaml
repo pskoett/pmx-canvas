@@ -1,8 +1,14 @@
-build: bun install --frozen-lockfile && bun install --cwd hosted/oauth --frozen-lockfile && bun run build:client && mkdir -p box-runtime/server && cp "$(command -v bun)" box-runtime/bun && bun build hosted/server.ts --target=bun --outfile=box-runtime/server/index.js && bun build hosted/oauth/issuer.mjs --target=node --outfile=box-runtime/server/issuer.mjs && cp hosted/grants.ts box-runtime/
+build: >-
+  node -e 'require("node:assert/strict").equal(process.version, "v24.22.1", "Box issuer requires Node 24.22.1 (see .agents/setup)")'
+  && bun install --frozen-lockfile && bun install --cwd hosted/oauth --frozen-lockfile && bun run build:client
+  && mkdir -p box-runtime/server && cp "$(command -v bun)" box-runtime/bun && cp "$(node -p 'process.execPath')" box-runtime/node
+  && bun build hosted/server.ts --target=bun --outfile=box-runtime/server/index.js
+  && bun build hosted/oauth/issuer.mjs --target=node --outfile=box-runtime/server/issuer.mjs && cp hosted/grants.ts box-runtime/
+  && cp -R hosted/skills box-runtime/server/
 source: false
 artifacts: [box-runtime, dist/canvas, package.json]
 services:
   web:
     command: ./box-runtime/bun box-runtime/server/index.js
   issuer:
-    command: node box-runtime/server/issuer.mjs
+    command: ./box-runtime/node box-runtime/server/issuer.mjs

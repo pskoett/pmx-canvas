@@ -1,11 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import {
-  ErrorCode,
-  McpError,
-  SubscribeRequestSchema,
-  UnsubscribeRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { type McpServer, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { canvasState } from '../server/canvas-state.js';
 import { onWorkbenchEvent } from '../server/server.js';
 import type { CanvasAccess } from './canvas-access.js';
@@ -153,17 +147,20 @@ export function registerResourceSubscriptions(server: McpServer, getCanvas: () =
   }
 
   server.server.registerCapabilities({ resources: { subscribe: true } });
-  server.server.setRequestHandler(SubscribeRequestSchema, async ({ params }, extra) => {
+  server.server.setRequestHandler('resources/subscribe', async ({ params }, extra) => {
     if (!isLiveResource(params.uri))
-      throw new McpError(ErrorCode.InvalidParams, `Resource does not support subscriptions: ${params.uri}`);
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        `Resource does not support subscriptions: ${params.uri}`,
+      );
     const canvas = await getCanvas();
-    extra.signal.throwIfAborted();
-    if (closed) throw new McpError(ErrorCode.InternalError, 'Connection closed');
+    extra.mcpReq.signal.throwIfAborted();
+    if (closed) throw new ProtocolError(ProtocolErrorCode.InternalError, 'Connection closed');
     subscriptions.add(params.uri);
     attach(canvas);
     return {};
   });
-  server.server.setRequestHandler(UnsubscribeRequestSchema, ({ params }) => {
+  server.server.setRequestHandler('resources/unsubscribe', ({ params }) => {
     subscriptions.delete(params.uri);
     if (subscriptions.size === 0) {
       disposeSource?.();

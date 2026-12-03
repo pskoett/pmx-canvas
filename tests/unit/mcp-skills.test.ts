@@ -4,13 +4,15 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client as ModernClient } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { SkillsClient } from '@modelcontextprotocol/client/ext/skills';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { z } from 'zod';
-import { createBundledSkillCatalog } from '../../src/server/bundled-skills.js';
-import { registerSkillExtension } from '../../src/mcp/skills.js';
+import { bundledSkillFiles } from '../../src/server/bundled-skills.js';
+import { loadCanvasSkills } from '../../src/mcp/skills.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -33,7 +35,7 @@ describe('Skills extension', () => {
   test('serves complete, byte-verified manifests and supporting files without adding tools', async () => {
     const { root, markdown } = fixture();
     const server = new McpServer({ name: 'skills-test', version: '1' });
-    registerSkillExtension(server, createBundledSkillCatalog(root));
+    (await loadCanvasSkills(root)).attach(server);
     const client = new Client({ name: 'skills-test-client', version: '1' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const sent: unknown[] = [];
@@ -52,7 +54,7 @@ describe('Skills extension', () => {
           result: expect.objectContaining({
             capabilities: expect.objectContaining({
               resources: expect.any(Object),
-              extensions: { 'io.modelcontextprotocol/skills': {} },
+              extensions: { 'io.modelcontextprotocol/skills': { directoryRead: true } },
             }),
           }),
         }),
@@ -113,9 +115,11 @@ describe('Skills extension', () => {
       await expect(
         client.request({ method: 'skills/list', params: { cursor: 'invalid' } }, z.object({})),
       ).rejects.toMatchObject({ code: -32602 });
-      await expect(
-        client.request({ method: 'resources/directory/read', params: { uri: 'skill://example' } }, z.object({})),
-      ).rejects.toMatchObject({ code: -32601 });
+      const children = await client.request(
+        { method: 'resources/directory/read', params: { uri: 'skill://example' } },
+        z.object({ resources: z.array(z.object({ name: z.string() })) }),
+      );
+      expect(children.resources.map((item) => item.name)).toContain('references');
     } finally {
       await client.close();
       await clientTransport.close();
@@ -127,45 +131,46 @@ describe('Skills extension', () => {
     const { root } = fixture();
     writeFileSync(join(root, 'secret'), 'outside skill');
     symlinkSync(join(root, 'secret'), join(root, 'example', 'leak.md'));
-    expect(() => createBundledSkillCatalog(root)).toThrow(/symbolic link/i);
+    expect(() => bundledSkillFiles(root)).toThrow(/symbolic link/i);
   });
 
   test('rejects frontmatter names that differ from the directory', () => {
     const { root } = fixture();
     writeFileSync(join(root, 'example', 'SKILL.md'), '---\nname: other\ndescription: mismatch\n---\n');
-    expect(() => createBundledSkillCatalog(root)).toThrow(/name/i);
+    expect(() => bundledSkillFiles(root)).toThrow(/name/i);
   });
 
   test('rejects a non-file SKILL.md before reading it', () => {
     const { root } = fixture();
     rmSync(join(root, 'example', 'SKILL.md'));
     mkdirSync(join(root, 'example', 'SKILL.md'));
-    expect(() => createBundledSkillCatalog(root)).toThrow(/non-regular file/);
+    expect(() => bundledSkillFiles(root)).toThrow(/non-regular file/);
   });
 
   test('accepts 512 files but rejects a 513th file', () => {
     const { root } = fixture();
     for (let i = 0; i < 509; i++) writeFileSync(join(root, 'example', `${i}.txt`), 'x');
-    expect(createBundledSkillCatalog(root).skills[0]!.resources).toHaveLength(512);
+    expect(Object.keys(bundledSkillFiles(root))).toHaveLength(512);
     writeFileSync(join(root, 'example', 'extra.txt'), 'x');
-    expect(() => createBundledSkillCatalog(root)).toThrow(/limits/);
+    expect(() => bundledSkillFiles(root)).toThrow(/limits/);
   });
 
   test('accepts exactly 16 MiB but rejects one byte over', () => {
     const { root } = fixture();
-    const initial = createBundledSkillCatalog(root).skills[0]!.resources.reduce((sum, file) => sum + file.size, 0);
+    const initial = Object.values(bundledSkillFiles(root)).reduce((sum, file) => sum + file.byteLength, 0);
     const padding = Buffer.alloc(16 * 1024 * 1024 - initial);
     writeFileSync(join(root, 'example', 'padding.bin'), padding);
-    expect(createBundledSkillCatalog(root).skills[0]!.resources.reduce((sum, file) => sum + file.size, 0)).toBe(
+    expect(Object.values(bundledSkillFiles(root)).reduce((sum, file) => sum + file.byteLength, 0)).toBe(
       16 * 1024 * 1024,
     );
     writeFileSync(join(root, 'example', 'extra.txt'), 'x');
-    expect(() => createBundledSkillCatalog(root)).toThrow(/limits/);
+    expect(() => bundledSkillFiles(root)).toThrow(/limits/);
   });
 
   test('stdio serves every packaged skill file with matching frontmatter and bytes', async () => {
     // Also runnable against a clean tarball install by setting this to its package root.
-    const packageRoot = process.env.PMX_SKILLS_TEST_PACKAGE ?? fileURLToPath(new URL('../../', import.meta.url));
+    const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
+    const packageRoot = process.env.PMX_SKILLS_TEST_PACKAGE ?? sourceRoot;
     const workspace = mkdtempSync(join(tmpdir(), 'pmx-skills-consumer-'));
     roots.push(workspace);
     const transport = new StdioClientTransport({
@@ -175,32 +180,36 @@ describe('Skills extension', () => {
       env: { ...process.env, PMX_CANVAS_WORKSPACE_ROOT: workspace, PMX_CANVAS_DISABLE_BROWSER_OPEN: '1' },
       stderr: 'pipe',
     });
-    const client = new Client({ name: 'skills-consumer', version: '1' });
+    const client = new ModernClient(
+      { name: 'skills-consumer', version: '1' },
+      { versionNegotiation: { mode: { pin: '2026-07-28' } } },
+    );
     try {
       await client.connect(transport);
-      const entrySchema = z.object({
-        uri: z.string(),
-        frontmatter: z.object({ name: z.string(), description: z.string() }).passthrough(),
-        resources: z.array(z.object({ uri: z.string(), digest: z.string(), size: z.number() })),
-      });
-      const listed = await client.request({ method: 'skills/list' }, z.object({ skills: z.array(entrySchema) }));
+      expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
+      const skills = new SkillsClient(client);
+      const listed = await skills.list();
+      expect(listed).toMatchObject({ ttlMs: 0, cacheScope: 'private' });
+      expect(listed.skills).toHaveLength(
+        readdirSync(join(sourceRoot, 'skills')).filter(
+          (dir) => Bun.file(join(sourceRoot, 'skills', dir, 'SKILL.md')).size > 0,
+        ).length,
+      );
       expect(listed.skills.map((skill) => skill.frontmatter.name)).toContain('pmx-canvas');
       expect(listed.skills.map((skill) => skill.frontmatter.name)).toContain('web-artifacts-builder');
       for (const skill of listed.skills) {
-        const directory = join(packageRoot, 'skills', skill.frontmatter.name);
+        const directory = join(sourceRoot, 'skills', skill.frontmatter.name);
         const expectedFiles = readdirSync(directory, { recursive: true, withFileTypes: true }).filter((file) =>
           file.isFile(),
         );
         expect(skill.resources).toHaveLength(expectedFiles.length);
-        const fetched = await client.request(
-          { method: 'skills/get', params: { uri: skill.uri } },
-          z.object({ skill: entrySchema }),
-        );
-        expect(fetched.skill).toEqual(skill);
+        const fetched = await skills.get(skill.uri);
+        expect(fetched).toMatchObject({ skill, ttlMs: 0, cacheScope: 'private' });
+        if (skill.resources === 'dynamic') throw new Error('Expected a complete package manifest');
         for (const file of skill.resources) {
-          const result = await client.readResource({ uri: file.uri });
-          const content = result.contents[0]!;
-          const bytes = 'text' in content ? Buffer.from(content.text) : Buffer.from(content.blob, 'base64');
+          const result = await skills.read(skill, file.uri);
+          expect(result.verified).toBe(true);
+          const bytes = Buffer.from(result.bytes);
           const relative = decodeURIComponent(new URL(file.uri).pathname.slice(1));
           expect(bytes).toEqual(readFileSync(join(directory, relative)));
           expect(bytes.length).toBe(file.size);

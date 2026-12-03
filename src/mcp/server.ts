@@ -23,8 +23,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { AX_SOURCES } from '../server/operations/ops/ax-shared.js';
 import { describeCanvasSchema, stopCanvasServer } from '../server/index.js';
@@ -47,7 +47,7 @@ import {
   summarizeCanvasAnnotationForContext,
 } from '../server/canvas-serialization.js';
 import { listBundledSkills, readBundledSkill } from '../server/bundled-skills.js';
-import { registerSkillExtension } from './skills.js';
+import { loadCanvasSkills } from './skills.js';
 import { ContextUriTemplate } from './context-uri-template.js';
 import { registerResourceSubscriptions } from './resource-subscriptions.js';
 
@@ -111,7 +111,7 @@ function buildSummaryFromLayout(
   };
 }
 
-export function createMcpServer(): McpServer {
+export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServer> {
   const server = new McpServer(
     { name: 'pmx-canvas', version: readPackageVersion() },
     {
@@ -120,19 +120,20 @@ export function createMcpServer(): McpServer {
     },
   );
   let canvas: Promise<CanvasAccess> | undefined;
-  const subscriptions = registerResourceSubscriptions(server, ensureCanvas);
+  // These are the 2025 resources/subscribe handlers, not July's subscriptions/listen.
+  const subscriptions = era === 'legacy' ? registerResourceSubscriptions(server, ensureCanvas) : undefined;
   async function ensureCanvas(): Promise<CanvasAccess> {
     canvas = canvas ? canvas.then(refreshCanvasAccess) : createCanvasAccess();
     try {
       const access = await canvas;
-      subscriptions.attach(access);
+      subscriptions?.attach(access);
       return access;
     } catch (error) {
       canvas = undefined;
       throw error;
     }
   }
-  registerSkillExtension(server);
+  (await loadCanvasSkills()).attach(server);
 
   /**
    * Records what the agent actually received from a context resource or
@@ -219,7 +220,7 @@ export function createMcpServer(): McpServer {
     async ({ type, sourceNodeId, payload, sourceSurface, correlationId, source, targetBoardId, agentId }, extra) => {
       try {
         const c = await ensureCanvas();
-        extra.signal.throwIfAborted();
+        extra.mcpReq.signal.throwIfAborted();
         const result = await c.invoker().invoke(
           'ax.interaction.submit',
           {
@@ -232,7 +233,7 @@ export function createMcpServer(): McpServer {
             ...(correlationId ? { correlationId } : {}),
             source: source ?? 'mcp',
           },
-          { signal: extra.signal },
+          { signal: extra.mcpReq.signal },
         );
         const failure = z
           .object({ ok: z.literal(false), status: z.number(), code: z.string(), error: z.string() })
@@ -337,7 +338,7 @@ export function createMcpServer(): McpServer {
     async ({ kind, title, summary, outcome, ref, nodeIds, data, reactions, source, targetBoardId, agentId }, extra) => {
       try {
         const c = await ensureCanvas();
-        extra.signal.throwIfAborted();
+        extra.mcpReq.signal.throwIfAborted();
         const result = await c.invoker().invoke(
           'ax.activity.ingest',
           {
@@ -353,7 +354,7 @@ export function createMcpServer(): McpServer {
             ...(reactions !== undefined ? { reactions } : {}),
             source: source ?? 'mcp',
           },
-          { signal: extra.signal },
+          { signal: extra.mcpReq.signal },
         );
         const body = activityResult.parse(result);
         return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
@@ -410,15 +411,15 @@ export function createMcpServer(): McpServer {
       try {
         if (targetBoardId !== undefined) throw new Error('Screenshots inspect the shared WebView, not a scoped board.');
         const c = await ensureCanvas();
-        extra.signal.throwIfAborted();
+        extra.mcpReq.signal.throwIfAborted();
         const bytes = await c.screenshotAutomationWebView(
           {
             ...(format ? { format } : {}),
             ...(typeof quality === 'number' ? { quality } : {}),
           },
-          extra.signal,
+          extra.mcpReq.signal,
         );
-        extra.signal.throwIfAborted();
+        extra.mcpReq.signal.throwIfAborted();
         const status = await c.getAutomationWebViewStatus();
         const metadata = screenshotResult.parse({
           bytes: bytes.byteLength,
@@ -455,7 +456,7 @@ export function createMcpServer(): McpServer {
   // The human pins nodes on the canvas → those nodes become the agent's
   // working context. Spatial arrangement IS semantic curation.
 
-  server.resource(
+  server.registerResource(
     'schema',
     'canvas://schema',
     {
@@ -473,7 +474,7 @@ export function createMcpServer(): McpServer {
     }),
   );
 
-  server.resource(
+  server.registerResource(
     'pinned-context',
     'canvas://pinned-context',
     {
@@ -506,7 +507,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'context',
     new ResourceTemplate(new ContextUriTemplate(), { list: undefined }),
     {
@@ -551,7 +552,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'memory-graph',
     new ResourceTemplate(new ContextUriTemplate('graph', ['focus', 'depth']), { list: undefined }),
     {
@@ -580,7 +581,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'ax-state',
     'canvas://ax',
     {
@@ -603,7 +604,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'ax-context',
     'canvas://ax-context',
     {
@@ -630,7 +631,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'ax-timeline',
     'canvas://ax-timeline',
     {
@@ -653,7 +654,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'ax-work',
     'canvas://ax-work',
     {
@@ -688,7 +689,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'ax-pending-steering',
     'canvas://ax-pending-steering',
     {
@@ -712,7 +713,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'ax-delivery',
     'canvas://ax-delivery',
     {
@@ -735,9 +736,12 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.prompt(
+  server.registerPrompt(
     'pmx-current-context',
-    'Inject the current PMX Canvas AX context (pins, focus, work items, approvals, review, timeline) so an MCP-aware client can ground its next action without a host-native adapter.',
+    {
+      description:
+        'Inject the current PMX Canvas AX context (pins, focus, work items, approvals, review, timeline) so an MCP-aware client can ground its next action without a host-native adapter.',
+    },
     async () => {
       const c = await ensureCanvas();
       const context = await c.getAxContext({ consumer: 'mcp' });
@@ -757,7 +761,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'canvas-layout',
     'canvas://layout',
     {
@@ -784,7 +788,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'canvas-boards',
     'canvas://boards',
     {
@@ -802,7 +806,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'canvas-summary',
     'canvas://summary',
     {
@@ -832,7 +836,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'spatial-context',
     'canvas://spatial-context',
     {
@@ -866,7 +870,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'history',
     'canvas://history',
     {
@@ -890,7 +894,7 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'code-graph',
     'canvas://code-graph',
     {
@@ -923,7 +927,7 @@ export function createMcpServer(): McpServer {
   // `web-artifacts-builder` skill led to predictable misuse.
   // The index lists every bundled skill with its frontmatter description;
   // individual skills are served verbatim at canvas://skills/<name>.
-  server.resource(
+  server.registerResource(
     'bundled-skills',
     'canvas://skills',
     {
@@ -956,7 +960,7 @@ export function createMcpServer(): McpServer {
   // them individually (canvas://skills/web-artifacts-builder, etc.) and
   // MCP clients can display them with per-skill descriptions.
   for (const skill of listBundledSkills()) {
-    server.resource(
+    server.registerResource(
       `skill-${skill.name}`,
       skill.uri,
       {
@@ -987,19 +991,14 @@ export function createMcpServer(): McpServer {
 }
 
 export async function startMcpServer(): Promise<void> {
-  const server = createMcpServer();
-  // Connect via stdio
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  serveStdio(({ era }) => createMcpServer(era));
 
   // Exit when the stdio channel closes (0.4.5 report Finding Y): without this,
   // a client that completes the official close sequence leaves this process
   // orphaned — the auto-started canvas server and its timers keep the event
   // loop alive forever. stopCanvasServer() checkpoints the SQLite DB before
   // exit and is a no-op when this process only attached to a remote daemon.
-  const disposeSubscriptions = server.server.onclose;
   const shutdown = (): void => {
-    disposeSubscriptions?.();
     try {
       stopCanvasServer();
       process.exit(0);
@@ -1007,7 +1006,6 @@ export async function startMcpServer(): Promise<void> {
       console.error('Shutdown refused: canvas changes could not be saved. Fix persistence and retry shutdown.', error);
     }
   };
-  server.server.onclose = shutdown;
   process.stdin.on('end', shutdown);
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

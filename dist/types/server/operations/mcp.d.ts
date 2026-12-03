@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { type OperationInvoker } from './invoker.js';
 import { type OperationMcpToolHost } from './types.js';
 import { type ContextReadInput } from '../context-reads.js';

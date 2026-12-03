@@ -43,26 +43,6 @@ export declare function findBundledSkillsRoot(): string | null;
  */
 export declare function listBundledSkills(root?: string | null): BundledSkill[];
 export declare function readBundledSkill(name: string): string | null;
-export interface SkillEntry {
-    uri: string;
-    frontmatter: BundledSkill['frontmatter'];
-    resources: Array<{
-        uri: string;
-        digest: string;
-        size: number;
-    }>;
-}
-type SkillContent = {
-    uri: string;
-    mimeType: string;
-} & ({
-    text: string;
-} | {
-    blob: string;
-});
 /** Capture immutable package bytes once per MCP process, never read caller-supplied paths. */
-export declare function createBundledSkillCatalog(root?: string | null): {
-    skills: SkillEntry[];
-    files: Map<string, SkillContent>;
-};
+export declare function bundledSkillFiles(root?: string | null): Record<string, Uint8Array<ArrayBufferLike>>;
 export {};

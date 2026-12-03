@@ -8,9 +8,7 @@
  * message text, matching the legacy hand-written tools.
  */
 import { z, type ZodRawShape, type ZodTypeAny } from 'zod';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
-import type { ServerRequest, ServerNotification } from '@modelcontextprotocol/sdk/types.js';
+import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { getOperation, listOperations } from './registry.js';
 import { agentSourceLabel, type OperationInvoker } from './invoker.js';
 import { OperationError, type Operation, type OperationMcpToolHost, type OperationExecutionOptions } from './types.js';
@@ -47,14 +45,14 @@ const routingShape = {
   agentId: z.string().min(1).optional().describe('Stable agent/thread identity for attribution and scope fences.'),
 };
 
-function executionOptions(extra: RequestHandlerExtra<ServerRequest, ServerNotification>): OperationExecutionOptions {
-  const progressToken = extra._meta?.progressToken;
+function executionOptions(extra: ServerContext): OperationExecutionOptions {
+  const progressToken = extra.mcpReq._meta?.progressToken;
   return {
-    signal: extra.signal,
+    signal: extra.mcpReq.signal,
     ...(progressToken !== undefined
       ? {
           onProgress: (progress: Parameters<NonNullable<OperationExecutionOptions['onProgress']>>[0]) =>
-            extra.sendNotification({ method: 'notifications/progress', params: { ...progress, progressToken } }),
+            extra.mcpReq.notify({ method: 'notifications/progress', params: { ...progress, progressToken } }),
         }
       : {}),
   };
@@ -185,7 +183,7 @@ export function registerOperationTools(server: McpServer, getHost: () => Promise
       async (input: Record<string, unknown>, extra) => {
         try {
           const host = await getHost();
-          extra.signal.throwIfAborted();
+          extra.mcpReq.signal.throwIfAborted();
           const opInput = tool.buildInput ? tool.buildInput(input) : input;
           return await invokeMcpOperation(
             host,
@@ -478,7 +476,7 @@ export function registerCompositeTools(
       async (input: Record<string, unknown>, extra) => {
         try {
           const host = await getHost();
-          extra.signal.throwIfAborted();
+          extra.mcpReq.signal.throwIfAborted();
           const opName = resolveCompositeOp(def, input);
           const op = getOperation(opName);
           // Strip the composite discriminators (action + any extra, e.g. `kind`)

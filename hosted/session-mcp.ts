@@ -1,10 +1,14 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { loadCanvasSkills } from '../src/mcp/skills.js';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { registerBoardOperations, serveMcp } from './mcp.js';
 import { commentInput } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
+
+let skills: ReturnType<typeof loadCanvasSkills> | undefined;
 
 export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
@@ -14,6 +18,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
   const client = store.client(connection);
+  skills ??= loadCanvasSkills(join(import.meta.dir, 'skills'));
+  (await skills).attach(server);
   function admit<T>(
     input: { boardId?: string; sessionId?: string },
     need: 'read' | 'comment' | 'edit',

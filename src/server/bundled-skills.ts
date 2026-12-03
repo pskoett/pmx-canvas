@@ -17,7 +17,6 @@
  *   - `canvas://skills/<name>`   → full markdown content
  */
 
-import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,27 +126,18 @@ export function readBundledSkill(name: string): string | null {
   }
 }
 
-export interface SkillEntry {
-  uri: string;
-  frontmatter: BundledSkill['frontmatter'];
-  resources: Array<{ uri: string; digest: string; size: number }>;
-}
-
-type SkillContent = { uri: string; mimeType: string } & ({ text: string } | { blob: string });
-
 /** Capture immutable package bytes once per MCP process, never read caller-supplied paths. */
-export function createBundledSkillCatalog(root = findBundledSkillsRoot()) {
-  const skills: SkillEntry[] = [];
-  const files = new Map<string, SkillContent>();
+export function bundledSkillFiles(root = findBundledSkillsRoot()) {
+  const files: Record<string, Uint8Array> = {};
   for (const skill of listBundledSkills(root)) {
-    const entry: SkillEntry = { uri: `skill://${skill.name}/SKILL.md`, frontmatter: skill.frontmatter, resources: [] };
     let totalBytes = 0;
+    let count = 0;
     function walk(directory: string, prefix = ''): void {
       for (const child of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
         a.name.localeCompare(b.name),
       )) {
         const filePath = join(directory, child.name);
-        const relativePath = prefix + encodeURIComponent(child.name);
+        const relativePath = prefix + child.name;
         if (child.isSymbolicLink()) throw new Error(`Bundled skill contains a symbolic link: ${filePath}`);
         if (child.isDirectory()) {
           walk(filePath, `${relativePath}/`);
@@ -155,32 +145,13 @@ export function createBundledSkillCatalog(root = findBundledSkillsRoot()) {
         }
         if (!child.isFile()) throw new Error(`Bundled skill contains a non-regular file: ${filePath}`);
         totalBytes += lstatSync(filePath).size;
-        if (entry.resources.length >= 512 || totalBytes > 16 * 1024 * 1024) {
+        if (++count > 512 || totalBytes > 16 * 1024 * 1024) {
           throw new Error(`Bundled skill exceeds SEP-2640 file/byte limits: ${skill.name}`);
         }
-        const bytes = readFileSync(filePath);
-        const uri = `skill://${skill.name}/${relativePath}`;
-        const mimeType = child.name.endsWith('.md') ? 'text/markdown' : Bun.file(filePath).type;
-        // Round-trip detection preserves invalid UTF-8 and binary assets as blobs.
-        const text = bytes.toString('utf8');
-        const content =
-          !bytes.includes(0) && Buffer.from(text).equals(bytes)
-            ? { uri, mimeType, text }
-            : { uri, mimeType, blob: bytes.toString('base64') };
-        files.set(uri, content);
-        entry.resources.push({
-          uri,
-          size: bytes.length,
-          digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
-        });
-        if (uri === entry.uri) entry.frontmatter = parseFrontmatter(text);
+        files[`${skill.name}/${relativePath}`] = readFileSync(filePath);
       }
     }
     walk(dirname(skill.filePath));
-    if (entry.frontmatter.name !== skill.name)
-      throw new Error(`Bundled skill name changed during loading: ${skill.name}`);
-    entry.resources.sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
-    skills.push(entry);
   }
-  return { skills, files };
+  return files;
 }
