@@ -16,6 +16,7 @@
  * takes the message from stdin instead. See `renderExecTemplate`.
  */
 import { spawn } from 'node:child_process';
+import { z } from 'zod';
 import { HttpOperationInvoker } from '../../server/operations/index.js';
 import {
   cmd,
@@ -79,15 +80,16 @@ export function renderExecTemplate(template: string, windows = process.platform 
   return template.replaceAll('{message}', '"$PMX_STEER_MESSAGE"').replaceAll('{id}', '"$PMX_STEER_ID"');
 }
 
-function runExec(template: string, steer: PendingSteer, consumer: string): Promise<number> {
-  const rendered = renderExecTemplate(template);
+function runExec(command: string | [string, ...string[]], steer: PendingSteer, consumer: string): Promise<number> {
+  const shell = typeof command === 'string';
+  const [file, ...args] = shell ? [renderExecTemplate(command)] : command;
   return new Promise((resolve) => {
     // `shell: true` picks sh on POSIX and ComSpec/cmd.exe on Windows, and sets
     // windowsVerbatimArguments itself — hand-rolling the cmd.exe form escaped
     // the quotes inside the command, so `bun "C:\path\x.mjs"` arrived as
     // `""C:\path\x.mjs""`. Let Node own the platform quoting.
-    const child = spawn(rendered, {
-      shell: true,
+    const child = spawn(file!, args, {
+      shell,
       stdio: ['pipe', 'inherit', 'inherit'],
       env: {
         ...process.env,
@@ -168,11 +170,14 @@ cmd(
       'consumer',
       `pmx-canvas pump --consumer <key> --exec '<command with {message}>'`,
     );
-    const execTemplate = requireFlag(
-      flags,
-      'exec',
-      `pmx-canvas pump --consumer <key> --exec '<command with {message}>'`,
-    );
+    const argv = getStringFlag(flags, 'exec-argv');
+    if (argv && flags.exec) throw new Error('Choose --exec or --exec-argv, not both.');
+    const command = argv
+      ? z
+          .tuple([z.string().min(1)])
+          .rest(z.string())
+          .parse(JSON.parse(argv))
+      : requireFlag(flags, 'exec', `pmx-canvas pump --consumer <key> --exec '<command>'`);
     const once = flags.once === true;
     const waitMsRaw = Number(getStringFlag(flags, 'wait-ms') ?? 120_000);
     const waitMs = Number.isFinite(waitMsRaw) && waitMsRaw >= 0 ? Math.min(waitMsRaw, 120_000) : 120_000;
@@ -247,7 +252,7 @@ cmd(
       console.log(
         `[pump] steer ${steer.id} from ${steer.source ?? '?'} → ${steer.target ?? 'ALL'}${age}: ${steer.message.slice(0, 120)}`,
       );
-      const code = await runExec(execTemplate, steer, consumer);
+      const code = await runExec(command, steer, consumer);
       if (code === 0) {
         awaitingMark.add(steer.id);
         if (await markDelivered(steer.id, consumer)) awaitingMark.delete(steer.id);

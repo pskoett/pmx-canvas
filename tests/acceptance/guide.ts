@@ -1264,6 +1264,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Selected cards and a task start an Amp agent from the selection bar or command palette, always on the Amp account of the person who starts it.',
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
+      'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
       'A handoff keeps imports, attachment reads, and edits on one session; a board-only call stays separate even when exactly one task is open.',
       'On a Box, only an agent’s starter can steer it from the workbench composer. Broadcasts and steers to another person’s agent are refused, and the agent receives addressed steering through canvas_steering.',

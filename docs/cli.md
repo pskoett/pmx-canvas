@@ -206,7 +206,9 @@ HTTP/MCP manage tours and retain their existing screenshot/automation surfaces.
 board citizen: it long-polls the per-consumer delivery claim and runs your
 command once per steer, marking per-consumer on success.
 
-On Windows the exec runs through `cmd.exe` and receives the steer message on
+Use `--exec-argv` with a JSON array of the executable and its arguments to bypass the shell. The board’s local Amp launcher uses this form to continue the same thread and passes the steer on stdin.
+
+On Windows `--exec` runs through `cmd.exe` and receives the steer message on
 stdin. The `{message}` and `{id}` placeholders are refused there: `cmd.exe`
 expands `%VAR%` and re-parses the result, so a steer containing shell
 metacharacters could inject commands. Read stdin, or reference

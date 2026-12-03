@@ -74,10 +74,6 @@ const LOCAL_MCP_NAME = 'pmx-canvas-local';
 
 const cliPath = () => fileURLToPath(new URL('../cli/index.ts', import.meta.url));
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
 /**
  * Run `amp -x` in the workspace with the board's MCP server, attach it as a
  * labelled board session, and once its first turn ends hand later steering to
@@ -130,9 +126,9 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
     { cwd: input.workspaceRoot, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   child.unref();
-  const stop = (process: { pid?: number }) => {
+  const stop = (child: { pid?: number }) => {
     try {
-      if (process.pid) globalThis.process.kill(-process.pid, 'SIGTERM');
+      if (child.pid) process.kill(process.platform === 'win32' ? child.pid : -child.pid, 'SIGTERM');
     } catch {
       // Already gone.
     }
@@ -211,9 +207,9 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
         '--label',
         label,
         '--backlog=deliver',
-        '--exec',
-        // Each `-x` turn gets its MCP servers from its own invocation, so steering repeats the config.
-        `${shellQuote(amp)} threads continue ${threadId} --mcp-config ${shellQuote(JSON.stringify(mcpConfig))} -x {message}`,
+        '--exec-argv',
+        // Amp reads the steer from stdin. Keep paths and per-turn MCP config out of the shell on every OS.
+        JSON.stringify([amp, 'threads', 'continue', threadId, '--mcp-config', JSON.stringify(mcpConfig), '-x']),
       ],
       { cwd: input.workspaceRoot, env, detached: true, stdio: 'ignore' },
     );
