@@ -229,8 +229,6 @@ cmd(
     const maxEvents = optionalNumberFlag(flags, 'max-events', 'Use a positive integer, e.g. --max-events 1');
     const jsonMode = Boolean(flags.json);
     const reducer = new SemanticWatchReducer();
-    const pinned = (await invokeOperation('pinned-context.get', {})) as { nodeIds?: string[] };
-    reducer.setInitialPins(Array.isArray(pinned.nodeIds) ? pinned.nodeIds : []);
 
     const base = getBaseUrl();
     const controller = new AbortController();
@@ -257,9 +255,15 @@ cmd(
     }
 
     let emitted = 0;
+    let receivedInitialPins = false;
     try {
       for await (const message of parseSseStream(response.body)) {
         const semanticEvents = reducer.handleMessage(message).filter((event) => filters.has(event.type));
+        // The stream replays current pins before any live changes. Reduce the snapshot without announcing it.
+        if (message.event === 'context-pins-changed' && !receivedInitialPins) {
+          receivedInitialPins = true;
+          continue;
+        }
 
         for (const event of semanticEvents) {
           console.log(jsonMode ? JSON.stringify(event) : formatCompactWatchEvent(event));

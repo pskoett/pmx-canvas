@@ -219,8 +219,6 @@ describe('semantic watch reducer', () => {
 describe('agent CLI watch command', () => {
   let workspaceRoot = '';
   let baseUrl = '';
-  let previousPort = '';
-  let previousUrl = '';
 
   async function jsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`${baseUrl}${path}`, init);
@@ -231,29 +229,14 @@ describe('agent CLI watch command', () => {
   beforeAll(() => {
     workspaceRoot = createTestWorkspace('pmx-canvas-cli-watch-');
     resetCanvasForTests(workspaceRoot);
-    const base = startCanvasServer({ workspaceRoot, port: 4544, autoOpenBrowser: false });
+    const base = startCanvasServer({ workspaceRoot, port: 0, autoOpenBrowser: false });
     if (!base) {
       throw new Error('Failed to start canvas server for CLI watch tests.');
     }
     baseUrl = base;
-
-    previousPort = process.env.PMX_CANVAS_PORT ?? '';
-    previousUrl = process.env.PMX_CANVAS_URL ?? '';
-    process.env.PMX_CANVAS_URL = baseUrl;
-    delete process.env.PMX_CANVAS_PORT;
   });
 
   afterAll(() => {
-    if (previousUrl) {
-      process.env.PMX_CANVAS_URL = previousUrl;
-    } else {
-      delete process.env.PMX_CANVAS_URL;
-    }
-    if (previousPort) {
-      process.env.PMX_CANVAS_PORT = previousPort;
-    } else {
-      delete process.env.PMX_CANVAS_PORT;
-    }
     stopCanvasServer();
     removeTestWorkspace(workspaceRoot);
   });
@@ -275,21 +258,34 @@ describe('agent CLI watch command', () => {
       }),
     });
 
+    const setPins = (nodeIds: string[]) =>
+      jsonRequest('/api/canvas/context-pins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeIds }),
+      });
+    await setPins([created.id]);
+
     const log = mock((..._args: unknown[]) => {});
     const originalLog = console.log;
     console.log = log;
 
     try {
-      const watchPromise = runAgentCli(['watch', '--json', '--events', 'context-pin', '--max-events', '1']);
+      const watchPromise = runAgentCli([
+        'watch',
+        '--server-url',
+        baseUrl,
+        '--json',
+        '--events',
+        'context-pin',
+        '--max-events',
+        '1',
+      ]);
       // The in-process server registers SSE subscribers synchronously in the
       // stream's start() — wait for the watch stream to attach so the pin
       // event below cannot be emitted before anyone is listening.
       await waitForCondition(() => hasWorkbenchSubscribers(), { label: 'the watch SSE subscription to attach' });
-      await jsonRequest<{ ok: boolean }>('/api/canvas/context-pins', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodeIds: [created.id] }),
-      });
+      await setPins([]);
       await watchPromise;
     } finally {
       console.log = originalLog;
@@ -298,9 +294,9 @@ describe('agent CLI watch command', () => {
     expect(log).toHaveBeenCalledTimes(1);
     const output = JSON.parse(log.mock.calls[0]?.[0] as string) as {
       type: string;
-      added: Array<{ id: string; title: string | null; nodeType: string }>;
+      removed: Array<{ id: string; title: string | null; nodeType: string }>;
     };
     expect(output.type).toBe('context-pin');
-    expect(output.added).toEqual([{ id: created.id, title: 'Pinned note', nodeType: 'markdown' }]);
+    expect(output.removed).toEqual([{ id: created.id, title: 'Pinned note', nodeType: 'markdown' }]);
   });
 });
