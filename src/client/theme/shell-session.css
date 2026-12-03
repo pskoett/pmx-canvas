@@ -330,6 +330,9 @@
   font: 600 12px var(--font-ui);
 }
 
+.account-avatar { position: relative; overflow: hidden; }
+.account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
 .top-bar-zoom-label {
   min-width: 38px;
   text-align: center;

@@ -15,7 +15,7 @@ Choose a public HTTPS origin, for example `https://canvas.example.org`. Register
 | Owner | `PMX_OWNER_ID=oidc:<exact issuer>#<subject for this client>` | `PMX_OWNER_ID=<stable Amp subject>` |
 | Browser sessions | `APP_SESSION_SECRET`: at least 32 random characters | Same |
 
-Use the provider's authorization code flow with S256 PKCE, `openid` scope and RS256 or ES256 ID tokens. The server prefers `client_secret_basic` and also supports advertised `client_secret_post`. Set `PMX_OIDC_USERINFO=true` if the provider should confirm the signed subject through UserInfo. Emails are not subject IDs. Changing issuers does not transfer grants.
+Use the provider's authorization code flow with S256 PKCE, `openid profile` scopes and RS256 or ES256 ID tokens. The server prefers `client_secret_basic` and also supports advertised `client_secret_post`. Set `PMX_OIDC_USERINFO=true` to read profile claims from UserInfo after checking that its subject matches the signed token. Emails are not subject IDs. Changing issuers does not transfer grants.
 
 ## Plain Bun host
 

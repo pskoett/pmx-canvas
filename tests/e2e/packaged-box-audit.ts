@@ -46,7 +46,7 @@ const idp = Bun.serve({
       return Response.json({
         access_token: 'identity-fixture',
         token_type: 'Bearer',
-        id_token: await new SignJWT({ nonce: tx.nonce })
+        id_token: await new SignJWT({ nonce: tx.nonce, name: `Audit ${tx.sub}` })
           .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
           .setIssuer(origin)
           .setSubject(tx.sub)
@@ -231,6 +231,7 @@ try {
       ).ok(),
     ).toBe(true);
   await owner.goto(url);
+  await expect(button(owner, 'Signed in as Audit Owner')).toBeVisible();
   const node = owner.locator('.canvas-node').filter({ hasText: 'Field notes' });
   await expect(node).toBeVisible();
   const id = await node.getAttribute('data-node-id');
@@ -418,7 +419,7 @@ try {
   await button(owner, 'Close sessions').click();
   console.log('Selected-card task, active steer, resulting edit, acknowledgement and receipt passed');
   await access(owner);
-  const role = owner.getByLabel(`Role for ${subject}Guest`);
+  const role = owner.getByLabel(`Role for Audit Guest (${subject}Guest)`);
   for (const level of ['comment', 'edit']) {
     await role.selectOption(level);
     await expect(guest.locator('html')).toHaveAttribute('data-board-role', level);
@@ -427,6 +428,7 @@ try {
     await panel.getByRole('textbox').fill(`${level} role`);
     await button(guest, 'Post comment').tap();
     await expect(panel.getByText(`${level} role`, { exact: true })).toBeVisible();
+    await expect(panel.getByText('Audit Guest', { exact: true }).first()).toBeVisible();
     await button(guest, 'Close comments').tap();
     await expect(button(guest, 'Attach files')).toHaveCount(level === 'edit' ? 1 : 0);
   }
@@ -449,7 +451,11 @@ try {
     await control.goto(url);
     await expect(control.locator('.canvas-node').filter({ hasText: 'Updated by the editor' })).toBeVisible();
     await control.close();
-    await toggle.click();
+    const [enabled] = await Promise.all([
+      owner.waitForResponse((r) => r.url().endsWith('/owner/access') && r.request().method() === 'POST'),
+      toggle.click(),
+    ]);
+    expect(enabled.status(), await enabled.text()).toBe(200);
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect((await client('canvas_list_boards')).status).toBe(401);
   };

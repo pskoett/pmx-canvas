@@ -26,7 +26,7 @@ type Model = {
   }[];
   boards: { id: string; name: string; level: Role }[];
   grants: { subject: string; scope: string; level: Role }[];
-  people: { subject: string; enabled: number; version: string }[];
+  people: { subject: string; label: string; enabled: number; version: string }[];
   invites: {
     id: string;
     scope: string;
@@ -40,6 +40,7 @@ type Model = {
     id: string;
     board: string;
     subject: string;
+    label: string;
     current: Role | null;
     level: Role | null;
     agents: number;
@@ -280,14 +281,14 @@ function Access({
     </div>
   );
   const remove = (title: string, body: Fields) => confirm({ title, body });
-  const policyControl = (subject: string, policy: { enabled: number | boolean; version: string }) => (
+  const policyControl = (subject: string, policy: { enabled: number | boolean; version: string }, person = 'you') => (
     <button
       type="button"
       aria-pressed={!!policy.enabled}
       onClick={() => {
         const body = { action: 'toggleAgents', subject, version: policy.version };
         if (policy.enabled)
-          remove(`Disable agents for ${subject} across all boards? Existing connections will stop working.`, body);
+          remove(`Disable agents for ${person} across all boards? Existing connections will stop working.`, body);
         else void save({ ...body, agents: 'yes' });
       }}
     >
@@ -313,13 +314,13 @@ function Access({
           return (
             <div class="share-row" key={p.subject}>
               <div class="identity">
-                <b>{p.subject}</b>
+                <b>{p.label}</b>
                 {via && <small>Via All boards: {roles[via.level]}</small>}
                 <small>Agent access: {p.enabled ? 'on' : 'off'}</small>
               </div>
               {direct && (
                 <select
-                  aria-label={`Role for ${p.subject}`}
+                  aria-label={`Role for ${p.label}`}
                   value={direct.level}
                   onChange={(e) =>
                     void save({
@@ -334,11 +335,11 @@ function Access({
                   {roleOptions()}
                 </select>
               )}
-              {policyControl(p.subject, p)}
+              {policyControl(p.subject, p, p.label)}
               {direct &&
                 button('Remove', () =>
                   remove(
-                    `Remove ${p.subject} from ${label(scope)}? ${via ? 'They keep their All boards role.' : 'Other grants are kept.'}`,
+                    `Remove ${p.label} from ${label(scope)}? ${via ? 'They keep their All boards role.' : 'Other grants are kept.'}`,
                     { action: 'revokeGrant', scope, subject: p.subject, previous: direct.level },
                   ),
                 )}
@@ -387,7 +388,7 @@ function Access({
       {requests.map((r) => (
         <div class="share-request" key={r.id}>
           <b>
-            {data.owner ? `${r.subject} · ` : ''}
+            {data.owner ? `${r.label} · ` : ''}
             {label(`board:${r.board}`)}
           </b>
           <small>

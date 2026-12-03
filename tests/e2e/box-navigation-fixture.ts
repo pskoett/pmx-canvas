@@ -22,6 +22,8 @@ const issuer = Bun.serve({
   async fetch(req): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/oauth2/jwks') return Response.json({ keys: [key] });
+    if (url.pathname === '/oauth2/userinfo' && req.headers.get('authorization') === 'Bearer fixture-editor')
+      return Response.json({ sub: 'Editor', preferred_username: 'Morgan Lee' });
     if (url.pathname === '/oauth2/authorize') {
       const code = crypto.randomUUID();
       codes.set(code, {
@@ -38,7 +40,12 @@ const issuer = Bun.serve({
     if (!tx) return new Response(null, { status: 403 });
     codes.delete(code);
     return Response.json({
-      id_token: await new SignJWT({ nonce: tx.nonce })
+      ...(tx.subject === 'Editor' && { token_type: 'Bearer', access_token: 'fixture-editor' }),
+      id_token: await new SignJWT({
+        nonce: tx.nonce,
+        ...(tx.subject !== 'Editor' && { name: tx.subject === 'owner' ? 'River Lin' : tx.subject }),
+        ...(tx.subject === 'owner' && { picture: 'https://profiles.example/river.svg' }),
+      })
         .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
         .setSubject(tx.subject)
         .setAudience('fixture')
@@ -91,6 +98,7 @@ if (oauth) {
     ['Alex', 'Claude Code'],
     ['Robin', 'Other client'],
   ] as const) {
+    grants.saveProfile(subject, { label: subject, picture: null });
     const account = grants.oauthAccount(JSON.stringify(['Amp', 'fixture']), subject, 'owner')!;
     db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run(
       label,

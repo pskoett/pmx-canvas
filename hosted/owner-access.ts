@@ -161,6 +161,7 @@ export async function ownerAccess(
     people: owner
       ? [...new Set([principal, ...entries.map((g) => g.subject)])].map((subject) => ({
           subject,
+          label: grants.adminLabel(subject),
           ...grants.policy(subject),
           generation: acceptsPrincipal(issuer, subject) ? grants.agentGeneration(subject, config.owner) : null,
         }))
@@ -171,7 +172,11 @@ export async function ownerAccess(
       .filter((r) =>
         owner ? r.status === 'pending' && acceptsPrincipal(issuer, r.subject) : available.some((b) => b.id === r.board),
       )
-      .map((r) => ({ ...r, current: grants.permission(r.subject, r.board) })),
+      .map((r) => ({
+        ...r,
+        label: owner ? grants.adminLabel(r.subject) : 'you',
+        current: grants.permission(r.subject, r.board),
+      })),
     ...(!pairing
       ? {}
       : {

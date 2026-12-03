@@ -6,7 +6,7 @@ import { OperationError } from '../src/server/operations/types.js';
 import { buildNodePatch } from '../src/server/operations/ops/nodes.js';
 import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
 import { wikiLinksFromData } from '../src/shared/memory-graph.js';
-import { boardNotes } from './board-notes.js';
+import { boardNotes, type CommentCard } from './board-notes.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import type { boardGrants } from './grants.js';
 
@@ -178,6 +178,9 @@ export function sharedBoard(
       nodeIds: [...canvasState.contextPinnedNodeIds],
     }));
   }
+  function displayComment({ subject: author, ...card }: CommentCard) {
+    return { ...card, authorLabel: grants.profile(author).label };
+  }
   function snapshot() {
     const permission = requireBoard(),
       boards = catalog(),
@@ -187,7 +190,7 @@ export function sharedBoard(
       boards,
       permission,
       pins: personalPins(store, board),
-      comments: store.comments(board),
+      comments: store.comments(board).map(displayComment),
     }));
   }
   function historyWindow() {
@@ -206,7 +209,7 @@ export function sharedBoard(
         .map((row) => ({
           seq: row.seq - floor,
           operation: row.operation,
-          subject: row.subject || null,
+          authorLabel: row.subject ? grants.profile(row.subject).label : null,
           agent: row.agent || null,
           createdAt: row.committed_at,
         })),
@@ -257,12 +260,13 @@ export function sharedBoard(
     else canvasState.unpinBoard(board);
   }
   function comment(input: z.infer<typeof commentInput>, agent: string | null) {
-    return notes((store) =>
+    const { subject: _author, ...receipt } = notes((store) =>
       store.append(board, subject, agent, input.parent, input.body, input.requestId, () => {
         if (requireBoard() === 'read') throw new OperationError('Comment permission required.', 403);
         return historyWindow().floor;
       }),
     );
+    return receipt;
   }
   function edit(input: z.infer<typeof editInput>, agent: string | null) {
     if (requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
@@ -359,7 +363,7 @@ export function sharedBoard(
         zIndex: 0,
         collapsed: false,
         pinned: false,
-        data: { title: c.parent ? `Reply from ${c.subject}` : `${c.subject} to owner`, content: c.body },
+        data: { title: c.parent ? `Reply from ${c.authorLabel}` : `${c.authorLabel} to owner`, content: c.body },
       });
     const edges: CanvasEdge[] = s.board.edges.flatMap((e, i) =>
       e.to
@@ -402,7 +406,7 @@ export function sharedBoard(
     replacePins,
     comments() {
       const permission = requireBoard();
-      return { permission, comments: notes((store) => store.comments(board)) };
+      return { permission, comments: notes((store) => store.comments(board).map(displayComment)) };
     },
     comment,
     edit,

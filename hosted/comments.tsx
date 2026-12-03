@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CommentCard } from './board-notes.js';
+import type { SharedSnapshot } from './shared-board.js';
+
+type CommentCard = SharedSnapshot['comments'][number];
 
 export function Comments({ board, close }: { board: string; close: () => void }) {
   const query = new URLSearchParams({ board });
@@ -58,9 +60,9 @@ export function Comments({ board, close }: { board: string; close: () => void })
             <article key={c.id}>
               <strong>
                 {c.agent ? `${c.agent} for ` : ''}
-                {c.subject}
+                {c.authorLabel}
               </strong>
-              {c.parent && <small>Reply to {feed.comments.find((p) => p.id === c.parent)?.subject}</small>}
+              {c.parent && <small>Reply to {feed.comments.find((p) => p.id === c.parent)?.authorLabel}</small>}
               <p>{c.body}</p>
               {feed.permission !== 'read' && (
                 <button
@@ -101,7 +103,7 @@ export function Comments({ board, close }: { board: string; close: () => void })
             }}
           >
             <label>
-              {parent ? `Reply to ${parent.subject}` : 'Comment'}
+              {parent ? `Reply to ${parent.authorLabel}` : 'Comment'}
               <textarea
                 aria-label="Comment"
                 ref={input}

@@ -94,14 +94,21 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
       if (route === '/profile') {
         userinfos++;
         if (req.headers.get('authorization') !== 'Bearer fixture-token') return new Response(null, { status: 401 });
-        return Response.json({ sub: fault === 'userinfo' ? 'different' : sub, email: 'owner', email_verified: false });
+        return Response.json({
+          sub: fault === 'userinfo' ? 'different' : sub,
+          name: 'private@example.org',
+          preferred_username: 'River',
+          picture: 'javascript:invalid',
+          email: 'owner',
+          email_verified: false,
+        });
       }
       if (route === '/login') {
         const params = url.searchParams;
         if (
           params.get('response_type') !== 'code' ||
           params.get('code_challenge_method') !== 'S256' ||
-          params.get('scope') !== 'openid' ||
+          params.get('scope') !== 'openid profile' ||
           params.has('resource') ||
           params.get('redirect_uri') !== `${origin}/auth/callback`
         )
@@ -190,6 +197,7 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     fault = '';
     const owner = session(await login());
     expect(owner).toBeDefined();
+    expect(grants.profile(config.owner)).toEqual({ label: 'River', picture: null });
     const ownerPage = await (await request('/owner/access?format=json', owner)).text();
     expect(JSON.parse(ownerPage).owner).toBe(true);
     const start = ownerPage.match(/\/agent\/connect\/[\w-]{32}/)![0];

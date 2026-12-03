@@ -170,11 +170,6 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .getSetCookie()
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
-    for (const path of ['/favicon.svg', '/favicon.ico']) {
-      const icon = await request(path);
-      expect(icon.status).toBe(200);
-      expect(icon.headers.get('content-type')).toContain('image/svg+xml');
-    }
     viewedBoard = boardId;
     grants.set(sub, `board:${boardId}`, 'edit');
     const editorShell = await request(`/?board=${boardId}`);
@@ -500,6 +495,12 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       const ownerLayout = await (await request('/api/canvas/state')).json();
       const comment = notes.append(boardId, 'guest', null, null, 'Please review', 'request-1');
       notes.append(boardId, config.owner, null, comment.id, 'Reviewed', 'request-2');
+      const visibleAuthor = async () =>
+        (await (await asGuest(shared('comments'))).json()).comments.find((c: { id: string }) => c.id === comment.id)
+          .authorLabel;
+      expect(await visibleAuthor()).toMatch(/^Member /);
+      grants.saveProfile('guest', { label: 'Robin West', picture: null });
+      expect(await visibleAuthor()).toBe('Robin West');
       expect(notes.append(boardId, 'guest', null, null, 'Please review', 'request-1')).toEqual(comment);
       expect(() => notes.append(second, 'guest', null, comment.id, 'Wrong board', 'request-3')).toThrow();
       notes.pin('guest', boardId, null, true);

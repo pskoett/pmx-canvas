@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { LoginProfile } from './oidc.js';
 
 // Storage ranks are append-only across both scopes.
 const levels = ['read', 'comment', 'edit'] as const;
@@ -40,6 +41,7 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     rank INTEGER NOT NULL CHECK(rank >= 1),
     PRIMARY KEY(subject, scope)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS profiles(subject TEXT PRIMARY KEY, label TEXT, picture TEXT) STRICT;
   CREATE TABLE IF NOT EXISTS history_windows (
     subject TEXT NOT NULL, scope TEXT NOT NULL, epoch TEXT NOT NULL, floor INTEGER NOT NULL,
     PRIMARY KEY(subject,scope)
@@ -47,6 +49,16 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   CREATE TABLE IF NOT EXISTS grant_epochs(epoch TEXT PRIMARY KEY, openedAt INTEGER NOT NULL) STRICT;
   INSERT OR IGNORE INTO grant_epochs SELECT DISTINCT epoch,0 FROM history_windows`);
   const put = db.query('INSERT OR IGNORE INTO history_windows VALUES (?,?,?,?)');
+  const profile = (subject: string) => {
+    const row = db.query<LoginProfile, [string]>('SELECT label,picture FROM profiles WHERE subject=?').get(subject);
+    return { label: row?.label ?? `Member ${digest(subject).slice(0, 6)}`, picture: row?.picture ?? null };
+  };
+  // Management controls need an unambiguous account even when two people share a display name.
+  const adminLabel = (subject: string) => {
+    const { label } = profile(subject);
+    const id = subject.includes('@') ? `Member ${digest(subject).slice(0, 6)}` : subject;
+    return label === id ? label : `${label} (${id})`;
+  };
   const get = db.query<{ epoch: string; floor: number; openedAt: number }, [string, string]>(
     'SELECT epoch,floor,openedAt FROM history_windows JOIN grant_epochs USING(epoch) WHERE subject=? AND scope=?',
   );
@@ -135,6 +147,11 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     });
   return {
     policy,
+    profile,
+    adminLabel,
+    saveProfile(subject: string, { label, picture }: LoginProfile) {
+      db.query('INSERT OR REPLACE INTO profiles VALUES(?,?,?)').run(subject, label, picture);
+    },
     agentGeneration,
     oauthAccount(provider: string, subject: string, owner: string) {
       const generation = agentGeneration(subject, owner);
@@ -173,7 +190,7 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         .all(provider, me, owner, me)
         .map(({ subject, generation, revokedAt, expiresAt, ...row }) => ({
           ...row,
-          subjectLabel: subject,
+          subjectLabel: me === owner ? adminLabel(subject) : profile(subject).label,
           mine: subject === me,
           state:
             revokedAt !== null || policy(subject).version !== generation

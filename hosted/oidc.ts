@@ -5,6 +5,24 @@ import { z } from 'zod';
 const ampIssuer = 'https://auth.ampcode.com';
 const ampResource = 'https://ampcode.com/api/v2';
 
+export interface LoginProfile {
+  label: string | null;
+  picture: string | null;
+}
+
+function displayProfile(claims: Record<string, unknown>): LoginProfile {
+  const name = (value: unknown) => (typeof value === 'string' && !/\S@\S/.test(value) ? value.trim() : '');
+  const label =
+    name(claims.name) ||
+    name(claims.preferred_username) ||
+    [name(claims.given_name), name(claims.family_name)].filter(Boolean).join(' ');
+  const url = typeof claims.picture === 'string' && claims.picture.length <= 2048 ? URL.parse(claims.picture) : null;
+  return {
+    label: label.slice(0, 40) || null,
+    picture: url?.protocol === 'https:' && !url.username && !url.password && !/@|%40/i.test(url.href) ? url.href : null,
+  };
+}
+
 export interface OwnerConfig {
   origin: string;
   owner: string;
@@ -72,7 +90,7 @@ export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
           token_endpoint: `${issuer}/oauth2/token`,
           jwks_uri: `${issuer}/oauth2/jwks`,
           token_endpoint_auth_methods_supported: ['client_secret_post'],
-          userinfo_endpoint: undefined,
+          userinfo_endpoint: `${issuer}/oauth2/userinfo`,
         };
     if (doc.issuer !== issuer) throw new Error('Unexpected discovery issuer');
     for (const value of [doc.authorization_endpoint, doc.token_endpoint, doc.jwks_uri, doc.userinfo_endpoint]) {
@@ -107,7 +125,7 @@ export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
         client_id: config.clientId,
         redirect_uri: callback,
         response_type: 'code',
-        scope: 'openid',
+        scope: 'openid profile',
         state,
         nonce,
         code_challenge_method: 'S256',
@@ -168,16 +186,26 @@ export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
           payload.azp !== config.clientId)
       )
         throw new Error('Invalid ID token');
-      if (config.oidc?.userinfo && doc.userinfo_endpoint) {
-        if (tokens.token_type.toLowerCase() !== 'bearer') throw new Error('Expected bearer token');
-        const info = await fetchJson(doc.userinfo_endpoint, {
+      let profile = displayProfile(payload);
+      const bearer = typeof tokens.access_token === 'string' && tokens.token_type?.toLowerCase() === 'bearer';
+      if (
+        doc.userinfo_endpoint &&
+        (config.oidc?.userinfo || (!config.oidc && bearer && (!profile.label || !profile.picture)))
+      ) {
+        if (!bearer) throw new Error('Expected bearer token');
+        const lookup = fetchJson(doc.userinfo_endpoint, {
           headers: { Authorization: `Bearer ${tokens.access_token}` },
         });
-        if (info.sub !== payload.sub) throw new Error('Userinfo subject mismatch');
+        // Optional Amp profile enrichment must not turn a profile outage into a sign-in outage.
+        const info = config.oidc ? await lookup : await lookup.catch(() => null);
+        if (info || config.oidc) {
+          if (info?.sub !== payload.sub) throw new Error('Userinfo subject mismatch');
+          profile = displayProfile({ ...payload, ...info });
+        }
       }
       const id = config.oidc ? `oidc:${issuer}#${payload.sub}` : payload.sub;
       if (!acceptsPrincipal(config.oidc?.issuer, id)) throw new Error('Invalid subject');
-      return id;
+      return { subject: id, profile };
     },
   };
 }

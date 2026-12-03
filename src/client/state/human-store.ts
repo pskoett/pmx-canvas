@@ -5,7 +5,7 @@ import {
   type HumanPresence,
   type HumanPresenceSnapshot,
 } from '../../shared/human-presence.js';
-import { requestBestEffort, tabAgentKey, vetoGhostIntent } from './intent-bridge';
+import { requestBestEffort, requestJson, tabAgentKey, vetoGhostIntent } from './intent-bridge';
 import { intents, removeIntent } from './intent-store';
 import { isHostedWorkbench, isReadOnlyBoard } from './workbench-transport';
 
@@ -48,9 +48,11 @@ function resolveName(): string {
   return `guest-${humanClientId.slice(-4)}`;
 }
 
-export const humanName = signal<string>(resolveName());
+export const accountName = globalThis.document?.documentElement?.dataset?.accountName;
+export const humanName = signal<string>(accountName ?? resolveName());
 export const humans = signal<HumanPresence[]>([]);
-export const otherHumans = computed(() => humans.value.filter((human) => human.clientId !== humanClientId));
+const presenceId = signal(humanClientId);
+export const otherHumans = computed(() => humans.value.filter((human) => human.clientId !== presenceId.value));
 
 /** Change the display label, never the per-tab identity or anyone's access. */
 export function setHumanName(name: string): void {
@@ -88,11 +90,16 @@ function post(body: Record<string, unknown>): void {
   // An `?agent=<key>` tab is the agent's view: its pointer is not a human cursor
   // and its drags are not a human edit lock.
   if (isHostedWorkbench() || isReadOnlyBoard() || tabAgentKey) return;
-  void requestBestEffort('humanPresence', '/api/canvas/human-presence', {
+  const init = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId: humanClientId, name: humanName.value, ...body }),
-  });
+    body: JSON.stringify({ clientId: humanClientId, name: accountName ? undefined : humanName.value, ...body }),
+  };
+  if (accountName) {
+    void requestJson<{ clientId?: string }>('humanPresence', '/api/canvas/human-presence', {}, init).then((result) => {
+      if (result.clientId) presenceId.value = result.clientId;
+    });
+  } else void requestBestEffort('humanPresence', '/api/canvas/human-presence', init);
 }
 
 function flushCursor(): void {

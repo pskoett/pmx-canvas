@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import { acceptsPrincipal, loginProvider, type OwnerConfig } from './oidc.js';
+import { acceptsPrincipal, loginProvider, type LoginProfile, type OwnerConfig } from './oidc.js';
 import { interstitial } from './interstitial.js';
 
 const session = '__Host-pmx-session';
@@ -15,6 +15,7 @@ export function boxAuth(
   canRead: (subject: string, boardId: string) => boolean,
   presetIssuer?: string,
   sharing?: { redeem: (subject: string, code: string) => string | null; hasAccess: (subject: string) => boolean },
+  saveProfile?: (subject: string, profile: LoginProfile) => void,
 ) {
   const provider = loginProvider(config, presetIssuer);
   const audience = (name: string) => (config.oidc ? JSON.stringify([name, config.oidc.issuer, config.clientId]) : name);
@@ -99,7 +100,7 @@ export function boxAuth(
       )
         return new Response('Invalid sign-in transaction', { status: 400, headers });
       try {
-        const subject = await provider.identify(code, tx.nonce, tx.verifier, url.searchParams.get('iss'));
+        const { subject, profile } = await provider.identify(code, tx.nonce, tx.verifier, url.searchParams.get('iss'));
         let target = typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/';
         if (typeof tx.invite === 'string' && tx.invite) {
           const scope = subject !== config.owner && sharing?.redeem(subject, tx.invite);
@@ -122,6 +123,7 @@ export function boxAuth(
         else if (tx.access === 'access' && subject === config.owner) target = '/owner/access';
         else if (subject !== config.owner && target === '/') target = '/access';
         // The session proves identity, not authority. Never put grants in it.
+        saveProfile?.(subject, profile);
         headers.append('Set-Cookie', cookie(session, await seal({ sub: subject }, session, 28800), 28800));
         headers.set('Location', target);
         return new Response(null, { status: 303, headers });

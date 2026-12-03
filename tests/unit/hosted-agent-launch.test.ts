@@ -31,7 +31,7 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     async fetch(req): Promise<Response> {
       if (new URL(req.url).pathname === '/oauth2/jwks') return Response.json({ keys: [jwk] });
       return Response.json({
-        id_token: await new SignJWT({ nonce })
+        id_token: await new SignJWT({ nonce, name: 'River Lin' })
           .setProtectedHeader({ alg: 'RS256', kid: 'k' })
           .setAudience(config.clientId)
           .setIssuer(amp.url.origin)
@@ -116,7 +116,7 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     expect((await start(viewer, { instruction: 'x', nodeIds: ['missing-card'] })).status).toBe(409);
     const viewerAgent = await launchAndConnect(viewer);
     expect(viewerAgent.launch.role).toBe('read');
-    expect(viewerAgent.prompt).toContain('by verified-viewer');
+    expect(viewerAgent.prompt).toContain('by River Lin');
     expect(viewerAgent.prompt).not.toContain(ownerAgent.writer);
     // The viewer's agent is the viewer's: sponsored by them and limited to reading.
     expect(writers.list().find((w) => w.name === viewerAgent.writer)?.sponsor).toBe('verified-viewer');
@@ -134,7 +134,7 @@ test('each person starts an Amp agent on their own account, scoped to their own 
 
     const listed = await (await send(`/agent/launches?board=${boardId}`, viewer)).json();
     expect(listed.launches).toMatchObject([
-      { writer: viewerAgent.writer, startedBy: 'verified-viewer', status: 'connected', mine: true },
+      { writer: viewerAgent.writer, startedBy: 'River Lin', status: 'connected', mine: true },
       { writer: ownerAgent.writer, startedBy: 'the owner', status: 'connected', mine: false },
     ]);
     expect(JSON.stringify(listed)).not.toContain('sponsor');

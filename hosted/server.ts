@@ -1,5 +1,7 @@
 import { isAbsolute, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
@@ -29,6 +31,8 @@ import { sessionMcp } from './session-mcp.js';
 const readRoutes = new Set([
   '/',
   '/workbench',
+  '/favicon.ico',
+  '/favicon.svg',
   '/api/workbench/state',
   '/api/workbench/poll',
   ...[
@@ -52,13 +56,11 @@ const readRoutes = new Set([
     'imports',
   ].map((name) => `/api/canvas/${name}`),
 ]);
-const readAsset = /^\/(?:canvas\/[\w./-]+\.(?:js|css|woff2)|favicon\.(?:ico|svg))$/;
+const readAsset = /^\/canvas\/[\w./-]+\.(?:js|css|woff2)$/;
 const readObject = /^\/api\/canvas\/(?:(?:imports|node)\/[\w-]+|attachments\/[\w-]+\/bytes)$/;
 const postRoutes = new Set([
   '/api/render',
-  ...['update', 'edge', 'arrange', 'theme', 'settings', 'context-pins', 'human-presence', 'boards'].map(
-    (name) => `/api/canvas/${name}`,
-  ),
+  ...['update', 'edge', 'arrange', 'theme', 'settings', 'context-pins', 'boards'].map((name) => `/api/canvas/${name}`),
 ]);
 const reviewImport = /^\/api\/canvas\/imports\/[\w-]+\/(?:request|cancel|commit)$/;
 const nodeFields = {
@@ -104,20 +106,26 @@ export function boxGate(
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
   const auth =
     config &&
-    boxAuth(config, (subject, board) => grants.permission(subject, board) !== null, issuer, {
-      redeem: (subject, code) =>
-        grants.redeem(
-          provider,
-          code,
-          subject,
-          (scope) => scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope),
-        ),
-      hasAccess: (subject) =>
-        !!grants.discoveryLevel(subject) ||
-        (writers
-          ? writers.list().some((w) => w.sponsor === subject)
-          : grants.connections(provider, subject, config.owner).length > 0),
-    });
+    boxAuth(
+      config,
+      (subject, board) => grants.permission(subject, board) !== null,
+      issuer,
+      {
+        redeem: (subject, code) =>
+          grants.redeem(
+            provider,
+            code,
+            subject,
+            (scope) => scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope),
+          ),
+        hasAccess: (subject) =>
+          !!grants.discoveryLevel(subject) ||
+          (writers
+            ? writers.list().some((w) => w.sponsor === subject)
+            : grants.connections(provider, subject, config.owner).length > 0),
+      },
+      grants.saveProfile,
+    );
   const connect = config && writers && agentConnect(config, grants, writers);
   const launches =
     config &&
@@ -253,6 +261,34 @@ export function boxGate(
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
+    if (req.method === 'POST' && path === '/api/canvas/human-presence') {
+      const stale = refuseStaleWorkbenchWrite(req);
+      if (stale) return stale;
+      const board = req.headers.get('x-pmx-board');
+      if (origin !== config.origin) return new Response('Same-origin browser required', { status: 403 });
+      const epoch = principal !== config.owner && board ? grants.historyWindow(principal, board)?.epoch : null;
+      const input = z
+        .object(HUMAN_PRESENCE_SHAPE)
+        .omit({ name: true })
+        .safeParse(await req.json().catch(() => null));
+      if (!input.success) return new Response('Invalid presence.', { status: 400 });
+      if (
+        principal !== config.owner &&
+        (!board ||
+          !epoch ||
+          grants.historyWindow(principal, board)?.epoch !== epoch ||
+          grants.permission(principal, board) !== 'edit')
+      )
+        return new Response('Edit permission required.', { status: 403 });
+      const clientId = createHash('sha256')
+        .update(JSON.stringify([principal, input.data.clientId]))
+        .digest('hex');
+      const update = async () => {
+        humanPresence.set({ ...input.data, clientId, name: grants.profile(principal).label });
+        return Response.json({ ok: true, clientId });
+      };
+      return board ? onBoard(board, update) : update();
+    }
     if (connect && path === '/agent/approve') return connect.approve(req, principal);
     if (connect && path === '/api/canvas/ax/steer' && req.method === 'POST') {
       // Box steering is addressed to one agent its sender started: steering spends the agent's
@@ -293,7 +329,7 @@ export function boxGate(
       if (!role || !board) return new Response('Board unavailable.', { status: 403 });
       if (path === '/agent/start' && !connect.generation(principal))
         return Response.json({ ok: false, error: 'The owner has not allowed agents for you.' }, { status: 403 });
-      const startedBy = principal === config.owner ? 'the owner' : principal;
+      const startedBy = principal === config.owner ? 'the owner' : grants.profile(principal).label;
       if (req.method === 'GET' && path === '/agent/launches')
         return Response.json(
           {
@@ -344,10 +380,13 @@ export function boxGate(
     )
       return new Response(null, { status: 303, headers: { Location: '/access', 'Cache-Control': 'no-store' } });
     const bench = (shell: Response, role: string = 'edit') => {
+      const profile = grants.profile(principal);
       const response = new HTMLRewriter()
         .on('html', {
           element(el) {
             el.setAttribute('data-board-role', role);
+            el.setAttribute('data-account-name', Bun.escapeHTML(profile.label));
+            if (profile.picture) el.setAttribute('data-account-picture', Bun.escapeHTML(profile.picture));
             if (principal === config.owner) el.setAttribute('data-box-owner', '');
             if (sessions) {
               el.setAttribute('data-task-sessions', '');
@@ -365,6 +404,7 @@ export function boxGate(
         })
         .transform(shell);
       response.headers.append('Content-Security-Policy', "frame-ancestors 'none'");
+      response.headers.set('Cache-Control', 'private, no-store');
       return response;
     };
     if (principal !== config.owner || path === '/shared' || path.startsWith('/shared/')) {
@@ -474,9 +514,7 @@ export function boxGate(
         if (
           !board &&
           req.method === 'POST' &&
-          ['/api/canvas/boards', '/api/canvas/settings', '/api/canvas/theme', '/api/canvas/human-presence'].includes(
-            path,
-          )
+          ['/api/canvas/boards', '/api/canvas/settings', '/api/canvas/theme'].includes(path)
         )
           return serve();
         if (

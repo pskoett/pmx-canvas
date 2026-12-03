@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
+import { humanPresence } from '../src/server/human-presence.js';
 import { boardCatalogEpoch, canvasState } from '../src/server/canvas-state.js';
 import { canvasBundleStamp, serverPackageVersion } from '../src/server/canvas-assets.js';
 import { executeOperation, getOperation } from '../src/server/operations/index.js';
@@ -294,6 +293,12 @@ export async function editorHttp(
           { event: 'context-pins-changed', payload: data.pins },
         );
       }
+      const role = view.requireBoard();
+      if (role === 'edit')
+        events.push({
+          event: 'human-presence',
+          payload: canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board)),
+        });
       const response = json({
         ok: true,
         seq: update.tag,
@@ -301,7 +306,7 @@ export async function editorHttp(
         snapshot: update.snapshot,
         events,
       });
-      response.headers.set('X-PMX-Board-Role', view.requireBoard());
+      response.headers.set('X-PMX-Board-Role', role);
       return response;
     }
     if (path === '/api/canvas/boards') return json({ ok: true, ...catalog(view.snapshot()) });
@@ -373,15 +378,6 @@ export async function editorHttp(
   }
   if (!editable && !(req.method === 'POST' && ['/api/render', '/api/canvas/context-pins'].includes(path)))
     throw new OperationError('Edit permission required.', 403);
-  if (req.method === 'POST' && path === '/api/canvas/human-presence') {
-    const input = z.object(HUMAN_PRESENCE_SHAPE).parse(await req.json());
-    if (view.requireBoard() !== 'edit') throw new OperationError('Board unavailable.', 403);
-    const clientId = createHash('sha256')
-      .update(JSON.stringify([subject, input.clientId]))
-      .digest('hex');
-    canvasState.withBoard(board, () => humanPresence.set({ ...input, clientId, name: subject.slice(0, 32) }));
-    return json({ ok: true });
-  }
   if (req.method === 'POST' && path === '/api/canvas/context-pins') {
     const parsed = z
       .strictObject({

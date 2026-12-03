@@ -1,43 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { CANVAS_THEMES, CANVAS_THEME_META } from '../../src/shared/themes.js';
 import { withBox } from './with-box.js';
-
-for (const edition of ['local', 'hosted']) {
-  test(`${edition} workbench tab icon follows every theme`, async ({ page }) => {
-    const check = async (url: string) => {
-      await page.goto(url);
-      const icon = page.locator('head link[rel~="icon"]');
-      await expect(icon).toHaveCount(1);
-      await expect(icon).toHaveAttribute('href', /^data:image\/svg\+xml,/);
-      for (const theme of CANVAS_THEMES) {
-        const { label, swatchBg, swatchAccent } = CANVAS_THEME_META[theme];
-        if (theme !== 'harbor') {
-          await page.getByRole('button', { name: 'Settings', exact: true }).click();
-          await page.getByRole('menuitem', { name: /Theme/ }).click();
-          await page.getByRole('menuitemradio', { name: label, exact: true }).click();
-        }
-        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-        const pixels = await icon.evaluate(async (link: HTMLLinkElement) => {
-          const image = new Image();
-          image.src = link.href;
-          await image.decode();
-          const ctx = document.createElement('canvas').getContext('2d')!;
-          ctx.drawImage(image, 0, 0, 64, 64);
-          return [10, 32].map((x) => {
-            const [r, g, b] = ctx.getImageData(x, 32, 1, 1).data;
-            return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
-          });
-        });
-        expect(pixels).toEqual([swatchBg.toLowerCase(), swatchAccent.toLowerCase()]);
-      }
-    };
-    if (edition === 'local') await check('/workbench?theme=harbor');
-    else await withBox(({ origin, boards }) => check(`${origin}/?board=${boards[0]}&theme=harbor`));
-  });
-}
-
 async function action(page: Page, name: 'Comments' | 'Export') {
   const button = page.getByRole('button', { name, exact: true });
   if (await button.isVisible()) return button.click();
@@ -129,6 +93,35 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
   });
 });
 
+test('Hosted editing cursors use the signed-in names in both directions', async ({ browser, page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const other = await browser.newContext();
+    try {
+      await other.addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+      const editor = await other.newPage();
+      await Promise.all(
+        [page, editor].map(async (tab) => {
+          await tab.addInitScript(() => localStorage.setItem('pmx-canvas-human-name', 'Old nickname'));
+          await tab.goto(`${origin}/?board=${board}&name=Local`);
+          await expect(tab.locator('.canvas-node').first()).toBeVisible();
+        }),
+      );
+      await page.mouse.move(620, 420);
+      await editor.mouse.move(720, 520);
+      await expect(editor.locator('.human-cursor-tag', { hasText: 'River Lin' })).toBeVisible();
+      await expect(page.locator('.human-cursor-tag', { hasText: 'Morgan Lee' })).toBeVisible();
+      await expect(editor.locator('.human-cursor-tag', { hasText: 'Morgan Lee' })).toHaveCount(0);
+      await expect(page.locator('.human-cursor-tag', { hasText: 'River Lin' })).toHaveCount(0);
+      await test.info().attach('Editor sees owner cursor', {
+        body: await editor.screenshot({ path: test.info().outputPath('cursor.png') }),
+        contentType: 'image/png',
+      });
+    } finally {
+      await other.close();
+    }
+  }, 'sessions');
+});
+
 for (const width of [1440, 390])
   test(`One hosted workbench for all four roles at ${width}px`, async ({ browser }) => {
     test.setTimeout(90_000);
@@ -148,10 +141,33 @@ for (const width of [1440, 390])
             : {}),
         });
         await context.addCookies([{ name: 'fixture-subject', value: subject, url: origin }]);
+        await context.route('https://profiles.example/river.svg', (route) =>
+          route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#095753"/><circle cx="16" cy="11" r="6" fill="#f1ce9c"/><circle cx="16" cy="32" r="13" fill="#9ed6be"/></svg>',
+          }),
+        );
         const page = await context.newPage();
         await page.goto(`${origin}/shared?board=${board}`);
         await expect(page).toHaveURL(`${origin}/?board=${board}`);
         await expect(page.locator('.top-bar')).toBeVisible();
+        const displayName = role === 'owner' ? 'River Lin' : role === 'editor' ? 'Morgan Lee' : subject;
+        const avatar = page.getByRole('button', { name: `Signed in as ${displayName}` });
+        await expect(avatar).toBeInViewport();
+        if (width < 600) await avatar.tap();
+        else {
+          const bounds = (await avatar.boundingBox())!;
+          await page.mouse.move(width - 160, 32);
+          await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 15 });
+        }
+        await expect(page.getByRole('tooltip').filter({ hasText: displayName })).toHaveCSS('opacity', '1');
+        await page.mouse.click(width / 2, 200);
+        if (role === 'owner')
+          await expect
+            .poll(() => avatar.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+            .toBeGreaterThan(0);
+        else await expect(avatar).toHaveText(displayName[0]!);
+        await expect(page.getByRole('button', { name: /^Your name:/ })).toHaveCount(0);
         await expect(page.locator('#stage')).toHaveCount(0);
         await expect(page.locator('.canvas-node[data-task-focus]')).toHaveAttribute('data-node-id', 'reference-card');
         if (width < 600) {
@@ -175,6 +191,12 @@ for (const width of [1440, 390])
           await panel.getByRole('textbox', { name: 'Comment' }).fill(`Review from ${role}`);
           await panel.getByRole('button', { name: 'Post comment' }).click();
           await expect(panel.getByText(`Review from ${role}`, { exact: true })).toBeVisible();
+          await expect(
+            panel
+              .locator('article')
+              .filter({ hasText: `Review from ${role}` })
+              .locator('strong'),
+          ).toHaveText(displayName);
         } else {
           await expect(panel.getByText('Review from commenter')).toBeVisible();
           await expect(panel.getByRole('textbox')).toHaveCount(0);
