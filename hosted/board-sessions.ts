@@ -91,6 +91,13 @@ export function boardSessions(
     const stamp = Date.now();
     db.query('INSERT OR REPLACE INTO session_touches VALUES(?,?,?,?)').run(s.id, node, kind, stamp);
   }
+  function handoff(s: Session) {
+    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Between steps check canvas_steering. End this session when finished.`;
+    return {
+      prompt,
+      ...(s.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
+    };
+  }
   function project(s: Session, subject: string, titles: Map<string, string>) {
     refresh(s);
     const mine = s.subject === subject,
@@ -131,6 +138,7 @@ export function boardSessions(
       ...(mine
         ? {
             instruction: s.instruction,
+            ...(s.state === 'waiting' ? { handoff: handoff(s) } : {}),
             steering: db
               .query<{ queued: number; received: number }, [string]>(
                 'SELECT count(*) FILTER(WHERE acked IS NULL) AS queued,count(acked) AS received FROM session_inbox WHERE session=?',
@@ -311,14 +319,10 @@ export function boardSessions(
         .query<Session, [string, string]>('SELECT * FROM board_sessions WHERE subject=? AND request=?')
         .get(subject, task.requestId)!;
       if (s.body !== body) throw new OperationError('Request already used.', 409);
-      const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Between steps check canvas_steering. End this session when finished.`;
       return {
         sessionId: s.id,
         state: refresh(s).state,
-        handoff: {
-          prompt,
-          ...(task.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
-        },
+        handoff: handoff(s),
       };
     },
     close: () => db.close(true),

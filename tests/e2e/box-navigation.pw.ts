@@ -238,7 +238,8 @@ for (const width of [1440, 2560, 390])
         }
         if (role === 'editor') {
           await sessions.getByPlaceholder('What should your agent do?').fill('Check the sources');
-          await sessions.getByRole('button', { name: 'Create session' }).click();
+          await context.route('https://ampcode.com/**', (route) => route.fulfill({ body: 'Amp composer boundary' }));
+          await sessions.getByRole('button', { name: 'Start task in Amp' }).click();
           await expect(sessions.getByText('Continue in Amp')).toBeVisible();
         }
         if (role === 'commenter') await expect(sessions.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();

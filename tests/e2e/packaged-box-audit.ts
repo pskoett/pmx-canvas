@@ -113,6 +113,7 @@ async function open(who: string, phone = false) {
     ...(phone ? devices['iPhone 13'] : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }),
     ignoreHTTPSErrors: true,
   });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   await ctx.addCookies([{ url: idp.url.origin, name: 'fixture-subject', value: who }]);
   await ctx.route(/^https?:/, (route) =>
     [origin, idp.url.origin, new URL(redirect).origin].includes(new URL(route.request().url()).origin)
@@ -185,7 +186,8 @@ async function action(p: Page, name: 'Export' | 'Comments') {
   await p.getByRole('menuitem', { name: name === 'Export' ? 'Export board' : name, exact: true }).click();
 }
 async function capture(p: Page, name: string) {
-  await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 80, scale: 'css' });
+  await p.bringToFront();
+  await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 80, scale: 'css', animations: 'disabled' });
 }
 try {
   await expect
@@ -240,6 +242,35 @@ try {
     Buffer.compare(await script.body(), Buffer.from(await Bun.file(`${work}/pkg/dist/canvas/index.js`).arrayBuffer())),
   ).toBe(0);
   console.log(`Packaged web/issuer healthy; verified served bundle; Chromium ${browser.version()}`);
+  await owner.getByRole('button', { name: /Switch board/ }).click();
+  await owner.getByRole('menuitem', { name: 'All boards (Home)' }).click();
+  await owner.locator('.task-chip').click();
+  const panel = owner.locator('.box-session');
+  for (const where of ['Home', 'board']) {
+    const link = panel.getByRole('link', { name: 'Connect in Amp' });
+    await expect(link).toBeInViewport();
+    const setup = new URL((await link.getAttribute('href'))!);
+    expect(setup.origin + setup.pathname).toBe('https://ampcode.com/new');
+    expect(setup.searchParams.get('prompt')).toContain(where === 'Home' ? 'canvas_list_boards' : board);
+    await expect(panel.getByRole('link', { name: 'Open Amp integrations' })).toHaveAttribute(
+      'href',
+      'https://ampcode.com/settings/integrations',
+    );
+    for (const width of [390, 1440, 2560]) {
+      await owner.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await button(owner, 'Copy MCP URL').click();
+      expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/mcp`);
+      await capture(owner, `connect-${where}-${width}`);
+    }
+    if (where === 'Home') {
+      await panel.getByLabel('Client').selectOption('Claude Code');
+      await panel.getByRole('link', { name: 'Field study' }).click();
+      await expect(panel.getByLabel('Client')).toHaveValue('Claude Code');
+      await expect(button(owner, 'Copy setup command')).toBeVisible();
+      await panel.getByLabel('Client').selectOption('Amp');
+    }
+  }
+  await button(owner, 'Close sessions').click();
   for (const width of [1440, 2560, 390]) {
     await owner.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     for (const surface of ['Share', 'Access'])
@@ -305,6 +336,23 @@ try {
   await expect(guest.locator('html')).toHaveAttribute('data-board-role', 'read');
   const viewer = await connect(guest),
     amp = await connect(owner);
+  await owner.getByRole('button', { name: /Switch board/ }).click();
+  await owner.getByRole('menuitem', { name: 'All boards (Home)' }).click();
+  await owner.locator('.task-chip').click();
+  await expect(panel.getByText('Amp connected')).toBeVisible();
+  await expect(button(owner, 'Copy board link')).toHaveCount(0);
+  await capture(owner, 'connected-home');
+  await panel.getByRole('link', { name: 'Field study' }).click();
+  await expect(button(owner, 'Copy board link')).toBeVisible();
+  await button(owner, 'Close sessions').click();
+  await expect(guest.getByText('Amp connected', { exact: true })).toBeVisible();
+  await button(guest, 'Copy board link').tap();
+  expect(await guest.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await capture(guest, 'connected-phone');
+  await button(guest, 'Manage').tap();
+  await expect(guest.getByRole('heading', { name: 'Connected clients' })).toBeVisible();
+  await button(guest, 'Close access').tap();
+  await guest.locator('.task-chip').tap();
   // A brief write by the other Box process must not become a browser 500 or invalidate a client.
   {
     using writer = new Database(`${work}/data/grants.sqlite`);
@@ -406,10 +454,33 @@ try {
   await node.locator('.node-titlebar .node-type-icon').click();
   await button(owner, 'Start agent').click();
   await owner.getByLabel('Task', { exact: true }).fill('Review this note privately');
-  const start = owner.waitForResponse((r) => r.url().endsWith('/agent/sessions') && r.request().method() === 'POST');
-  await button(owner, 'Create session').click();
-  const { sessionId } = await (await start).json();
-  expect((await amp('canvas_session', { sessionId, action: 'join' })).data.selected).toMatchObject([{ id }]);
+  await capture(owner, 'connected-task');
+  const sessions = async () =>
+    (await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json()).sessions;
+  const before = (await sessions()).length;
+  // Capture the real outbound navigation without sending a private task reference to Amp.
+  await owner
+    .context()
+    .route('https://ampcode.com/new?**', (route) =>
+      route.fulfill({ contentType: 'text/plain', body: 'Amp composer boundary' }),
+    );
+  const opened = owner.waitForEvent('popup');
+  await button(owner, 'Start task in Amp').click();
+  const tab = await opened;
+  await tab.waitForURL('https://ampcode.com/new?**');
+  const prompt = new URL(tab.url()).searchParams.get('prompt')!;
+  expect(prompt).not.toContain('Review this note privately');
+  const sessionId = /action join and sessionId ([\w-]+)/.exec(prompt)![1];
+  expect(await sessions()).toHaveLength(before + 1);
+  expect(await sessions()).toContainEqual(expect.objectContaining({ sessionId, state: 'waiting' }));
+  await tab.close();
+  expect((await amp('canvas_session', { sessionId, action: 'join' })).data).toMatchObject({
+    instruction: 'Review this note privately',
+    selected: [{ id }],
+  });
+  console.log(
+    'One click opened the matching Amp handoff, created one waiting task and joined with the selected card over OAuth MCP',
+  );
   const card = (await amp('canvas_get_layout', { sessionId, id })).data;
   await expect(owner.locator('.task-chip')).toContainText('Reading');
   await button(owner, 'Close sessions').click();
@@ -458,6 +529,41 @@ try {
   await row.locator('summary').click();
   await expect(row.locator('details p')).toHaveText(['Edited · Field notes', 'Read · Field notes']);
   await capture(owner, 'receipt');
+  // A blocked popup and a lost POST response must not force a second task.
+  const priorCount = (await sessions()).length;
+  await owner.evaluate(() => {
+    window.open = () => null;
+  });
+  await owner.route(
+    `${origin}/agent/sessions`,
+    async (route) => {
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await owner.getByLabel('Task', { exact: true }).fill('Recover this handoff');
+  await button(owner, 'Start task in Amp').click();
+  const recover = owner.getByRole('link', { name: 'Open Amp' });
+  await expect(recover).toBeVisible();
+  const original = await recover.getAttribute('href');
+  await owner.reload();
+  await owner.locator('.task-chip').click();
+  await owner.getByLabel('Client', { exact: true }).selectOption('Claude Code');
+  await expect(recover).toHaveAttribute('href', original!);
+  await owner.getByLabel('Client', { exact: true }).selectOption('Amp');
+  const resumed = owner.waitForEvent('popup');
+  await recover.click();
+  const continuation = await resumed;
+  await continuation.waitForURL(original!);
+  await continuation.close();
+  const recoveredId = /action join and sessionId ([\w-]+)/.exec(new URL(original!).searchParams.get('prompt')!)![1];
+  expect((await amp('canvas_session', { sessionId: recoveredId, action: 'join' })).data.instruction).toBe(
+    'Recover this handoff',
+  );
+  expect(await sessions()).toHaveLength(priorCount + 1);
+  await button(owner, 'End session').click();
+  console.log('Recovered the original task after blocked popup, lost response, reload and client switch');
   await button(owner, 'Close sessions').click();
   console.log('Selected-card task, active steer, resulting edit, acknowledgement and receipt passed');
   await access(owner);
@@ -465,6 +571,10 @@ try {
   for (const level of ['comment', 'edit']) {
     await role.selectOption(level);
     await expect(guest.locator('html')).toHaveAttribute('data-board-role', level);
+    await guest.locator('.task-chip').tap();
+    await expect(button(guest, 'Copy board link')).toBeVisible();
+    await expect(button(guest, 'Start task in Amp')).toBeVisible();
+    await button(guest, 'Close sessions').tap();
     await action(guest, 'Comments');
     const panel = guest.getByLabel('Board comments');
     await panel.getByRole('textbox').fill(`${level} role`);

@@ -69,7 +69,7 @@ export async function browserProof(o: {
     const editor = await open('Alex'),
       viewer = await open('Robin', true),
       owner = await open(o.owner);
-    await viewer.getByRole('button', { name: 'Connect or use your agent' }).tap();
+    await viewer.getByRole('button', { name: 'Connect MCP' }).tap();
     await viewer.getByRole('button', { name: 'Request agent access' }).tap();
     await expect(viewer.getByText('Access request pending.')).toBeVisible();
     await viewer.screenshot({ path: join(o.out, 'shared-link-request.png'), animations: 'disabled' });
@@ -79,14 +79,11 @@ export async function browserProof(o: {
       /ampcode\.com\/new\?prompt=/,
     );
     await viewer.screenshot({ path: join(o.out, 'shared-link-mobile.png'), animations: 'disabled' });
-    await viewer.getByText('Set up manually').tap();
-    await expect(viewer.getByLabel('Personal MCP server')).toHaveText(`${o.origin}/mcp`);
-    await expect(viewer.getByRole('button', { name: 'Copy server URL' })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Copy MCP URL' })).toBeVisible();
+    await expect(viewer.getByRole('link', { name: 'Open Amp integrations' })).toBeVisible();
     const robin = await o.connectViewer();
-    await expect(viewer.getByText('Your connected client can open this board', { exact: false })).toBeVisible();
-    await viewer.getByRole('button', { name: 'Connect another client' }).tap();
-    await expect(viewer.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
-    await viewer.getByRole('button', { name: 'Use existing connection' }).tap();
+    await expect(viewer.getByText('Amp connected', { exact: true })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Copy board link' })).toBeVisible();
     await viewer.getByLabel('Close sessions').tap();
     expect((await robin.call('canvas_get_layout', { boardId: o.board, id: o.card })).data).toMatchObject({
       id: o.card,
@@ -112,16 +109,24 @@ export async function browserProof(o: {
     await viewer.getByRole('button', { name: 'End session' }).tap();
     await expect(viewer.getByLabel('Steer the agent')).toHaveCount(0);
     await viewer.getByLabel('Close sessions').tap();
+    await editor.bringToFront();
     await editor.mouse.move(560, 40, { steps: 15 });
     await editor.locator('.task-chip').click();
-    await expect(editor.getByRole('button', { name: 'Create session' })).toBeDisabled();
+    await expect(editor.getByRole('button', { name: 'Start task in Amp' })).toBeDisabled();
+    await editor.getByRole('button', { name: 'Manage' }).hover();
+    await editor.getByRole('button', { name: 'Copy board link' }).hover();
     await editor.getByLabel('Task', { exact: true }).fill('Review the field notes.');
-    await expect(editor.getByRole('button', { name: 'Create session' })).toBeEnabled();
+    await expect(editor.getByRole('button', { name: 'Start task in Amp' })).toBeEnabled();
     await editor.screenshot({ path: join(o.out, 'session-compose.png') });
     const started = editor.waitForResponse(
       (r) => r.url().endsWith('/agent/sessions') && r.request().method() === 'POST',
     );
-    await editor.getByRole('button', { name: 'Create session' }).click();
+    await editor.context().route('https://ampcode.com/**', (route) => route.fulfill({ body: 'Amp composer boundary' }));
+    const popup = editor.waitForEvent('popup');
+    await editor.getByRole('button', { name: 'Start task in Amp' }).click();
+    const ampTab = await popup;
+    await ampTab.waitForURL('https://ampcode.com/new?**');
+    await ampTab.close();
     const { sessionId } = await (await started).json();
     await expect(viewer.locator('.task-chip')).toContainText('Waiting for client');
     expect((await o.call('canvas_session', { sessionId, action: 'join' })).status).toBe(200);

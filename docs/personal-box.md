@@ -10,11 +10,11 @@ MCP clients that support [Skills over MCP](https://modelcontextprotocol.io/exten
 
 ### Connect from a shared board link
 
-Open the shared link and sign in with the account that received access. Choose **Connect your agent**, then **Connect in Amp** and send the setup prompt from your own Amp account. Return to the board after consent. If agents are disabled, request agent access there without changing your board role. No sender credentials or separate setup link are needed.
+On Home or a shared board, choose **Connect MCP**, then **Connect in Amp**. Send the setup prompt and approve the connection with your Canvas account. To set it up manually, choose **Copy MCP URL** and **Open Amp integrations** instead. If agents are disabled, request agent access from the board without changing your board role. Once connected, **Manage** opens your connections in Settings → Access.
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
-To send a private task, select cards, choose **Start agent** and enter the instruction. Open the Amp handoff in your account or copy it to Claude Code. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
+Choose **Copy board link** to work in an existing Amp thread. To send a private task instead, optionally select cards, enter an instruction, and choose **Start task in Amp**. Send the prefilled prompt in the new Amp tab. Claude Code uses a copied handoff instead. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
 
 Reading or editing a named card marks it on the board, whether the agent arrived directly or through a handoff. Board collaborators see activity and receipts, not private instructions or steering. The person using the agent can steer it from the board composer. **Queued for next turn** does not wake an idle client. Ending the activity closes that session, not the reusable OAuth connection. Disconnect the client in Settings → Access to stop future calls.
 

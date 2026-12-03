@@ -34,6 +34,8 @@ The hosted workbench follows [Option 1, modal + Settings](https://ampcode.com/ar
 
 Click a card or empty canvas to dismiss Settings. For Share and Access, the backdrop takes that click so the board underneath does not act on it. It leaves the dialog open while a save is pending or a confirmation needs an answer. **Manage connections** opens Settings → Access over the same workbench. **People** controls who may use agents across boards. **Connections** lists individual OAuth consents and offers the MCP server URL for copying.
 
+The hosted agent drawer separates personal MCP setup from board tasks. Home and boards show the same setup actions. A connected client shows **Manage**; a connected board adds **Copy board link** for an existing conversation and **Start task in Amp** for a private instruction. Choosing a board from this drawer keeps it open on the destination.
+
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,
 on Home as well as boards. Each choice applies and saves that theme and ends

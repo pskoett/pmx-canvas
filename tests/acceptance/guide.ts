@@ -1202,6 +1202,7 @@ export const GUIDE: GuideRow[] = [
       'New invitees cannot connect agents unless allowed. A collaborator can request a higher role or agent access only on an accessible board. The owner can deny or partially approve a request; disabling agents permanently invalidates existing tokens without removing human access.',
       'One personal OAuth connection lists only the person’s accessible boards, targets each call by board or session, and enforces live permissions without changing the browser target. Board-pinned writer connections apply only to the single-process self-host.',
       'Every board role opens the main workbench, including legacy shared links. Export, closable Comments, and personal agent sessions work on the same board on desktop and mobile. Only editors and the owner can edit cards.',
+      'Home and boards offer personal MCP setup before consent. Connected boards copy the canonical board link or open one private Amp task for the selected cards. The packaged Box audit joins the exact outbound handoff over OAuth MCP.',
       'Hosted avatars and comment authors show signed-in profile labels on desktop and mobile; the local guest nickname cannot change a hosted identity.',
       'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',

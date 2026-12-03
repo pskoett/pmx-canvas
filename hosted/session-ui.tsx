@@ -15,10 +15,12 @@ type Row = {
   canSteer: boolean;
   visibleTouches: { node: string; kind: string; title: string }[];
   instruction?: string;
+  handoff?: { prompt: string; url?: string };
   steering?: { queued: number; received: number };
 };
 type Access = {
   owner: boolean;
+  myAgentPolicy: { enabled: boolean };
   requests: { board: string; status: string }[];
   board: { canStart: boolean; role: string; blockedReason: string | null } | null;
   boards: { id: string; name: string }[];
@@ -56,19 +58,25 @@ async function request<T>(url: string, body?: object): Promise<T> {
   return res.json();
 }
 function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
-  const [open, show] = useState(false),
+  const agent = new URLSearchParams(location.search).get('agent');
+  const [open, show] = useState(!!board && (agent === 'Amp' || agent === 'Claude Code')),
     [rows, setRows] = useState<Row[]>([]),
     [access, setAccess] = useState<Access | null>(null),
     [selection, select] = useState<string[]>([]),
-    [client, setClient] = useState('Amp'),
-    [connectAnother, setConnectAnother] = useState(false),
+    [client, setClient] = useState(agent === 'Claude Code' ? agent : 'Amp'),
     [choice, choose] = useState(''),
     [instruction, write] = useState(''),
-    [handoff, hand] = useState<{ sessionId: string; prompt: string; url?: string } | null>(null),
     [msg, say] = useState(''),
     [busy, lock] = useState(false),
     [newTask, compose] = useState(false);
   const startKey = useRef(crypto.randomUUID());
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (board && url.searchParams.has('agent')) {
+      url.searchParams.delete('agent');
+      history.replaceState(history.state, '', url);
+    }
+  }, [board]);
   useEffect(() => {
     let closed = false,
       timer: ReturnType<typeof setTimeout>;
@@ -77,19 +85,11 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
         const result = board
           ? await request<{ sessions: Row[] }>(`/agent/sessions?${new URLSearchParams({ board })}`)
           : { sessions: [] };
-        if (!closed) {
-          setRows(result.sessions);
-          hand((previous) =>
-            previous && result.sessions.some((r) => r.sessionId === previous.sessionId && r.state !== 'waiting')
-              ? null
-              : previous,
-          );
-        }
+        if (!closed) setRows(result.sessions);
       } catch {
         if (!closed) {
           setRows([]);
           setAccess(null);
-          hand(null);
           say('Board access unavailable.');
         }
       } finally {
@@ -148,7 +148,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   }, [rows]);
   const launch = (ids: string[], fresh: boolean) => {
     select(ids);
-    setConnectAnother(false);
     compose(fresh);
     show(true);
   };
@@ -187,36 +186,36 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
     }
   };
   const title = access?.boards.find((b) => b.id === board)?.name ?? 'This board';
-  const composeTask = !!access?.board?.canStart && !handoff && (newTask || !rows.some((r) => r.canSteer));
+  const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
+  const composeTask = newTask || !rows.some((r) => r.provider === client && (r.canSteer || r.handoff));
   const connections = access?.connections.filter((c) => c.mine && c.state === 'active') ?? [];
-  const personal = connectAnother ? [] : connections.filter((c) => c.clientLabel === client);
+  const personal = connections.filter((c) => c.clientLabel === client);
   const connectionId = personal.length === 1 ? personal[0]?.id : personal.find((c) => c.id === choice)?.id;
+  const chip = current
+    ? `${current.provider} · ${label(current)}`
+    : rows.length
+      ? 'Sessions'
+      : connections.length
+        ? 'Use your agent'
+        : 'Connect MCP';
   return (
     <>
       <button
         type="button"
-        class="present-button task-chip"
+        class={`present-button task-chip${chip === 'Connect MCP' ? ' task-connect' : ''}`}
         aria-expanded={open}
-        aria-label={current ? `${current.provider}: ${label(current)}. Open sessions` : 'Connect or use your agent'}
+        aria-label={chip}
         onClick={() => (open ? show(false) : launch(JSON.parse(slot.dataset.selection ?? '[]'), false))}
       >
         <span aria-hidden="true">✦</span>
-        <span>
-          {current
-            ? `${current.provider} · ${label(current)}`
-            : rows.length
-              ? 'Sessions'
-              : access?.connections.some((c) => c.mine && c.state === 'active')
-                ? 'Use your agent'
-                : 'Connect your agent'}
-        </span>
+        <span>{chip}</span>
       </button>
       {open &&
         createPortal(
           <aside class="session-panel box-session" aria-label="Session">
             <div class="session-panel-header">
-              <strong class="session-panel-title">Session</strong>
-              <span>{board ? title : 'Home'}</span>
+              <strong class="session-panel-title">Use your agent</strong>
+              {board && <span>{title}</span>}
               <span class="top-bar-spacer" />
               <button class="session-collapse" aria-label="Close sessions" onClick={() => show(false)}>
                 ×
@@ -225,17 +224,217 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
             <div class="session-panel-body">
               {!access ? (
                 <p>Checking your board access…</p>
-              ) : !board ? (
-                <>
-                  <h3>Choose a board</h3>
-                  {access.boards.map((b) => (
-                    <a key={b.id} href={`/?${new URLSearchParams({ board: b.id })}`}>
-                      {b.name}
-                    </a>
-                  ))}
-                </>
               ) : (
                 <>
+                  {allowed && (
+                    <>
+                      <label class="task-client">
+                        Client
+                        <select
+                          aria-label="Client"
+                          disabled={busy}
+                          value={client}
+                          onChange={(e) => {
+                            setClient(e.currentTarget.value);
+                            choose('');
+                            startKey.current = crypto.randomUUID();
+                          }}
+                        >
+                          <option>Amp</option>
+                          <option>Claude Code</option>
+                        </select>
+                      </label>
+                      {personal.length ? (
+                        <>
+                          <div class="task-byline">
+                            <span>{client} connected</span>
+                            <button
+                              onClick={() => {
+                                show(false);
+                                window.dispatchEvent(
+                                  new CustomEvent('pmx-access-settings', {
+                                    detail: { boardId: board || null, section: 'connections' },
+                                  }),
+                                );
+                              }}
+                            >
+                              Manage
+                            </button>
+                          </div>
+                          {board && (
+                            <div class="task-setup">
+                              <button
+                                onClick={() =>
+                                  void run(async () => {
+                                    await navigator.clipboard.writeText(
+                                      `${location.origin}/?${new URLSearchParams({ board })}`,
+                                    );
+                                    say('Board link copied.');
+                                  })
+                                }
+                              >
+                                Copy board link
+                              </button>
+                              <small>Paste the link into any {client} thread to work on this board.</small>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div class="task-setup">
+                          <h3>Connect MCP</h3>
+                          {client === 'Amp' ? (
+                            <>
+                              <small>
+                                Send the setup prompt in Amp and approve the connection. Connect once for all your
+                                boards.
+                              </small>
+                              <a
+                                class="task-action"
+                                target="_blank"
+                                rel="noreferrer"
+                                href={`https://ampcode.com/new?${new URLSearchParams({ prompt: `Connect my personal Amp account to the remote OAuth MCP server ${access.mcp.url}. Reuse my connection if it exists. After consent, ${board ? `read board ${board} using canvas_get_layout` : 'list my boards using canvas_list_boards'}. Do not edit anything.` })}`}
+                              >
+                                Connect in Amp ↗
+                              </a>
+                              <div class="task-links">
+                                <button
+                                  onClick={() =>
+                                    void run(async () => {
+                                      await navigator.clipboard.writeText(access.mcp.url);
+                                      say('MCP URL copied.');
+                                    })
+                                  }
+                                >
+                                  Copy MCP URL
+                                </button>{' '}
+                                <a href="https://ampcode.com/settings/integrations" target="_blank" rel="noreferrer">
+                                  Open Amp integrations ↗
+                                </a>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <small>
+                                Run this command, then open /mcp in Claude Code and authenticate with this Canvas
+                                account.
+                              </small>
+                              <code>
+                                claude mcp add --transport http --scope user --client-id claude-code pmx-box{' '}
+                                {access.mcp.url}
+                              </code>
+                              <button
+                                onClick={() =>
+                                  void run(async () => {
+                                    await navigator.clipboard.writeText(
+                                      `claude mcp add --transport http --scope user --client-id claude-code pmx-box ${access.mcp.url}`,
+                                    );
+                                    say('Command copied.');
+                                  })
+                                }
+                              >
+                                Copy setup command
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {!board && (
+                    <>
+                      {!allowed && <p>Agent access is off.</p>}
+                      <h3>Choose a board</h3>
+                      {access.boards.map((b) => (
+                        <a key={b.id} href={`/?${new URLSearchParams({ board: b.id, agent: client })}`}>
+                          {b.name}
+                        </a>
+                      ))}
+                    </>
+                  )}
+                  {board && allowed && personal.length > 0 && composeTask && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void run(async () => {
+                          // Open on the click, before the session request consumes browser user activation.
+                          const tab = client === 'Amp' ? window.open('about:blank', '_blank') : null;
+                          if (tab) tab.opener = null;
+                          try {
+                            const result = await request<{
+                              sessionId: string;
+                              handoff: { prompt: string; url?: string };
+                            }>('/agent/sessions', {
+                              boardId: board,
+                              requestId: startKey.current,
+                              provider: client,
+                              connectionId,
+                              selectedNodeIds: selection,
+                              instruction,
+                            });
+                            write('');
+                            startKey.current = crypto.randomUUID();
+                            compose(false);
+                            if (tab && result.handoff.url) tab.location.replace(result.handoff.url);
+                          } catch (error) {
+                            tab?.close();
+                            throw error;
+                          }
+                        });
+                      }}
+                    >
+                      <h3>Start a task</h3>
+                      <small>
+                        {selection.length
+                          ? `${selection.length} selected ${selection.length === 1 ? 'card' : 'cards'}`
+                          : 'Whole board'}{' '}
+                        · Your {access.board?.role} access
+                      </small>
+                      {personal.length > 1 && (
+                        <label>
+                          Personal connection
+                          <select
+                            value={connectionId ?? ''}
+                            onChange={(e) => {
+                              choose(e.currentTarget.value);
+                              startKey.current = crypto.randomUUID();
+                            }}
+                          >
+                            <option value="">Choose a connection</option>
+                            {personal.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.clientOrigin} · {new Date(c.grantedAt).toLocaleString()} · {c.id.slice(0, 6)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label>
+                        Task
+                        <textarea
+                          required
+                          maxLength={4000}
+                          placeholder="What should your agent do?"
+                          value={instruction}
+                          onInput={(e) => {
+                            write(e.currentTarget.value);
+                            startKey.current = crypto.randomUUID();
+                          }}
+                        />
+                      </label>
+                      <button class="primary" disabled={busy || !connectionId || !instruction.trim()}>
+                        {client === 'Amp' ? 'Start task in Amp' : 'Create Claude Code handoff'}
+                      </button>
+                    </form>
+                  )}
+                  {board && allowed && personal.length > 0 && !composeTask && (
+                    <button
+                      onClick={() => {
+                        compose(true);
+                      }}
+                    >
+                      New task
+                    </button>
+                  )}
                   {rows.map((r) => (
                     <article key={r.sessionId} class="task-row">
                       <div class="task-byline">
@@ -250,6 +449,31 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                         {r.activity && r.focusTitle ? ` · ${r.focusTitle}` : ''}
                       </small>
                       {r.instruction && <p>{r.instruction}</p>}
+                      {r.handoff && (
+                        <>
+                          <h3>Continue in {r.provider}</h3>
+                          {r.handoff.url ? (
+                            <>
+                              <p>Send the prompt in Amp to start the task.</p>
+                              <a class="task-action" href={r.handoff.url} target="_blank" rel="noreferrer">
+                                Open Amp ↗
+                              </a>
+                            </>
+                          ) : (
+                            <p>Paste the handoff into Claude Code to start the task.</p>
+                          )}
+                          <button
+                            onClick={() =>
+                              void run(async () => {
+                                await navigator.clipboard.writeText(r.handoff!.prompt);
+                                say('Handoff copied.');
+                              })
+                            }
+                          >
+                            Copy handoff
+                          </button>
+                        </>
+                      )}
                       {r.steering && !!(r.steering.queued || r.steering.received) && (
                         <small>
                           Instructions: {r.steering.queued} queued · {r.steering.received} received
@@ -276,7 +500,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                           onClick={() =>
                             void run(async () => {
                               await request(`/agent/sessions/${r.sessionId}/end`, {});
-                              hand(null);
                               say('Session ended. Your personal connection is still available.');
                             })
                           }
@@ -286,184 +509,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                       )}
                     </article>
                   ))}
-                  {handoff && (
-                    <div class="task-row">
-                      <h3>Continue in {client}</h3>
-                      <p>The session appears as connected when your client joins.</p>
-                      {handoff.url ? (
-                        <a class="task-action" href={handoff.url} target="_blank" rel="noreferrer">
-                          Open Amp ↗
-                        </a>
-                      ) : (
-                        <p aria-label="Claude Code handoff">{handoff.prompt}</p>
-                      )}
-                      <button
-                        onClick={() =>
-                          void run(async () => {
-                            await navigator.clipboard.writeText(handoff.prompt);
-                            say('Handoff copied.');
-                          })
-                        }
-                      >
-                        Copy handoff
-                      </button>
-                    </div>
-                  )}
-                  {composeTask ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void run(async () => {
-                          const result = await request<{
-                            sessionId: string;
-                            handoff: { prompt: string; url?: string };
-                          }>('/agent/sessions', {
-                            boardId: board,
-                            requestId: startKey.current,
-                            provider: client,
-                            connectionId,
-                            selectedNodeIds: selection,
-                            instruction,
-                          });
-                          hand({ ...result.handoff, sessionId: result.sessionId });
-                          write('');
-                          startKey.current = crypto.randomUUID();
-                          compose(false);
-                        });
-                      }}
-                    >
-                      <h3>{personal.length ? 'Use your agent' : 'Connect your agent'}</h3>
-                      <small>
-                        {selection.length ? `${selection.length} selected cards` : 'Whole board'} · Your{' '}
-                        {access.board?.role} access
-                      </small>
-                      <label>
-                        Client
-                        <select
-                          aria-label="Client"
-                          value={client}
-                          onChange={(e) => {
-                            setClient(e.currentTarget.value);
-                            choose('');
-                            startKey.current = crypto.randomUUID();
-                          }}
-                        >
-                          <option>Amp</option>
-                          <option>Claude Code</option>
-                        </select>
-                      </label>
-                      {personal.length > 1 && (
-                        <label>
-                          Personal connection
-                          <select
-                            aria-label="Personal connection"
-                            value={connectionId ?? ''}
-                            onChange={(e) => {
-                              choose(e.currentTarget.value);
-                              startKey.current = crypto.randomUUID();
-                            }}
-                          >
-                            <option value="">Choose a connection</option>
-                            {personal.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.clientOrigin} · {new Date(c.grantedAt).toLocaleString()} · {c.id.slice(0, 6)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      {!!personal.length && (
-                        <label>
-                          Task
-                          <textarea
-                            required
-                            maxLength={4000}
-                            placeholder="What should your agent do?"
-                            value={instruction}
-                            onInput={(e) => {
-                              write(e.currentTarget.value);
-                              startKey.current = crypto.randomUUID();
-                            }}
-                          />
-                        </label>
-                      )}
-                      {!personal.length && (
-                        <div class="task-setup">
-                          <small>
-                            {client === 'Amp'
-                              ? 'Open the setup prompt in your Amp account. Send it, then approve the personal connection with this Canvas account.'
-                              : 'Run the command below, then open /mcp in Claude Code and authenticate with this Canvas account.'}{' '}
-                            Return to this board after consent.
-                          </small>
-                          {client === 'Amp' && (
-                            <a
-                              class="task-action"
-                              target="_blank"
-                              rel="noreferrer"
-                              href={`https://ampcode.com/new?${new URLSearchParams({ prompt: `Connect my personal Amp account to the remote OAuth MCP server ${access.mcp.url}. Reuse my connection if it exists. After consent, read board ${board} using canvas_get_layout. Do not edit it.` })}`}
-                            >
-                              Connect in Amp ↗
-                            </a>
-                          )}
-                          <details key={client} open={client !== 'Amp'}>
-                            <summary>{client === 'Amp' ? 'Set up manually' : 'Claude Code command'}</summary>
-                            <div class="task-setup-manual">
-                              <p>
-                                <code aria-label="Personal MCP server" style={{ overflowWrap: 'anywhere' }}>
-                                  {access.mcp.url}
-                                </code>
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void run(async () => {
-                                    await navigator.clipboard.writeText(
-                                      client === 'Amp'
-                                        ? access.mcp.url
-                                        : `claude mcp add --transport http --scope user --client-id claude-code pmx-box ${access.mcp.url}`,
-                                    );
-                                    say(client === 'Amp' ? 'Server URL copied.' : 'Command copied.');
-                                  })
-                                }
-                              >
-                                {client === 'Amp' ? 'Copy server URL' : 'Copy setup command'}
-                              </button>{' '}
-                              {client === 'Amp' ? (
-                                <a href="https://ampcode.com/settings/integrations" target="_blank" rel="noreferrer">
-                                  Open Amp integrations ↗
-                                </a>
-                              ) : (
-                                <code>
-                                  claude mcp add --transport http --scope user --client-id claude-code pmx-box{' '}
-                                  {access.mcp.url}
-                                </code>
-                              )}
-                            </div>
-                          </details>
-                        </div>
-                      )}
-                      {!!personal.length && (
-                        <>
-                          <small>
-                            Your connected client can open this board from its link. A task sends it a private
-                            instruction.
-                          </small>
-                          <button class="primary" disabled={busy || !connectionId || !instruction.trim()}>
-                            Create session
-                          </button>
-                        </>
-                      )}
-                    </form>
-                  ) : access.board?.canStart ? (
-                    <button
-                      onClick={() => {
-                        hand(null);
-                        compose(true);
-                      }}
-                    >
-                      New task
-                    </button>
-                  ) : (
+                  {board && !allowed && (
                     <>
                       <p>{access.board?.blockedReason}</p>
                       {access.owner ? (
@@ -485,17 +531,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                         </button>
                       )}
                     </>
-                  )}
-                  {access.board?.canStart && connections.length > 0 && (
-                    <button
-                      onClick={() => {
-                        hand(null);
-                        compose(true);
-                        setConnectAnother(!connectAnother);
-                      }}
-                    >
-                      {connectAnother ? 'Use existing connection' : 'Connect another client'}
-                    </button>
                   )}
                 </>
               )}
