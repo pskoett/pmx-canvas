@@ -592,11 +592,17 @@ export function TopBar() {
         {!isHostedWorkbench() && !tabAgentKey && (
           <span class="human-name-control">
             {accountName ? (
-              <BarHint label="Signed in as" body={accountName} align="end" tapToOpen>
+              <span
+                onKeyDown={(event) => {
+                  // Let the open popover own Tab and Escape before canvas shortcuts.
+                  if (event.currentTarget.querySelector(':popover-open')) event.stopPropagation();
+                }}
+              >
                 <button
                   type="button"
                   class="top-bar-btn human-name-button account-avatar"
-                  aria-label={`Signed in as ${accountName}`}
+                  aria-label={`Account: ${accountName}`}
+                  popovertarget="hosted-account"
                 >
                   {writerInitial(accountName)}
                   {document.documentElement.dataset.accountPicture && (
@@ -610,7 +616,15 @@ export function TopBar() {
                     />
                   )}
                 </button>
-              </BarHint>
+                <form id="hosted-account" popover="auto" class="toolbar-menu" method="post" action="/auth/logout">
+                  <span class="toolbar-menu-heading">Signed in as</span>
+                  <strong>{accountName}</strong>
+                  <div class="toolbar-menu-divider" />
+                  <button class="toolbar-menu-item" type="submit">
+                    Sign out
+                  </button>
+                </form>
+              </span>
             ) : (
               <BarHint label="Your name" body={`Shown on your cursor: ${humanName.value}`} align="end">
                 <button

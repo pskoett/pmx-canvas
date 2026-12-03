@@ -122,7 +122,7 @@ test('Hosted editing cursors use the signed-in names in both directions', async 
   }, 'sessions');
 });
 
-for (const width of [1440, 390])
+for (const width of [1440, 2560, 390])
   test(`One hosted workbench for all four roles at ${width}px`, async ({ browser }) => {
     test.setTimeout(90_000);
     await withBox(async ({ origin, boards: [board] }) => {
@@ -152,16 +152,23 @@ for (const width of [1440, 390])
         await expect(page).toHaveURL(`${origin}/?board=${board}`);
         await expect(page.locator('.top-bar')).toBeVisible();
         const displayName = role === 'owner' ? 'River Lin' : role === 'editor' ? 'Morgan Lee' : subject;
-        const avatar = page.getByRole('button', { name: `Signed in as ${displayName}` });
+        const avatar = page.getByRole('button', { name: `Account: ${displayName}` });
         await expect(avatar).toBeInViewport();
         if (width < 600) await avatar.tap();
         else {
           const bounds = (await avatar.boundingBox())!;
           await page.mouse.move(width - 160, 32);
           await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 15 });
+          await avatar.click();
         }
-        await expect(page.getByRole('tooltip').filter({ hasText: displayName })).toHaveCSS('opacity', '1');
+        const signOut = page.getByRole('button', { name: 'Sign out' });
+        await expect(signOut).toBeInViewport();
+        await expect(page.locator('#hosted-account')).toContainText(displayName);
+        await page.keyboard.press('Escape');
+        await expect(signOut).toBeHidden();
+        await avatar.click();
         await page.mouse.click(width / 2, 200);
+        await expect(signOut).toBeHidden();
         if (role === 'owner')
           await expect
             .poll(() => avatar.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))

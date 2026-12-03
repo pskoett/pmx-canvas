@@ -1,4 +1,7 @@
 .share-trigger {display:inline-flex;align-items:center;gap:5px}
+#hosted-account {position:fixed;inset:var(--hud-bar-height,44px) 8px auto auto;margin:0;width:min(240px,calc(100vw - 16px));min-width:0;background:var(--c-panel);color:var(--c-text);font:14px var(--font-ui)}
+#hosted-account:not(:popover-open) {display:none}
+#hosted-account strong {padding:0 12px 6px;overflow-wrap:anywhere}
 .comments-panel {position:fixed;right:0;top:var(--hud-bar-height,44px);bottom:0}
 @media(max-width:600px){.box-session.session-panel{z-index:10000}}
 .comments-panel article p {white-space:pre-wrap}

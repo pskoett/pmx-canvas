@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { acceptsPrincipal, loginProvider, type LoginProfile, type OwnerConfig } from './oidc.js';
 import { interstitial } from './interstitial.js';
+import { oauthPage } from './oauth/page.js';
 
 const session = '__Host-pmx-session';
 const transaction = '__Host-pmx-signin';
@@ -48,9 +49,17 @@ export function boxAuth(
     const url = new URL(req.url);
     if (url.pathname === '/auth/logout' && req.method === 'POST') {
       if (req.headers.get('origin') !== config.origin) return new Response('Origin refused', { status: 403 });
-      const headers = new Headers({ Location: '/', 'Cache-Control': 'no-store' });
+      const headers = new Headers({ Location: '/auth/signed-out', 'Cache-Control': 'no-store' });
       for (const name of [session, transaction]) headers.append('Set-Cookie', cookie(name, '', 0));
       return new Response(null, { status: 303, headers });
+    }
+    if (url.pathname === '/auth/signed-out' && req.method === 'GET') {
+      const page = oauthPage(
+        'You’re signed out',
+        'Sign in to open your workbench again.',
+        '<a class="primary" href="/auth/signin">Sign in</a>',
+      );
+      return new Response(page.html, { headers: page.headers });
     }
     if (url.pathname === '/auth/signin' && req.method === 'GET') {
       const state = random(),

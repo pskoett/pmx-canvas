@@ -7427,6 +7427,7 @@ test('guest names survive reload and reconnect without merging visitors or chang
   const dialog = alex.getByRole('dialog', { name: 'Your name on this canvas' });
   const field = dialog.getByRole('textbox');
   await nameButton.click();
+  await expect(alex.locator('form[action="/auth/logout"]')).toHaveCount(0);
   await expect(field).toBeFocused();
   await expect(dialog).toContainText('Self-reported, not a verified identity or an access grant.');
   await field.fill('  Alex  ');

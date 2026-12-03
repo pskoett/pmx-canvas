@@ -231,7 +231,7 @@ try {
       ).ok(),
     ).toBe(true);
   await owner.goto(url);
-  await expect(button(owner, 'Signed in as Audit Owner')).toBeVisible();
+  await expect(button(owner, 'Account: Audit Owner')).toBeVisible();
   const node = owner.locator('.canvas-node').filter({ hasText: 'Field notes' });
   await expect(node).toBeVisible();
   const id = await node.getAttribute('data-node-id');
@@ -321,6 +321,48 @@ try {
   await button(guest, 'Close sessions').click();
   expect((await viewer('canvas_list_boards')).data.map((b: { id: string }) => b.id)).toEqual([board]);
   expect((await viewer('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
+  for (const [page, account, client] of [
+    [owner, 'Owner', amp],
+    [guest, 'Guest', viewer],
+  ] as const) {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(url);
+      if (account === 'Owner' && width === 390) {
+        await page.getByRole('button', { name: /^Board: Field study/ }).click();
+        await page.getByRole('menuitem', { name: 'All boards (Home)' }).click();
+        await expect(page.getByRole('button', { name: /^Board: Home/ })).toBeVisible();
+      }
+      const avatar = button(page, `Account: Audit ${account}`);
+      await avatar.click();
+      const logout = button(page, 'Sign out');
+      await expect(logout).toBeInViewport();
+      await capture(page, `account-${account}-${width}`);
+      // Leave a real pending sign-in as well as the active session in this context.
+      await page.request.get(`${origin}/auth/signin`, { maxRedirects: 0 });
+      const cookies = async () =>
+        (await page.context().cookies(origin))
+          .map((c) => c.name)
+          .filter((n) => n.startsWith('__Host-pmx-'))
+          .sort();
+      expect(await cookies()).toEqual(['__Host-pmx-session', '__Host-pmx-signin']);
+      const response = page.waitForResponse(
+        (r) => r.url() === `${origin}/auth/logout` && r.request().method() === 'POST',
+      );
+      await logout.click();
+      expect((await response).status()).toBe(303);
+      await expect(page.getByRole('heading', { name: 'You’re signed out' })).toBeVisible();
+      if (account === 'Guest' && width === 390) await capture(page, 'signed-out-phone');
+      expect(await cookies()).toEqual([]);
+      expect((await page.request.get(`${origin}/access?format=json`, { maxRedirects: 0 })).status()).toBe(303);
+      expect((await client('canvas_list_boards')).data).toContainEqual(expect.objectContaining({ id: board }));
+      await page.getByRole('link', { name: 'Sign in' }).click();
+      await page.goto(url);
+      await expect(avatar).toBeVisible();
+    }
+  }
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  console.log('Owner and viewer signed out at 1440 and 390px: both cookies cleared, personal MCP still connected');
   expect(
     (await viewer('canvas_comment', { boardId: board, body: 'Denied', requestId: crypto.randomUUID() })).status,
   ).toBe(403);

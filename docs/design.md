@@ -240,7 +240,7 @@ presence limit and remembers it in this browser, without changing the tab's pres
 The existing cursor tags identify collaborators. No people panel or sharing controls are
 added. The button remains visible when the bar folds at narrow widths, including Home;
 MCP-hosted workbenches and agent-view tabs do not report human presence or offer this control.
-On signed-in boards, the same circle shows the account picture or initial. Its hint names the signed-in account; there is no nickname prompt.
+On signed-in boards and Home, the same circle opens an account popover with the signed-in name and **Sign out**. It uses the existing toolbar menu styles and dismisses on Escape or an outside click. There is no nickname prompt.
 The drawing refines the minimal dialog option, retaining actual text-prompt geometry rather
 than the generated concept's smaller panel. Amp controls access to the port, not one board.
 

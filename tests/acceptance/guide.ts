@@ -1203,6 +1203,7 @@ export const GUIDE: GuideRow[] = [
       'One personal OAuth connection lists only the person’s accessible boards, targets each call by board or session, and enforces live permissions without changing the browser target. Board-pinned writer connections apply only to the single-process self-host.',
       'Every board role opens the main workbench, including legacy shared links. Export, closable Comments, and personal agent sessions work on the same board on desktop and mobile. Only editors and the owner can edit cards.',
       'Hosted avatars and comment authors show signed-in profile labels on desktop and mobile; the local guest nickname cannot change a hosted identity.',
+      'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent.',
       'An owner-sponsored MCP card creation and shared comments commit with actor-scoped retry results. A failed receipt leaves no card; retry after restore preserves subsequent edits.',
       'A failed upload leaves no bytes, card or import job. A stale content or geometry update is rejected. Shared replay after restart returns board-local invalidations and a filtered snapshot; access changes invalidate the checkpoint.',
