@@ -1,7 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
+import type { BoardCursor } from '../src/shared/agent-presence.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
@@ -50,6 +52,11 @@ export function boardSessions(
     CREATE TABLE IF NOT EXISTS session_touches(session TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(session,node,kind)) STRICT;
     CREATE INDEX IF NOT EXISTS sessions_board ON board_sessions(board,created);`);
   const since = Date.now();
+  const changes = new Map<string, { version: string; wake: AbortController }>();
+  function changed(board: string) {
+    changes.get(board)?.wake.abort();
+    changes.set(board, { version: crypto.randomUUID(), wake: new AbortController() });
+  }
   const idle = (s: Session) => !s.seen || s.seen < since || Date.now() - s.seen > 60000;
   const role = (s: string, b: string): Role | null => (s === owner ? 'edit' : grants.permission(s, b));
   const epoch = (s: string, b: string) => (s === owner ? 'owner' : grants.historyWindow(s, b)?.epoch);
@@ -91,6 +98,7 @@ export function boardSessions(
   function activity(s: Session, kind: 'read' | 'edit' | 'comment' | 'delete', node = '') {
     const stamp = Date.now();
     db.query('INSERT OR REPLACE INTO session_touches VALUES(?,?,?,?)').run(s.id, node, kind, stamp);
+    changed(s.board);
   }
   function handoff(s: Session) {
     const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Between steps check canvas_steering. End this session when finished.`;
@@ -150,6 +158,44 @@ export function boardSessions(
     };
   }
   return {
+    async waitForCursor(board: string, version: string | null, signal: AbortSignal) {
+      if (!changes.has(board)) changed(board);
+      const current = changes.get(board)!;
+      if (version === current.version) {
+        const until = AbortSignal.any([signal, current.wake.signal]);
+        await delay(1600, undefined, { signal: until }).catch((error) => {
+          if (!until.aborted) throw error;
+        });
+      }
+    },
+    cursors(board: string) {
+      const live = db
+        .query<Session, [string, number]>(
+          "SELECT * FROM board_sessions WHERE board=? AND state='connected' AND seen>=? ORDER BY created,id",
+        )
+        .all(board, Math.max(since, Date.now() - 60000));
+      const cursors: BoardCursor[] = [];
+      for (const s of live) {
+        if (refresh(s).state !== 'connected') continue;
+        const touch = db
+          .query<{ node: string; kind: 'read' | 'edit' | 'delete' | 'comment' }, [string]>(
+            'SELECT node,kind FROM session_touches WHERE session=? ORDER BY stamp DESC,rowid DESC LIMIT 1',
+          )
+          .get(s.id);
+        const focusNodeId =
+          touch?.node && canvasState.withBoard(board, () => !!canvasState.getNode(touch.node)) ? touch.node : null;
+        cursors.push({
+          sessionId: s.id,
+          provider: s.provider,
+          ownerLabel: grants.profile(s.subject).label,
+          focusNodeId,
+          action: touch
+            ? ({ read: 'Reading', edit: 'Editing', delete: 'Deleting', comment: 'Commenting' } as const)[touch.kind]
+            : 'Connected',
+        });
+      }
+      return { cursors, version: changes.get(board)!.version };
+    },
     client(connection: string) {
       const { subject } = connected(connection);
       const level = subject === owner ? 'edit' : grants.discoveryLevel(subject);
@@ -174,17 +220,23 @@ export function boardSessions(
         return permission ? [{ id, name, permission }] : [];
       });
     },
-    direct(board: string, connection: string, create: boolean) {
+    direct(board: string, connection: string, create: boolean, threadKey?: string) {
       const c = connected(connection),
         permission = role(c.subject, board),
         window = epoch(c.subject, board);
       if (!permission || !window || !canvasState.readBoard(board)) return deny();
-      const prior = db
-        .query<Session, [string, string, string]>(
-          "SELECT * FROM board_sessions WHERE board=? AND connection=? AND epoch=? AND state='connected' AND body='' ORDER BY created DESC LIMIT 1",
-        )
-        .get(board, connection, window);
+      const request = threadKey && JSON.stringify([board, connection, window, threadKey]);
+      const prior = request
+        ? db
+            .query<Session, [string, string]>('SELECT * FROM board_sessions WHERE subject=? AND request=?')
+            .get(c.subject, request)
+        : db
+            .query<Session, [string, string, string]>(
+              "SELECT * FROM board_sessions WHERE board=? AND connection=? AND epoch=? AND state='connected' AND body='' AND request=id ORDER BY created DESC LIMIT 1",
+            )
+            .get(board, connection, window);
       if (prior && refresh(prior).state === 'connected') return prior.id;
+      if (prior && request) return deny();
       if (!create) return null;
       const id = crypto.randomUUID(),
         now = Date.now();
@@ -198,7 +250,7 @@ export function boardSessions(
         connection,
         now,
         now,
-        id,
+        request ?? id,
       );
       return id;
     },
@@ -210,6 +262,7 @@ export function boardSessions(
     join(id: string, c: string) {
       const { s, effective, view } = access(id, c, true);
       contact(id);
+      changed(s.board);
       const ids = z.array(z.string()).parse(JSON.parse(s.selection));
       const nodes = view.snapshot().board.nodes;
       return {
@@ -229,6 +282,7 @@ export function boardSessions(
       if (subject !== s.subject || !role(subject, s.board)) deny();
       if (s.state === 'waiting' || s.state === 'connected')
         db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
+      changed(s.board);
       return { ok: true };
     },
     inbox(id: string, c: string, mark?: string) {

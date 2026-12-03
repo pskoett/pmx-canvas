@@ -7123,6 +7123,49 @@ test('addressed steering: the composer lists connected agents, the picked one al
   await expect(page.getByRole('button', { name: 'Steer which agent' })).toHaveText('All agents');
 });
 
+test('standalone stdio MCP cursor moves between created cards', async ({ page }) => {
+  await page.goto('/workbench');
+  const client = new Client({ name: 'cursor-audit', version: '1' });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: 'bun',
+        args: ['src/cli/index.ts', '--mcp'],
+        env: { PMX_CANVAS_PORT: String(playwrightPort) },
+      }),
+    );
+    for (const x of [120, 640]) {
+      const title = `Cursor check ${x}`;
+      const result = await client.callTool({
+        name: 'canvas_node',
+        arguments: {
+          action: 'add',
+          type: 'markdown',
+          title,
+          content: title,
+          x,
+          y: 140,
+          width: 270,
+          height: 160,
+          agentId: 'cursor-audit',
+        },
+      });
+      expect(result.isError).not.toBe(true);
+      const tip = page.locator('.agent-cursor[data-session-id="cursor-audit"] .agent-cursor-glyph');
+      await expect(tip).toBeInViewport();
+      await expect
+        .poll(async () => {
+          const p = await tip.boundingBox(),
+            c = await page.locator('.canvas-node').filter({ hasText: title }).boundingBox();
+          return !!(p && c && p.x >= c.x && p.x < c.x + c.width && p.y >= c.y && p.y < c.y + c.height);
+        })
+        .toBe(true);
+    }
+  } finally {
+    await client.close();
+  }
+});
+
 test('human-started session: start from the quiet board, steer from the command bar, end to a receipt', async ({
   page,
   request,

@@ -20,7 +20,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   skills ??= loadCanvasSkills(join(import.meta.dir, 'skills'));
   (await skills).attach(server);
   function admit<T>(
-    input: BoardTarget,
+    input: BoardTarget & { threadKey?: string },
     need: 'read' | 'comment' | 'edit',
     fn: (ctx: ReturnType<BoardSessions['access']>) => T,
     emptyPoll = false,
@@ -30,7 +30,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       if (!input.sessionId && !board) throw new OperationError('Specify a boardId or a handoff sessionId.', 400);
       if (input.expectedBoardId && input.expectedBoardId !== board)
         throw new OperationError('Board IDs do not match.', 400);
-      const id = input.sessionId ?? store.direct(board!, connection, !emptyPoll);
+      const id = input.sessionId ?? store.direct(board!, connection, !emptyPoll, input.threadKey);
       if (!id) return null;
       const check = () => {
         const ctx = store.access(id, connection);
@@ -132,8 +132,9 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   server.registerTool(
     'canvas_get_layout',
     {
-      description: 'Read a board by boardId; use id to focus one card. A private handoff can supply sessionId instead.',
-      inputSchema: z.strictObject({ ...sessionTarget, id: z.string().optional() }),
+      description:
+        'For direct work, read the board with boardId and a new threadKey UUID, then pass the returned sessionId on every board call so your cursor and steering stay separate from other agents on this connection. A handoff already has a sessionId. Use id to focus one card.',
+      inputSchema: z.strictObject({ ...sessionTarget, id: z.string().optional(), threadKey: z.uuid().optional() }),
     },
     ({ id, ...scope }) =>
       task(scope, 'read', ({ s, view }) => {
@@ -141,7 +142,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         const result = id ? board.nodes.find((n) => n.id === id) : board;
         if (!result) throw new Error('Card unavailable.');
         store.activity(s, 'read', id);
-        return result;
+        return { ...result, sessionId: s.id };
       }),
   );
   server.registerTool(

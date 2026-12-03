@@ -406,6 +406,16 @@ test(
       expect(direct).toMatchObject({ mine: true, activity: 'read' });
       expect((await claude.call('canvas_get_layout', { boardId: b })).data.id).toBe(b);
       expect((await (await alex('/agent/sessions?board=' + b)).json()).sessions).toHaveLength(1);
+      const threadKey = crypto.randomUUID();
+      const args = { boardId: b, threadKey };
+      const parallel = (await claude.call('canvas_get_layout', args)).data.sessionId;
+      expect(parallel).not.toBe(direct.sessionId);
+      expect((await claude.call('canvas_get_layout', args)).data.sessionId).toBe(parallel);
+      const live = (await (await owner('/agent/presence?board=' + b)).json()).cursors;
+      expect(live.map((c: { sessionId: string }) => c.sessionId).sort()).toEqual([direct.sessionId, parallel].sort());
+      for (const cursor of live)
+        expect(Object.keys(cursor).sort()).toEqual(['action', 'focusNodeId', 'ownerLabel', 'provider', 'sessionId']);
+      expect((await claude.call('canvas_session', { action: 'end', sessionId: parallel })).data.ok).toBe(true);
       grants.revoke('Alex', `board:${b}`);
       expect((await claude.call('canvas_get_layout', { boardId: b })).data).toBeFalsy();
       expect((await claude.call('canvas_list_boards', {})).data.map((v: { id: string }) => v.id)).toEqual([a]);

@@ -188,6 +188,7 @@ for (const width of [1440, 2560, 390])
         await page.reload();
         await expect(page.locator('.task-chip')).toContainText('Reading');
         await expect(page.locator('.box-session')).toHaveCount(0);
+        await expect(page.locator('.agent-cursor:visible')).toContainText('Amp · River Lin');
         if (width < 600) {
           await page.keyboard.press('Control+-');
           await page.mouse.move(300, 420);

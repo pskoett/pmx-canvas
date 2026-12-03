@@ -69,6 +69,7 @@ test('offline local Amp launch passes selected cards and continues the same clie
     expect(result).toMatchObject({ mode: 'local', threadId: 'T-offline-audit' });
     consumer = result.consumer;
     await expect(page.locator('.canvas-node').filter({ hasText: 'Initial result' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('context-chip')).toContainText('Nothing in context');
     await page.getByLabel('Steer which agent').click();
     await page.getByRole('menuitemradio').filter({ hasText: /Amp ·/ }).click();
     await page.getByLabel('Steer the agent', { exact: true }).fill('Record the follow-up');

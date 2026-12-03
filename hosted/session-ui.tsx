@@ -10,7 +10,6 @@ type Row = {
   state: string;
   activity: 'edit' | 'read' | 'comment' | 'delete' | null;
   focusTitle: string | null;
-  focusNodeId: string | null;
   canEnd: boolean;
   canSteer: boolean;
   visibleTouches: { node: string; kind: string; title: string }[];
@@ -122,30 +121,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
       window.removeEventListener('focus', load);
     };
   }, [board, open]);
-  useEffect(() => {
-    const marks: HTMLElement[] = [];
-    const byCard = new Map<string, string[]>();
-    for (const r of rows) {
-      if (!r.activity || !r.focusNodeId) continue;
-      const labels = byCard.get(r.focusNodeId) ?? [];
-      labels.push(`${r.provider} · ${label(r)}`);
-      byCard.set(r.focusNodeId, labels);
-    }
-    const taskFocus = [...byCard].map(([id, labels]) => ({
-      id,
-      label: labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]!,
-    }));
-    for (const focus of taskFocus) {
-      const node = document.querySelector<HTMLElement>(`.canvas-node[data-node-id="${CSS.escape(focus.id)}"]`);
-      if (node) {
-        node.dataset.taskFocus = focus.label;
-        marks.push(node);
-      }
-    }
-    return () => {
-      for (const node of marks) delete node.dataset.taskFocus;
-    };
-  }, [rows]);
   const launch = (ids: string[], fresh: boolean) => {
     select(ids);
     compose(fresh);

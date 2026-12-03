@@ -1,4 +1,5 @@
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
+import type { BoardCursor } from '../../shared/agent-presence';
 import { boxBoard } from './workbench-transport';
 
 /** A Box composer target: an agent this person started that has connected. */
@@ -13,6 +14,44 @@ export interface BoxAgent {
 
 /** On a Box the composer may steer only its sender's own agents, so its roster is theirs, not presence. */
 export const myBoxAgents = signal<BoxAgent[]>([]);
+
+export const boardCursors = signal<BoardCursor[]>([]);
+export const boardFocus = computed(() => {
+  const labels = new Map<string, string>();
+  for (const { focusNodeId, provider, action } of boardCursors.value) {
+    if (!focusNodeId) continue;
+    const prior = labels.get(focusNodeId);
+    labels.set(focusNodeId, `${prior ? `${prior}, ` : ''}${provider} · ${action}`);
+  }
+  return labels;
+});
+
+export function watchBoardCursors(board: string) {
+  const controller = new AbortController();
+  const params = new URLSearchParams({ board });
+  let timer: ReturnType<typeof setTimeout>;
+  const poll = async () => {
+    let retry = 0;
+    try {
+      const res = await fetch(`/agent/presence?${params}`, { signal: controller.signal });
+      if (!res.ok) throw Error(`Presence unavailable (${res.status})`);
+      const { version, cursors }: { version: string; cursors: BoardCursor[] } = await res.json();
+      if (controller.signal.aborted || board !== boxBoard()) return;
+      boardCursors.value = cursors;
+      params.set('since', version);
+    } catch {
+      if (!controller.signal.aborted) boardCursors.value = [];
+      retry = 1600;
+    }
+    if (!controller.signal.aborted) timer = setTimeout(poll, retry);
+  };
+  void poll();
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+    boardCursors.value = [];
+  };
+}
 
 export function watchMyBoxAgents(): () => void {
   if (document.documentElement.hasAttribute('data-task-sessions')) {

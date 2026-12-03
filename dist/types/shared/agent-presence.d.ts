@@ -9,6 +9,14 @@
  * steering — those stay in the AX state.
  */
 export type AgentPhase = 'idle' | 'thinking' | 'tooling' | 'waiting-approval';
+/** Public spatial presence only. Never a session receipt or steering target. */
+export interface BoardCursor {
+    sessionId: string;
+    provider: string;
+    ownerLabel: string;
+    focusNodeId: string | null;
+    action: 'Reading' | 'Editing' | 'Commenting' | 'Deleting' | 'Connected';
+}
 export declare const AGENT_PHASES: readonly AgentPhase[];
 export interface AgentPresence {
     /** Writer key: `agentId` when the host supplies one, else the source label. */

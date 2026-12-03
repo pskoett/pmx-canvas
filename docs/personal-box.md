@@ -18,7 +18,11 @@ Agent activity updates the toolbar chip and card highlight without opening the p
 
 Choose **Copy board link** to work in an existing Amp thread. To send a private task instead, choose **New task**, or select cards and choose **Start agent**. Enter an instruction and choose **Start task in Amp**. Send the prefilled prompt in the new Amp tab. Claude Code uses a copied handoff instead. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
 
-Reading or editing a named card marks it on the board, whether the agent arrived directly or through a handoff. Board collaborators see activity and receipts, not private instructions or steering. The person using the agent can steer it from the board composer. A connected agent can pick up a queued instruction between steps in the same turn. An idle session shows **Queued for next turn**. Sending an instruction does not wake the client. Ending the activity closes that session, not the reusable OAuth connection. Disconnect the client in Settings → Access to stop future calls.
+Each active board session has a cursor labeled with the agent, the signed-in person's name and a short session ID. Everyone on the board sees it move when the agent reads, creates or edits a card, whether it arrived directly or through a handoff. Cursors on the same card stack. Ending a session removes its cursor without disconnecting the reusable OAuth connection.
+
+For separate direct agents on one OAuth connection, start each with `canvas_get_layout` using the board ID and a fresh `threadKey` UUID, then use its returned `sessionId`. Board-only calls with no thread key or session ID share the connection's default cursor on that board. Task selections and current cursor positions do not change the pin count in the top bar.
+
+Board collaborators see activity and receipts, not other people's private instructions or steering. The person using the agent can steer it from the board composer. A connected agent can pick up a queued instruction between steps in the same turn. An idle session shows **Queued for next turn**. Sending an instruction does not wake the client. Disconnect the client in Settings → Access to stop future calls.
 
 ## Set up the deployment
 

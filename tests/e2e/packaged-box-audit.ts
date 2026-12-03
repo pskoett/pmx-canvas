@@ -489,6 +489,15 @@ try {
   const card = (await amp('canvas_get_layout', { sessionId, id })).data;
   await expect(owner.locator('.task-chip')).toContainText('Reading');
   await button(owner, 'Close sessions').click();
+  await expect(owner.locator(`.agent-cursor[data-session-id="${sessionId}"]`)).toContainText('Audit Owner');
+  const pins = owner.getByTestId('context-chip');
+  await expect(pins).toContainText('Nothing in context');
+  const pinned = owner.waitForResponse(
+    (r) => r.url().endsWith('/api/canvas/context-pins') && r.request().method() === 'POST',
+  );
+  await node.locator('.ctx-pin-btn').click();
+  expect((await pinned).status()).toBe(200);
+  await expect(pins).toContainText('1 card');
   await expect(guest.locator('.task-chip')).toContainText('Reading');
   await expect(guest.locator('.box-session')).toHaveCount(0);
   const steer = owner.getByLabel('Steer the agent');
@@ -643,8 +652,108 @@ try {
   const renewed = await connect(guest),
     independent = await connect(owner);
   await button(owner, 'Close access').click();
+  // Match the production capture: start after the MCP response, sample the
+  // rendered highlight every 200 ms. A different, unmarked card on every read.
+  await owner.bringToFront();
+  const control = await owner
+    .locator('.canvas-node')
+    .filter({ hasText: 'Untouched control' })
+    .getAttribute('data-node-id');
+  const highlights: number[] = [];
+  for (const target of [id, control, id, control]) {
+    const card = owner.locator(`.canvas-node[data-node-id="${target}"]`);
+    await expect(card).not.toHaveAttribute('data-task-focus', /Reading/);
+    expect((await renewed('canvas_get_layout', { boardId: board, id: target })).data.id).toBe(target);
+    const returned = Date.now();
+    await owner.waitForFunction(
+      (id) => {
+        const card = document.querySelector(`.canvas-node[data-node-id="${id}"]`);
+        return (
+          card?.getAttribute('data-task-focus')?.includes('Reading') && getComputedStyle(card).outlineStyle !== 'none'
+        );
+      },
+      target,
+      { polling: 200, timeout: 6000 },
+    );
+    highlights.push(Date.now() - returned);
+    await owner.waitForTimeout(280);
+  }
+  console.log('MCP response to visible highlight (ms), 200 ms polling:', highlights.join(', '));
   expect((await renewed('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
   expect((await independent('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
+  const recording = await browser.newContext({
+    storageState: await owner.context().storageState(),
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1440, height: 900 },
+    recordVideo: { dir: work, size: { width: 1440, height: 900 } },
+  });
+  try {
+    const page = await recording.newPage();
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('context-chip')).toContainText('1 card');
+    const tip = page.locator('.agent-cursor').filter({ hasText: 'Audit Guest' }).locator('.agent-cursor-glyph');
+    const peer = page.locator('.agent-cursor').filter({ hasText: 'Audit Owner' }).locator('.agent-cursor-glyph');
+    await expect(tip).toBeInViewport();
+    await expect(peer).toBeInViewport();
+    await page.bringToFront();
+    // Resolve the element before timing: Playwright locator resolution isn't cursor latency.
+    const glyph = await tip.elementHandle();
+    const guestChip = page.locator('.agent-cursor-chip').filter({ hasText: 'Audit Guest' });
+    const ownerChip = page.locator('.agent-cursor-chip').filter({ hasText: 'Audit Owner' });
+    const g = (await guestChip.boundingBox())!,
+      o = (await ownerChip.boundingBox())!;
+    expect(g.y + g.height <= o.y || o.y + o.height <= g.y).toBe(true);
+    const other = await page
+      .locator('.canvas-node')
+      .filter({ hasText: 'Untouched control' })
+      .getAttribute('data-node-id');
+    const lag: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      const target = i % 2 ? id : other;
+      const startX = (await tip.boundingBox())!.x;
+      const fixed = (await peer.boundingBox())!;
+      const start = Date.now();
+      const movement = glyph!.evaluate(
+        (el, x) =>
+          new Promise<number>((resolve, reject) => {
+            const deadline = performance.now() + 5000;
+            const frame = () => {
+              if (Math.abs(el.getBoundingClientRect().x - x) > 1) resolve(Date.now());
+              else if (performance.now() > deadline) reject(Error('Cursor never moved'));
+              else requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+          }),
+        startX,
+      );
+      const [reply, firstFrame] = await Promise.all([
+        renewed('canvas_get_layout', { boardId: board, id: target }),
+        movement,
+      ]);
+      expect(reply.data.id).toBe(target);
+      lag.push(firstFrame - start);
+      const card = page.locator(`.canvas-node[data-node-id="${target}"]`);
+      await expect
+        .poll(async () => {
+          const p = await tip.boundingBox(),
+            c = await card.boundingBox();
+          return !!(p && c && p.x >= c.x && p.x < c.x + c.width && p.y >= c.y && p.y < c.y + c.height);
+        })
+        .toBe(true);
+      expect((await peer.boundingBox())!.x).toBe(fixed.x);
+      await page.waitForTimeout(300);
+      if (i === 0) await capture(page, 'two-agent-cursors');
+    }
+    console.log('OAuth MCP to first moving browser frame (ms), two agents, eight alternating reads:', lag.join(', '));
+    expect((await independent('canvas_get_layout', { boardId: board, id: other })).data.id).toBe(other);
+    await expect.poll(async () => (await peer.boundingBox())!.x - (await tip.boundingBox())!.x).toBeGreaterThan(400);
+    await page.waitForTimeout(600);
+    const video = page.video()!;
+    await page.close();
+    await video.saveAs(`${out}/two-agent-cursors.webm`);
+  } finally {
+    await recording.close();
+  }
   expect(
     (
       await independent('canvas_edit_board', {
@@ -668,8 +777,14 @@ try {
   await button(owner, 'End session').click();
   const direct = owner.locator('article').filter({ hasText: directLabel });
   await owner.getByText(/^Past sessions \(/).click();
+  await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Owner' })).toHaveCount(0);
+  await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Guest' })).toBeVisible();
   await direct.locator('summary').click();
-  await expect(direct.locator('details p')).toHaveText(['Edited · Direct client result', 'Read · Field notes']);
+  await expect(direct.locator('details p')).toHaveText([
+    'Edited · Direct client result',
+    'Read · Untouched control',
+    'Read · Field notes',
+  ]);
   await capture(owner, 'direct-receipt');
   await button(owner, 'Close sessions').click();
   await access(owner);

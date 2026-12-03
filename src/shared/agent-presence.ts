@@ -11,6 +11,15 @@
 
 export type AgentPhase = 'idle' | 'thinking' | 'tooling' | 'waiting-approval';
 
+/** Public spatial presence only. Never a session receipt or steering target. */
+export interface BoardCursor {
+  sessionId: string;
+  provider: string;
+  ownerLabel: string;
+  focusNodeId: string | null;
+  action: 'Reading' | 'Editing' | 'Commenting' | 'Deleting' | 'Connected';
+}
+
 export const AGENT_PHASES: readonly AgentPhase[] = ['idle', 'thinking', 'tooling', 'waiting-approval'];
 
 export interface AgentPresence {

@@ -174,7 +174,7 @@ export function boxGate(
             mcp: `${config.origin}/mcp`,
             auth: 'oauth',
             boardId: url.searchParams.get('board'),
-            next: 'Connect your personal MCP client, then call canvas_get_layout with boardId.',
+            next: 'Call canvas_get_layout with boardId and a fresh threadKey UUID on your personal MCP connection. Pass its sessionId on subsequent calls.',
           },
           { headers: { Vary: 'Accept, Cookie', 'Cache-Control': 'no-store' } },
         );
@@ -194,7 +194,8 @@ export function boxGate(
       }
       if (path.startsWith('/agent/') || path === '/api/canvas/ax/steer') {
         const action = /^\/agent\/sessions\/([\w-]+)\/(steer|end)$/.exec(path);
-        if (!action && path !== '/agent/sessions') return new Response(null, { status: 404 });
+        const presence = path === '/agent/presence' && req.method === 'GET';
+        if (!action && path !== '/agent/sessions' && !presence) return new Response(null, { status: 404 });
         if (req.headers.has('authorization') || (req.method === 'POST' && origin !== config.origin))
           return new Response('Same-origin browser required', { status: 403 });
         const principal = await auth(req);
@@ -202,6 +203,15 @@ export function boxGate(
         const json = (value: unknown, status = 200) =>
           Response.json(value, { status, headers: { 'cache-control': 'private, no-store' } });
         try {
+          if (presence) {
+            const board = url.searchParams.get('board') ?? '';
+            const view = sharedBoard(principal, config.owner, grants, board);
+            view.requireBoard();
+            await sessions.waitForCursor(board, url.searchParams.get('since'), req.signal);
+            if ((await auth(req)) !== principal) return json({ error: 'Board unavailable.' }, 403);
+            view.requireBoard();
+            return json(sessions.cursors(board));
+          }
           if (!action && req.method === 'GET')
             return json({ sessions: sessions.list(principal, url.searchParams.get('board') ?? '') });
           if (req.method !== 'POST') return new Response(null, { status: 405 });

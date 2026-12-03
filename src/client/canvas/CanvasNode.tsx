@@ -1,4 +1,5 @@
 import { activeBoard, boardList } from '../state/boards-store';
+import { boardFocus } from '../state/box-agents';
 import { cardQualification, effectiveLifecycleFilter as lifecycleFilter } from '../state/knowledge-store';
 import { knowledgeLifecycleEnabled } from '../state/workspace-settings';
 import { relationHighlight } from '../state/relation-store';
@@ -530,6 +531,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
         class={`${nodeClass} group-chip`}
         data-node-type={node.type}
         data-node-id={node.id}
+        data-task-focus={boardFocus.value.get(node.id)}
         tabIndex={isActive ? 0 : -1}
         onKeyDown={handleNodeKeyDown}
         style={{ ...nodeStyle, width: 'auto', height: 'auto' }}
@@ -601,6 +603,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
         class={`${nodeClass}${isDropTarget ? ' is-drop-target' : ''}${isDropSource ? ' is-drop-source' : ''}${isEdgeTarget ? ' is-edge-target' : ''}${isGroup && groupMenuOpen ? ' group-menu-open' : ''}`}
         data-node-type={node.type}
         data-node-id={node.id}
+        data-task-focus={boardFocus.value.get(node.id)}
         style={{
           position: 'relative',
           left: 0,

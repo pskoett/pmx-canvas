@@ -1,5 +1,8 @@
-import { useRef } from 'preact/hooks';
-import { agentPhaseLabel, type AgentPresence } from '../../shared/agent-presence.js';
+import { useEffect, useRef } from 'preact/hooks';
+import { agentPhaseLabel } from '../../shared/agent-presence.js';
+import { activeBoardId } from '../state/boards-store';
+import { boardCursors, watchBoardCursors } from '../state/box-agents';
+import { isBoxWorkbench } from '../state/workbench-transport';
 import { nodes, viewport } from '../state/canvas-store';
 import { agentPresences, presenceWorldPosition, writerColor } from '../state/presence-store';
 
@@ -21,6 +24,9 @@ export function AgentPresenceLayer() {
   const scale = viewport.value.scale;
   const nodeMap = nodes.value;
   const counterScale = 1 / Math.max(0.05, scale);
+  const box = isBoxWorkbench();
+  const board = box ? activeBoardId.value : null;
+  useEffect(() => (board ? watchBoardCursors(board) : undefined), [board]);
 
   // Every live writer paints a cursor, attached session or not — an external
   // writer editing a quiet board is exactly when the human needs to see WHERE
@@ -29,14 +35,32 @@ export function AgentPresenceLayer() {
   // twins never double-paint (twin-merge folds an agent's channels into one
   // session), and an external writer's channels appear exactly as the
   // External-activity panel counts them.
-  const cursors = agentPresences.value
-    .map((presence) => {
-      const resolved = presenceWorldPosition(presence, (id) => nodeMap.get(id));
-      if (resolved) lastPositions.current.set(presence.sessionId, resolved);
-      const position = resolved ?? lastPositions.current.get(presence.sessionId) ?? null;
-      return position ? { presence, position } : null;
-    })
-    .filter((entry): entry is { presence: AgentPresence; position: { x: number; y: number } } => entry !== null);
+  const writers = box
+    ? boardCursors.value.map((c) => ({
+        ...c,
+        label: `${c.provider} · ${c.ownerLabel} · ${c.sessionId.slice(0, 6)}`,
+        phase: 'tooling',
+        cursor: null,
+        attached: true,
+        parentAgentId: null,
+      }))
+    : agentPresences.value.map((p) => ({ ...p, action: agentPhaseLabel(p) }));
+  const occupied = new Map<string, number>();
+  const cursors = writers.flatMap((presence) => {
+    const resolved = presenceWorldPosition(presence, (id) => nodeMap.get(id));
+    if (resolved) lastPositions.current.set(presence.sessionId, resolved);
+    const position =
+      resolved ??
+      lastPositions.current.get(presence.sessionId) ??
+      (box ? { x: (32 - viewport.value.x) * counterScale, y: (32 - viewport.value.y) * counterScale } : null);
+    if (!position) return [];
+    const anchor = `${position.x}:${position.y}`;
+    const slot = occupied.get(anchor) ?? 0;
+    occupied.set(anchor, slot + 1);
+    return [{ presence, position: { x: position.x, y: position.y + slot * 28 * counterScale } }];
+  });
+  for (const id of lastPositions.current.keys())
+    if (!writers.some((w) => w.sessionId === id)) lastPositions.current.delete(id);
 
   if (cursors.length === 0) return null;
 
@@ -63,7 +87,7 @@ export function AgentPresenceLayer() {
             </svg>
             <span class="agent-cursor-chip">
               <span class="agent-cursor-dot" />
-              <span class="agent-cursor-label">{agentPhaseLabel(presence)}</span>
+              <span class="agent-cursor-label">{presence.action}</span>
               <span class="agent-cursor-who">{presence.label}</span>
             </span>
           </div>
