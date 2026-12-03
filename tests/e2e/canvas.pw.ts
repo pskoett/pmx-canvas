@@ -8086,7 +8086,7 @@ test('a hovered neighboring port cannot intercept Close at the detail threshold'
   await source.focus();
   await source.locator('.node-title').click();
   await expect(source).toHaveClass(/selected/);
-  const close = target.getByRole('button', { name: 'Remove card', exact: true });
+  const close = target.locator('button[aria-label="Remove card"]');
   const box = (await close.boundingBox())!;
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const sourceBox = (await source.boundingBox())!;
