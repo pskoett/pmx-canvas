@@ -1,6 +1,6 @@
 ---
 name: pmx-canvas-orchestration
-description: Choreography for running multi-agent orchestration ON a PMX Canvas board — the agent host (Claude Code, Copilot, Codex) executes; the canvas is the shared graph, state, human-steering surface, and audit trail. Load this in the ORCHESTRATOR session and in EVERY subagent that touches the board.
+description: Coordinates agents on a standalone PMX Canvas board. Use in the orchestrator and each participating worker for local board identity, scope, steering and delivery.
 ---
 
 # PMX Canvas Orchestration
@@ -104,7 +104,7 @@ it, or the board silently diverges from reality.
   write as itself. Workers should OMIT `attached` entirely (they are writers, not sessions).
 - **Unbound CLI hosts (Codex CLI, raw Amp) become reactive with the pump:** run
   `pmx-canvas pump --consumer codex-cli --exec 'codex exec --full-auto {message}'` — it
-  long-polls the inbox, hands each steer to a CLI task, and marks per-consumer only after success.
+  skips and marks existing messages on startup, then executes new steers and marks them after success. Start it before queuing work; use `--backlog=deliver` only for reviewed backlog.
   This does not steer an open Codex desktop task; desktop requires a host adapter using the app's
   native follow-up channel. `--parent` rolls the pumped agent under its orchestrator.
 - **No MCP in the subagent?** For unbound/raw workers without canvas MCP, the

@@ -3,7 +3,9 @@ name: working-on-canvas
 description: Reads, comments on, and edits shared PMX Canvas boards through a hosted connection. Use when a person supplies a board link or hands off a board session.
 ---
 
-Use the authenticated PMX Canvas tools on this connection. A board link identifies a board; it does not grant access.
+Use the authenticated PMX Canvas tools on this connection. A board link identifies a board; it does not grant access. If the hosted connection is unavailable, report it rather than starting a local canvas.
+
+When editing, reuse the relevant card instead of duplicating it. Place new cards near related work without covering existing cards. Reread the layout to check positions and connections; leave unrelated cards where the human put them.
 
 - For a direct board task, use the board ID from the link or choose from `canvas_list_boards`. Read `canvas_get_layout` with `boardId` before editing. For `canvas_edit_board`, pass `expectedBoardId` and the revision the operation requires. Use the layout revision for structural changes and the card's content revision for text changes.
 - For a private handoff, join with `canvas_session` (`action: join`) and the supplied `sessionId`. Pass that `sessionId` to every board tool, including card edits, comments, steering, attachment reads, and all import calls. A board ID alone starts or resumes separate direct work, even with one open task, because threads can share an OAuth connection. Check `status` if the session changes; stop if access ends.

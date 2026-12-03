@@ -480,6 +480,7 @@ The board has three modes, all gated on one fact — whether a session is attach
   extension) attach for you; the human can also start a session from the board's *Start agent
   session* button — your writes (transport or `PMX_CANVAS_AGENT_SOURCE` label alike) are
   attributed to it and it takes your name.
+- **Start agent session** attaches presence; it does not launch a CLI. If the local workbench offers a separate **Start agent** action, it launches a thread with the user's signed-in Amp CLI. Use the supplied `pmx-canvas-local` connection, consumer and `expectedBoardId`. After a successful first turn, the launcher starts a pump to continue that thread while its session is attached. Do not start a second pump.
 - **No adapter? Use the pump.** Any CLI agent becomes steer-reactive with one command in a
   terminal: `pmx-canvas pump --consumer <your-key> --exec '<command>'`. It long-polls your
   delivery queue, runs the command once per steer (message on stdin plus the
@@ -793,7 +794,7 @@ remote endpoint; it does not select the source board. In `canvas_batch`, put
 destination/retry fields inside each operation's `args`, not on the batch envelope;
 existing named references work for group members and edge endpoints.
 
-Optional `requestId` identifies one logical creation. Reuse it with the same input
+Optional `requestId` on these creates is a nonempty string, not necessarily a UUID. Reuse it with the same input
 and destination for retries, including after restart; use a new ID for an intentional
 new creation, even with identical content. Replay returns the original receipt,
 preserving later edits/deletions rather than updating or resurrecting objects.

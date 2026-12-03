@@ -1,17 +1,16 @@
 ---
 name: pmx-canvas
 description: >
-  Spatial canvas workbench for visual thinking: nodes, edges, groups, pan/zoom and real-time
-  sync. Use for investigation boards, architecture diagrams, dependency maps, task plans,
-  dashboards, file relationships, or when the user mentions canvas, board, diagram, spatial
-  layout or visual map. Humans pin nodes to curate context; agents read that curation.
+  Builds and edits visual workspaces with the standalone pmx-canvas npm package, local CLI
+  and stdio MCP. Use for local investigation boards, architecture diagrams, dependency maps,
+  task plans and spatial layouts. Hosted Box board links and private handoffs use working-on-canvas instead.
 ---
 
 # PMX Canvas
 
 PMX Canvas is a server-authoritative spatial workbench controlled through MCP, HTTP, SDK or CLI.
 Humans pin nodes to curate agent context through `canvas://pinned-context`. State survives refresh.
-Use this entry guide for every task, then load only the task-specific reference below.
+Use this guide for standalone boards. A hosted board link is not a target for the local CLI or stdio server.
 
 ## Runtime and skill identity
 
