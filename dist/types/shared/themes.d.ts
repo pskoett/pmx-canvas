@@ -25,3 +25,5 @@ export interface CanvasThemeMeta {
 export declare const CANVAS_THEME_META: Record<CanvasThemeName, CanvasThemeMeta>;
 /** Collapse a theme to the dark/light scheme embedded dark|light-only viewers understand. */
 export declare function canvasThemeScheme(value: unknown): 'dark' | 'light';
+/** The workbench tab follows its theme; the standalone icon follows browser chrome. */
+export declare function canvasFaviconSvg(theme?: CanvasThemeName): string;

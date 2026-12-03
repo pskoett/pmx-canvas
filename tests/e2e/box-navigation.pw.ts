@@ -1,7 +1,43 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { CANVAS_THEMES, CANVAS_THEME_META } from '../../src/shared/themes.js';
 import { withBox } from './with-box.js';
+
+for (const edition of ['local', 'hosted']) {
+  test(`${edition} workbench tab icon follows every theme`, async ({ page }) => {
+    const check = async (url: string) => {
+      await page.goto(url);
+      const icon = page.locator('head link[rel~="icon"]');
+      await expect(icon).toHaveCount(1);
+      await expect(icon).toHaveAttribute('href', /^data:image\/svg\+xml,/);
+      for (const theme of CANVAS_THEMES) {
+        const { label, swatchBg, swatchAccent } = CANVAS_THEME_META[theme];
+        if (theme !== 'harbor') {
+          await page.getByRole('button', { name: 'Settings', exact: true }).click();
+          await page.getByRole('menuitem', { name: /Theme/ }).click();
+          await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        const pixels = await icon.evaluate(async (link: HTMLLinkElement) => {
+          const image = new Image();
+          image.src = link.href;
+          await image.decode();
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          ctx.drawImage(image, 0, 0, 64, 64);
+          return [10, 32].map((x) => {
+            const [r, g, b] = ctx.getImageData(x, 32, 1, 1).data;
+            return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+          });
+        });
+        expect(pixels).toEqual([swatchBg.toLowerCase(), swatchAccent.toLowerCase()]);
+      }
+    };
+    if (edition === 'local') await check('/workbench?theme=harbor');
+    else await withBox(({ origin, boards }) => check(`${origin}/?board=${boards[0]}&theme=harbor`));
+  });
+}
+
 async function action(page: Page, name: 'Comments' | 'Export') {
   const button = page.getByRole('button', { name, exact: true });
   if (await button.isVisible()) return button.click();

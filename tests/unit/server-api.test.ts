@@ -40,6 +40,17 @@ describe('canvas server HTTP API', () => {
 
   beforeEach(resetServerApiState);
 
+  test('workbench and implicit icon requests use the adaptive SVG before the client loads', async () => {
+    const page = await (await fetch(`${baseUrl}/workbench`)).text();
+    const href = page.match(/<link rel="icon"[^>]+href="([^"]+)"/)?.[1];
+    expect(href).toStartWith('/favicon.svg');
+    for (const path of [href, '/favicon.ico']) {
+      const response = await fetch(`${baseUrl}${path}`);
+      expect(response.headers.get('content-type')).toContain('image/svg+xml');
+      expect(await response.text()).toContain('prefers-color-scheme: dark');
+    }
+  });
+
   test('wraps WebView script bodies in an async IIFE', async () => {
     const run = new Function(
       `return ${wrapCanvasAutomationScript('const value = await Promise.resolve("async-ok"); return value;')}`,

@@ -9,7 +9,7 @@ import { IMAGE_MIME_MAP, canvasState } from './canvas-state.js';
 import { buildAxBridge, buildAxStateBridge, buildContentHeightReporter } from './html-surface.js';
 import { buildCanvasAxSurfaceSnapshot } from './ax-context.js';
 import { resolveNodeAxCapabilities } from './ax-interaction.js';
-import { isCanvasTheme } from '../shared/themes.js';
+import { canvasFaviconSvg, isCanvasTheme } from '../shared/themes.js';
 import { IFRAME_PROBE_MESSAGE_SOURCE } from '../shared/iframe-probe.js';
 import { responseJson, responseText, readJson, malformedJsonResponse } from './http-responses.js';
 function tryParseUrl(raw: string): URL | null {
@@ -160,8 +160,7 @@ export function canvasSpaHtml(url: URL, personalBox = false): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PMX Canvas</title>
   ${requestedTheme === 'auto' ? `<script>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'daylight' : 'harbor';</script>` : ''}
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=focus-field" />
-  <link rel="alternate icon" href="/favicon.ico?v=focus-field" sizes="any" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=theme-tile" />
   <style>
     html, body {
       margin: 0;
@@ -307,14 +306,6 @@ const CANVAS_STATIC_MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-const CANVAS_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#081524"/>
-  <rect x="8"  y="8"  width="48" height="48" rx="7" fill="none" stroke="#4BBCFF" stroke-width="2.2" opacity="0.35"/>
-  <rect x="16" y="16" width="32" height="32" rx="5" fill="none" stroke="#4BBCFF" stroke-width="2.2" opacity="0.6"/>
-  <rect x="24" y="24" width="16" height="16" rx="3" fill="none" stroke="#4BBCFF" stroke-width="2.2"/>
-  <rect x="29" y="29" width="6"  height="6"  rx="1" fill="#4BBCFF"/>
-</svg>`;
-
 // Resolve canvas bundle directory — uses PMX_CANVAS_DIST env or fallback chain.
 let _canvasBundleDir: string | null = null;
 
@@ -410,7 +401,7 @@ export function serveCanvasStatic(pathname: string): Response | null {
 }
 
 export function serveCanvasFavicon(): Response {
-  return new Response(CANVAS_FAVICON_SVG, {
+  return new Response(canvasFaviconSvg(), {
     headers: {
       'Content-Type': 'image/svg+xml; charset=utf-8',
       'Cache-Control': 'public, max-age=3600',

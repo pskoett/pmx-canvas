@@ -102,6 +102,7 @@ export const GUIDE: GuideRow[] = [
       'Blue pins, violet read marks and amber review warnings are visible in every theme.',
       'Chart tooltip values remain readable at 4.5:1 contrast in all nine themes and reference widths.',
       'The startup screen uses the saved or session theme before the app loads, including the host color scheme override.',
+      'Local and hosted browser tabs use the active theme background and accent, with a neutral icon before boot.',
       'The command palette offers all nine themes on Home and boards, and explicit picks replace session overrides and persist.',
     ],
     touches: [
@@ -126,6 +127,7 @@ export const GUIDE: GuideRow[] = [
       'Settings and the board switcher dismiss on the canvas and on cards',
       'populated multi-agent bars keep view controls reachable',
       'desktop theme picker lists every registered theme',
+      'workbench tab icon follows every theme',
       'command palette selects every registered theme on Home and an open board',
       'startup screen uses the saved or session theme before the app loads',
       'the Settings menu opens anchored to its button',
@@ -138,6 +140,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/client/tool-rail-tooltip.test.tsx',
+      { file: 'tests/unit/server-api.test.ts', name: 'implicit icon requests' },
       'tests/client/top-bar-more.test.tsx',
       { file: 'tests/client/quality-wave.test.tsx', name: 'human card wording' },
     ],

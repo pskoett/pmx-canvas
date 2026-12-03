@@ -68,9 +68,11 @@ the saved theme before the first paint. A named `?theme=` override takes precede
 `?theme=auto` resolves the host color scheme before paint. Neither override changes
 the saved theme. Startup and recovery use the same palette, without a fixed blue gradient.
 
+The local and hosted tab icon uses [Option 01, theme tile](https://ampcode.com/artifacts/visuals/pmx-canvas-favicons-edfd7923-98ad-443e-ad90-82604d2d57a6). The tile uses the canvas background and the Focus Field rings use its accent. Before the workbench loads, the neutral tile is dark on light browser chrome and light on dark chrome.
+
 ## Plugin logo
 
-The plugin uses the existing Focus Field brand mark, matching the canvas favicon:
+The plugin keeps the original Focus Field brand mark:
 blue (`#4BBCFF`) concentric rounded squares on Harbor navy (`#081524`). The source is
 [`PluginLogo.svg`](design/PluginLogo.svg), exported at 512 × 512 to
 [`plugin-logo.png`](design/plugin-logo.png). The plugin build copies that PNG to the

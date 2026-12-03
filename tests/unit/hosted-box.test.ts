@@ -170,6 +170,11 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .getSetCookie()
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
+    for (const path of ['/favicon.svg', '/favicon.ico']) {
+      const icon = await request(path);
+      expect(icon.status).toBe(200);
+      expect(icon.headers.get('content-type')).toContain('image/svg+xml');
+    }
     viewedBoard = boardId;
     grants.set(sub, `board:${boardId}`, 'edit');
     const editorShell = await request(`/?board=${boardId}`);

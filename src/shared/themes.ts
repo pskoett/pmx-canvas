@@ -58,3 +58,18 @@ export const CANVAS_THEME_META: Record<CanvasThemeName, CanvasThemeMeta> = {
 export function canvasThemeScheme(value: unknown): 'dark' | 'light' {
   return CANVAS_THEME_META[normalizeCanvasThemeName(value)].scheme;
 }
+
+/** The workbench tab follows its theme; the standalone icon follows browser chrome. */
+export function canvasFaviconSvg(theme?: CanvasThemeName): string {
+  const palette = theme && CANVAS_THEME_META[theme];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" color="${palette?.swatchAccent ?? '#eff0f1'}">
+  ${palette ? '' : '<style>@media (prefers-color-scheme: dark) { svg { color: #292c2f } .tile { fill: #eff0f1 } }</style>'}
+  <rect class="tile" width="64" height="64" rx="14" fill="${palette?.swatchBg ?? '#292c2f'}"/>
+  <g fill="none" stroke="currentColor" stroke-width="4">
+    <rect x="6" y="6" width="52" height="52" rx="8" opacity="0.80"/>
+    <rect x="14" y="14" width="36" height="36" rx="6" opacity="0.92"/>
+    <rect x="22" y="22" width="20" height="20" rx="4"/>
+  </g>
+  <rect x="28" y="28" width="8" height="8" rx="1" fill="currentColor"/>
+</svg>`;
+}

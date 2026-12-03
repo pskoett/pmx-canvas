@@ -29,8 +29,6 @@ import { sessionMcp } from './session-mcp.js';
 const readRoutes = new Set([
   '/',
   '/workbench',
-  '/favicon.ico',
-  '/favicon.svg',
   '/api/workbench/state',
   '/api/workbench/poll',
   ...[
@@ -54,7 +52,7 @@ const readRoutes = new Set([
     'imports',
   ].map((name) => `/api/canvas/${name}`),
 ]);
-const readAsset = /^\/canvas\/[\w./-]+\.(?:js|css|woff2)$/;
+const readAsset = /^\/(?:canvas\/[\w./-]+\.(?:js|css|woff2)|favicon\.(?:ico|svg))$/;
 const readObject = /^\/api\/canvas\/(?:(?:imports|node)\/[\w-]+|attachments\/[\w-]+\/bytes)$/;
 const postRoutes = new Set([
   '/api/render',
