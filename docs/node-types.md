@@ -229,6 +229,8 @@ and cache extracted text for search, pins, and agent context. Saved canvases
 keep enough information for an agent to refresh the node from the original
 URL later.
 
+Update `url` to retarget the card. The embedded page uses the new address, and the old cached text is cleared. Box edits fetch a fresh public snapshot; standalone clients can request a refresh.
+
 ```ts
 canvas_node({ action: 'add', type: 'webpage', url: 'https://example.com/docs' })
 canvas_node({ action: 'update', id: 'node-abc123', refresh: true })

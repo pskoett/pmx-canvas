@@ -58,7 +58,7 @@ const displayFields = {
   ],
   image: ['alt', 'caption'],
   prompt: ['text', 'content'],
-  response: ['content'],
+  response: ['content', 'status'],
   diff: ['content'],
   ledger: ['content', 'entries'],
   trace: ['toolName', 'status', 'duration', 'resultSummary', 'content', 'error'],
@@ -82,7 +82,7 @@ export function sharedBoard(
     canvasState
       .listBoards()
       .filter((b) => level(b.id))
-      .map(({ id, name }) => ({ id, name }));
+      .map(({ id, name, nodeCount }) => ({ id, name, nodeCount }));
   const requireBoard = () => {
     historyWindow();
     const permission = level(board);
@@ -159,11 +159,14 @@ export function sharedBoard(
             : locked
           : redact(text(data.title) || node.type),
         content: Object.entries(display)
-          .filter(([k]) => !['src', 'display', 'fit'].includes(k))
+          .filter(
+            ([k]) =>
+              !['src', 'display', 'fit', 'parentGroup'].includes(k) && !(node.type === 'response' && k === 'status'),
+          )
           .map(([, v]) => (typeof v === 'string' ? v : JSON.stringify(v)))
           .join('\n'),
         display,
-        links: portal ? (destination ? [destination] : []) : links,
+        links: (portal ? (destination ? [destination] : []) : links).map(({ id, name }) => ({ id, name })),
         ...(attachment?.boardId === id ? { attachmentId: attachment.id } : {}),
       };
     });
@@ -245,7 +248,13 @@ export function sharedBoard(
     const { epoch, floor } = historyWindow();
     const rows = notes((store) => store.changes(board, floor)).map((row) => ({ ...row, seq: row.seq - floor }));
     const seq = rows.at(-1)?.seq ?? 0;
-    const scope = JSON.stringify([board, subject, epoch, data.permission, data.boards]);
+    const scope = JSON.stringify([
+      board,
+      subject,
+      epoch,
+      data.permission,
+      data.boards.map(({ id, name }) => [id, name]),
+    ]);
     const anchor = (row: (typeof rows)[number] | undefined) => snapshotTag(JSON.stringify([scope, row ?? null]));
     const tag = `${seq}:${anchor(rows.at(-1))}:${snapshotTag(JSON.stringify(data))}`;
     const match = /^(0|[1-9]\d*):([0-9a-f]{64}):[0-9a-f]{64}$/.exec(cursor ?? '');

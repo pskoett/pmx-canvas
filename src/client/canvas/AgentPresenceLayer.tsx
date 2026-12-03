@@ -3,7 +3,7 @@ import { agentPhaseLabel, type CursorTrail } from '../../shared/agent-presence.j
 import { activeBoardId } from '../state/boards-store';
 import { boardCursors, watchBoardCursors } from '../state/box-agents';
 import { isBoxWorkbench } from '../state/workbench-transport';
-import { nodes, viewport } from '../state/canvas-store';
+import { annotations, nodes, viewport } from '../state/canvas-store';
 import { agentPresences, presenceWorldPosition, writerColor } from '../state/presence-store';
 
 // Find the closest empty rectangle to the preferred spot just above the tip. Free
@@ -51,7 +51,7 @@ function placeLabels(layer: HTMLElement, area: Element) {
     r.right > bounds.left && r.left < bounds.right && r.bottom > bounds.top && r.top < bounds.bottom;
   const blocked = Array.from(
     area.querySelectorAll(
-      '.canvas-node, .minimap, .command-bar, .context-pin-bar, .lifecycle-filters, .relation-legend, .group-breadcrumbs',
+      '.canvas-node, .annotation-layer text, .minimap, .command-bar, .context-pin-bar, .lifecycle-filters, .relation-legend, .group-breadcrumbs',
     ),
     (el) => el.getBoundingClientRect(),
   ).filter(visible);
@@ -106,6 +106,7 @@ export function AgentPresenceLayer() {
 
   const scale = viewport.value.scale;
   const nodeMap = nodes.value;
+  const ink = annotations.value;
   // Fit can go below the wheel's minimum on a widely spaced board. The
   // placement offsets are CSS pixels, so the two transforms must cancel exactly.
   const counterScale = 1 / scale;
@@ -136,7 +137,8 @@ export function AgentPresenceLayer() {
     : agentPresences.value.map((p) => ({ ...p, action: agentPhaseLabel(p) }));
   const occupied = new Map<string, number>();
   const cursors = writers.flatMap((presence) => {
-    const resolved = presence.trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
+    const tip = presence.trail?.annotationId ? ink.get(presence.trail.annotationId)?.points.at(-1) : undefined;
+    const resolved = tip ?? presence.trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
     if (resolved) lastPositions.current.set(presence.sessionId, resolved);
     const position =
       resolved ??
@@ -185,6 +187,7 @@ export function AgentPresenceLayer() {
           data-session-id={presence.sessionId}
           style={{
             transform: `translate(${position.x}px, ${position.y}px)`,
+            transition: presence.trail?.annotationId ? 'none' : undefined,
             '--identity-color': writerColor(presence.sessionId),
           }}
         >

@@ -12,7 +12,7 @@ import { sharedHttp } from './shared-http.js';
 import { handleJsonRenderView, handleNodeSurface } from '../src/server/surface-routes.js';
 import { normalizeWebpageUrl } from '../src/server/webpage-node.js';
 
-/** Leave the write transaction for network I/O only on a new, authorized creation. */
+/** Fetch outside the transaction, after authorization and the replay check. */
 export class WebpageSnapshotRequired extends Error {}
 
 const rect = { x: z.number(), y: z.number() };
@@ -64,6 +64,7 @@ const nodeCreate = z.strictObject({
 const nodePatch = z.strictObject({
   ...fields,
   id: z.string(),
+  url: z.string().optional(),
   persistFile: z.literal(false).optional(),
   spec: z.record(z.string(), z.unknown()).optional(),
   graphType: z.string().optional(),
@@ -124,7 +125,6 @@ function catalog(data: SharedSnapshot) {
       ...(b.id === data.board.id && data.pins.boardPinned
         ? { pin: { pinnedBy: { actor: 'human', source: 'browser' } } }
         : {}),
-      nodeCount: b.id === data.board.id ? data.board.nodes.length : 0,
       folder: null,
     })),
   };
@@ -243,6 +243,12 @@ export async function editOperation(
             if (name === 'board.update' && input.id !== board)
               throw new OperationError('Use the board bound to this request.', 403);
             const node = typeof input.id === 'string' ? canvasState.getNode(input.id) : undefined;
+            if (name === 'node.update' && typeof input.url === 'string') {
+              if (node?.type !== 'webpage') throw new OperationError('Only webpage cards have a URL.');
+              const url = normalizeWebpageUrl(input.url);
+              if (agent && !webpage) throw new WebpageSnapshotRequired(url);
+              return { ...input, url: webpage?.url ?? url, data: webpage };
+            }
             const data = z.record(z.string(), z.unknown()).safeParse(input.data);
             const edge =
               name === 'edge.update' || name === 'edge.remove'

@@ -30,12 +30,7 @@ export function TraceNode({ node }: { node: CanvasNodeState }) {
   const statusColor = STATUS_COLORS[status] ?? 'var(--c-muted)';
   const isRunning = status === 'running';
 
-  // Truncate summary to ~30 chars
-  const summary = error
-    ? error.slice(0, 30)
-    : resultSummary.length > 30
-      ? `${resultSummary.slice(0, 28)}…`
-      : resultSummary;
+  const summary = error || resultSummary;
 
   return (
     <div
@@ -65,7 +60,8 @@ export function TraceNode({ node }: { node: CanvasNodeState }) {
         style={{
           flex: 1,
           minWidth: 0,
-          overflow: 'hidden',
+          maxHeight: '100%',
+          overflow: 'auto',
         }}
       >
         <div
@@ -86,9 +82,8 @@ export function TraceNode({ node }: { node: CanvasNodeState }) {
             style={{
               fontSize: 'var(--fs-meta)',
               color: error ? 'var(--c-danger)' : 'var(--c-muted)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
+              whiteSpace: 'pre-wrap',
+              overflowWrap: 'anywhere',
               lineHeight: 1.3,
             }}
           >

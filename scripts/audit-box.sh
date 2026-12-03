@@ -22,6 +22,7 @@ bun tests/e2e/packaged-box-audit.ts "$work" "${1:-$root/test-results/box-audit}"
 flows='One hosted workbench for all four roles|offline local Amp launch|inline markdown save updates authoritative|guest names survive reload'
 flows+='|human-started session: start from the quiet board|first spreadsheet appears on an empty|export a board from the top bar and open the file with no server'
 flows+='|standalone stdio MCP cursor moves between created cards'
+flows+='|standalone prompt revisions and self-linked board counts'
 flows+='|five standalone stdio MCP cursor labels'
 flows+='|renders every canvas node type in the browser|hosts a standard MCP App node and proxies app-only tool calls'
 PMX_PLAYWRIGHT_DB_PATH="$work/local.db" bunx playwright test --headed --project=desktop --output "$work/playwright-results" -g "$flows"

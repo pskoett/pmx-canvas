@@ -621,6 +621,7 @@ try {
   await expect(panel.getByText('Past sessions (1)', { exact: true })).toBeVisible();
   await expect(panel.getByText('Session receipt', { exact: false })).toBeHidden();
   await capture(owner, 'editing-panel-open');
+  await owner.bringToFront();
   await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
   await steer.fill('Review this on your next turn');
   await button(owner, 'Send').click();
@@ -709,7 +710,10 @@ try {
         ).error,
       ).toContain('not found');
     }
-    await guest.locator('.task-chip').tap();
+    // A role change reloads the page; the board-bound panel replaces the initial Home panel.
+    const taskChip = guest.locator(`[data-task-panel][data-board="${board}"] .task-chip`);
+    await guest.bringToFront();
+    if ((await taskChip.getAttribute('aria-expanded')) === 'false') await taskChip.tap();
     await expect(button(guest, 'Copy board link')).toBeVisible();
     await button(guest, 'New task').tap();
     await expect(button(guest, 'Start task in Amp')).toBeVisible();
@@ -913,6 +917,19 @@ try {
   await expect(
     owner.locator(`[data-node-id="${page.data.nodeId}"] a[href="https://example.com/"]`).first(),
   ).toBeAttached();
+  const retarget = await agent('canvas_edit_board', {
+    operation: 'node.update',
+    args: { id: page.data.nodeId, url: 'https://example.org/' },
+    expectedContentRevision: (await agent('canvas_get_layout', { id: page.data.nodeId })).data.contentRevision,
+    requestId: crypto.randomUUID(),
+  });
+  expect(retarget.data, retarget.error).toBeTruthy();
+  await expect(
+    owner.locator(`[data-node-id="${page.data.nodeId}"] a[href="https://example.org/"]`).first(),
+  ).toBeVisible();
+  await owner
+    .locator(`.canvas-node[data-node-id="${page.data.nodeId}"]`)
+    .screenshot({ path: `${out}/retargeted-webpage.png` });
   expect((await edit('node.add', { type: 'webpage', url: 'file:///document.txt' })).error).toContain('http(s)');
   expect((await edit('node.add', { type: 'webpage', url: 'http://localhost/' })).error).toContain('public HTTP(S)');
   expect((await edit('node.add', { type: 'checklist', position: { x: 45, y: 99 } })).error).toContain('markdown');
@@ -1006,9 +1023,28 @@ try {
       { x: 470, y: 245 },
       { x: 340, y: 250 },
     ];
-    expect(
-      (await edit('annotation.update', { id: drawing.data.id, points: shaft, color: '#92dcff', width: 6 })).data.id,
-    ).toBe(drawing.data.id);
+    for (const n of [2, 3, 4, 5]) {
+      const result = await edit('annotation.update', {
+        id: drawing.data.id,
+        points: shaft.slice(0, n),
+        color: '#92dcff',
+        width: 6,
+      });
+      expect(result.data?.id, result.error).toBe(drawing.data.id);
+      const end = shaft[n - 1]!;
+      await expect(tab.locator('.annotation-layer path').first()).toHaveAttribute(
+        'd',
+        new RegExp(` ${end.x} ${end.y}$`),
+      );
+      await expect
+        .poll(() =>
+          cursor.evaluate((el) => {
+            const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+            return [m.e, m.f, getComputedStyle(el).transitionDuration];
+          }),
+        )
+        .toEqual([end.x, end.y, '0s']);
+    }
     expect(
       (
         await edit('annotation.add', {
@@ -1034,10 +1070,23 @@ try {
         })
       ).data.id,
     ).toBeTruthy();
-    await tab.reload();
     const ink = tab.locator('.annotation-layer path');
     await expect(ink.first()).toHaveAttribute('d', / C /);
     await expect(ink.nth(1)).toHaveAttribute('d', /^M [^C]+$/);
+    await expect(tab.locator('.annotation-layer text')).toHaveText('Review here');
+    const chip = cursor.locator('.agent-cursor-chip');
+    await expect(chip).toBeVisible();
+    await expect
+      .poll(() =>
+        chip.evaluate((el) => {
+          const a = el.getBoundingClientRect(),
+            b = document.querySelector('.annotation-layer text')!.getBoundingClientRect();
+          return a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left;
+        }),
+      )
+      .toBe(true);
+    await tab.screenshot({ path: `${out}/annotation-label.png` });
+    await tab.reload();
     await expect(tab.locator('.annotation-layer text')).toHaveText('Review here');
     const d = await ink.first().getAttribute('d');
     // Park the agent on its reference card so its presence label doesn't cover the finished note.
@@ -1118,13 +1167,48 @@ try {
   ).data.nodeId;
   expect((await agent('canvas_get_layout', { id: promptId })).data.content).toContain('First prompt');
   await expect(owner.locator(`[data-node-id="${promptId}"] textarea`).first()).toHaveValue('First prompt');
+  const composer = owner.locator(`[data-node-id="${promptId}"] textarea`).first();
+  await edit('node.update', { id: promptId, content: 'Revised question' });
+  await expect(composer).toHaveValue('Revised question');
+  await owner.locator(`.canvas-node[data-node-id="${promptId}"]`).screenshot({ path: `${out}/revised-prompt.png` });
+  await composer.fill('Unsent local question');
+  await edit('node.update', { id: promptId, content: 'Second revision' });
+  await expect
+    .poll(async () => (await agent('canvas_get_layout', { id: promptId })).data.content)
+    .toBe('Second revision');
+  await expect(composer).toHaveValue('Unsent local question');
   const link = (await edit('node.add', { type: 'board', title: 'InkQA board', data: { boardId: authoringBoard } })).data
     .nodeId;
   expect((await agent('canvas_get_layout', { id: link })).data).toMatchObject({
     title: 'InkQA board',
     links: [{ id: authoringBoard, name: 'Agent authoring' }],
   });
-  for (const id of [promptId, link]) expect((await edit('node.remove', { id })).data.ok).toBe(true);
+  const beforeGroup = (await agent('canvas_get_layout')).data;
+  const count = beforeGroup.nodes.length;
+  const countLabel = owner.locator(`[data-node-id="${link}"] .board-node-meta`).first();
+  await expect(countLabel).toHaveText(`Board · ${count} cards`);
+  await expect(countLabel).toBeInViewport({ ratio: 1 });
+  await owner.locator(`.canvas-node[data-node-id="${link}"]`).screenshot({ path: `${out}/live-board-count.png` });
+  const context = (await edit('node.add', { type: 'context', content: 'Only the crew brief' })).data.nodeId;
+  const group = await edit('group.create', { title: 'Crew', childIds: [context] });
+  expect(group.data, group.error).toBeTruthy();
+  const grouped = (await agent('canvas_get_layout', { id: context })).data;
+  expect(grouped.display.parentGroup).toBeTruthy();
+  expect(grouped.content).toBe('Only the crew brief');
+  // Layout writes (including browser auto-fit) invalidate structural edit preconditions.
+  const stale = await agent('canvas_edit_board', {
+    operation: 'node.remove',
+    args: { id: promptId },
+    expectedBoardRevision: beforeGroup.revision,
+    requestId: crypto.randomUUID(),
+  });
+  expect(stale.error).toContain('Board changed. Refresh before retrying.');
+  for (const id of [promptId, link]) {
+    let removed = id === promptId ? stale : await edit('node.remove', { id });
+    for (let i = 0; i < 3 && removed.error?.includes('Board changed. Refresh before retrying.'); i++)
+      removed = await edit('node.remove', { id });
+    expect(removed.data?.ok, `node.remove ${id} (${removed.status}): ${removed.error}`).toBe(true);
+  }
   const touches = await authoringTouches();
   for (const title of ['InkQA prompt', 'InkQA board'])
     for (const kind of ['edit', 'read', 'delete'])

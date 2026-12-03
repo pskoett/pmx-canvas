@@ -10,6 +10,7 @@ import { IconExternalLink } from '../icons';
 export function BoardNode({ node }: { node: CanvasNodeState }) {
   const boardId = typeof node.data.boardId === 'string' ? node.data.boardId : '';
   const target = boardList.value.find((board) => board.id === boardId);
+  const count = boardId === activeBoardId.value ? nodes.value.size : target?.nodeCount;
   const [relinking, setRelinking] = useState(false);
   const [error, setError] = useState('');
   return (
@@ -38,7 +39,7 @@ export function BoardNode({ node }: { node: CanvasNodeState }) {
         <strong class="board-node-title">{target?.name ?? String(node.data.title || 'Linked board')}</strong>
         <div class="board-node-meta">
           {target
-            ? `Board · ${target.nodeCount} card${target.nodeCount === 1 ? '' : 's'}${target.pin ? ' · pinned, so it travels with you' : ''}`
+            ? `Board · ${count} card${count === 1 ? '' : 's'}${target.pin ? ' · pinned, so it travels with you' : ''}`
             : 'The linked board is no longer available.'}
         </div>
         {target?.summary && <p class="board-node-summary">{target.summary}</p>}

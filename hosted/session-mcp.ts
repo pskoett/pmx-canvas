@@ -94,7 +94,15 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
             activity.kind,
             target.key,
             target.title,
-            target === targets.at(-1) && points.length ? { id: crypto.randomUUID(), points } : undefined,
+            target === targets.at(-1) && points.length
+              ? {
+                  id: crypto.randomUUID(),
+                  points,
+                  ...(activity.operation === 'annotation.update' && typeof activity.args?.id === 'string'
+                    ? { annotationId: activity.args.id }
+                    : {}),
+                }
+              : undefined,
           );
       }
       return result;

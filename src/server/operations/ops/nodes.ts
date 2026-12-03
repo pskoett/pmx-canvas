@@ -580,6 +580,7 @@ export function buildNodePatch(
   } else if (
     body.title !== undefined ||
     body.content !== undefined ||
+    (existing.type === 'webpage' && body.url !== undefined) ||
     body.data ||
     typeof body.arrangeLocked === 'boolean' ||
     typeof body.strictSize === 'boolean' ||
@@ -624,11 +625,31 @@ export function buildNodePatch(
           : typeof (body.data as Record<string, unknown> | undefined)?.url === 'string'
             ? ((body.data as Record<string, unknown>).url as string)
             : undefined;
-      if (typeof nextUrl === 'string' && nextUrl.trim().length > 0) {
+      if (typeof nextUrl === 'string') {
         try {
           data.url = normalizeWebpageUrl(nextUrl);
         } catch (error) {
           throw new OperationError(error instanceof Error ? error.message : 'Invalid webpage URL.');
+        }
+        if (data.url !== existing.data.url) {
+          const incoming = isRecord(body.data) ? body.data : {};
+          for (const key of [
+            'pageTitle',
+            'description',
+            'imageUrl',
+            'content',
+            'excerpt',
+            'fetchedAt',
+            'statusCode',
+            'contentType',
+            'frameBlocked',
+            'frameBlockedReason',
+            'error',
+          ]) {
+            if (!(key in incoming)) delete data[key];
+          }
+          data.status = incoming.status ?? 'idle';
+          if (data.titleSource !== 'user') data.title = incoming.pageTitle ?? data.url;
         }
       }
     }

@@ -22,7 +22,7 @@ function RenderedMarkdown({ html }: { html: string }) {
 
 export function ResponseNode({ node, expanded = false }: { node: CanvasNodeState; expanded?: boolean }) {
   const content = (node.data.content as string) || '';
-  const status = (node.data.status as string) || 'streaming';
+  const status = (node.data.status as string) || 'complete';
   const [rendered, setRendered] = useState('');
 
   const isStreaming = status === 'streaming';

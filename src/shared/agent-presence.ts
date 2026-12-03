@@ -12,7 +12,7 @@
 export type AgentPhase = 'idle' | 'thinking' | 'tooling' | 'waiting-approval';
 
 export type CursorPoint = { x: number; y: number };
-export type CursorTrail = { id: string; points: CursorPoint[] };
+export type CursorTrail = { id: string; points: CursorPoint[]; annotationId?: string };
 
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {

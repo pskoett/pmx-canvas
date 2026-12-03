@@ -7,7 +7,7 @@ import type { CanvasNodeState } from '../types';
 import { sanitizeMarkdownHtml } from './markdown-sanitize';
 
 // Multiple inline/focus renderers may own inputs for the same qualified card.
-const unsentInputs = new Set<{ boardId: string | null; nodeId: string; draft: string; reply: string }>();
+const unsentInputs = new Set<{ boardId: string | null; nodeId: string; dirty: boolean; reply: string }>();
 export function hasUnsavedPrompt(boardId: string, nodeId: string): boolean {
   return [...unsentInputs].some((input) => input.boardId === boardId && input.nodeId === nodeId);
 }
@@ -124,18 +124,20 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
   const isStreaming = threadStatus === 'streaming';
   const isAnswered = threadStatus === 'answered';
 
-  const [draft, updateDraft] = useState(isDraft && typeof node.data.content === 'string' ? node.data.content : '');
+  const savedContent = typeof node.data.content === 'string' ? node.data.content : '';
+  const [localDraft, updateDraft] = useState<string | null>(null);
+  const draft = localDraft ?? savedContent;
   const [replyDraft, updateReplyDraft] = useState('');
   const boardId = activeBoardId.value;
-  const input = useMemo(() => ({ boardId, nodeId: node.id, draft: '', reply: '' }), [boardId, node.id]);
+  const input = useMemo(() => ({ boardId, nodeId: node.id, dirty: false, reply: '' }), [boardId, node.id]);
   const remember = () => {
-    if (input.draft || input.reply) unsentInputs.add(input);
+    if (input.dirty || input.reply) unsentInputs.add(input);
     else unsentInputs.delete(input);
   };
-  const setDraft = (text: string) => {
-    input.draft = text;
+  const setDraft = (text: string | null) => {
+    input.dirty = text !== null && text !== savedContent;
     remember();
-    updateDraft(text);
+    updateDraft(input.dirty ? text : null);
   };
   const setReplyDraft = (text: string) => {
     input.reply = text;
@@ -250,7 +252,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
       threadStatus: 'pending',
       text: trimmed, // keep for backward compat display
     });
-    setDraft('');
+    setDraft(null);
     const ctxIds = Array.isArray(node.data.contextNodeIds) ? (node.data.contextNodeIds as string[]) : undefined;
     const result = await submitCanvasPrompt(trimmed, node.position, node.id, ctxIds, node.id);
     if (!result.ok) {

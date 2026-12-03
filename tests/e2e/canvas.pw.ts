@@ -258,7 +258,7 @@ test('renders every canvas node type in the browser', async ({ page, request }) 
               category: 'mcp',
               status: 'success',
               duration: '12ms',
-              resultSummary: 'trace renderer result',
+              resultSummary: 'trace renderer result\nA second event beyond the first thirty characters',
             },
             x: 0,
             y: 330,
@@ -330,7 +330,6 @@ test('renders every canvas node type in the browser', async ({ page, request }) 
             title: 'All Types Response',
             data: {
               content: 'Response renderer answer',
-              status: 'complete',
             },
             x: 430,
             y: 680,
@@ -466,14 +465,20 @@ test('renders every canvas node type in the browser', async ({ page, request }) 
   await expect(node('All Types Context')).toContainText('Context renderer card');
   await expect(node('All Types Ledger')).toContainText('Passed Checks');
   await expect(node('All Types Trace')).toContainText('canvas_render_all_types');
-  await expect(node('All Types Trace')).toContainText('trace renderer result');
+  await expect(node('All Types Trace')).toContainText('A second event beyond the first thirty characters');
   await expect(node('all-types-fixture.ts')).toContainText('file renderer body');
   await expect(node('All Types Image').locator('.image-node img')).toBeVisible();
   await expect(node('All Types Image')).toContainText('Image renderer caption');
   await expect(node('All Types Webpage')).toContainText('Webpage Renderer Fixture');
   await expect(node('All Types Webpage')).toContainText('Local webpage renderer description.');
+  const webpageId = await node('All Types Webpage').getAttribute('data-node-id');
+  const revisedUrl = `${webpageUrl}?revised=1`;
+  expect((await request.patch(`/api/canvas/node/${webpageId}`, { data: { url: revisedUrl } })).ok()).toBe(true);
+  await expect(node('All Types Webpage').locator(`a[href="${revisedUrl}"]`).first()).toBeVisible();
+  await expect(node('All Types Webpage')).not.toContainText('Local webpage renderer description.');
   await expect(node('All Types Prompt')).toContainText('Prompt renderer question');
   await expect(node('All Types Response')).toContainText('Response renderer answer');
+  await expect(node('All Types Response').getByText('Complete', { exact: true })).toBeVisible();
   await expect(node('All Types Group')).toContainText('Drop cards here');
 
   await expect(
@@ -7176,6 +7181,30 @@ test('five standalone stdio MCP cursor labels clear cards and viewport edges', a
   }
 });
 
+test('standalone prompt revisions and self-linked board counts follow the live layout', async ({ page, request }) => {
+  const add = async (args: object) => {
+    const res = await request.post('/api/canvas/batch', { data: { operations: [{ op: 'node.add', args }] } });
+    const batch = await res.json();
+    expect(batch.ok, batch.error).toBe(true);
+    return batch.results[0].id as string;
+  };
+  const prompt = await add({ type: 'prompt', data: { content: 'Original draft' } });
+  const { activeBoardId } = await (await request.get('/api/canvas/boards')).json();
+  const link = await add({ type: 'board', data: { boardId: activeBoardId } });
+  await page.goto('/workbench');
+  const count = page.locator(`[data-node-id="${link}"] .board-node-meta`).first();
+  await expect(count).toHaveText('Board · 2 cards');
+  const draft = page.locator(`[data-node-id="${prompt}"] textarea`);
+  await expect(draft).toHaveValue('Original draft');
+  await request.patch(`/api/canvas/node/${prompt}`, { data: { content: 'Revised question' } });
+  await expect(draft).toHaveValue('Revised question');
+  await draft.fill('Human draft');
+  await request.patch(`/api/canvas/node/${prompt}`, { data: { content: 'Later revision' } });
+  await add({ type: 'context', content: 'Only authored context' });
+  await expect(count).toHaveText('Board · 3 cards');
+  await expect(draft).toHaveValue('Human draft');
+});
+
 test('standalone stdio MCP cursor moves between created cards', async ({ page }) => {
   await page.goto('/workbench');
   const client = new Client({ name: 'cursor-audit', version: '1' });
@@ -7218,6 +7247,7 @@ test('standalone stdio MCP cursor moves between created cards', async ({ page })
       name: 'canvas_view',
       arguments: {
         action: 'add-annotation',
+        id: 'cursor-ink',
         points: [
           { x: 95, y: 270 },
           { x: 180, y: 215 },
@@ -7231,6 +7261,22 @@ test('standalone stdio MCP cursor moves between created cards', async ({ page })
       'transform',
       'matrix(1, 0, 0, 1, 255, 270)',
     );
+    const cursor = page.locator('.agent-cursor[data-session-id="cursor-audit"]');
+    const points = [
+      { x: 95, y: 270 },
+      { x: 180, y: 215 },
+      { x: 255, y: 270 },
+    ];
+    for (const x of [320, 390]) {
+      points.push({ x, y: 235 });
+      const result = await client.callTool({
+        name: 'canvas_view',
+        arguments: { action: 'update-annotation', id: 'cursor-ink', points, agentId: 'cursor-audit' },
+      });
+      expect(result.isError).not.toBe(true);
+      await expect(cursor).toHaveCSS('transition-duration', '0s');
+      await expect(cursor).toHaveCSS('transform', `matrix(1, 0, 0, 1, ${x}, 235)`);
+    }
   } finally {
     await client.close();
   }

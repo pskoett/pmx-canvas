@@ -110,7 +110,8 @@ export function boardSessions(
     trail?: CursorTrail,
   ) {
     const stamp = Date.now();
-    db.query('UPDATE board_sessions SET cursor_trail=? WHERE id=?').run(trail ? JSON.stringify(trail) : null, s.id);
+    if (!(kind === 'read' && !node))
+      db.query('UPDATE board_sessions SET cursor_trail=? WHERE id=?').run(trail ? JSON.stringify(trail) : null, s.id);
     db.query(
       'INSERT INTO session_touches(session,node,kind,stamp,title) VALUES(?,?,?,?,?) ON CONFLICT(session,node,kind) DO UPDATE SET stamp=excluded.stamp,title=coalesce(excluded.title,title)',
     ).run(s.id, node, kind, stamp, title ?? null);
@@ -198,7 +199,13 @@ export function boardSessions(
       if (op?.startsWith('annotation.')) {
         const a = board.annotations.find((a) => a.id === id);
         return a
-          ? [{ key: `annotation:${a.id}`, title: `Drawing: ${a.label ?? a.id}`, points: strokeTrail(a.points) }]
+          ? [
+              {
+                key: `annotation:${a.id}`,
+                title: `Drawing: ${a.label ?? a.id}`,
+                points: op === 'annotation.update' ? a.points.slice(-1) : strokeTrail(a.points),
+              },
+            ]
           : [];
       }
       if (op?.startsWith('edge.')) {

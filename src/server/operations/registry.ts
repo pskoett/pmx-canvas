@@ -393,7 +393,14 @@ function notePresence(
       derivedTooling: true,
       detail: name,
       ...(focusNodeId ? { focusNodeId } : {}),
-      ...(points?.length ? { trail: { id: crypto.randomUUID(), points: strokeTrail(points) } } : {}),
+      ...(points?.length
+        ? {
+            trail:
+              name === 'annotation.update' && typeof input.id === 'string'
+                ? { id: crypto.randomUUID(), points: points.slice(-1), annotationId: input.id }
+                : { id: crypto.randomUUID(), points: strokeTrail(points) },
+          }
+        : {}),
       op: true,
       ...(isDeliveryOp ? {} : { activity: { op: name, summary, nodeId } }),
     });

@@ -13,7 +13,7 @@ export function seedViewerBoard(directory: string) {
     context: { content: 'Field context' },
     status: { message: 'Field inspection' },
     ledger: { content: 'Observation registered' },
-    trace: { resultSummary: 'Field trace complete' },
+    trace: { resultSummary: '08:10 Cast off\n08:25 North buoy sighted\nVerified at noon.' },
     diff: { content: '-draft\n+approved' },
     prompt: { text: 'Inspect this field', status: 'pending' },
     response: { content: 'Field inspection complete' },
@@ -69,7 +69,7 @@ export async function checkViewerBoard(page: Page, out: string) {
     context: 'Field context',
     status: 'Field inspection',
     ledger: 'Observation registered',
-    trace: 'Field trace complete',
+    trace: '08:10 Cast off 08:25 North buoy sighted Verified at noon.',
     diff: 'approved',
     prompt: 'Inspect this field',
     response: 'Field inspection complete',
@@ -83,6 +83,8 @@ export async function checkViewerBoard(page: Page, out: string) {
         .last(),
     ).toBeVisible();
   await expect(card('mermaid').locator('svg').getByText('Approve')).toBeVisible();
+  await expect(card('response').getByText('Complete', { exact: true })).toBeVisible();
+  for (const type of ['response', 'trace'] as const) await card(type).screenshot({ path: `${out}/viewer-${type}.png` });
   await expect(frame('html').getByRole('heading', { name: 'Field report' })).toBeVisible();
   await expect
     .poll(() =>
