@@ -9,9 +9,20 @@
  * steering — those stay in the AX state.
  */
 export type AgentPhase = 'idle' | 'thinking' | 'tooling' | 'waiting-approval';
+export type CursorPoint = {
+    x: number;
+    y: number;
+};
+export type CursorTrail = {
+    id: string;
+    points: CursorPoint[];
+};
+/** Long freehand strokes need bounded presence payloads, not a second copy of the drawing. */
+export declare function strokeTrail(points: CursorPoint[]): CursorPoint[];
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
     sessionId: string;
+    trail?: CursorTrail;
     provider: string;
     ownerLabel: string;
     focusNodeId: string | null;
@@ -35,6 +46,7 @@ export interface AgentPresence {
         x: number;
         y: number;
     } | null;
+    trail?: CursorTrail;
     /** A session is attached: `session-start` (or explicit attach) seen and no `session-end`. */
     attached: boolean;
     /** Fleet membership: the orchestrating writer's key this worker belongs to (chrome rolls workers up under it). */

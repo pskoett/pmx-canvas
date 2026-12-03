@@ -941,6 +941,14 @@ try {
       })
     ).data.applied,
   ).toBe(2);
+  const latestTrail = async () =>
+    (await (await owner.request.get(`${origin}/agent/presence?board=${authoringBoard}`)).json()).cursors.find(
+      (c: { sessionId: string }) => c.sessionId === taskId,
+    ).trail.points;
+  expect(await latestTrail()).toEqual([
+    { x: 380, y: 2975 },
+    { x: 3265, y: 775 },
+  ]);
   const authoringTouches = async () =>
     (await (await owner.request.get(`${origin}/agent/sessions?board=${authoringBoard}`)).json()).sessions.find(
       (r: { sessionId: string }) => r.sessionId === taskId,
@@ -954,15 +962,56 @@ try {
   );
   expect((await agent('canvas_get_layout', { id: list })).data.position).toEqual({ x: 90, y: 2800 });
   const points = [
-    { x: 12, y: 34 },
-    { x: 56, y: 78 },
+    { x: 180, y: 320 },
+    { x: 480, y: 110 },
+    { x: 820, y: 320 },
   ];
   expect((await edit('annotation.add', { points, title: 'Test arrow' })).error).toContain('Use label');
-  const drawing = await edit('annotation.add', { points, label: 'Test arrow' });
-  expect(drawing.data?.id, drawing.error).toBeTruthy();
+  const drawingContext = await browser.newContext({
+    storageState: await owner.context().storageState(),
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1440, height: 900 },
+    recordVideo: { dir: work, size: { width: 1440, height: 900 } },
+  });
+  try {
+    const tab = await drawingContext.newPage();
+    await tab.goto(owner.url());
+    const cursor = tab.locator(`.agent-cursor[data-session-id="${taskId}"]`);
+    await expect(cursor).toBeAttached();
+    await tab.bringToFront();
+    // Both ends have y=320. A straight glide to the last point misses the bend entirely.
+    const following = cursor.evaluate(
+      (el) =>
+        new Promise<boolean>((resolve) => {
+          const deadline = performance.now() + 7000;
+          let bent = false;
+          function frame() {
+            const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+            if (Math.abs(m.e - 480) < 70 && m.f < 160) bent = true;
+            if (bent && Math.abs(m.e - 820) < 2 && Math.abs(m.f - 320) < 2) resolve(true);
+            else if (performance.now() > deadline) resolve(false);
+            else requestAnimationFrame(frame);
+          }
+          frame();
+        }),
+    );
+    const drawing = await edit('annotation.add', { points, label: 'Test arrow' });
+    expect(drawing.data?.id, drawing.error).toBeTruthy();
+    expect(await following).toBe(true);
+    await expect(tab.locator('.annotation-layer path')).toBeInViewport();
+    const video = tab.video()!;
+    await tab.close();
+    await video.saveAs(`${out}/oauth-drawing-cursor.webm`);
+  } finally {
+    await drawingContext.close();
+  }
   expect(
     (await edit('edge.add', { type: 'references', from: list, to: page.data.nodeId, label: 'Review source' })).data.id,
   ).toBeTruthy();
+  expect(await latestTrail()).toEqual([
+    { x: 380, y: 2975 },
+    { x: 3265, y: 775 },
+  ]);
   expect((await edit('node.remove', { id: list })).data.ok).toBe(true);
   const payload = { ...uploadArgs, boardId: authoringBoard, name: 'field-report.txt', requestId: crypto.randomUUID() };
   const file = (await agent('canvas_upload_file', payload)).data;

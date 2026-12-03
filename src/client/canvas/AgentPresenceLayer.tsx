@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { agentPhaseLabel } from '../../shared/agent-presence.js';
+import { agentPhaseLabel, type CursorTrail } from '../../shared/agent-presence.js';
 import { activeBoardId } from '../state/boards-store';
 import { boardCursors, watchBoardCursors } from '../state/box-agents';
 import { isBoxWorkbench } from '../state/workbench-transport';
@@ -73,6 +73,21 @@ function placeLabels(layer: HTMLElement, area: Element) {
   }
 }
 
+const playing = new WeakMap<HTMLElement, { id: string; animation: Animation }>();
+function followTrail(el: HTMLElement | null, trail?: CursorTrail) {
+  if (!el) return;
+  const prior = playing.get(el);
+  if (prior?.id === trail?.id) return;
+  prior?.animation.cancel();
+  playing.delete(el);
+  if (!trail || trail.points.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const frames = trail.points.map(({ x, y }) => ({ transform: `translate(${x}px, ${y}px)` }));
+  playing.set(el, {
+    id: trail.id,
+    animation: el.animate(frames, { duration: Math.min(1200, Math.max(450, frames.length * 60)) }),
+  });
+}
+
 /**
  * Agent presence layer (rail-chrome-v2 phase 3): one cursor + phase chip per
  * live writer — attached sessions and external (unattached) writers alike. Lives inside the
@@ -121,7 +136,7 @@ export function AgentPresenceLayer() {
     : agentPresences.value.map((p) => ({ ...p, action: agentPhaseLabel(p) }));
   const occupied = new Map<string, number>();
   const cursors = writers.flatMap((presence) => {
-    const resolved = presenceWorldPosition(presence, (id) => nodeMap.get(id));
+    const resolved = presence.trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
     if (resolved) lastPositions.current.set(presence.sessionId, resolved);
     const position =
       resolved ??
@@ -165,6 +180,7 @@ export function AgentPresenceLayer() {
       {cursors.map(({ presence, position }) => (
         <div
           key={presence.sessionId}
+          ref={(el) => followTrail(el, presence.trail)}
           class={`agent-cursor phase-${presence.phase}${presence.cursor ? ' has-explicit-cursor' : ''}${presence.attached ? '' : ' is-external'}${presence.parentAgentId ? ' is-worker' : ''}`}
           data-session-id={presence.sessionId}
           style={{

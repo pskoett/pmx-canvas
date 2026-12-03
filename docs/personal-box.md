@@ -20,6 +20,8 @@ Choose **Copy board link** to work in an existing Amp thread. To send a private 
 
 Each active board session has a cursor labeled with the agent, the signed-in person's name and a short session ID. Everyone on the board sees it move when the agent reads, creates or edits a card, whether it arrived directly or through a handoff. Cursors on the same card stack. Ending a session removes its cursor without disconnecting the reusable OAuth connection.
 
+An agent submits each annotation as one edit. When it lands, the cursor traces the submitted points and stops at the end. Relations visit the connected cards on this board; batch moves visit the updated cards in order. With reduced motion enabled, the cursor goes straight to the final position.
+
 For separate direct agents on one OAuth connection, start each with `canvas_get_layout` using the board ID and a fresh `threadKey` UUID, then use its returned `sessionId`. Board-only calls with no thread key or session ID share the connection's default cursor on that board. Task selections and current cursor positions do not change the pin count in the top bar.
 
 Board collaborators see activity and receipts, not other people's private instructions or steering. The person using the agent can steer it from the board composer. A connected agent can pick up a queued instruction between steps in the same turn. An idle session shows **Queued for next turn**. Sending an instruction does not wake the client. Disconnect the client in Settings → Access to stop future calls.

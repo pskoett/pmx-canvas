@@ -87,7 +87,15 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         const { s } = store.access(admitted.id, connection);
         if (!removing) targets = store.receiptTargets(s, activity, result);
         if (!targets.length && !removing) store.activity(s, activity.kind, activity.operation, activity.operation);
-        for (const target of targets) store.activity(s, activity.kind, target.key, target.title);
+        const points = targets.flatMap((t) => t.points ?? []);
+        for (const target of targets)
+          store.activity(
+            s,
+            activity.kind,
+            target.key,
+            target.title,
+            target === targets.at(-1) && points.length ? { id: crypto.randomUUID(), points } : undefined,
+          );
       }
       return result;
     },

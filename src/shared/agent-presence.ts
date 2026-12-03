@@ -11,9 +11,20 @@
 
 export type AgentPhase = 'idle' | 'thinking' | 'tooling' | 'waiting-approval';
 
+export type CursorPoint = { x: number; y: number };
+export type CursorTrail = { id: string; points: CursorPoint[] };
+
+/** Long freehand strokes need bounded presence payloads, not a second copy of the drawing. */
+export function strokeTrail(points: CursorPoint[]): CursorPoint[] {
+  return points.length <= 64
+    ? points
+    : Array.from({ length: 64 }, (_, i) => points[Math.round((i * (points.length - 1)) / 63)]!);
+}
+
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
   sessionId: string;
+  trail?: CursorTrail;
   provider: string;
   ownerLabel: string;
   focusNodeId: string | null;
@@ -36,6 +47,7 @@ export interface AgentPresence {
   focusNodeId: string | null;
   /** World coordinates. */
   cursor: { x: number; y: number } | null;
+  trail?: CursorTrail;
   /** A session is attached: `session-start` (or explicit attach) seen and no `session-end`. */
   attached: boolean;
   /** Fleet membership: the orchestrating writer's key this worker belongs to (chrome rolls workers up under it). */

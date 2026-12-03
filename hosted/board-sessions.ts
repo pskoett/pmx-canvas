@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { BoardCursor } from '../src/shared/agent-presence.js';
+import { type BoardCursor, type CursorPoint, type CursorTrail, strokeTrail } from '../src/shared/agent-presence.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
@@ -35,6 +35,7 @@ type Session = {
   seen: number | null;
   request: string;
   body: string;
+  cursor_trail: string | null;
 };
 const deny = (): never => {
   throw new OperationError('Session unavailable.', 403);
@@ -54,6 +55,8 @@ export function boardSessions(
     CREATE INDEX IF NOT EXISTS sessions_board ON board_sessions(board,created);`);
   if (!db.query("SELECT 1 FROM pragma_table_info('session_touches') WHERE name='title'").get())
     db.exec('ALTER TABLE session_touches ADD COLUMN title TEXT');
+  if (!db.query("SELECT 1 FROM pragma_table_info('board_sessions') WHERE name='cursor_trail'").get())
+    db.exec('ALTER TABLE board_sessions ADD COLUMN cursor_trail TEXT');
   const since = Date.now();
   const changes = new Map<string, { version: string; wake: AbortController }>();
   function changed(board: string) {
@@ -98,8 +101,15 @@ export function boardSessions(
   function contact(id: string) {
     db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), id);
   }
-  function activity(s: Session, kind: 'read' | 'edit' | 'comment' | 'delete', node = '', title?: string) {
+  function activity(
+    s: Session,
+    kind: 'read' | 'edit' | 'comment' | 'delete',
+    node = '',
+    title?: string,
+    trail?: CursorTrail,
+  ) {
     const stamp = Date.now();
+    db.query('UPDATE board_sessions SET cursor_trail=? WHERE id=?').run(trail ? JSON.stringify(trail) : null, s.id);
     db.query(
       'INSERT INTO session_touches(session,node,kind,stamp,title) VALUES(?,?,?,?,?) ON CONFLICT(session,node,kind) DO UPDATE SET stamp=excluded.stamp,title=coalesce(excluded.title,title)',
     ).run(s.id, node, kind, stamp, title ?? null);
@@ -163,19 +173,32 @@ export function boardSessions(
     };
   }
   return {
-    receiptTargets(s: Session, action: BoardActivity, result?: unknown): { key: string; title?: string }[] {
+    receiptTargets(
+      s: Session,
+      action: BoardActivity,
+      result?: unknown,
+    ): { key: string; title?: string; points?: CursorPoint[] }[] {
       // Persist only what any reader of this board can see, never a linked board's private title.
       const board = sharedBoard(s.subject, owner, grants, s.board, true).snapshot().board;
       const record = z.record(z.string(), z.unknown()).safeParse(result).data ?? {};
       const { operation: op, args = {} } = action;
       const id = action.node ?? record.nodeId ?? record.groupId ?? record.id ?? args.id ?? args.edge_id;
+      const center = (n: (typeof board.nodes)[number]) => ({
+        x: n.position.x + n.size.width / 2,
+        y: n.position.y + n.size.height / 2,
+      });
       if (op === 'canvas.apply-updates' && Array.isArray(args.updates)) {
-        const ids = new Set(args.updates.map((u) => u.id));
-        return board.nodes.filter((n) => ids.has(n.id)).map((n) => ({ key: n.id, title: n.title }));
+        const nodes = new Map(board.nodes.map((n) => [n.id, n]));
+        return args.updates.flatMap((u) => {
+          const n = nodes.get(u.id);
+          return n ? [{ key: n.id, title: n.title, points: [center(n)] }] : [];
+        });
       }
       if (op?.startsWith('annotation.')) {
         const a = board.annotations.find((a) => a.id === id);
-        return a ? [{ key: `annotation:${a.id}`, title: `Drawing: ${a.label ?? a.id}` }] : [];
+        return a
+          ? [{ key: `annotation:${a.id}`, title: `Drawing: ${a.label ?? a.id}`, points: strokeTrail(a.points) }]
+          : [];
       }
       if (op?.startsWith('edge.')) {
         const e = board.edges.find((e) => e.id === id);
@@ -183,6 +206,10 @@ export function boardSessions(
           ? [
               {
                 key: `edge:${e.id}`,
+                points: [e.from, ...(e.board === s.board ? [e.to] : [])].flatMap((id) => {
+                  const n = board.nodes.find((n) => n.id === id);
+                  return n ? [center(n)] : [];
+                }),
                 title: `Relation: ${e.label || `${board.nodes.find((n) => n.id === e.from)?.title ?? e.from} → ${board.nodes.find((n) => n.id === e.to)?.title ?? e.to}`}`,
               },
             ]
@@ -237,6 +264,7 @@ export function boardSessions(
           provider: s.provider,
           ownerLabel: grants.profile(s.subject).label,
           focusNodeId,
+          ...(s.cursor_trail ? { trail: JSON.parse(s.cursor_trail) as CursorTrail } : {}),
           action: touch
             ? ({ read: 'Reading', edit: 'Editing', delete: 'Deleting', comment: 'Commenting' } as const)[touch.kind]
             : 'Connected',
@@ -288,7 +316,7 @@ export function boardSessions(
       if (!create) return null;
       const id = crypto.randomUUID(),
         now = Date.now();
-      db.query("INSERT INTO board_sessions VALUES(?,?,?,?,?,?,'','[]',?,'connected',?,?,?,'')").run(
+      db.query("INSERT INTO board_sessions VALUES(?,?,?,?,?,?,'','[]',?,'connected',?,?,?,'',NULL)").run(
         id,
         board,
         c.subject,
@@ -404,7 +432,7 @@ export function boardSessions(
       )
         deny();
       const body = JSON.stringify(task);
-      db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?)").run(
+      db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?,NULL)").run(
         crypto.randomUUID(),
         b,
         subject,

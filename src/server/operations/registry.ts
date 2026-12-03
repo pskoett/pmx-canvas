@@ -16,6 +16,7 @@ import { humanPresence } from '../human-presence.js';
 import { withCurrentActor } from '../attribution.js';
 import { withoutExternalMcp } from '../mcp-app-runtime.js';
 import { agentPresence, describeWrite } from '../agent-presence.js';
+import { strokeTrail, type CursorPoint } from '../../shared/agent-presence.js';
 import { checkScopeFence, checkScopeOwnership, describeOpTarget } from '../scope-fence.js';
 import { CONTEXT_READ_OPS, contextReadFromPayload, pinnedBoardReads, graphReads } from '../context-reads.js';
 import type { MemoryGraph } from '../../shared/memory-graph.js';
@@ -360,6 +361,7 @@ function notePresence(
   meta: ExecuteOperationMeta,
   op: Operation,
   result: unknown,
+  erasedStroke?: CursorPoint[],
 ): void {
   if (!isPresenceWrite(op) || meta.suppressAutoGhost) return;
   const input = asRecord(rawInput);
@@ -375,6 +377,11 @@ function notePresence(
     // canvas node may become the cursor's focus (orchestration review #9:
     // the cursor aimed at a work-item id and pointed at nothing).
     const focusNodeId = touched && canvasState.getNode(touched) ? touched : null;
+    const points =
+      erasedStroke ??
+      (name === 'annotation.add'
+        ? canvasState.getAnnotations().find((a) => a.id === asRecord(asRecord(result).annotation).id)?.points
+        : undefined);
     const { summary, nodeId } = describeWrite(name, rawInput, result);
     const consumerIdentity =
       isDeliveryOp && typeof input.consumer === 'string' && input.consumer.trim() ? input.consumer.trim() : null;
@@ -385,6 +392,7 @@ function notePresence(
       derivedTooling: true,
       detail: name,
       ...(focusNodeId ? { focusNodeId } : {}),
+      ...(points?.length ? { trail: { id: crypto.randomUUID(), points: strokeTrail(points) } } : {}),
       op: true,
       ...(isDeliveryOp ? {} : { activity: { op: name, summary, nodeId } }),
     });
@@ -745,6 +753,10 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
   }
 
   const beforeBoard = canvasState.activeBoardId;
+  const erasedStroke =
+    name === 'annotation.remove'
+      ? canvasState.getAnnotations().find((a) => a.id === asRecord(rawInput).id)?.points
+      : undefined;
   const beforeRevision = ['board.create-from', 'board.delete', 'board.move-selection'].includes(name)
     ? canvasState.getContentRevision().revision
     : null;
@@ -759,6 +771,6 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       beforeRevision !== canvasState.getContentRevision().revision)
   )
     emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
-  notePresence(name, rawInput, meta, op, result);
+  notePresence(name, rawInput, meta, op, result, erasedStroke);
   return result;
 }

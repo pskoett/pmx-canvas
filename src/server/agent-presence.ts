@@ -50,6 +50,7 @@ export interface PresenceTouch {
   /** Op-derived tooling: overlay the phase without clobbering the explicit one. */
   derivedTooling?: boolean;
   cursor?: { x: number; y: number } | null;
+  trail?: AgentPresence['trail'];
   attached?: boolean;
   /** With `attached: false`: who ended it (receipt transparency). Default 'agent'. */
   endedBy?: 'human' | 'agent';
@@ -462,8 +463,10 @@ export class AgentPresenceRegistry {
       touchesCache: null,
     };
     const wasAttached = stored.attached;
-    if (input.op || input.cursor !== undefined || input.focusNodeId !== undefined)
+    if (input.op || input.cursor !== undefined || input.focusNodeId !== undefined) {
       stored.spatialBoardId = canvasState.activeBoardId;
+      stored.trail = input.trail;
+    }
     if (stored.attached && stored.sessionBoardId === null) stored.sessionBoardId = canvasState.activeBoardId;
     stored.lastSeenMs = now;
     stored.lastSeenAt = new Date(now).toISOString();
@@ -795,6 +798,7 @@ export class AgentPresenceRegistry {
     if (spatialBoardId !== canvasState.activeBoardId) {
       presence.focusNodeId = null;
       presence.cursor = null;
+      delete presence.trail;
     }
     // An attached session blocked on a human decision reads as waiting — the
     // gate itself lives in the AX state, this is only the presence view of it.

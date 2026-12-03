@@ -32,6 +32,7 @@ export interface PresenceTouch {
         x: number;
         y: number;
     } | null;
+    trail?: AgentPresence['trail'];
     attached?: boolean;
     /** With `attached: false`: who ended it (receipt transparency). Default 'agent'. */
     endedBy?: 'human' | 'agent';

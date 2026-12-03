@@ -7214,6 +7214,23 @@ test('standalone stdio MCP cursor moves between created cards', async ({ page })
         })
         .toBe(true);
     }
+    const ink = await client.callTool({
+      name: 'canvas_view',
+      arguments: {
+        action: 'add-annotation',
+        points: [
+          { x: 95, y: 270 },
+          { x: 180, y: 215 },
+          { x: 255, y: 270 },
+        ],
+        agentId: 'cursor-audit',
+      },
+    });
+    expect(ink.isError).not.toBe(true);
+    await expect(page.locator('.agent-cursor[data-session-id="cursor-audit"]')).toHaveCSS(
+      'transform',
+      'matrix(1, 0, 0, 1, 255, 270)',
+    );
   } finally {
     await client.close();
   }
