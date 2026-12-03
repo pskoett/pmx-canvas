@@ -4415,20 +4415,19 @@ for (const remount of [false, true]) {
           expect((await request.post('/api/file/save', { headers: HUMAN, data: { path, content: newer } })).ok()).toBe(
             true,
           );
-        const observed = page.waitForResponse(
-          async (response) => response.url().includes('/api/workbench/poll') && (await response.text()).includes(newer),
-        );
-        expect((await request.patch(`/api/canvas/node/${id}`, { headers: HUMAN, data: { content: newer } })).ok()).toBe(
-          true,
-        );
+        const title = 'Externally revised decision';
+        expect(
+          (await request.patch(`/api/canvas/node/${id}`, { headers: HUMAN, data: { title, content: newer } })).ok(),
+        ).toBe(true);
         release();
         await (await oldRender).finished();
         // Allow the obsolete continuation to send its write, rather than accepting
         // the first still-correct sample immediately after the held render ends.
         await page.waitForTimeout(250);
         expect((await (await request.get(`/api/canvas/node/${id}`)).json()).data.content).toBe(newer);
-        // Even an identical local draft cannot adopt an external writer's revision.
-        await observed;
+        // The same revision changed the title. Its rendered value proves the
+        // editor received the update, independently of its identical local draft.
+        await expect(page.getByTestId('expanded-node')).toHaveAccessibleName(title);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(page.locator('.attention-toast')).toContainText('This node changed');
         await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();

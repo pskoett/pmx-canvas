@@ -921,6 +921,10 @@ export function animateViewport(
   options: { recordHistory?: boolean } = {},
 ): void {
   const from = { ...viewport.value };
+  // The Box camera belongs to this tab. Remember the chosen destination even
+  // if navigation interrupts the animation; shared cameras commit on completion.
+  const localCamera = isBoxWorkbench();
+  if (localCamera) void updateViewportFromClient(target, options);
   animateCameraPath(
     (t) => {
       const e = easeOutCubic(t);
@@ -931,7 +935,7 @@ export function animateViewport(
       };
     },
     duration,
-    () => commitViewport(target, options),
+    () => (localCamera ? replaceViewport(target) : commitViewport(target, options)),
   );
 }
 

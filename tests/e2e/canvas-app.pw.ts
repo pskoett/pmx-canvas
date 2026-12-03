@@ -45,6 +45,19 @@ test.afterAll(async () => {
   rmSync(temp, { recursive: true, force: true });
 });
 
+// The host page's load event precedes the sandbox handshake. The first poll,
+// not the launcher tool result, supplies the workbench's initial layout.
+async function openHost(page: Page, url?: string) {
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/test-tool') &&
+        response.request().postDataJSON()?.arguments?.path === '/api/workbench/poll',
+    ),
+    url ? page.goto(url) : page.reload(),
+  ]);
+}
+
 async function mount(page: Page, query = '') {
   await page.route('**/app-host**', (route) =>
     route.fulfill({
@@ -58,7 +71,7 @@ async function mount(page: Page, query = '') {
     const input = route.request().postDataJSON() as { name: string; arguments?: Record<string, unknown> };
     await route.fulfill({ json: await client.callTool(input) });
   });
-  await page.goto(`/app-host${query}`);
+  await openHost(page, `/app-host${query}`);
   return page.frameLocator('iframe');
 }
 async function board(request: APIRequestContext, name: string) {
@@ -102,7 +115,6 @@ for (const transport of ['hosted', 'sse']) {
         if (transport === 'hosted')
           await expect(page.frameLocator('iframe').locator('.top-bar-meta').filter({ hasText: '2 cards' })).toHaveCount(
             1,
-            { timeout: 30000 },
           );
       };
       await board(request, `${transport} drag ordering`);
@@ -165,7 +177,8 @@ for (const transport of ['hosted', 'sse']) {
         await expect
           .poll(async () => (await (await request.get(`/api/canvas/node/${id}`)).json()).position)
           .toEqual({ x: 230, y: 150 });
-        await page.reload();
+        if (transport === 'hosted') await openHost(page);
+        else await page.reload();
         await ready();
         await expect(card.getByText('Full PMX workbench, shared with ChatGPT.')).toBeVisible();
         await expect.poll(async () => Math.round((await card.boundingBox())!.x - initial.x)).toBe(150);
@@ -455,7 +468,7 @@ test('real workbench creates boards, edits notes, drags and pins without a dupli
   await expect(app.locator('.intent-ghost')).toHaveCount(0, { timeout: 15_000 });
   await expect(app.locator('.attention-toast.attention-tone-remove')).toHaveCount(0);
   await capture(page, 'workbench-app-native.png');
-  await page.reload();
+  await openHost(page);
   await expect(card).toBeVisible();
   await expect(card).toContainText('Second save');
   await app.getByRole('button', { name: 'PMX Canvas — Home' }).click();

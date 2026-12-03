@@ -82,12 +82,19 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     await test.info().attach('Read guest', { body: await robin.screenshot(), contentType: 'image/png' });
     const card = robin.locator('.canvas-node').filter({ hasText: 'Updated research findings' });
     const fitted = await card.boundingBox();
+    // Reload on the penultimate animation frame, before the 150 ms zoom finishes.
+    const now = new Date();
+    await robin.clock.install({ time: now });
+    await robin.clock.pauseAt(new Date(now.getTime() + 1000));
     await robin.keyboard.press('Control+=');
-    await expect.poll(async () => (await card.boundingBox())!.width).toBeCloseTo(fitted!.width * 1.25, 1);
-    const zoomed = await card.boundingBox();
+    await robin.clock.runFor(144);
+    const animating = (await card.boundingBox())!.width;
+    expect(animating).toBeGreaterThan(fitted!.width);
+    expect(animating).toBeLessThan(fitted!.width * 1.25);
     await robin.reload();
+    await robin.clock.resume();
     await expect(card).toBeVisible();
-    expect((await card.boundingBox())!.width).toBeCloseTo(zoomed!.width, 0);
+    expect((await card.boundingBox())!.width).toBeCloseTo(fitted!.width * 1.25, 1);
     await alex.context().close();
     await robin.context().close();
   });
