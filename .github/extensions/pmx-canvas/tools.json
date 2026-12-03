@@ -5173,7 +5173,7 @@
     },
     {
       "name": "canvas_view",
-      "description": "Canvas viewport and layout control. Action \"arrange\" auto-lays-out nodes (grid/columns/etc.); \"focus\" pans/zooms the viewport to a node; \"fit\" zooms to fit all nodes in view; \"clear\" removes every node and edge from the canvas; \"add-annotation\" draws freehand points or text in world coordinates; \"remove-annotation\" erases a whole mark by id; \"get-tour\"/\"set-tour\" read or persist the presentation tour; \"tour-go\" presents a stop (stop index or step next/previous); \"tour-exit\" leaves presentation; \"move\" eases the camera to a nodeId, world rect or viewport over a duration. Camera actions never enter undo history.",
+      "description": "Canvas viewport and layout control. Action \"arrange\" auto-lays-out nodes (grid/columns/etc.); \"focus\" pans/zooms the viewport to a node; \"fit\" zooms to fit all nodes in view; \"clear\" removes every node and edge from the canvas; \"add-annotation\" draws freehand points or text in world coordinates; \"update-annotation\" changes supplied fields on a mark by id; \"remove-annotation\" erases a whole mark by id; \"get-tour\"/\"set-tour\" read or persist the presentation tour; \"tour-go\" presents a stop (stop index or step next/previous); \"tour-exit\" leaves presentation; \"move\" eases the camera to a nodeId, world rect or viewport over a duration. Camera actions never enter undo history.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5190,9 +5190,10 @@
               "fit",
               "clear",
               "add-annotation",
+              "update-annotation",
               "remove-annotation"
             ],
-            "description": "Operation to perform: arrange | focus | fit | clear | add-annotation | remove-annotation | get-tour | set-tour | tour-go | tour-exit | move."
+            "description": "Operation to perform: arrange | focus | fit | clear | add-annotation | update-annotation | remove-annotation | get-tour | set-tour | tour-go | tour-exit | move."
           },
           "tour": {
             "anyOf": [
@@ -5487,39 +5488,19 @@
             }
           },
           "type": {
-            "type": "string",
-            "enum": [
-              "freehand",
-              "text"
-            ]
+            "description": "Annotation type: 'freehand' (default) or 'text'"
           },
           "points": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "x",
-                "y"
-              ]
-            }
+            "description": "Annotation points: [{ x, y }, …]"
           },
           "color": {
-            "type": "string"
+            "description": "'currentColor' or a #rrggbb hex color"
           },
           "label": {
-            "type": "string"
+            "description": "Short annotation label"
           },
           "text": {
-            "type": "string"
+            "description": "Text annotation content"
           },
           "targetBoardId": {
             "description": "Execute on this board without changing the shared workbench view. Nested operations retain this target.",
@@ -6398,6 +6379,51 @@
                 "properties": {
                   "operation": {
                     "type": "string",
+                    "const": "annotation.update"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "const": "success"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "annotation": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "annotation"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "operation",
+                  "outcome",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
                     "enum": [
                       "tour.get",
                       "tour.set",
@@ -6409,6 +6435,7 @@
                       "view.fit",
                       "canvas.clear",
                       "annotation.add",
+                      "annotation.update",
                       "annotation.remove"
                     ]
                   },

@@ -513,6 +513,13 @@ export class PmxCanvas extends EventEmitter {
     return result.annotation.id;
   }
 
+  async updateAnnotation(
+    id: string,
+    patch: Partial<Pick<CanvasAnnotation, 'points' | 'width' | 'color' | 'text' | 'label' | 'type'>>,
+  ): Promise<void> {
+    await executeOperation('annotation.update', { ...patch, id }, { source: 'sdk' });
+  }
+
   async removeAnnotation(id: string): Promise<boolean> {
     const result = (await executeOperation('annotation.remove', { id }, { source: 'sdk' })) as { ok: boolean };
     return result.ok;

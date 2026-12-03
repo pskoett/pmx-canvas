@@ -98,6 +98,7 @@ export const editorOps = [
   'group.add',
   'group.remove',
   'annotation.add',
+  'annotation.update',
   'annotation.remove',
   'arrange',
   'canvas.apply-updates',
@@ -278,7 +279,7 @@ export async function editOperation(
   if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
   const record = z.record(z.string(), z.unknown()).parse(result);
   if (
-    name === 'annotation.add' &&
+    (name === 'annotation.add' || name === 'annotation.update') &&
     typeof record.annotation === 'object' &&
     record.annotation &&
     'id' in record.annotation

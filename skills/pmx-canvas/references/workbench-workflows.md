@@ -286,7 +286,7 @@ conditional requirements. Use `tools/list` for non-registry tools such as `canva
 | `canvas_edge` | `add`, `update`, `remove` |
 | `canvas_group` | `create`, `add`, `ungroup` |
 | `canvas_history` | `undo`, `redo` |
-| `canvas_view` | `arrange`, `focus`, `fit`, `clear`, `add-annotation`, `remove-annotation`, `get-tour`, `set-tour`, `tour-go`, `tour-exit`, `move` |
+| `canvas_view` | `arrange`, `focus`, `fit`, `clear`, `add-annotation`, `update-annotation`, `remove-annotation`, `get-tour`, `set-tour`, `tour-go`, `tour-exit`, `move` |
 | `canvas_query` | `context`, `graph`, `search`, `layout`, `validate` |
 | `canvas_webview` | `status`, `start`, `stop`, `resize`, `evaluate` |
 | `canvas_app` | `open-mcp-app`, `diagram`, `build-artifact` |

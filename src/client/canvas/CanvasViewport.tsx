@@ -57,6 +57,7 @@ import { BoardNode } from '../nodes/BoardNode';
 import { EdgeLayer } from './EdgeLayer';
 import { GroupOutsideLinks } from './GroupNavigation';
 import { AnnotationLayer } from './AnnotationLayer';
+import { annotationPath } from '../../shared/annotation-stroke.js';
 import { activeGuides } from './snap-guides';
 import { usePanZoom } from './use-pan-zoom';
 
@@ -138,28 +139,23 @@ class WorldNode extends Component<{
   }
 }
 
-function distanceToSegment(
-  point: { x: number; y: number },
-  start: { x: number; y: number },
-  end: { x: number; y: number },
-): number {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared === 0) return Math.hypot(point.x - start.x, point.y - start.y);
-  const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
-  return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
-}
-
 function findAnnotationAtPoint(
   annotationList: CanvasAnnotation[],
   point: { x: number; y: number },
   hitRadius: number,
 ): CanvasAnnotation | null {
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   for (let i = annotationList.length - 1; i >= 0; i--) {
     const annotation = annotationList[i];
     if (!annotation) continue;
     const pad = hitRadius + annotation.width;
+    if (annotation.type === 'freehand') {
+      ctx.lineWidth = hitRadius * 2 + annotation.width;
+      if (ctx.isPointInStroke(new Path2D(annotationPath(annotation.points)), point.x, point.y)) return annotation;
+      continue;
+    }
     if (
       point.x < annotation.bounds.x - pad ||
       point.x > annotation.bounds.x + annotation.bounds.width + pad ||
@@ -167,14 +163,7 @@ function findAnnotationAtPoint(
       point.y > annotation.bounds.y + annotation.bounds.height + pad
     )
       continue;
-    if (annotation.type === 'text') return annotation;
-    for (let index = 1; index < annotation.points.length; index++) {
-      const start = annotation.points[index - 1];
-      const end = annotation.points[index];
-      if (start && end && distanceToSegment(point, start, end) <= hitRadius + annotation.width / 2) {
-        return annotation;
-      }
-    }
+    return annotation;
   }
   return null;
 }

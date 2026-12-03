@@ -198,6 +198,7 @@ export interface MutationRecordInfo {
     | 'updateEdge'
     | 'removeEdge'
     | 'addAnnotation'
+    | 'updateAnnotation'
     | 'removeAnnotation'
     | 'clear'
     | 'restoreSnapshot'

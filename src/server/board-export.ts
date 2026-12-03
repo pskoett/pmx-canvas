@@ -20,6 +20,7 @@ import type { JsonRenderSpec } from '../json-render/server.js';
 import { getCanvasNodeTitle } from './canvas-serialization.js';
 import { canvasState, PMX_CANVAS_DIR, type CanvasEdge, type CanvasNodeState } from './canvas-state.js';
 import type { CanvasAnnotation } from './canvas-types.js';
+import { annotationPath } from '../shared/annotation-stroke.js';
 import { buildHtmlSurfaceDocument, buildMermaidSurfaceHtml } from './html-surface.js';
 import { validateLocalImageFile } from './image-source.js';
 
@@ -69,6 +70,7 @@ interface Collected {
   manifest: ExportManifest;
   cards: ExportCard[];
   edges: CanvasEdge[];
+  annotations: CanvasAnnotation[];
   theme: CanvasThemeName;
   needsJsonRender: boolean;
   needsMermaid: boolean;
@@ -208,7 +210,7 @@ async function collect(
   includeDerivedText = false,
   read: {
     board: { name: string };
-    state: { nodes: CanvasNodeState[]; edges: CanvasEdge[]; theme?: CanvasThemeName };
+    state: { nodes: CanvasNodeState[]; edges: CanvasEdge[]; annotations?: CanvasAnnotation[]; theme?: CanvasThemeName };
   } | null = canvasState.readBoard(boardId),
 ): Promise<Collected | null> {
   if (!read) return null;
@@ -461,7 +463,15 @@ async function collect(
   manifest.links = [...links];
   manifest.frameNetworkDestinations = [...frameNetworkDestinations];
   manifest.embeddedCodeCanAccessNetwork = manifest.frames > 0;
-  return { manifest, cards, edges: state.edges, theme, needsJsonRender, needsMermaid };
+  return {
+    manifest,
+    cards,
+    edges: state.edges,
+    annotations: state.annotations ?? [],
+    theme,
+    needsJsonRender,
+    needsMermaid,
+  };
 }
 
 /** What an export of `boardId` would put in the file, without building it. */
@@ -496,11 +506,14 @@ export async function renderSharedBoardPage(
   theme: CanvasThemeName,
   annotations: CanvasAnnotation[],
 ) {
-  const collected = await collect(id, false, true, true, { board: { name }, state: { nodes, edges, theme } });
-  return (await renderCollected(collected!, annotations)).html;
+  const collected = await collect(id, false, true, true, {
+    board: { name },
+    state: { nodes, edges, annotations, theme },
+  });
+  return (await renderCollected(collected!)).html;
 }
 
-async function renderCollected(collected: Collected, annotations?: CanvasAnnotation[]) {
+async function renderCollected(collected: Collected) {
   const { manifest, cards, edges: snapshotEdges, theme, needsJsonRender, needsMermaid } = collected;
 
   // Store each viewer bundle once; frames reference it by placeholder.
@@ -532,7 +545,14 @@ async function renderCollected(collected: Collected, annotations?: CanvasAnnotat
     title: manifest.boardName,
     theme,
     exportedAt,
-    board: { cards, edges, annotations },
+    board: {
+      cards,
+      edges,
+      annotations: collected.annotations.map((a) => ({
+        ...a,
+        path: a.type === 'freehand' ? annotationPath(a.points) : '',
+      })),
+    },
     assets,
   });
   return { html, manifest };
@@ -574,7 +594,7 @@ function exportPage(input: {
   exportedAt: string;
   board: {
     cards: ExportCard[];
-    annotations?: CanvasAnnotation[];
+    annotations: (CanvasAnnotation & { path: string })[];
     edges: Array<{ from: string; to: string; toBoardId?: string; label: string; style: string }>;
   };
   assets: Record<string, string>;
@@ -748,16 +768,18 @@ for (const edge of board.edges) {
 }
 for(const a of board.annotations || []) {
   if(!a.points.length)continue;
-  const mark=document.createElementNS(NS,a.type==='text'?'text':'polyline');
-  if(a.type==='text'){mark.textContent=a.text;mark.setAttribute('x',a.points[0].x);mark.setAttribute('y',a.points[0].y);mark.style.fill=a.color;mark.style.textAnchor='start';}
-  else {mark.setAttribute('points',a.points.map(p=>p.x+','+p.y).join(' '));mark.setAttribute('stroke',a.color);mark.setAttribute('stroke-width',a.width);mark.setAttribute('fill','none');}
+  const mark=document.createElementNS(NS,a.type==='text'?'text':'path');
+  const ink=a.color==='currentColor'?'var(--c-annotation,currentColor)':a.color;
+  if(a.type==='text'){mark.textContent=a.text;mark.setAttribute('x',a.points[0].x);mark.setAttribute('y',a.points[0].y);mark.style.fill=ink;mark.style.fontSize=a.width+'px';mark.style.fontWeight='700';mark.style.textAnchor='start';mark.style.opacity='.95';}
+  else {mark.setAttribute('d',a.path);mark.setAttribute('stroke',ink);mark.setAttribute('stroke-width',a.width);mark.setAttribute('fill','none');mark.setAttribute('stroke-linecap','round');mark.setAttribute('stroke-linejoin','round');mark.style.opacity='.9';}
   svg.append(mark);
 }
 const apply = () => { world.style.transform = 'matrix(' + view.scale + ',0,0,' + view.scale + ',' + view.x + ',' + view.y + ')'; };
 const fit = () => {
-  if (!board.cards.length) return apply();
-  const minX = Math.min(...board.cards.map((c) => c.x)), minY = Math.min(...board.cards.map((c) => c.y));
-  const maxX = Math.max(...board.cards.map((c) => c.x + c.w)), maxY = Math.max(...board.cards.map((c) => c.y + c.h));
+  const boxes = [...board.cards,...board.annotations.map(a=>({...a.bounds,w:a.bounds.width,h:a.bounds.height}))];
+  if (!boxes.length) return apply();
+  const minX = Math.min(...boxes.map((c) => c.x)), minY = Math.min(...boxes.map((c) => c.y));
+  const maxX = Math.max(...boxes.map((c) => c.x + c.w)), maxY = Math.max(...boxes.map((c) => c.y + c.h));
   const pad = 32, w = stage.clientWidth, h = stage.clientHeight;
   view.scale = Math.min(1, (w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxY - minY));
   view.x = (w - (maxX - minX) * view.scale) / 2 - minX * view.scale;

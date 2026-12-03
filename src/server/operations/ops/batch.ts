@@ -59,6 +59,7 @@ const SUPPORTED_BATCH_OPS = new Set([
   'group.add',
   'group.remove',
   'annotation.add',
+  'annotation.update',
   'annotation.remove',
   'pin.set',
   'pin.add',

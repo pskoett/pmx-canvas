@@ -224,10 +224,15 @@ export function describeOpTarget(op: Operation, rawInput: unknown): FenceTarget 
     case 'group.add':
     case 'group.remove':
       return { nodeIds: [str(input.groupId), ...stringList(input.childIds)] };
+    case 'annotation.update':
     case 'annotation.add': {
       const points = Array.isArray(input.points) ? input.points : [];
+      const existing =
+        op.name === 'annotation.update'
+          ? (canvasState.getAnnotations().find((a) => a.id === input.id)?.points ?? [])
+          : [];
       return {
-        points: points.map((point) => {
+        points: [...existing, ...points].map((point) => {
           const p = asRecord(point);
           return { x: Number(p.x), y: Number(p.y) };
         }),

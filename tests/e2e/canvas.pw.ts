@@ -8086,7 +8086,7 @@ test('a hovered neighboring port cannot intercept Close at the detail threshold'
   await source.focus();
   await source.locator('.node-title').click();
   await expect(source).toHaveClass(/selected/);
-  const close = target.locator('button[aria-label="Close"]');
+  const close = target.getByRole('button', { name: 'Remove card', exact: true });
   const box = (await close.boundingBox())!;
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const sourceBox = (await source.boundingBox())!;
@@ -8094,9 +8094,9 @@ test('a hovered neighboring port cannot intercept Close at the detail threshold'
   await page.mouse.move(point.x, point.y, { steps: 15 });
   const ownsClose = () =>
     page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'), point);
-  expect(await ownsClose()).toBe('Close');
+  expect(await ownsClose()).toBe('Remove card');
   await page.waitForTimeout(700);
-  expect(await ownsClose()).toBe('Close');
+  expect(await ownsClose()).toBe('Remove card');
   await page.mouse.down();
   await page.mouse.up();
   await expect(target).toHaveCount(0);

@@ -17,8 +17,6 @@ export type CursorTrail = {
     id: string;
     points: CursorPoint[];
 };
-/** Long freehand strokes need bounded presence payloads, not a second copy of the drawing. */
-export declare function strokeTrail(points: CursorPoint[]): CursorPoint[];
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
     sessionId: string;

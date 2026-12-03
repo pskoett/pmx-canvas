@@ -285,12 +285,22 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
     try {
       await expect(sdk.addAnnotation({ ...outside, id: 'new-outside' })).rejects.toThrow('Outside the agent scope');
       await expect(sdk.removeAnnotation(outside.id)).rejects.toThrow('Outside the agent scope');
+      await expect(sdk.updateAnnotation(outside.id, { label: 'outside' })).rejects.toThrow('Outside the agent scope');
       await sdk.addAnnotation({
         id: 'inside',
         points: [
           { x: 130, y: 140 },
           { x: 190, y: 180 },
         ],
+      });
+      await expect(sdk.updateAnnotation('inside', { points: outside.points })).rejects.toThrow(
+        'Outside the agent scope',
+      );
+      const before = canvasState.getAnnotations().find((mark) => mark.id === 'inside')!;
+      await sdk.updateAnnotation('inside', { label: 'Revised' });
+      expect(canvasState.getAnnotations().find((mark) => mark.id === 'inside')).toEqual({
+        ...before,
+        label: 'Revised',
       });
       expect(await sdk.removeAnnotation('inside')).toBe(true);
       expect(canvasState.getAnnotations().map((mark) => mark.id)).toEqual(['outside-ink']);

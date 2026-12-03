@@ -124,7 +124,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
   const isStreaming = threadStatus === 'streaming';
   const isAnswered = threadStatus === 'answered';
 
-  const [draft, updateDraft] = useState('');
+  const [draft, updateDraft] = useState(isDraft && typeof node.data.content === 'string' ? node.data.content : '');
   const [replyDraft, updateReplyDraft] = useState('');
   const boardId = activeBoardId.value;
   const input = useMemo(() => ({ boardId, nodeId: node.id, draft: '', reply: '' }), [boardId, node.id]);

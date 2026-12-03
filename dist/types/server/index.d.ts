@@ -132,6 +132,7 @@ export declare class PmxCanvas extends EventEmitter {
     }): string;
     updateEdge(id: string, patch: Partial<Pick<CanvasEdge, 'type' | 'kind' | 'reason' | 'label' | 'style' | 'animated'>>): Promise<CanvasEdge>;
     addAnnotation(input: Pick<CanvasAnnotation, 'points'> & Partial<Pick<CanvasAnnotation, 'id' | 'type' | 'color' | 'width' | 'text' | 'label'>>): Promise<string>;
+    updateAnnotation(id: string, patch: Partial<Pick<CanvasAnnotation, 'points' | 'width' | 'color' | 'text' | 'label' | 'type'>>): Promise<void>;
     removeAnnotation(id: string): Promise<boolean>;
     removeEdge(id: string): void;
     /**

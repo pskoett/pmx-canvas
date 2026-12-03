@@ -863,6 +863,8 @@ curl -X POST http://localhost:4313/api/canvas/annotation \
 curl -X DELETE http://localhost:4313/api/canvas/annotation/ann-123
 ```
 
+`PATCH /api/canvas/annotation/:id` revises points, color, width, text or label in place. Omitted fields and the creation timestamp are preserved. Hosted agents use `canvas_edit_board` with `annotation.update`, standalone agents use `canvas_view` with `update-annotation`, and the SDK offers `updateAnnotation(id, patch)`.
+
 Both agents and humans use this layer. Set `type: "text"`, `text` and a point to
 write a note; omit `type` for freehand ink with at least two points. Coordinates
 are canvas world coordinates, independent of pan and zoom. `width` is stroke

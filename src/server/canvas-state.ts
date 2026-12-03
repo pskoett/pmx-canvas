@@ -2888,15 +2888,16 @@ class CanvasStateManager {
   }
 
   addAnnotation(annotation: CanvasAnnotation): void {
+    const previous = this.annotations.get(annotation.id);
     const cloned = structuredClone(annotation);
     this.annotations.set(annotation.id, cloned);
     this.scheduleSave();
     this.notifyChange('nodes');
     this.recordMutation({
-      operationType: 'addAnnotation',
-      description: `Added annotation ${annotation.id}`,
+      operationType: previous ? 'updateAnnotation' : 'addAnnotation',
+      description: `${previous ? 'Updated' : 'Added'} annotation ${annotation.id}`,
       forward: this.suppressed(() => this.addAnnotation(structuredClone(cloned))),
-      inverse: this.suppressed(() => this.removeAnnotation(annotation.id)),
+      inverse: this.suppressed(() => (previous ? this.addAnnotation(previous) : this.removeAnnotation(annotation.id))),
     });
   }
 

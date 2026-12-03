@@ -124,7 +124,8 @@ const annotationAddOperation = defineBoardOperation<z.infer<typeof annotationAdd
   },
   mcp: {
     toolName: 'canvas_add_annotation',
-    description: 'Draw canvas ink or write a text note in world coordinates. No session required.',
+    description:
+      'Draw a pen stroke through ordered world-coordinate points or write a text note. Two points make a straight line; send separate strokes for arrowheads and pen lifts.',
     extraShape: {
       type: z.enum(['freehand', 'text']).optional(),
       points: z.array(z.object({ x: z.number(), y: z.number() })).min(1),
@@ -135,61 +136,84 @@ const annotationAddOperation = defineBoardOperation<z.infer<typeof annotationAdd
       id: z.string().optional(),
     },
   },
+  handler: (input) => writeAnnotation(input),
+});
+
+function writeAnnotation(body: Record<string, unknown>, previous?: CanvasAnnotation) {
+  const type = body.type === 'text' ? 'text' : 'freehand';
+  const points = parseAnnotationPoints(body.points);
+  if (points.length < (type === 'text' ? 1 : 2)) {
+    throw new OperationError(
+      type === 'text' ? 'Text annotation requires a valid point.' : 'Annotation requires at least two valid points.',
+    );
+  }
+
+  const defaultWidth = type === 'text' ? 24 : 4;
+  const maxWidth = type === 'text' ? 96 : 24;
+  const width =
+    typeof body.width === 'number' && Number.isFinite(body.width)
+      ? Math.min(maxWidth, Math.max(1, body.width))
+      : defaultWidth;
+  const color =
+    typeof body.color === 'string' && (body.color === 'currentColor' || /^#[0-9a-fA-F]{6}$/.test(body.color))
+      ? body.color
+      : 'currentColor';
+  const label =
+    typeof body.label === 'string' && body.label.trim().length > 0 ? body.label.trim().slice(0, 160) : undefined;
+  const text =
+    type === 'text' && typeof body.text === 'string' && body.text.trim().length > 0
+      ? body.text.trim().slice(0, 240)
+      : undefined;
+  if (type === 'text' && !text) {
+    throw new OperationError('Text annotation requires text.');
+  }
+  const id =
+    typeof body.id === 'string' && body.id.trim().length > 0
+      ? body.id.trim().slice(0, 120)
+      : `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const annotation: CanvasAnnotation = {
+    id,
+    type,
+    points,
+    bounds: type === 'text' ? textAnnotationBounds(points[0]!, text!, width) : annotationBounds(points),
+    color,
+    width,
+    ...(text ? { text } : {}),
+    ...((label ?? text) ? { label: label ?? text } : {}),
+    createdAt: previous?.createdAt ?? new Date().toISOString(),
+  };
+
+  const existing = canvasState.getAnnotations().find((entry) => entry.id === id);
+  if (existing && !previous) {
+    if (!isDeepStrictEqual(existing, { ...annotation, createdAt: existing.createdAt })) {
+      throw new OperationError(`Annotation "${id}" already exists with different content.`, 409);
+    }
+    return { ok: true, annotation: summarizeCanvasAnnotation(existing) };
+  }
+  canvasState.addAnnotation(annotation);
+  return { ok: true, annotation: summarizeCanvasAnnotation(annotation) };
+}
+
+const updateShape = { ...annotationAddShape, id: z.string().min(1) };
+const updateSchema = z.looseObject(updateShape);
+const annotationUpdateOperation = defineBoardOperation<z.infer<typeof updateSchema>, Record<string, unknown>>({
+  name: 'annotation.update',
+  mutates: true,
+  input: updateSchema,
+  inputShape: updateShape,
+  http: { method: 'PATCH', path: '/api/canvas/annotation/:id' },
   handler: (input) => {
-    const body: Record<string, unknown> = input;
-    const type = body.type === 'text' ? 'text' : 'freehand';
-    const points = parseAnnotationPoints(body.points);
-    if (points.length < (type === 'text' ? 1 : 2)) {
-      throw new OperationError(
-        type === 'text' ? 'Text annotation requires a valid point.' : 'Annotation requires at least two valid points.',
-      );
-    }
-
-    const defaultWidth = type === 'text' ? 24 : 4;
-    const maxWidth = type === 'text' ? 96 : 24;
-    const width =
-      typeof body.width === 'number' && Number.isFinite(body.width)
-        ? Math.min(maxWidth, Math.max(1, body.width))
-        : defaultWidth;
-    const color =
-      typeof body.color === 'string' && (body.color === 'currentColor' || /^#[0-9a-fA-F]{6}$/.test(body.color))
-        ? body.color
-        : 'currentColor';
-    const label =
-      typeof body.label === 'string' && body.label.trim().length > 0 ? body.label.trim().slice(0, 160) : undefined;
-    const text =
-      type === 'text' && typeof body.text === 'string' && body.text.trim().length > 0
-        ? body.text.trim().slice(0, 240)
-        : undefined;
-    if (type === 'text' && !text) {
-      throw new OperationError('Text annotation requires text.');
-    }
-    const id =
-      typeof body.id === 'string' && body.id.trim().length > 0
-        ? body.id.trim().slice(0, 120)
-        : `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const annotation: CanvasAnnotation = {
-      id,
-      type,
-      points,
-      bounds: type === 'text' ? textAnnotationBounds(points[0]!, text!, width) : annotationBounds(points),
-      color,
-      width,
-      ...(text ? { text } : {}),
-      ...((label ?? text) ? { label: label ?? text } : {}),
-      createdAt: new Date().toISOString(),
-    };
-
-    const existing = canvasState.getAnnotations().find((entry) => entry.id === id);
-    if (existing) {
-      if (!isDeepStrictEqual(existing, { ...annotation, createdAt: existing.createdAt })) {
-        throw new OperationError(`Annotation "${id}" already exists with different content.`, 409);
-      }
-      return { ok: true, annotation: summarizeCanvasAnnotation(existing) };
-    }
-    canvasState.addAnnotation(annotation);
-    return { ok: true, annotation: summarizeCanvasAnnotation(annotation) };
+    const existing = canvasState.getAnnotations().find((a) => a.id === input.id);
+    if (!existing) throw new OperationError(`Annotation "${input.id}" not found.`, 404);
+    return writeAnnotation(
+      { ...existing, ...(existing.label === existing.text ? { label: undefined } : {}), ...input },
+      existing,
+    );
   },
 });
 
-export const annotationOperations: Operation[] = [annotationRemoveOperation, annotationAddOperation];
+export const annotationOperations: Operation[] = [
+  annotationRemoveOperation,
+  annotationAddOperation,
+  annotationUpdateOperation,
+];

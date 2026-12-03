@@ -265,7 +265,7 @@ export function registerBoardOperations(
       'canvas_edit_board',
       {
         description:
-          'Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Draw with annotation.add, points and label. Pass the layout revision for structure or geometry, or the card content revision for text.',
+          'Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Draw a stroke with annotation.add, points and label. Change an existing mark with annotation.update, id and the fields to replace. Pass the layout revision for structure or geometry, or the card content revision for text.',
         inputSchema: z.object({
           ...writeTarget(target),
           operation: z.enum(editorOps),
@@ -285,7 +285,9 @@ export function registerBoardOperations(
             (view, id) =>
               editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }, webpage),
             {
-              kind: ['node.remove', 'annotation.remove', 'edge.remove'].includes(operation) ? 'delete' : 'edit',
+              kind: ['node.remove', 'annotation.remove', 'edge.remove', 'group.remove'].includes(operation)
+                ? 'delete'
+                : 'edit',
               operation,
               args,
               node: operation.startsWith('node.') && typeof args.id === 'string' ? args.id : undefined,

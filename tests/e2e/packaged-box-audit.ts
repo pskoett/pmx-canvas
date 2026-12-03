@@ -999,6 +999,62 @@ try {
     expect(drawing.data?.id, drawing.error).toBeTruthy();
     expect(await following).toBe(true);
     await expect(tab.locator('.annotation-layer path')).toBeInViewport();
+    const shaft = [
+      { x: 690, y: 130 },
+      { x: 635, y: 171 },
+      { x: 570, y: 218 },
+      { x: 470, y: 245 },
+      { x: 340, y: 250 },
+    ];
+    expect(
+      (await edit('annotation.update', { id: drawing.data.id, points: shaft, color: '#92dcff', width: 6 })).data.id,
+    ).toBe(drawing.data.id);
+    expect(
+      (
+        await edit('annotation.add', {
+          points: [
+            { x: 376, y: 230 },
+            { x: 340, y: 250 },
+            { x: 377, y: 266 },
+          ],
+          color: '#92dcff',
+          width: 6,
+          label: 'Arrowhead',
+        })
+      ).data.id,
+    ).toBeTruthy();
+    expect(
+      (
+        await edit('annotation.add', {
+          type: 'text',
+          text: 'Review here',
+          points: [{ x: 365, y: 315 }],
+          color: '#92dcff',
+          width: 22,
+        })
+      ).data.id,
+    ).toBeTruthy();
+    await tab.reload();
+    const ink = tab.locator('.annotation-layer path');
+    await expect(ink.first()).toHaveAttribute('d', / C /);
+    await expect(ink.nth(1)).toHaveAttribute('d', /^M [^C]+$/);
+    await expect(tab.locator('.annotation-layer text')).toHaveText('Review here');
+    const d = await ink.first().getAttribute('d');
+    // Park the agent on its reference card so its presence label doesn't cover the finished note.
+    await agent('canvas_get_layout', { id: list });
+    await expect(cursor).not.toBeInViewport();
+    const box = (await ink.first().boundingBox())!;
+    await tab.screenshot({
+      path: `${out}/smooth-arrow.png`,
+      clip: { x: box.x - 18, y: box.y - 20, width: box.width + 50, height: box.height + 112 },
+    });
+    const download = tab.waitForEvent('download');
+    await action(tab, 'Export');
+    const html = `${work}/ink-export.html`;
+    await (await download).saveAs(html);
+    await tab.goto(pathToFileURL(html).href);
+    await expect(tab.locator('#edges path').first()).toHaveAttribute('d', d!);
+    await expect(tab.locator('#edges text')).toContainText('Review here');
     const video = tab.video()!;
     await tab.close();
     await video.saveAs(`${out}/oauth-drawing-cursor.webm`);
@@ -1048,7 +1104,31 @@ try {
     .getByRole('button', { name: 'Add to board' })
     .click();
   await expect(owner.locator('.canvas-node').filter({ hasText: 'Extracted report' }).first()).toBeAttached();
+  await owner.reload();
+  await expect(fileCard).toContainText('Markdown added');
+  expect((await agent('canvas_get_layout', { id: file.nodeId })).data.attachmentId).toBe(file.attachment.id);
+  await expect(fileCard.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  const promptId = (
+    await edit('node.add', {
+      type: 'prompt',
+      title: 'InkQA prompt',
+      content: 'First prompt',
+      position: { x: 65, y: 470 },
+    })
+  ).data.nodeId;
+  expect((await agent('canvas_get_layout', { id: promptId })).data.content).toContain('First prompt');
+  await expect(owner.locator(`[data-node-id="${promptId}"] textarea`).first()).toHaveValue('First prompt');
+  const link = (await edit('node.add', { type: 'board', title: 'InkQA board', data: { boardId: authoringBoard } })).data
+    .nodeId;
+  expect((await agent('canvas_get_layout', { id: link })).data).toMatchObject({
+    title: 'InkQA board',
+    links: [{ id: authoringBoard, name: 'Agent authoring' }],
+  });
+  for (const id of [promptId, link]) expect((await edit('node.remove', { id })).data.ok).toBe(true);
   const touches = await authoringTouches();
+  for (const title of ['InkQA prompt', 'InkQA board'])
+    for (const kind of ['edit', 'read', 'delete'])
+      expect(touches).toContainEqual(expect.objectContaining({ kind, title }));
   for (const [kind, title] of [
     ['edit', 'Public reference'],
     ['edit', 'Review checklist'],

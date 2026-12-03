@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { type BoardCursor, type CursorPoint, type CursorTrail, strokeTrail } from '../src/shared/agent-presence.js';
+import type { BoardCursor, CursorPoint, CursorTrail } from '../src/shared/agent-presence.js';
+import { strokeTrail } from '../src/shared/annotation-stroke.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
@@ -182,7 +183,7 @@ export function boardSessions(
       const board = sharedBoard(s.subject, owner, grants, s.board, true).snapshot().board;
       const record = z.record(z.string(), z.unknown()).safeParse(result).data ?? {};
       const { operation: op, args = {} } = action;
-      const id = action.node ?? record.nodeId ?? record.groupId ?? record.id ?? args.id ?? args.edge_id;
+      const id = action.node ?? record.nodeId ?? record.groupId ?? record.id ?? args.id ?? args.edge_id ?? args.groupId;
       const center = (n: (typeof board.nodes)[number]) => ({
         x: n.position.x + n.size.width / 2,
         y: n.position.y + n.size.height / 2,

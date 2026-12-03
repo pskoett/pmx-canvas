@@ -16,7 +16,8 @@ import { humanPresence } from '../human-presence.js';
 import { withCurrentActor } from '../attribution.js';
 import { withoutExternalMcp } from '../mcp-app-runtime.js';
 import { agentPresence, describeWrite } from '../agent-presence.js';
-import { strokeTrail, type CursorPoint } from '../../shared/agent-presence.js';
+import type { CursorPoint } from '../../shared/agent-presence.js';
+import { strokeTrail } from '../../shared/annotation-stroke.js';
 import { checkScopeFence, checkScopeOwnership, describeOpTarget } from '../scope-fence.js';
 import { CONTEXT_READ_OPS, contextReadFromPayload, pinnedBoardReads, graphReads } from '../context-reads.js';
 import type { MemoryGraph } from '../../shared/memory-graph.js';
@@ -379,7 +380,7 @@ function notePresence(
     const focusNodeId = touched && canvasState.getNode(touched) ? touched : null;
     const points =
       erasedStroke ??
-      (name === 'annotation.add'
+      (name === 'annotation.add' || name === 'annotation.update'
         ? canvasState.getAnnotations().find((a) => a.id === asRecord(asRecord(result).annotation).id)?.points
         : undefined);
     const { summary, nodeId } = describeWrite(name, rawInput, result);

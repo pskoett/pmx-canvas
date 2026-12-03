@@ -57,7 +57,7 @@ const displayFields = {
     'error',
   ],
   image: ['alt', 'caption'],
-  prompt: ['text'],
+  prompt: ['text', 'content'],
   response: ['content'],
   diff: ['content'],
   ledger: ['content', 'entries'],
@@ -153,7 +153,11 @@ export function sharedBoard(
         collapsed: node.collapsed,
         geometryRevision: geometry.get(node.id) ?? 0,
         contentRevision: node.contentRevision ?? 0,
-        title: portal ? (destination?.name ?? locked) : redact(text(data.title) || node.type),
+        title: portal
+          ? destination
+            ? redact(text(data.title)) || destination.name
+            : locked
+          : redact(text(data.title) || node.type),
         content: Object.entries(display)
           .filter(([k]) => !['src', 'display', 'fit'].includes(k))
           .map(([, v]) => (typeof v === 'string' ? v : JSON.stringify(v)))

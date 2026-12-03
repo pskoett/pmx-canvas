@@ -1,10 +1,5 @@
-import type { CanvasAnnotation, CanvasAnnotationPoint } from '../types';
-
-function pointsToPath(points: CanvasAnnotationPoint[]): string {
-  const [first, ...rest] = points;
-  if (!first) return '';
-  return rest.reduce((path, point) => `${path} L ${point.x} ${point.y}`, `M ${first.x} ${first.y}`);
-}
+import type { CanvasAnnotation } from '../types';
+import { annotationPath } from '../../shared/annotation-stroke.js';
 
 export function AnnotationLayer({ annotations }: { annotations: CanvasAnnotation[] }) {
   if (annotations.length === 0) return null;
@@ -34,7 +29,7 @@ export function AnnotationLayer({ annotations }: { annotations: CanvasAnnotation
         return (
           <path
             key={annotation.id}
-            d={pointsToPath(annotation.points)}
+            d={annotationPath(annotation.points)}
             fill="none"
             stroke={color}
             stroke-width={annotation.width}

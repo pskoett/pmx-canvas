@@ -847,8 +847,13 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Pen and text annotations start over nodes, follow theme contrast and can be erased.',
       'Agents create ink and text through the shared API; humans and agents can read replies and erase each other’s marks without Sessions.',
+      'An agent can revise a mark in place only when its old and new points are inside its scope.',
     ],
-    touches: ['src/client/canvas/AnnotationLayer.tsx', 'src/server/operations/ops/annotation.ts'],
+    touches: [
+      'src/client/canvas/AnnotationLayer.tsx',
+      'src/shared/annotation-stroke.ts',
+      'src/server/operations/ops/annotation.ts',
+    ],
     e2e: [
       'agent and human annotations share replies, erasing and reload without Sessions',
       'annotations use theme contrast colors and can be erased',

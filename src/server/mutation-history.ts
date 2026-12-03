@@ -26,6 +26,7 @@ export type MutationOp =
   | 'updateEdge'
   | 'removeEdge'
   | 'addAnnotation'
+  | 'updateAnnotation'
   | 'removeAnnotation'
   | 'clear'
   | 'arrange'

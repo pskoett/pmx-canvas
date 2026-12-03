@@ -892,7 +892,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                         e.stopPropagation();
                         void removeNodeFromClient(node.id);
                       }}
-                      aria-label="Close"
+                      aria-label="Remove card"
                     >
                       <IconClose size={14} />
                     </button>
