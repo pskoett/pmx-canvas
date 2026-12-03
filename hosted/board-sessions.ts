@@ -50,6 +50,7 @@ export function boardSessions(
     CREATE TABLE IF NOT EXISTS session_touches(session TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(session,node,kind)) STRICT;
     CREATE INDEX IF NOT EXISTS sessions_board ON board_sessions(board,created);`);
   const since = Date.now();
+  const idle = (s: Session) => !s.seen || s.seen < since || Date.now() - s.seen > 60000;
   const role = (s: string, b: string): Role | null => (s === owner ? 'edit' : grants.permission(s, b));
   const epoch = (s: string, b: string) => (s === owner ? 'owner' : grants.historyWindow(s, b)?.epoch);
   const row = (id: string) => db.query<Session, [string]>('SELECT * FROM board_sessions WHERE id=?').get(id) ?? deny();
@@ -122,7 +123,7 @@ export function boardSessions(
               .digest('hex')
               .slice(0, 6)}`,
       mine,
-      state: live && (!s.seen || s.seen < since || Date.now() - s.seen > 60000) ? 'idle' : s.state,
+      state: live && idle(s) ? 'idle' : s.state,
       lastSeenAt: s.seen,
       activity: active ? last.kind : null,
       focusNodeId: active && titles.has(last.node) ? last.node : null,
@@ -277,12 +278,12 @@ export function boardSessions(
         message,
       );
       const sent = db
-        .query<{ id: string; message: string }, [string, string]>(
-          'SELECT id,message FROM session_inbox WHERE session=? AND request=?',
+        .query<{ id: string; message: string; acked: number | null }, [string, string]>(
+          'SELECT id,message,acked FROM session_inbox WHERE session=? AND request=?',
         )
         .get(id, requestId)!;
       if (sent.message !== message) throw new OperationError('Request already used.', 409);
-      return { messageId: sent.id, state: 'queued' };
+      return { messageId: sent.id, state: sent.acked === null ? 'queued' : 'received', idle: idle(s) };
     },
     start(subject: string, input: unknown) {
       const task = start.parse(input),

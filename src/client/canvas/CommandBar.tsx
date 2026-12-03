@@ -5,7 +5,7 @@ import { nodes, toggleContextPin } from '../state/canvas-store';
 import { activeContextPinnedNodeIds } from '../state/knowledge-store';
 import { steerableAgents } from '../state/presence-store';
 import { sendSteering } from '../state/session-store';
-import { requestOk } from '../state/intent-bridge';
+import { requestJson } from '../state/intent-bridge';
 import { modChord } from '../utils/platform';
 import { ChoiceMenu } from './ChoiceMenu';
 import { agentSessionsEnabled } from '../state/workspace-settings';
@@ -61,13 +61,20 @@ export function CommandBar() {
     if (effectiveTarget && box && document.documentElement.hasAttribute('data-task-sessions')) {
       if (attempt.current?.target !== effectiveTarget || attempt.current.message !== message)
         attempt.current = { target: effectiveTarget, message, requestId: crypto.randomUUID() };
-      const result = await requestOk('sendSteering', `/agent/sessions/${encodeURIComponent(effectiveTarget)}/steer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, requestId: attempt.current.requestId }),
-      });
-      ok = result.ok;
-      setStatus(ok ? 'Queued for next turn.' : 'Not queued. Check your connection and try again.');
+      const result = await requestJson<{ state: 'queued' | 'received'; idle: boolean } | null>(
+        'sendSteering',
+        `/agent/sessions/${encodeURIComponent(effectiveTarget)}/steer`,
+        null,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, requestId: attempt.current.requestId }),
+        },
+      );
+      ok = result?.state === 'queued' || result?.state === 'received';
+      if (result?.state === 'queued') setStatus(result.idle ? 'Queued for next turn.' : 'Added to the agent’s queue.');
+      else if (result?.state === 'received') setStatus('Received by the agent.');
+      else setStatus('Not confirmed. Check your connection and try again.');
       if (ok) attempt.current = undefined;
     } else ok = await sendSteering(message, effectiveTarget);
     setSending(false);

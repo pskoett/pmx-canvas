@@ -231,7 +231,7 @@ for (const width of [1440, 2560, 390])
           const steer = page.getByRole('textbox', { name: 'Steer the agent' });
           await steer.fill('Review this reference');
           await steer.press('Enter');
-          await expect(page.getByText('Queued for next turn.')).toBeVisible();
+          await expect(page.getByText('Added to the agent’s queue.')).toBeVisible();
         } else {
           await expect(sessions).not.toContainText('Private fixture instruction');
           await expect(page.locator('.command-bar')).toHaveCount(0);

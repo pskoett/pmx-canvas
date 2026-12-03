@@ -430,7 +430,7 @@ try {
   await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
   await guest.getByLabel('Steer the agent').fill('Private guest instruction');
   await guest.getByLabel('Steer the agent').press('Enter');
-  await expect(guest.getByText('Queued for next turn.', { exact: true })).toBeVisible();
+  await expect(guest.getByText('Added to the agent’s queue.', { exact: true })).toBeVisible();
   const projected = await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json();
   expect(projected.sessions[0]).toMatchObject({ mine: false, canSteer: false });
   expect(projected.sessions[0]).not.toHaveProperty('instruction');
@@ -496,7 +496,9 @@ try {
       .toBe('Add the second observation'),
     (async () => {
       await steer.fill('Add the second observation');
-      await steer.press('Enter');
+      await button(owner, 'Send').click();
+      await expect(owner.getByText('Added to the agent’s queue.', { exact: true })).toBeVisible();
+      await capture(owner, 'steer-active');
     })(),
   ]);
   expect(
@@ -516,6 +518,11 @@ try {
   await owner.locator('.task-chip').click();
   await expect(owner.getByText('Instructions: 0 queued · 1 received')).toBeVisible();
   await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
+  await steer.fill('Review this on your next turn');
+  await button(owner, 'Send').click();
+  await expect(owner.getByText('Queued for next turn.', { exact: true })).toBeVisible();
+  await expect(owner.getByText('Instructions: 1 queued · 1 received')).toBeVisible();
+  await capture(owner, 'steer-idle');
   await capture(owner, 'ultrawide-sessions');
   for (const pill of await owner.locator('.task-state').all())
     expect(

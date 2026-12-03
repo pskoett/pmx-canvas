@@ -1267,6 +1267,7 @@ export const GUIDE: GuideRow[] = [
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
       'A handoff keeps imports, attachment reads, and edits on one session; a board-only call stays separate even when exactly one task is open.',
       'On a Box, only an agent’s starter can steer it from the workbench composer. Broadcasts and steers to another person’s agent are refused, and the agent receives addressed steering through canvas_steering.',
+      'The Box confirms queueing without predicting a turn for a connected agent; only an idle session says queued for next turn.',
     ],
     touches: [
       'src/server/agent-launch.ts',
@@ -1288,7 +1289,7 @@ export const GUIDE: GuideRow[] = [
       'tests/e2e/offline-launch.pw.ts',
       'tests/fixtures/offline-amp.ts',
     ],
-    e2e: ['offline local Amp launch passes selected cards'],
+    e2e: ['offline local Amp launch passes selected cards', 'One hosted workbench for all four roles'],
     unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',

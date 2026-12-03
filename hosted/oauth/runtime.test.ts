@@ -448,13 +448,15 @@ test(
       const before = [a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion);
       expect((await claude.call('canvas_edit_board', { ...taskEdit, expectedBoardId: b })).status).toBe(400);
       expect([a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion)).toEqual(before);
-      const steer = await (
-        await alex(`/agent/sessions/${sessionId}/steer`, { message: 'Read the brief', requestId: crypto.randomUUID() })
-      ).json();
+      const instruction = { message: 'Read the brief', requestId: crypto.randomUUID() };
+      const sendInstruction = async () => (await alex(`/agent/sessions/${sessionId}/steer`, instruction)).json();
+      const steer = await sendInstruction();
+      expect(steer).toMatchObject({ state: 'queued', idle: false });
       expect((await claude.call('canvas_steering', { sessionId, action: 'claim' })).data[0].id).toBe(steer.messageId);
       expect(
         (await claude.call('canvas_steering', { sessionId, action: 'mark', id: steer.messageId })).data.acknowledged,
       ).toBe(true);
+      expect(await sendInstruction()).toMatchObject({ state: 'received', messageId: steer.messageId });
       grants.set('Alex', `board:${a}`, 'comment');
       const comment = { sessionId, parent: null, requestId: crypto.randomUUID(), body: 'My comment' };
       expect((await claude.call('canvas_comment', comment)).data).toBeTruthy();

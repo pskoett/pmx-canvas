@@ -101,7 +101,7 @@ export async function browserProof(o: {
     await expect(viewer.getByLabel('Steer the agent')).toBeVisible();
     await viewer.getByLabel('Steer the agent').fill('Read only.');
     await viewer.getByRole('button', { name: 'Send', exact: true }).tap();
-    await expect(viewer.getByRole('status').filter({ hasText: 'Queued for next turn.' })).toBeVisible();
+    await expect(viewer.getByRole('status').filter({ hasText: 'Added to the agent’s queue.' })).toBeVisible();
     expect((await robin.call('canvas_steering', { boardId: o.board, action: 'claim' })).data).toMatchObject([
       { message: 'Read only.' },
     ]);
@@ -158,7 +158,7 @@ export async function browserProof(o: {
     await viewer.screenshot({ path: join(o.out, 'session-viewer-mobile.png') });
     await editor.getByLabel('Steer the agent').fill('Check the final paragraph.');
     await editor.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(editor.getByRole('status').filter({ hasText: 'Queued for next turn.' })).toBeVisible();
+    await expect(editor.getByRole('status').filter({ hasText: 'Added to the agent’s queue.' })).toBeVisible();
     await editor.getByRole('button', { name: 'End session' }).click();
     const receipt = viewer
       .locator('article')
