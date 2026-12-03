@@ -59,7 +59,7 @@ async function request<T>(url: string, body?: object): Promise<T> {
 }
 function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   const agent = new URLSearchParams(location.search).get('agent');
-  const [open, show] = useState(!!board && (agent === 'Amp' || agent === 'Claude Code')),
+  const [open, show] = useState(false),
     [rows, setRows] = useState<Row[]>([]),
     [access, setAccess] = useState<Access | null>(null),
     [selection, select] = useState<string[]>([]),
@@ -187,7 +187,8 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   };
   const title = access?.boards.find((b) => b.id === board)?.name ?? 'This board';
   const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
-  const composeTask = newTask || !rows.some((r) => r.provider === client && (r.canSteer || r.handoff));
+  const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
+  const past = rows.filter(isPast);
   const connections = access?.connections.filter((c) => c.mine && c.state === 'active') ?? [];
   const personal = connections.filter((c) => c.clientLabel === client);
   const connectionId = personal.length === 1 ? personal[0]?.id : personal.find((c) => c.id === choice)?.id;
@@ -351,7 +352,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                       ))}
                     </>
                   )}
-                  {board && allowed && personal.length > 0 && composeTask && (
+                  {board && allowed && personal.length > 0 && newTask && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -426,7 +427,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                       </button>
                     </form>
                   )}
-                  {board && allowed && personal.length > 0 && !composeTask && (
+                  {board && allowed && personal.length > 0 && !newTask && (
                     <button
                       onClick={() => {
                         compose(true);
@@ -435,80 +436,13 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                       New task
                     </button>
                   )}
-                  {rows.map((r) => (
-                    <article key={r.sessionId} class="task-row">
-                      <div class="task-byline">
-                        <b>
-                          {r.provider}
-                          {r.mine ? ` · ${r.sessionId.slice(0, 6)}` : ''}
-                        </b>
-                        <span class="task-state">✦ {label(r)}</span>
-                      </div>
-                      <small>
-                        Started by {r.starterLabel}
-                        {r.activity && r.focusTitle ? ` · ${r.focusTitle}` : ''}
-                      </small>
-                      {r.instruction && <p>{r.instruction}</p>}
-                      {r.handoff && (
-                        <>
-                          <h3>Continue in {r.provider}</h3>
-                          {r.handoff.url ? (
-                            <>
-                              <p>Send the prompt in Amp to start the task.</p>
-                              <a class="task-action" href={r.handoff.url} target="_blank" rel="noreferrer">
-                                Open Amp ↗
-                              </a>
-                            </>
-                          ) : (
-                            <p>Paste the handoff into Claude Code to start the task.</p>
-                          )}
-                          <button
-                            onClick={() =>
-                              void run(async () => {
-                                await navigator.clipboard.writeText(r.handoff!.prompt);
-                                say('Handoff copied.');
-                              })
-                            }
-                          >
-                            Copy handoff
-                          </button>
-                        </>
-                      )}
-                      {r.steering && !!(r.steering.queued || r.steering.received) && (
-                        <small>
-                          Instructions: {r.steering.queued} queued · {r.steering.received} received
-                        </small>
-                      )}
-                      {['ended', 'expired', 'revoked'].includes(r.state) && (
-                        <details>
-                          <summary>
-                            Session receipt · {r.visibleTouches.length}{' '}
-                            {r.visibleTouches.length === 1 ? 'touch' : 'touches'}
-                          </summary>
-                          {r.visibleTouches.map((t) => (
-                            <p key={`${t.kind}:${t.node}`}>
-                              {{ read: 'Read', edit: 'Edited', comment: 'Commented', delete: 'Deleted' }[t.kind]} ·{' '}
-                              {t.title}
-                            </p>
-                          ))}
-                        </details>
-                      )}
-                      {r.canEnd && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void run(async () => {
-                              await request(`/agent/sessions/${r.sessionId}/end`, {});
-                              say('Session ended. Your personal connection is still available.');
-                            })
-                          }
-                        >
-                          End session
-                        </button>
-                      )}
-                    </article>
-                  ))}
+                  {rows.filter((r) => !isPast(r)).map(renderRow)}
+                  {past.length > 0 && (
+                    <details>
+                      <summary>Past sessions ({past.length})</summary>
+                      {past.map(renderRow)}
+                    </details>
+                  )}
                   {board && !allowed && (
                     <>
                       <p>{access.board?.blockedReason}</p>
@@ -541,6 +475,81 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
         )}
     </>
   );
+
+  function renderRow(r: Row) {
+    return (
+      <article key={r.sessionId} class="task-row">
+        <div class="task-byline">
+          <b>
+            {r.provider}
+            {r.mine ? ` · ${r.sessionId.slice(0, 6)}` : ''}
+          </b>
+          <span class="task-state">✦ {label(r)}</span>
+        </div>
+        <small>
+          Started by {r.starterLabel}
+          {r.activity && r.focusTitle ? ` · ${r.focusTitle}` : ''}
+        </small>
+        {r.instruction && <p>{r.instruction}</p>}
+        {r.handoff && (
+          <>
+            <h3>Continue in {r.provider}</h3>
+            {r.handoff.url ? (
+              <>
+                <p>Send the prompt in Amp to start the task.</p>
+                <a class="task-action" href={r.handoff.url} target="_blank" rel="noreferrer">
+                  Open Amp ↗
+                </a>
+              </>
+            ) : (
+              <p>Paste the handoff into Claude Code to start the task.</p>
+            )}
+            <button
+              onClick={() =>
+                void run(async () => {
+                  await navigator.clipboard.writeText(r.handoff!.prompt);
+                  say('Handoff copied.');
+                })
+              }
+            >
+              Copy handoff
+            </button>
+          </>
+        )}
+        {r.steering && !!(r.steering.queued || r.steering.received) && (
+          <small>
+            Instructions: {r.steering.queued} queued · {r.steering.received} received
+          </small>
+        )}
+        {isPast(r) && (
+          <details>
+            <summary>
+              Session receipt · {r.visibleTouches.length} {r.visibleTouches.length === 1 ? 'touch' : 'touches'}
+            </summary>
+            {r.visibleTouches.map((t) => (
+              <p key={`${t.kind}:${t.node}`}>
+                {{ read: 'Read', edit: 'Edited', comment: 'Commented', delete: 'Deleted' }[t.kind]} · {t.title}
+              </p>
+            ))}
+          </details>
+        )}
+        {r.canEnd && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await request(`/agent/sessions/${r.sessionId}/end`, {});
+                say('Session ended. Your personal connection is still available.');
+              })
+            }
+          >
+            End session
+          </button>
+        )}
+      </article>
+    );
+  }
 }
 let mounted: HTMLElement | null = null,
   board = '';

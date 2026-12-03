@@ -1216,6 +1216,7 @@ export const GUIDE: GuideRow[] = [
       'Named subjects combine per-board and whole-canvas read/comment grants without inheriting rights through links. Guest sessions cannot enter unfiltered workbench routes.',
       'Share opens over the current board, or All boards from Home. The two-click default is view-only for seven days with agents off. Manage connections opens Settings → Access. The owner can change their own agent policy or a collaborator’s across boards. Owners see all OAuth consents and collaborators see only their own. Disconnect changes one consent; a stale confirmation refreshes the list. Local workbenches have neither control. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
       'Clicking the backdrop dismisses Share and Access, but preserves an active confirmation.',
+      'Agent activity and board reloads leave the hosted session panel closed. All four roles can open it explicitly and expand Past sessions to read receipts.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
       'A packed Bun host can serve the authenticated workspace without Box settings. Content backups restore cards and original bytes to a fresh workspace without restoring credentials or grants.',
     ],

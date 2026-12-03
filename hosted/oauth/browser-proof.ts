@@ -112,6 +112,7 @@ export async function browserProof(o: {
     await editor.bringToFront();
     await editor.mouse.move(560, 40, { steps: 15 });
     await editor.locator('.task-chip').click();
+    await editor.getByRole('button', { name: 'New task' }).click();
     await expect(editor.getByRole('button', { name: 'Start task in Amp' })).toBeDisabled();
     await editor.getByRole('button', { name: 'Manage' }).hover();
     await editor.getByRole('button', { name: 'Copy board link' }).hover();
@@ -160,6 +161,7 @@ export async function browserProof(o: {
     await editor.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(editor.getByRole('status').filter({ hasText: 'Added to the agent’s queue.' })).toBeVisible();
     await editor.getByRole('button', { name: 'End session' }).click();
+    await viewer.getByText(/^Past sessions \(/).click();
     const receipt = viewer
       .locator('article')
       .filter({ hasText: 'Started by Member' })

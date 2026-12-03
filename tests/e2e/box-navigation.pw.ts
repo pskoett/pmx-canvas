@@ -184,6 +184,10 @@ for (const width of [1440, 2560, 390])
         await expect(page.getByRole('button', { name: /^Your name:/ })).toHaveCount(0);
         await expect(page.locator('#stage')).toHaveCount(0);
         await expect(page.locator('.canvas-node[data-task-focus]')).toHaveAttribute('data-node-id', 'reference-card');
+        await expect(page.locator('.box-session')).toHaveCount(0);
+        await page.reload();
+        await expect(page.locator('.task-chip')).toContainText('Reading');
+        await expect(page.locator('.box-session')).toHaveCount(0);
         if (width < 600) {
           await page.keyboard.press('Control+-');
           await page.mouse.move(300, 420);
@@ -230,6 +234,14 @@ for (const width of [1440, 2560, 390])
         await expect(page).toHaveURL(`${origin}/?board=${board}`);
         await page.locator('.task-chip').click();
         const sessions = page.getByRole('complementary', { name: 'Session', exact: true });
+        const past = sessions.getByText('Past sessions (1)', { exact: true });
+        await expect(past).toBeVisible();
+        await expect(sessions.getByText('Session receipt · 1 touch', { exact: true })).toBeHidden();
+        await page.screenshot({
+          path: test.info().outputPath(`sessions-${role}-${width}.png`),
+          animations: 'disabled',
+        });
+        await past.click();
         await sessions.getByText('Session receipt · 1 touch', { exact: true }).click();
         await expect(sessions.getByText('Read · Reference', { exact: true })).toBeVisible();
         if (role === 'owner') {
@@ -244,6 +256,7 @@ for (const width of [1440, 2560, 390])
           await expect(page.locator('.command-bar')).toHaveCount(0);
         }
         if (role === 'editor') {
+          await sessions.getByRole('button', { name: 'New task' }).click();
           await sessions.getByPlaceholder('What should your agent do?').fill('Check the sources');
           await context.route('https://ampcode.com/**', (route) => route.fulfill({ body: 'Amp composer boundary' }));
           await sessions.getByRole('button', { name: 'Start task in Amp' }).click();

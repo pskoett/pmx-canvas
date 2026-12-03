@@ -14,7 +14,9 @@ On Home or a shared board, choose **Connect MCP**, then **Connect in Amp**. Send
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
-Choose **Copy board link** to work in an existing Amp thread. To send a private task instead, optionally select cards, enter an instruction, and choose **Start task in Amp**. Send the prefilled prompt in the new Amp tab. Claude Code uses a copied handoff instead. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
+Agent activity updates the toolbar chip and card highlight without opening the panel. Click the chip to see running sessions, or expand **Past sessions** for earlier receipts, newest first.
+
+Choose **Copy board link** to work in an existing Amp thread. To send a private task instead, choose **New task**, or select cards and choose **Start agent**. Enter an instruction and choose **Start task in Amp**. Send the prefilled prompt in the new Amp tab. Claude Code uses a copied handoff instead. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
 
 Reading or editing a named card marks it on the board, whether the agent arrived directly or through a handoff. Board collaborators see activity and receipts, not private instructions or steering. The person using the agent can steer it from the board composer. A connected agent can pick up a queued instruction between steps in the same turn. An idle session shows **Queued for next turn**. Sending an instruction does not wake the client. Ending the activity closes that session, not the reusable OAuth connection. Disconnect the client in Settings → Access to stop future calls.
 

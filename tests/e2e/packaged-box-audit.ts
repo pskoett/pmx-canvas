@@ -265,6 +265,8 @@ try {
     if (where === 'Home') {
       await panel.getByLabel('Client').selectOption('Claude Code');
       await panel.getByRole('link', { name: 'Field study' }).click();
+      await expect(owner.locator('.task-chip')).toHaveAttribute('aria-expanded', 'false');
+      await owner.locator('.task-chip').click();
       await expect(panel.getByLabel('Client')).toHaveValue('Claude Code');
       await expect(button(owner, 'Copy setup command')).toBeVisible();
       await panel.getByLabel('Client').selectOption('Amp');
@@ -343,6 +345,8 @@ try {
   await expect(button(owner, 'Copy board link')).toHaveCount(0);
   await capture(owner, 'connected-home');
   await panel.getByRole('link', { name: 'Field study' }).click();
+  await expect(owner.locator('.task-chip')).toHaveAttribute('aria-expanded', 'false');
+  await owner.locator('.task-chip').click();
   await expect(button(owner, 'Copy board link')).toBeVisible();
   await button(owner, 'Close sessions').click();
   await expect(guest.getByText('Amp connected', { exact: true })).toBeVisible();
@@ -447,6 +451,7 @@ try {
   await guest.locator('.task-chip').tap();
   await expect(guest.getByText(/Started by you/)).toBeVisible();
   await button(guest, 'End session').tap();
+  await guest.getByText('Past sessions (1)', { exact: true }).tap();
   await guest.getByText('Session receipt · 1 touch', { exact: true }).click();
   await expect(guest.locator('article details p')).toHaveText(['Read · Field notes']);
   await button(guest, 'Close sessions').tap();
@@ -484,6 +489,8 @@ try {
   const card = (await amp('canvas_get_layout', { sessionId, id })).data;
   await expect(owner.locator('.task-chip')).toContainText('Reading');
   await button(owner, 'Close sessions').click();
+  await expect(guest.locator('.task-chip')).toContainText('Reading');
+  await expect(guest.locator('.box-session')).toHaveCount(0);
   const steer = owner.getByLabel('Steer the agent');
   let messageId = '';
   await Promise.all([
@@ -513,10 +520,19 @@ try {
     ).data.ok,
   ).toBe(true);
   await expect(node).toContainText('Second observation added');
+  await expect(node).toHaveAttribute('data-task-focus', 'Amp · Editing');
+  await expect(panel).toHaveCount(0);
+  await owner.reload();
+  await expect(owner.locator('.task-chip')).toContainText('Editing');
+  await expect(panel).toHaveCount(0);
+  await capture(owner, 'editing-panel-closed');
   expect((await amp('canvas_steering', { sessionId, action: 'mark', id: messageId })).data.acknowledged).toBe(true);
   await owner.setViewportSize({ width: 2560, height: 1000 });
   await owner.locator('.task-chip').click();
   await expect(owner.getByText('Instructions: 0 queued · 1 received')).toBeVisible();
+  await expect(panel.getByText('Past sessions (1)', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Session receipt', { exact: false })).toBeHidden();
+  await capture(owner, 'editing-panel-open');
   await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
   await steer.fill('Review this on your next turn');
   await button(owner, 'Send').click();
@@ -524,7 +540,7 @@ try {
   await expect(owner.getByText('Instructions: 1 queued · 1 received')).toBeVisible();
   await capture(owner, 'steer-idle');
   await capture(owner, 'ultrawide-sessions');
-  for (const pill of await owner.locator('.task-state').all())
+  for (const pill of await owner.locator('.task-state:visible').all())
     expect(
       await pill.evaluate((e) => {
         const b = e.getBoundingClientRect();
@@ -532,7 +548,9 @@ try {
       }),
     ).toBe(true);
   await button(owner, 'End session').click();
+  await panel.getByText('Past sessions (2)', { exact: true }).click();
   const row = owner.locator('article').filter({ hasText: 'Started by you' });
+  await expect(panel.locator('details article').first()).toContainText(sessionId.slice(0, 6));
   await row.locator('summary').click();
   await expect(row.locator('details p')).toHaveText(['Edited · Field notes', 'Read · Field notes']);
   await capture(owner, 'receipt');
@@ -549,6 +567,7 @@ try {
     },
     { times: 1 },
   );
+  await button(owner, 'New task').click();
   await owner.getByLabel('Task', { exact: true }).fill('Recover this handoff');
   await button(owner, 'Start task in Amp').click();
   const recover = owner.getByRole('link', { name: 'Open Amp' });
@@ -580,6 +599,7 @@ try {
     await expect(guest.locator('html')).toHaveAttribute('data-board-role', level);
     await guest.locator('.task-chip').tap();
     await expect(button(guest, 'Copy board link')).toBeVisible();
+    await button(guest, 'New task').tap();
     await expect(button(guest, 'Start task in Amp')).toBeVisible();
     await button(guest, 'Close sessions').tap();
     await action(guest, 'Comments');
@@ -647,6 +667,7 @@ try {
   const directLabel = await own.locator('.task-byline b').innerText();
   await button(owner, 'End session').click();
   const direct = owner.locator('article').filter({ hasText: directLabel });
+  await owner.getByText(/^Past sessions \(/).click();
   await direct.locator('summary').click();
   await expect(direct.locator('details p')).toHaveText(['Edited · Direct client result', 'Read · Field notes']);
   await capture(owner, 'direct-receipt');
