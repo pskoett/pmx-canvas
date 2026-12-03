@@ -10,6 +10,8 @@ import {
   renderedCamera,
 } from './workspace-fixture.js';
 import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import { RELATION_PRESETS } from '../../src/shared/relations.js';
 
@@ -7162,22 +7164,46 @@ test('human-started session: start from the quiet board, steer from the command 
   const snapshots = (await (await request.get('/api/canvas/snapshots?all=true')).json()) as Array<{ name: string }>;
   expect(snapshots.some((entry) => entry.name.startsWith('Before session · Agent session · '))).toBe(true);
 
-  // A transport write is the session's own work now: its cursor parks on the new node.
-  const added = (await (
-    await request.post('/api/canvas/node', {
-      data: { type: 'markdown', title: 'Agent note', content: 'draft', x: 520, y: 120, width: 260, height: 140 },
-    })
-  ).json()) as { id: string };
-  await expect(page.locator('.canvas-node').filter({ hasText: 'Agent note' })).toHaveCount(1);
-  await expect(page.locator('.agent-cursor')).toHaveCount(1);
+  // Use the actual standalone adapter, just as the packaged Box audit uses OAuth MCP.
+  const client = new Client({ name: 'session-audit', version: '1' });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: 'bun',
+        args: ['src/cli/index.ts', '--mcp'],
+        env: { PMX_CANVAS_PORT: String(playwrightPort) },
+      }),
+    );
+    const result = await client.callTool({
+      name: 'canvas_node',
+      arguments: {
+        action: 'add',
+        type: 'markdown',
+        title: 'Agent note',
+        content: 'draft',
+        x: 520,
+        y: 120,
+        width: 260,
+        height: 140,
+      },
+    });
+    expect(result.isError).not.toBe(true);
+  } finally {
+    await client.close();
+  }
+  const added = page.locator('.canvas-node').filter({ hasText: 'Agent note' });
+  await expect(added).toBeInViewport();
+  const cursor = page.locator('.agent-cursor:not(.is-external) .agent-cursor-glyph');
+  await expect(cursor).toBeVisible();
   await expect
     .poll(async () => {
-      const body = (await (await request.get('/api/canvas/ax/presence')).json()) as {
-        presences: Array<{ attached: boolean; focusNodeId: string | null; opCount: number }>;
-      };
-      return body.presences.find((entry) => entry.attached)?.focusNodeId;
+      const card = await added.boundingBox(),
+        tip = await cursor.boundingBox();
+      return (
+        card && tip && tip.x >= card.x && tip.x < card.x + card.width && tip.y >= card.y && tip.y < card.y + card.height
+      );
     })
-    .toBe(added.id);
+    .toBe(true);
 
   // Steer from the command bar.
   const steer = bar.getByLabel('Steer the agent');
@@ -7205,6 +7231,7 @@ test('human-started session: start from the quiet board, steer from the command 
   await expect(page.getByRole('button', { name: 'Start agent session' })).toBeVisible();
   const receipt = page.locator('[data-testid="session-receipt"]');
   await expect(receipt).toBeVisible();
+  await expect(receipt.locator('[data-row="created"]').getByText('Agent note', { exact: true })).toBeVisible();
   // Items + Done always show; the cancelled/rejected/held outcome tiles render
   // only when non-zero (and never as one "Vetoed" pile).
   await expect(receipt.locator('.session-receipt-tile-value')).toHaveText(['0', '0']);

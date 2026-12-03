@@ -18,6 +18,9 @@ for (const hosted of [true, false]) {
       );
       if (!hosted) await page.request.post('/api/canvas/boards/open', { data: { id: board.id } });
       await page.goto(hosted ? `${origin}/?board=${board.id}` : '/workbench');
+      await expect(page.getByTestId('empty-state')).toBeVisible();
+      const minimap = page.getByTestId('minimap');
+      await expect(minimap).toBeHidden();
       const chooser = page.waitForEvent('filechooser');
       await page.getByRole('button', { name: /Drop files here/ }).click();
       const response = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/canvas/attachments');
@@ -28,6 +31,8 @@ for (const hosted of [true, false]) {
       await expect(card).toBeInViewport();
       await expect(card.getByText('Original attached')).toBeVisible();
       await expect(page.getByTestId('empty-state')).toHaveCount(0);
+      await expect(minimap.locator('.minimap-node')).toHaveCount(1);
+      await expect(minimap).toBeVisible();
       const download = page.waitForEvent('download');
       await card.getByRole('link', { name: /Download original/ }).click();
       const original = await download;
