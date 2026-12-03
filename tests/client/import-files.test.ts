@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { importFiles } from '../../src/client/canvas/import-files.ts';
 import { activeBoardId } from '../../src/client/state/boards-store.ts';
+import { attentionHistory } from '../../src/client/state/attention-store.ts';
+import { resetAttentionBridge } from '../../src/client/state/attention-bridge.ts';
 
 const originalFetch = globalThis.fetch;
 const OriginalFileReader = globalThis.FileReader;
@@ -20,6 +22,26 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   globalThis.FileReader = OriginalFileReader;
+  resetAttentionBridge();
+});
+
+test('attachment feedback records only the outcome and distinguishes refusal from a lost receipt', async () => {
+  const file = new File(['data'], 'Skøtt sales.xlsx');
+  for (const [respond, title, detail] of [
+    [() => Response.json({ ok: true }), 'Document attached', file.name],
+    [() => Response.json({ error: 'Board changed' }, { status: 409 }), 'File not attached', 'Board changed'],
+    [() => new Response(null, { status: 413 }), 'File not attached', '413'],
+    [() => new Response('Sign in'), 'Attachment not confirmed', 'Check the board'],
+    [() => Promise.reject(new TypeError('offline')), 'Attachment not confirmed', 'Connection failed'],
+  ] as const) {
+    resetAttentionBridge();
+    globalThis.fetch = Object.assign(async () => respond(), { preconnect: originalFetch.preconnect });
+    await importFiles([file], 10, 20);
+    expect(attentionHistory.value).toHaveLength(1);
+    expect(attentionHistory.value[0]!.title).toBe(title);
+    expect(attentionHistory.value[0]!.detail).toContain(detail);
+    expect(attentionHistory.value[0]!.detail).toContain(file.name);
+  }
 });
 
 describe('file imports stay on their captured board', () => {

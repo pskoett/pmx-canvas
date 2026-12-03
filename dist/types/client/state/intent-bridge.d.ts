@@ -6,6 +6,7 @@ import type { CanvasNodeState } from '../types';
  * human was told "you rejected a gate" they never saw (0.5.0 readiness).
  */
 export declare const tabAgentKey: string | null;
+export declare function attachDocumentFromClient(file: File, boardId: string, x: number, y: number): Promise<void>;
 export declare function requestJson<T>(action: string, url: string, fallback: T, init?: RequestInit): Promise<T>;
 export declare function requestOk(action: string, url: string, init?: RequestInit): Promise<{
     ok: boolean;

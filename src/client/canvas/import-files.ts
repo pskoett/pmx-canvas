@@ -1,4 +1,4 @@
-import { createNodeFromClient, requestJson } from '../state/intent-bridge';
+import { attachDocumentFromClient, createNodeFromClient } from '../state/intent-bridge';
 import { activeBoardId } from '../state/boards-store';
 import { showToast } from '../state/attention-bridge';
 
@@ -43,15 +43,7 @@ export async function importFiles(files: File[], baseWx: number, baseWy: number)
         showToast('remove', 'File not attached', 'Open a board and choose a nonempty file under 20 MiB.');
         continue;
       }
-      const query = new URLSearchParams({ boardId, name: fileName, mime: file.type, x: String(wx), y: String(wy) });
-      showToast('context', 'Attaching document', fileName);
-      await requestJson('attachDocument', `/api/canvas/attachments?${query}`, null, {
-        method: 'POST',
-        body: file,
-        ...(document.documentElement.hasAttribute('data-personal-box')
-          ? { headers: { 'Idempotency-Key': crypto.randomUUID() } }
-          : {}),
-      });
+      await attachDocumentFromClient(file, boardId, wx, wy);
       continue;
     }
     if (activeBoardId.value !== boardId) return;

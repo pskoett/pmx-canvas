@@ -64,6 +64,35 @@ async function readJsonBody(res: Response): Promise<unknown> {
   }
 }
 
+export async function attachDocumentFromClient(file: File, boardId: string, x: number, y: number): Promise<void> {
+  const query = new URLSearchParams({ boardId, name: file.name, mime: file.type, x: String(x), y: String(y) });
+  let title = 'Attachment not confirmed';
+  let detail = 'Check the board before retrying.';
+  try {
+    const res = await workbenchFetch(
+      `/api/canvas/attachments?${query}`,
+      withWorkbenchMarker({ method: 'POST', body: file }),
+    );
+    const body = await readJsonBody(res);
+    if (res.ok && body && typeof body === 'object' && 'ok' in body && body.ok === true) {
+      if (activeBoardId.value === boardId) showToast('context', 'Document attached', file.name);
+      return;
+    }
+    if (!res.ok) {
+      title = 'File not attached';
+      detail =
+        body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+          ? body.error
+          : `The server answered ${res.status}.`;
+      if (res.status === 409 && isBoxWorkbench()) window.dispatchEvent(new Event('pmx-box-refresh'));
+    }
+  } catch (error) {
+    logRequestError('attachDocument', error);
+    detail = 'Connection failed. Check the board before retrying.';
+  }
+  if (activeBoardId.value === boardId) showToast('remove', title, `${file.name}: ${detail}`);
+}
+
 export async function requestJson<T>(action: string, url: string, fallback: T, init?: RequestInit): Promise<T> {
   try {
     const res = await workbenchFetch(url, withWorkbenchMarker(init));

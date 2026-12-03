@@ -1,6 +1,64 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { withBox } from './with-box.js';
 
 test.use({ deviceScaleFactor: 2 });
+
+for (const hosted of [true, false]) {
+  test(`first spreadsheet appears on an empty ${hosted ? 'Box' : 'standalone'} board`, async ({ page }, info) => {
+    const attach = async (origin: string) => {
+      const { board } = await page.evaluate(async () =>
+        (
+          await fetch('/api/canvas/boards', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+            body: JSON.stringify({ name: 'Sales workbook' }),
+          })
+        ).json(),
+      );
+      if (!hosted) await page.request.post('/api/canvas/boards/open', { data: { id: board.id } });
+      await page.goto(hosted ? `${origin}/?board=${board.id}` : '/workbench');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: /Drop files here/ }).click();
+      const response = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/canvas/attachments');
+      const path = 'tests/fixtures/Skøtt sales.xlsx';
+      await (await chooser).setFiles(path);
+      expect((await response).status()).toBe(201);
+      const card = page.locator('.canvas-node').filter({ hasText: 'Skøtt sales.xlsx' });
+      await expect(card).toBeInViewport();
+      await expect(card.getByText('Original attached')).toBeVisible();
+      await expect(page.getByTestId('empty-state')).toHaveCount(0);
+      const download = page.waitForEvent('download');
+      await card.getByRole('link', { name: /Download original/ }).click();
+      const original = await download;
+      expect(original.suggestedFilename()).toBe('Skøtt sales.xlsx');
+      expect(readFileSync((await original.path())!)).toEqual(readFileSync(path));
+      await page.screenshot({ path: info.outputPath('attached.png') });
+      await page.reload();
+      await expect(card).toBeInViewport();
+      if (hosted) {
+        await page.route('**/api/canvas/attachments?*', (route) => route.abort('connectionfailed'));
+        const retry = page.waitForEvent('filechooser');
+        await page.getByRole('button', { name: 'Attach files', exact: true }).click();
+        await (await retry).setFiles(path);
+        await page.getByRole('button', { name: /^Attachment not confirmed/ }).click();
+        await expect(page.getByText(/Skøtt sales.xlsx: Connection failed/)).toBeVisible();
+        await expect(page.getByText('Attaching document', { exact: true })).toHaveCount(0);
+        await page.screenshot({ path: info.outputPath('unconfirmed.png') });
+      }
+    };
+    if (hosted)
+      await withBox(async ({ origin, boards }) => {
+        await page.goto(`${origin}/?board=${boards[0]}`);
+        await expect(page.getByText('Reading Research', { exact: true })).toBeVisible();
+        await attach(origin);
+      }, 'oauth');
+    else {
+      await page.goto('/workbench');
+      await attach(new URL(info.project.use.baseURL!).origin);
+    }
+  });
+}
 
 for (const width of [1440, 390]) {
   test(`Attach files accepts images and Markdown with a readable format tooltip at ${width}px`, async ({

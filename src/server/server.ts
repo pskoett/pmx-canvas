@@ -473,6 +473,7 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
               return responseJson({ ok: false, error: 'The captured target board is no longer active.' }, 409);
             if (!isWorkbenchToken(req.headers.get('x-pmx-workbench-token')))
               return responseJson({ ok: false, error: 'A trusted human upload is required.' }, 403);
+            let added = false;
             const attach = () => {
               const attachment = canvasState.storeAttachment({ boardId, name, mime, bytes });
               if (!attachment) throw new OperationError('Board not found.', 404);
@@ -494,6 +495,7 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
                 y: node.position.y + 400,
               });
               if (!created) throw new OperationError('Could not create an import.');
+              added = true;
               return { ok: true, attachment, nodeId: node.id, import: created };
             };
             const requestId = req.headers.get('idempotency-key');
@@ -510,7 +512,7 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
                     )
                   : attach(),
               );
-              if (!gate)
+              if (added)
                 workbench.emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
               return responseJson(receipt, 201);
             } catch (error) {

@@ -1020,6 +1020,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Import, attachments & feedback',
     pass: [
       'Attach files and drops import images and Markdown as separate cards, with a readable format hint.',
+      'The first spreadsheet appears without reloading an empty Box or standalone board and retains its original name and bytes.',
       'Attachment cards show small sizes in bytes and name the import tool for the current edition.',
       'A pasted or dropped URL becomes a webpage card.',
       'Feedback opens a private draft and hands only entered fields to GitHub.',
@@ -1033,6 +1034,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'Attach files accepts images and Markdown',
+      'first spreadsheet appears on an empty',
       'Box attachment names the hosted import tool',
       'dropping originals onto an occupied card keeps every card separate',
       'document attachment, agent draft and human review',

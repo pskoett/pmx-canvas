@@ -280,6 +280,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         body: 'original upload',
       });
     const uploadId = crypto.randomUUID();
+    const beforeUpload = (await (await request('/api/workbench/poll')).json()).seq;
     const storage = new Database(canvasState.databasePath!);
     try {
       storage.exec(
@@ -297,6 +298,11 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(uploaded.status).toBe(201);
     const { nodeId, attachment, import: job } = await uploaded.json();
     expect(await (await upload()).json()).toMatchObject({ nodeId, attachment, import: job });
+    const afterUpload = await (await request(`/api/workbench/poll?since=${beforeUpload}`)).json();
+    expect(afterUpload.snapshot).toBe(false);
+    expect(afterUpload.events.filter((e: { event: string }) => e.event === 'canvas-layout-update')).toMatchObject([
+      { payload: { boardId, layout: { nodes: [{ id: nodeId }] } } },
+    ]);
     const pin = {
       nodeIds: [nodeId],
       requestId: crypto.randomUUID(),
