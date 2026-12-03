@@ -14,6 +14,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import { RELATION_PRESETS } from '../../src/shared/relations.js';
+import { assertCursorLabelsClear, checkCursorLabels, cursorCards } from './cursor-labels';
 
 const playwrightPort = Number(process.env.PMX_PLAYWRIGHT_PORT ?? '4517');
 
@@ -7121,6 +7122,58 @@ test('addressed steering: the composer lists connected agents, the picked one al
   });
   await expect(input).toHaveAttribute('placeholder', /Steer the agent/);
   await expect(page.getByRole('button', { name: 'Steer which agent' })).toHaveText('All agents');
+});
+
+test('five standalone stdio MCP cursor labels clear cards and viewport edges', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await page.goto('/workbench');
+  const clients = cursorCards.map(({ title }) => new Client({ name: title, version: '1' }));
+  const ids = cursorCards.map(({ title }) => `writer-${title}`);
+  try {
+    const nodes: string[] = [];
+    for (const card of cursorCards)
+      nodes.push(
+        (await (await request.post('/api/canvas/node', { data: card, headers: { 'x-pmx-workbench': '1' } })).json()).id,
+      );
+    await Promise.all(
+      clients.map(async (client, i) => {
+        await client.connect(
+          new StdioClientTransport({
+            command: 'bun',
+            args: ['src/cli/index.ts', '--mcp'],
+            env: { PMX_CANVAS_PORT: String(playwrightPort) },
+          }),
+        );
+        const result = await client.callTool({
+          name: 'canvas_ax_state',
+          arguments: {
+            action: 'set-presence',
+            phase: 'thinking',
+            agentId: ids[i],
+            label: cursorCards[i]!.title,
+            focusNodeId: nodes[i],
+          },
+        });
+        expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      }),
+    );
+    await checkCursorLabels(page, ids, async (width) => {
+      await page.screenshot({ path: test.info().outputPath(`five-local-${width}.png`) });
+    });
+    const farCard = await request.post('/api/canvas/node', {
+      data: { ...cursorCards[0], title: 'Distant card', x: 100000 },
+      headers: { 'x-pmx-workbench': '1' },
+    });
+    expect(farCard.ok()).toBe(true);
+    await expect(page.locator('.canvas-node').filter({ hasText: 'Distant card' })).toHaveCount(1);
+    await page.keyboard.press('f');
+    await expect.poll(() => renderedCamera(page).then((camera) => camera.scale)).toBeLessThan(0.03);
+    const clustered = page.locator('.agent-cursor[data-session-id^="writer-"]');
+    expect((await clustered.first().locator('svg').boundingBox())!.width).toBeCloseTo(16, 1);
+    await assertCursorLabelsClear(clustered);
+  } finally {
+    await Promise.all(clients.map((client) => client.close()));
+  }
 });
 
 test('standalone stdio MCP cursor moves between created cards', async ({ page }) => {

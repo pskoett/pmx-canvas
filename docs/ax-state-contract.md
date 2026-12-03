@@ -91,6 +91,10 @@ constants, so they cannot drift); the registry is `src/server/agent-presence.ts`
   quiet board; live but unattached writers → external steering (passive
   indicator only); an attached session → the session panel and command bar.
   Presence cursors render for every live writer regardless.
+- **Cursor labels.** Labels stay at screen size and move into nearby empty canvas space
+  when a card, another label or the viewport edge is in the way. Hosted labels keep the
+  session suffix visible even when the sponsor name is shortened. If no label fits,
+  the pointer remains; panning or zooming back into open space restores the label.
 - **Phase.** An agent mutation or `tool-start` → `tooling` (detail = op or tool
   name), settling to `idle` after `PRESENCE_TOOLING_SETTLE_MS`; `thinking` only
   via the explicit set, settling after `PRESENCE_THINKING_SETTLE_MS`. A cursor

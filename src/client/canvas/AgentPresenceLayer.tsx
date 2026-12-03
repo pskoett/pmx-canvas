@@ -1,10 +1,77 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { agentPhaseLabel } from '../../shared/agent-presence.js';
 import { activeBoardId } from '../state/boards-store';
 import { boardCursors, watchBoardCursors } from '../state/box-agents';
 import { isBoxWorkbench } from '../state/workbench-transport';
 import { nodes, viewport } from '../state/canvas-store';
 import { agentPresences, presenceWorldPosition, writerColor } from '../state/presence-store';
+
+// Find the closest empty rectangle to the preferred spot just above the tip. Free
+// horizontal spans change only at obstacle edges; there is no pixel-by-pixel search.
+function labelSpot(bounds: DOMRect, tip: DOMRect, { width, height }: DOMRect, blocked: DOMRect[]) {
+  const gap = 3;
+  const preferredX = tip.left + (tip.width - width) / 2;
+  const preferredY = tip.top - height - gap;
+  const rows = new Set([Math.max(bounds.top + gap, Math.min(preferredY, bounds.bottom - height - gap))]);
+  for (const b of blocked) {
+    rows.add(b.top - height - gap);
+    rows.add(b.bottom + gap);
+  }
+  let best: DOMRect | undefined;
+  let distance = Infinity;
+  blocked.sort((a, b) => a.left - b.left);
+  for (const y of [...rows].sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY))) {
+    const dy = (y - preferredY) ** 2;
+    if (dy >= distance) break;
+    if (y < bounds.top + gap || y + height > bounds.bottom - gap) continue;
+    let left = bounds.left + gap;
+    const consider = (right: number) => {
+      if (right - left < width) return;
+      const x = Math.max(left, Math.min(preferredX, right - width));
+      const score = (x - preferredX) ** 2 + dy;
+      if (score < distance) {
+        best = new DOMRect(x, y, width, height);
+        distance = score;
+      }
+    };
+    for (const b of blocked) {
+      if (b.bottom + gap <= y || b.top - gap >= y + height) continue;
+      consider(Math.min(bounds.right - gap, b.left - gap));
+      left = Math.max(left, b.right + gap);
+    }
+    consider(bounds.right - gap);
+  }
+  return best;
+}
+
+/** Work in rendered pixels, including the current frame of the pointer's glide. */
+function placeLabels(layer: HTMLElement, area: Element) {
+  const bounds = area.getBoundingClientRect();
+  const visible = (r: DOMRect) =>
+    r.right > bounds.left && r.left < bounds.right && r.bottom > bounds.top && r.top < bounds.bottom;
+  const blocked = Array.from(
+    area.querySelectorAll(
+      '.canvas-node, .minimap, .command-bar, .context-pin-bar, .lifecycle-filters, .relation-legend, .group-breadcrumbs',
+    ),
+    (el) => el.getBoundingClientRect(),
+  ).filter(visible);
+  const labels = Array.from(layer.querySelectorAll<HTMLElement>('.agent-cursor-chip'), (chip) => ({
+    chip,
+    size: chip.getBoundingClientRect(),
+    tip: chip.parentElement!.getBoundingClientRect(),
+    parked: chip.closest('.phase-idle:not(.has-explicit-cursor)') !== null,
+  }));
+  for (const { tip, parked } of labels) if (!parked && visible(tip)) blocked.push(tip);
+  for (const { chip, size, tip, parked } of labels) {
+    const spot = !parked && visible(tip) && labelSpot(bounds, tip, size, blocked);
+    // On a completely packed canvas, leave the glyph rather than masking a card.
+    chip.style.visibility = spot ? '' : 'hidden';
+    if (spot) {
+      blocked.push(spot);
+      chip.style.transform = `translate(${spot.x - tip.x}px, ${spot.y - tip.y}px)`;
+    }
+  }
+}
 
 /**
  * Agent presence layer (rail-chrome-v2 phase 3): one cursor + phase chip per
@@ -20,10 +87,13 @@ export function AgentPresenceLayer() {
   // Remember the last resolved position per writer so a cursor parked on a
   // node that was just removed stays where it was instead of vanishing.
   const lastPositions = useRef(new Map<string, { x: number; y: number }>());
+  const layerRef = useRef<HTMLDivElement>(null);
 
   const scale = viewport.value.scale;
   const nodeMap = nodes.value;
-  const counterScale = 1 / Math.max(0.05, scale);
+  // Fit can go below the wheel's minimum on a widely spaced board. The
+  // placement offsets are CSS pixels, so the two transforms must cancel exactly.
+  const counterScale = 1 / scale;
   const box = isBoxWorkbench();
   const board = box ? activeBoardId.value : null;
   useEffect(() => (board ? watchBoardCursors(board) : undefined), [board]);
@@ -35,10 +105,14 @@ export function AgentPresenceLayer() {
   // twins never double-paint (twin-merge folds an agent's channels into one
   // session), and an external writer's channels appear exactly as the
   // External-activity panel counts them.
+  const sharedProvider =
+    box &&
+    boardCursors.value.length > 1 &&
+    boardCursors.value.every((c) => c.provider === boardCursors.value[0]?.provider);
   const writers = box
     ? boardCursors.value.map((c) => ({
         ...c,
-        label: `${c.provider} · ${c.ownerLabel} · ${c.sessionId.slice(0, 6)}`,
+        label: sharedProvider ? c.ownerLabel : `${c.provider} · ${c.ownerLabel}`,
         phase: 'tooling',
         cursor: null,
         attached: true,
@@ -62,10 +136,32 @@ export function AgentPresenceLayer() {
   for (const id of lastPositions.current.keys())
     if (!writers.some((w) => w.sessionId === id)) lastPositions.current.delete(id);
 
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const area = layer?.closest('.canvas-region');
+    if (!layer || !area) return;
+    let frame = 0;
+    const place = () => placeLabels(layer, area);
+    const glide = () => {
+      place();
+      if (Array.from(layer.children).some((el) => el.getAnimations().some((a) => a.playState === 'running'))) {
+        frame = requestAnimationFrame(glide);
+      }
+    };
+    glide();
+    const resize = new ResizeObserver(place);
+    resize.observe(area);
+    for (const chip of layer.querySelectorAll('.agent-cursor-chip')) resize.observe(chip);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
+  });
+
   if (cursors.length === 0) return null;
 
   return (
-    <div class="agent-presence-layer" aria-hidden="true">
+    <div ref={layerRef} class="agent-presence-layer" aria-hidden="true">
       {cursors.map(({ presence, position }) => (
         <div
           key={presence.sessionId}
@@ -89,6 +185,7 @@ export function AgentPresenceLayer() {
               <span class="agent-cursor-dot" />
               <span class="agent-cursor-label">{presence.action}</span>
               <span class="agent-cursor-who">{presence.label}</span>
+              {box && <span class="agent-cursor-id">{presence.sessionId.slice(0, 6)}</span>}
             </span>
           </div>
         </div>

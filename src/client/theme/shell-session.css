@@ -656,12 +656,14 @@
 }
 .agent-cursor-chip {
   position: absolute;
-  left: 14px;
-  top: 18px;
+  left: 0;
+  top: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
+  gap: 4px;
+  padding: 2px 6px;
+  width: max-content;
+  max-width: 200px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--presence-color) 35%, transparent);
   background: color-mix(in srgb, var(--c-panel) 92%, var(--presence-color) 8%);
@@ -681,7 +683,20 @@
 .agent-cursor.phase-tooling .agent-cursor-dot {
   animation: presence-pulse 1.4s ease-in-out infinite;
 }
+.agent-cursor-label,
 .agent-cursor-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-cursor-label {
+  flex: none;
+  max-width: 12ch;
+}
+.agent-cursor-id {
+  flex: none;
+}
+.agent-cursor-who,
+.agent-cursor-id {
   font: var(--fs-meta) var(--font-code);
   font-weight: 400;
   color: var(--c-muted);

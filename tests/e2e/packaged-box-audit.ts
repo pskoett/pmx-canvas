@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Database } from 'bun:sqlite';
+import { checkCursorLabels, cursorCards } from './cursor-labels';
 
 const [work, output] = process.argv.slice(2) as [string, string];
 const out = resolve(output);
@@ -804,6 +805,68 @@ try {
   if (revoked.status === 200) expect(revoked.error).toContain('Session unavailable');
   else expect([401, 403]).toContain(revoked.status);
   console.log('Live role transitions, client disconnect, both agent switches and grant removal passed');
+
+  const client = await connect(owner);
+  const connection = (await (await owner.request.get(`${origin}/access?format=json`)).json()).connections.find(
+    (c: { mine: boolean }) => c.mine,
+  );
+  const fiveBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Five concurrent tasks' })).json()).board
+    .id;
+  const tasks = [];
+  for (const card of cursorCards) {
+    const { id } = await (await post(owner, '/api/canvas/node', card, { 'x-pmx-board': fiveBoard })).json();
+    const { sessionId } = await (
+      await post(owner, '/agent/sessions', {
+        boardId: fiveBoard,
+        provider: 'Amp',
+        connectionId: connection.id,
+        instruction: card.title,
+        selectedNodeIds: [id],
+        requestId: crypto.randomUUID(),
+      })
+    ).json();
+    tasks.push({ id, sessionId });
+  }
+  const five = await browser.newContext({
+    storageState: await owner.context().storageState(),
+    ignoreHTTPSErrors: true,
+    viewport: { width: 390, height: 844 },
+    recordVideo: { dir: work, size: { width: 390, height: 844 } },
+  });
+  try {
+    const page = await five.newPage();
+    await page.goto(`${origin}/?board=${fiveBoard}`);
+    await Promise.all(
+      tasks.map(async ({ id, sessionId }) => {
+        expect((await client('canvas_session', { sessionId, action: 'join' })).error).toBeUndefined();
+        expect((await client('canvas_get_layout', { sessionId, id })).data.id).toBe(id);
+      }),
+    );
+    await checkCursorLabels(
+      page,
+      tasks.map((t) => t.sessionId),
+      (width) => capture(page, `five-hosted-${width}`),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.press('f');
+    await page.waitForTimeout(700);
+    // Keep the handoffs live while the five agents trade cards in the recording.
+    for (const step of [1, 2, 0]) {
+      await Promise.all(
+        tasks.map(async ({ sessionId }, i) => {
+          const target = tasks[(i + step) % tasks.length]!.id;
+          expect((await client('canvas_get_layout', { sessionId, id: target })).data.id).toBe(target);
+        }),
+      );
+      await page.waitForTimeout(750);
+    }
+    const video = page.video()!;
+    await page.close();
+    await video.saveAs(`${out}/five-hosted.webm`);
+  } finally {
+    await five.close();
+  }
+  console.log('Five concurrent OAuth task labels clear neighboring cards and the right edge at 390, 1440 and 2560px');
 } finally {
   await browser.close();
   web.kill();
