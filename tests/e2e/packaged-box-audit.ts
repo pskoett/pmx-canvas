@@ -127,16 +127,17 @@ async function open(who: string, phone = false) {
   p.setDefaultTimeout(7000);
   return p;
 }
-async function connect(p: Page) {
+async function connect(p: Page, clientId = 'amp-cli') {
   const verifier = randomBytes(32).toString('base64url'),
+    callbackUrl = clientId === 'claude-code' ? new URL('/callback', redirect).href : redirect,
     resource = `${origin}/mcp`;
   const tab = await p.context().newPage();
   await tab.goto(
     origin +
       '/oauth/authorize?' +
       new URLSearchParams({
-        client_id: 'amp-cli',
-        redirect_uri: redirect,
+        client_id: clientId,
+        redirect_uri: callbackUrl,
         resource,
         scope: 'canvas:session',
         response_type: 'code',
@@ -145,7 +146,7 @@ async function connect(p: Page) {
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       }),
   );
-  for (let i = 0; i < 3 && !tab.url().startsWith(`${redirect}?`); i++) {
+  for (let i = 0; i < 3 && !tab.url().startsWith(`${callbackUrl}?`); i++) {
     const btn = tab.getByRole('button', { name: /^Continue$|^Connect client$/ });
     const previous = tab.url();
     await Promise.all([tab.waitForURL((u) => u.href !== previous, { waitUntil: 'domcontentloaded' }), btn.click()]);
@@ -155,8 +156,8 @@ async function connect(p: Page) {
   await tab.close();
   const res = await p.request.post(`${origin}/oauth/token`, {
     form: {
-      client_id: 'amp-cli',
-      redirect_uri: redirect,
+      client_id: clientId,
+      redirect_uri: callbackUrl,
       resource,
       grant_type: 'authorization_code',
       code,
@@ -566,7 +567,7 @@ try {
     'One click opened the matching Amp handoff, created one waiting task and joined with the selected card over OAuth MCP',
   );
   const card = (await amp('canvas_get_layout', { sessionId, id })).data;
-  await expect(owner.locator('.task-chip')).toContainText('Reading');
+  await expect(owner.locator('.top-bar .agent-chip')).toContainText('Reading');
   await button(owner, 'Close sessions').click();
   await expect(owner.locator(`.agent-cursor[data-session-id="${sessionId}"]`)).toContainText('Audit Owner');
   const pins = owner.getByTestId('context-chip');
@@ -577,7 +578,7 @@ try {
   await node.locator('.ctx-pin-btn').click();
   expect((await pinned).status()).toBe(200);
   await expect(pins).toContainText('1 card');
-  await expect(guest.locator('.task-chip')).toContainText('Reading');
+  await expect(guest.locator('.top-bar .agent-chip')).toContainText('Reading');
   await expect(guest.locator('.box-session')).toHaveCount(0);
   const steer = owner.getByLabel('Steer the agent');
   let messageId = '';
@@ -611,7 +612,7 @@ try {
   await expect(node).toHaveAttribute('data-task-focus', 'Amp · Editing');
   await expect(panel).toHaveCount(0);
   await owner.reload();
-  await expect(owner.locator('.task-chip')).toContainText('Editing');
+  await expect(owner.locator('.top-bar .agent-chip')).toContainText('Editing');
   await expect(panel).toHaveCount(0);
   await capture(owner, 'editing-panel-closed');
   expect((await amp('canvas_steering', { sessionId, action: 'mark', id: messageId })).data.acknowledged).toBe(true);
@@ -1251,26 +1252,43 @@ try {
   else expect([401, 403]).toContain(revoked.status);
   console.log('Live role transitions, client disconnect, both agent switches and grant removal passed');
 
-  const client = await connect(owner);
-  const connection = (await (await owner.request.get(`${origin}/access?format=json`)).json()).connections.find(
-    (c: { mine: boolean }) => c.mine,
-  );
   const fiveBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Five concurrent tasks' })).json()).board
     .id;
   const tasks = [];
-  for (const card of cursorCards) {
+  for (const [i, card] of cursorCards.entries()) {
+    const name = ['Owner', 'Morgan', 'Casey', 'Robin', 'Jamie'][i]!;
+    const role = ['owner', 'edit', 'comment', 'read', 'read'][i]!;
+    const member = i === 0 ? owner : await open(name);
+    if (i) {
+      const invite = await post(owner, '/owner/access', {
+        action: 'invite',
+        scope: `board:${fiveBoard}`,
+        level: role,
+        days: '1',
+        agents: 'yes',
+      });
+      await member.goto((await invite.json()).url);
+      await button(member, 'Close access').click();
+      await expect(member.locator('html')).toHaveAttribute('data-board-role', role);
+    }
+    const provider = i % 2 ? 'Claude Code' : 'Amp';
+    const client = await connect(member, i % 2 ? 'claude-code' : 'amp-cli');
+    const connection = (await (await member.request.get(`${origin}/access?format=json`)).json()).connections.find(
+      (c: { mine: boolean; clientLabel: string; state: string }) =>
+        c.mine && c.clientLabel === provider && c.state === 'active',
+    );
     const { id } = await (await post(owner, '/api/canvas/node', card, { 'x-pmx-board': fiveBoard })).json();
     const { sessionId } = await (
-      await post(owner, '/agent/sessions', {
+      await post(member, '/agent/sessions', {
         boardId: fiveBoard,
-        provider: 'Amp',
+        provider,
         connectionId: connection.id,
-        instruction: card.title,
+        instruction: `Private handoff: ${card.title}`,
         selectedNodeIds: [id],
         requestId: crypto.randomUUID(),
       })
     ).json();
-    tasks.push({ id, sessionId });
+    tasks.push({ id, sessionId, client, member, role, label: `${provider} · Audit ${name}` });
   }
   const five = await browser.newContext({
     storageState: await owner.context().storageState(),
@@ -1281,12 +1299,35 @@ try {
   try {
     const page = await five.newPage();
     await page.goto(`${origin}/?board=${fiveBoard}`);
+    await expect(page.getByRole('button', { name: 'Use your agent' })).toBeVisible();
+    await expect(page.locator('.agent-chip')).toHaveCount(0);
     await Promise.all(
-      tasks.map(async ({ id, sessionId }) => {
+      tasks.map(async ({ id, sessionId, client }) => {
         expect((await client('canvas_session', { sessionId, action: 'join' })).error).toBeUndefined();
         expect((await client('canvas_get_layout', { sessionId, id })).data.id).toBe(id);
       }),
     );
+    for (const t of tasks.slice(0, 4)) {
+      const observer = t.role === 'owner' ? page : t.member;
+      for (const width of [390, 1440, 2560]) {
+        await observer.setViewportSize({ width, height: 844 });
+        const count = observer.getByRole('button', { name: 'Show all 5 agents on this board' });
+        await expect(count).toBeInViewport({ ratio: 1 });
+        await expect(observer.getByRole('button', { name: /^Account:/ })).toBeInViewport({ ratio: 1 });
+        if (width > 390) await expect(observer.locator('.agent-chip-who:visible')).toHaveCount(3);
+        const rect = (await count.boundingBox())!;
+        await observer.mouse.move(rect.x + rect.width + 48, rect.y + rect.height / 2);
+        await observer.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, { steps: 12 });
+        await count.click();
+        const list = observer.getByRole('dialog', { name: 'Agents on this board' });
+        await expect(list).not.toContainText('Private handoff');
+        for (const { label } of tasks)
+          await expect(list.getByText(`${label} · Reading`, { exact: true })).toBeInViewport({ ratio: 1 });
+        await capture(observer, `roster-${t.role}-${width}`);
+        await observer.keyboard.press('Escape');
+        await expect(list).toBeHidden();
+      }
+    }
     await checkCursorLabels(
       page,
       tasks.map((t) => t.sessionId),
@@ -1298,20 +1339,33 @@ try {
     // Keep the handoffs live while the five agents trade cards in the recording.
     for (const step of [1, 2, 0]) {
       await Promise.all(
-        tasks.map(async ({ sessionId }, i) => {
+        tasks.map(async ({ sessionId, client }, i) => {
           const target = tasks[(i + step) % tasks.length]!.id;
           expect((await client('canvas_get_layout', { sessionId, id: target })).data.id).toBe(target);
         }),
       );
       await page.waitForTimeout(750);
     }
+    await page.getByRole('button', { name: 'Show all 5 agents on this board' }).click();
+    for (const [i, { client, sessionId, label }] of tasks.entries()) {
+      expect((await client('canvas_session', { sessionId, action: 'end' })).data.ok).toBe(true);
+      await expect(page.locator('.agent-session-popover-head, .agent-chip-who').filter({ hasText: label })).toHaveCount(
+        0,
+      );
+      if (i < 3)
+        await expect(page.getByRole('button', { name: `Show all ${4 - i} agents on this board` })).toBeVisible();
+    }
+    await expect(page.locator('.top-bar .agent-chip')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Use your agent' })).toBeVisible();
     const video = page.video()!;
     await page.close();
     await video.saveAs(`${out}/five-hosted.webm`);
   } finally {
     await five.close();
   }
-  console.log('Five concurrent OAuth task labels clear neighboring cards and the right edge at 390, 1440 and 2560px');
+  console.log(
+    'Five OAuth sessions across Amp, Claude Code and five people joined and left live. Four roles saw the roster at 390, 1440 and 2560px; cursor labels cleared the cards and board edges.',
+  );
 } finally {
   await browser.close();
   web.kill();

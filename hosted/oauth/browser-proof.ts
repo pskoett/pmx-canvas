@@ -69,7 +69,7 @@ export async function browserProof(o: {
     const editor = await open('Alex'),
       viewer = await open('Robin', true),
       owner = await open(o.owner);
-    await viewer.getByRole('button', { name: 'Connect MCP' }).tap();
+    await viewer.getByRole('button', { name: 'Use your agent' }).tap();
     await viewer.getByRole('button', { name: 'Request agent access' }).tap();
     await expect(viewer.getByText('Access request pending.')).toBeVisible();
     await viewer.screenshot({ path: join(o.out, 'shared-link-request.png'), animations: 'disabled' });
@@ -129,7 +129,7 @@ export async function browserProof(o: {
     await ampTab.waitForURL('https://ampcode.com/new?**');
     await ampTab.close();
     const { sessionId } = await (await started).json();
-    await expect(viewer.locator('.task-chip')).toContainText('Waiting for client');
+    await expect(viewer.locator('.top-bar .agent-chip-who', { hasText: 'Alex' })).toHaveCount(0);
     expect((await o.call('canvas_session', { sessionId, action: 'join' })).status).toBe(200);
     const card = (await o.call('canvas_get_layout', { sessionId, id: o.card })).data as { contentRevision: number };
     await expect(owner.locator('[data-task-focus]')).toBeVisible();

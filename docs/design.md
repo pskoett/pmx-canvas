@@ -36,6 +36,8 @@ Click a card or empty canvas to dismiss Settings. For Share and Access, the back
 
 The hosted agent drawer separates personal MCP setup from board tasks. Home and boards show the same setup actions. A connected client shows **Manage**; a connected board adds **Copy board link** for an existing conversation and **Start task in Amp** for a private instruction. Choosing a board from this drawer keeps it open on the destination.
 
+**Use your agent** opens that drawer regardless of client or connection state. Live board sessions use the same phase chips as local, with the hosted client's name and its owner's display name. Above three sessions the count opens the full roster. At phone widths (480px or less), two or more sessions share a single count so the adjacent controls remain reachable.
+
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,
 on Home as well as boards. Each choice applies and saves that theme and ends

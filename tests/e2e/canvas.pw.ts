@@ -7131,6 +7131,7 @@ test('addressed steering: the composer lists connected agents, the picked one al
 
 test('five standalone stdio MCP cursor labels clear cards and viewport edges', async ({ page, request }) => {
   test.setTimeout(60_000);
+  await setWorkspaceFeatures(request, { agentSessions: true });
   await page.goto('/workbench');
   const clients = cursorCards.map(({ title }) => new Client({ name: title, version: '1' }));
   const ids = cursorCards.map(({ title }) => `writer-${title}`);
@@ -7155,6 +7156,7 @@ test('five standalone stdio MCP cursor labels clear cards and viewport edges', a
             action: 'set-presence',
             phase: 'thinking',
             agentId: ids[i],
+            attached: true,
             label: cursorCards[i]!.title,
             focusNodeId: nodes[i],
           },

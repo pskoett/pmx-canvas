@@ -158,9 +158,10 @@ for (const width of [1440, 2560, 390])
         await page.goto(`${origin}/shared?board=${board}`);
         await expect(page).toHaveURL(`${origin}/?board=${board}`);
         await expect(page.locator('.top-bar')).toBeVisible();
+        await expect(page.locator('.top-bar .agent-chip-who')).toHaveText('Amp · River Lin');
         const displayName = role === 'owner' ? 'River Lin' : role === 'editor' ? 'Morgan Lee' : subject;
         const avatar = page.getByRole('button', { name: `Account: ${displayName}` });
-        await expect(avatar).toBeInViewport();
+        await expect(avatar).toBeInViewport({ ratio: 1 });
         if (width < 600) await avatar.tap();
         else {
           const bounds = (await avatar.boundingBox())!;
@@ -186,7 +187,8 @@ for (const width of [1440, 2560, 390])
         await expect(page.locator('.canvas-node[data-task-focus]')).toHaveAttribute('data-node-id', 'reference-card');
         await expect(page.locator('.box-session')).toHaveCount(0);
         await page.reload();
-        await expect(page.locator('.task-chip')).toContainText('Reading');
+        await expect(page.locator('.task-chip')).toHaveAccessibleName('Use your agent');
+        await expect(page.locator('.top-bar .agent-chip')).toContainText('ReadingAmp · River Lin');
         await expect(page.locator('.box-session')).toHaveCount(0);
         await expect(page.locator('.agent-cursor:visible')).toContainText('Amp · River Lin');
         if (width < 600) {

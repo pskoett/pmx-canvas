@@ -10,11 +10,11 @@ MCP clients that support [Skills over MCP](https://modelcontextprotocol.io/exten
 
 ### Connect from a shared board link
 
-On Home or a shared board, choose **Connect MCP**, then **Connect in Amp**. Send the setup prompt and approve the connection with your Canvas account. To set it up manually, choose **Copy MCP URL** and **Open Amp integrations** instead. If agents are disabled, request agent access from the board without changing your board role. Once connected, **Manage** opens your connections in Settings → Access.
+On Home or a shared board, choose **Use your agent**, then **Connect in Amp**. Send the setup prompt and approve the connection with your Canvas account. To set it up manually, choose **Copy MCP URL** and **Open Amp integrations** instead. If agents are disabled, request agent access from the board without changing your board role. Once connected, **Manage** opens your connections in Settings → Access.
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
-Agent activity updates the toolbar chip and card highlight without opening the panel. Click the chip to see running sessions, or expand **Past sessions** for earlier receipts, newest first.
+The top bar shows who is working on this board: each session's client, owner and activity. When more than three are active, select the count to see everyone. **Use your agent** opens your own connection and task controls, including **Past sessions** for earlier receipts.
 
 Choose **Copy board link** to work in an existing Amp thread. To send a private task instead, choose **New task**, or select cards and choose **Start agent**. Enter an instruction and choose **Start task in Amp**. Send the prefilled prompt in the new Amp tab. Claude Code uses a copied handoff instead. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
 

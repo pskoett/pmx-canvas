@@ -29,6 +29,7 @@ import { ExternalWriterIndicator } from './ExternalWriters';
 import { useNow } from './use-now';
 import { type AgentPresence, agentPhaseLabel } from '../../shared/agent-presence.js';
 import { activeSession, agentPresences, attachedSessions, writerColor, writerInitial } from '../state/presence-store';
+import { boardCursors } from '../state/box-agents';
 import {
   activityLens,
   endSession,
@@ -69,7 +70,15 @@ const AGENT_CHIP_LIMIT = 3;
 const AGENT_PHASE_RANK: Record<string, number> = { 'waiting-approval': 0, thinking: 1, tooling: 2, idle: 3 };
 
 function AgentChip() {
-  const [opened, setOpened] = useState<{ id: string; button: HTMLButtonElement } | null>(null);
+  const [opened, setOpened] = useState<{ id: string | null; button: HTMLButtonElement } | null>(null);
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 480px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 480px)');
+    const update = () => setPhone(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const popover = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!opened) return;
@@ -101,11 +110,13 @@ function AgentChip() {
   // bar and over the session panel, and the total was invisible): the most
   // active few wear their own chips and the rest fold into a census chip
   // that always names the total.
+  const box = isBoxWorkbench();
   const allSessions = attachedSessions.value;
+  const cursors = boardCursors.value;
   useEffect(() => {
     if (opened && !opened.button.isConnected) setOpened(null);
-  }, [allSessions, opened]);
-  if (!agentSessionsEnabled.value || allSessions.length === 0) return null;
+  }, [allSessions, cursors, opened]);
+  if (box ? browsingMemory.value || !cursors.length : !agentSessionsEnabled.value || !allSessions.length) return null;
   // Attached workers are represented by their orchestrator's roll-up, not a
   // second top-level chip of their own. Orphans remain visible.
   const sessions = allSessions.filter(
@@ -118,46 +129,59 @@ function AgentChip() {
           (candidate.sessionId === session.parentAgentId || candidate.source === session.parentAgentId),
       ),
   );
-  const ranked = [...sessions].sort((a, b) => (AGENT_PHASE_RANK[a.phase] ?? 4) - (AGENT_PHASE_RANK[b.phase] ?? 4));
-  const visible = ranked.slice(0, AGENT_CHIP_LIMIT);
-  const overflow = ranked.slice(AGENT_CHIP_LIMIT);
-  const phaseCounts = sessions.reduce<Record<string, number>>((acc, s) => {
-    acc[s.phase] = (acc[s.phase] ?? 0) + 1;
-    return acc;
-  }, {});
-  const breakdown = [
-    phaseCounts['waiting-approval'] && `${phaseCounts['waiting-approval']} waiting on approval`,
-    phaseCounts.thinking && `${phaseCounts.thinking} thinking`,
-    phaseCounts.tooling && `${phaseCounts.tooling} running tools`,
-    phaseCounts.idle && `${phaseCounts.idle} idle`,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const roster = box
+    ? cursors.map((c) => ({
+        sessionId: c.sessionId,
+        label: `${c.provider} · ${c.ownerLabel}`,
+        phase: c.action === 'Connected' ? 'idle' : 'tooling',
+        activity: c.action,
+        local: undefined,
+      }))
+    : sessions.map((s) => ({
+        sessionId: s.sessionId,
+        label: s.label,
+        phase: s.phase,
+        activity: agentPhaseLabel(s),
+        local: s,
+      }));
+  const ranked = roster.sort((a, b) => (AGENT_PHASE_RANK[a.phase] ?? 4) - (AGENT_PHASE_RANK[b.phase] ?? 4));
+  const limit = phone && ranked.length > 1 ? 0 : AGENT_CHIP_LIMIT;
+  const visible = ranked.slice(0, limit);
+  const overflow = ranked.slice(limit);
+  const toggle = (id: string | null, button: HTMLButtonElement) => setOpened(opened?.id === id ? null : { id, button });
+  const showAll = opened?.id === null;
+  const details = showAll ? ranked : ranked.filter((s) => s.sessionId === opened?.id);
   return (
     <>
       {/* The chips live in their own clipping flex wrapper: each chip keeps
           its natural readable width and the WRAPPER absorbs the squeeze,
           clipping at its edge — no per-child shrink cascade, and chip
           content can never paint over the census, meter, or zoom cluster. */}
-      <span class="agent-chips">
+      <span class={`agent-chips${overflow.length ? ' has-overflow' : ''}`}>
         {visible.map((session) => {
           // Fleet roll-up: workers declaring this session as their parent count
           // into its chip instead of growing the bar one chip per worker. A
           // worker's own chip carries no roll-up: same-source siblings would
           // otherwise match it through `session.source`.
-          const workers = session.parentAgentId
-            ? 0
-            : agentPresences.value.filter(
-                (presence) =>
-                  presence.parentAgentId != null &&
-                  (presence.parentAgentId === session.sessionId || presence.parentAgentId === session.source),
-              ).length;
+          const local = session.local;
+          const workers =
+            !local || local.parentAgentId
+              ? 0
+              : agentPresences.value.filter(
+                  (presence) =>
+                    presence.parentAgentId != null &&
+                    (presence.parentAgentId === session.sessionId || presence.parentAgentId === local.source),
+                ).length;
           return (
             <BarHint
               key={session.sessionId}
               label={`Agent session — ${session.label}`}
               tapToOpen
-              body="What this attached agent is doing right now: idle, thinking, running a tool, or waiting on your approval. Steer it from the composer below."
+              body={
+                local
+                  ? 'What this attached agent is doing right now. Steer it from the composer below.'
+                  : `${session.label} · ${session.activity}`
+              }
             >
               <span
                 class={`agent-chip phase-${session.phase}`}
@@ -172,74 +196,82 @@ function AgentChip() {
                   aria-haspopup="dialog"
                   onClick={(event) => {
                     event.stopPropagation();
-                    setOpened(
-                      opened?.id === session.sessionId ? null : { id: session.sessionId, button: event.currentTarget },
-                    );
+                    toggle(session.sessionId, event.currentTarget);
                   }}
                 >
                   {writerInitial(session.label)}
                   <span class="agent-chip-dot" aria-hidden="true" />
                 </button>
                 <span class="agent-chip-dot" aria-hidden="true" />
-                <span class="agent-chip-label">{agentPhaseLabel(session)}</span>
+                <span class="agent-chip-label">{session.activity}</span>
                 <span class="agent-chip-who hud-collapsible-text">{session.label}</span>
-                <SessionTouches session={session} />
+                {local && <SessionTouches session={local} />}
                 {workers > 0 && (
                   <span class="agent-chip-workers">
                     +{workers} worker{workers === 1 ? '' : 's'}
                   </span>
                 )}
-                <button
-                  type="button"
-                  class="agent-chip-end"
-                  aria-label={`End ${session.label} session`}
-                  onClick={(e) => {
-                    // The chip sits inside a tap-to-open hint — ending a session
-                    // must not also open it.
-                    e.stopPropagation();
-                    void endSession({ source: session.source, agentId: session.agentId });
-                  }}
-                >
-                  <IconClose size={14} />
-                </button>
+                {local && (
+                  <button
+                    type="button"
+                    class="agent-chip-end"
+                    aria-label={`End ${session.label} session`}
+                    onClick={(e) => {
+                      // The chip sits inside a tap-to-open hint — ending a session
+                      // must not also open it.
+                      e.stopPropagation();
+                      void endSession({ source: local.source, agentId: local.agentId });
+                    }}
+                  >
+                    <IconClose size={14} />
+                  </button>
+                )}
               </span>
             </BarHint>
           );
         })}
       </span>
       {overflow.length > 0 && (
-        <BarHint
-          label={`${sessions.length} agent sessions attached`}
-          tapToOpen
-          body={`${sessions.length} agents on this board — ${breakdown}. The most active wear their own chips; the rest are here, and idle agents' cursors leave the board until they work again.`}
+        <button
+          type="button"
+          class="agent-chip agent-chip-more"
+          data-testid="agent-chip-more"
+          aria-label={`Show all ${ranked.length} agents on this board`}
+          aria-haspopup="dialog"
+          aria-expanded={showAll}
+          onClick={(e) => toggle(null, e.currentTarget)}
         >
-          <span class="agent-chip agent-chip-more" data-testid="agent-chip-more">
-            +{overflow.length} · {sessions.length} agents
-          </span>
-        </BarHint>
+          <span>+{overflow.length} · </span>
+          {ranked.length} agents
+        </button>
       )}
-      {opened &&
-        visible
-          .filter((session) => session.sessionId === opened.id)
-          .map((session) => (
-            <BarPortal key={session.sessionId}>
-              <div
-                ref={popover}
-                class={`agent-session-popover phase-${session.phase}`}
-                role="dialog"
-                aria-label={`${session.label} session details`}
-                style={{
-                  right: `${Math.max(12, window.innerWidth - opened.button.getBoundingClientRect().right)}px`,
-                  top: `${opened.button.getBoundingClientRect().bottom + 8}px`,
-                }}
-              >
-                <div class="agent-session-popover-head">
-                  <span class="agent-chip-dot" aria-hidden="true" />
-                  <strong>
-                    {session.label} · {agentPhaseLabel(session)}
-                  </strong>
-                </div>
-                <SessionTouches session={session} popover />
+      {opened && details.length > 0 && (
+        <BarPortal>
+          <div
+            ref={popover}
+            class="agent-session-popover"
+            role="dialog"
+            aria-label={showAll ? 'Agents on this board' : `${details[0]!.label} session details`}
+            style={{
+              right: `clamp(12px, ${window.innerWidth - opened.button.getBoundingClientRect().right}px, 100vw - 252px)`,
+              top: `${opened.button.getBoundingClientRect().bottom + 8}px`,
+            }}
+          >
+            {showAll && <strong>Agents on this board</strong>}
+            {details.map((session) => (
+              <div key={session.sessionId} class={`agent-session-popover-head phase-${session.phase}`}>
+                <span class="agent-chip-dot" aria-hidden="true" />
+                <strong>
+                  {session.label} · {session.activity}
+                  {box &&
+                    ranked.some((s) => s !== session && s.label === session.label) &&
+                    ` · ${session.sessionId.slice(0, 6)}`}
+                </strong>
+              </div>
+            ))}
+            {!showAll && details[0]!.local && (
+              <>
+                <SessionTouches session={details[0]!.local} popover />
                 <button
                   type="button"
                   class="session-receipt-link"
@@ -250,9 +282,11 @@ function AgentChip() {
                 >
                   Open session panel
                 </button>
-              </div>
-            </BarPortal>
-          ))}
+              </>
+            )}
+          </div>
+        </BarPortal>
+      )}
     </>
   );
 }
@@ -511,7 +545,7 @@ export function TopBar() {
         <AgentChip />
         <GateBadge />
         <ContextChip />
-        <ExternalWriterIndicator />
+        {(!isBoxWorkbench() || !boardCursors.value.length) && <ExternalWriterIndicator />}
         {!isHostedWorkbench() && <StartSessionButton />}
 
         {!onHome && (

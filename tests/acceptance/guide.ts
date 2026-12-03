@@ -1226,6 +1226,7 @@ export const GUIDE: GuideRow[] = [
       'Clicking the backdrop dismisses Share and Access, but preserves an active confirmation.',
       'Agent activity and board reloads leave the hosted session panel closed. All four roles can open it explicitly and expand Past sessions to read receipts.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
+      'All four roles see live board sessions by client, owner and activity in the shared top bar. Five agents fit behind the roster count on a phone; ending a session removes it without disconnecting the client.',
       'A packed Bun host can serve the authenticated workspace without Box settings. Content backups restore cards and original bytes to a fresh workspace without restoring credentials or grants.',
     ],
     touches: [

@@ -1170,6 +1170,14 @@ body,
 .top-bar.is-folded .top-bar-more {
   display: inline-flex;
 }
+/* Keep names visible between the full bar and the initials-only layout. */
+.top-bar.is-folded:not(.is-compact):has(.agent-chip-more) :is(.top-bar-right, .agent-chips) {
+  gap: 6px;
+}
+.top-bar.is-folded:not(.is-compact) .has-overflow .agent-chip {
+  padding-inline: 6px;
+  gap: 4px;
+}
 .top-bar.is-compact {
   gap: 4px;
   padding-inline: 8px;
@@ -1447,6 +1455,17 @@ body,
    unshrinkable chip lets the chip paint over the next bar item. */
 .agent-chip-more {
   flex-shrink: 0;
+  cursor: pointer;
+  color: var(--c-agent);
+}
+@media (max-width: 760px) {
+  .agent-chips.has-overflow {
+    display: none;
+  }
+  .top-bar .agent-chip-more {
+    padding: 4px 6px;
+    border: 1px solid var(--c-line);
+  }
 }
 .top-bar .toolbar-tooltip-anchor:has(.agent-chip-more) {
   flex-shrink: 0;
@@ -1607,6 +1626,9 @@ body,
   --presence-color: var(--c-agent);
   position: fixed;
   z-index: 10020;
+  max-height: calc(100dvh - 68px);
+  overflow: auto;
+  overflow-wrap: anywhere;
   width: 240px;
   padding: var(--space-3);
   box-sizing: border-box;

@@ -144,10 +144,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
       }));
     window.dispatchEvent(new CustomEvent('pmx-personal-agents', { detail: { board, agents } }));
   }, [board, rows]);
-  const current =
-    rows.find((r) => r.activity) ??
-    rows.find((r) => r.state === 'connected') ??
-    rows.find((r) => r.state === 'waiting');
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     lock(true);
@@ -167,24 +163,17 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   const connections = access?.connections.filter((c) => c.mine && c.state === 'active') ?? [];
   const personal = connections.filter((c) => c.clientLabel === client);
   const connectionId = personal.length === 1 ? personal[0]?.id : personal.find((c) => c.id === choice)?.id;
-  const chip = current
-    ? `${current.provider} · ${label(current)}`
-    : rows.length
-      ? 'Sessions'
-      : connections.length
-        ? 'Use your agent'
-        : 'Connect MCP';
   return (
     <>
       <button
         type="button"
-        class={`present-button task-chip${chip === 'Connect MCP' ? ' task-connect' : ''}`}
+        class="present-button task-chip"
         aria-expanded={open}
-        aria-label={chip}
+        aria-label="Use your agent"
         onClick={() => (open ? show(false) : launch(JSON.parse(slot.dataset.selection ?? '[]'), false))}
       >
         <span aria-hidden="true">✦</span>
-        <span>{chip}</span>
+        <span>Use your agent</span>
       </button>
       {open &&
         createPortal(

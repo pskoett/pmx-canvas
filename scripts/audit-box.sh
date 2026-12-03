@@ -15,8 +15,11 @@ while IFS= read -r artifact; do
   mv "$work/src/$artifact" "$work/pkg/$artifact"
 done < <(bun -e 'console.log(Bun.YAML.parse(await Bun.file(".amp/box.yaml").text()).artifacts.join("\n"))')
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key" -out "$work/cert" -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1,DNS:localhost >/dev/null 2>&1
-# Exercise OAuth authoring, original uploads, import consent, named receipts and all four roles.
+# Exercise OAuth authoring and five live Amp/Claude Code sessions across five people and four roles.
 bun tests/e2e/packaged-box-audit.ts "$work" "${1:-$root/test-results/box-audit}"
+for role in owner edit comment read; do
+  for width in 390 1440 2560; do test -s "${1:-$root/test-results/box-audit}/roster-$role-$width.jpg"; done
+done
 # Match the packaged OAuth card focus, receipt and offline export with the standalone flows.
 # The first-spreadsheet test checks upload refresh and minimap visibility in both editions.
 flows='One hosted workbench for all four roles|offline local Amp launch|inline markdown save updates authoritative|guest names survive reload'
