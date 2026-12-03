@@ -10,10 +10,11 @@ import { boardNotes, type CommentCard } from './board-notes.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import type { boardGrants } from './grants.js';
 
+export const requestId = z.uuid().describe('Generate a UUID for each new action. Reuse it only to retry that action.');
 export const commentInput = z.strictObject({
   body: z.string().trim().min(1).max(8000),
   parent: z.string().uuid().nullable().default(null),
-  requestId: z.string().uuid(),
+  requestId,
 });
 const revision = z.number().int().nonnegative();
 const card = { requestId: z.string().uuid(), id: z.string().min(1) };

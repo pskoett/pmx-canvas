@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { boardSessions } from '../../hosted/board-sessions.js';
+import { sessionMcp } from '../../hosted/session-mcp.js';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
 import { boardNotes } from '../../hosted/board-notes.js';
@@ -318,7 +320,16 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         requestInit: { headers: { authorization: `Bearer ${token}` } },
       }),
     );
-    expect((await client.listTools()).tools.map((t) => t.name)).toContain('canvas_read_attachment');
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toContain('canvas_read_attachment');
+    for (const { inputSchema } of tools) {
+      expect(inputSchema.properties).not.toHaveProperty('sessionId'); // Named writers have no OAuth handoffs.
+      if (inputSchema.properties?.requestId)
+        expect(inputSchema.properties.requestId).toMatchObject({
+          format: 'uuid',
+          description: expect.stringContaining('UUID'),
+        });
+    }
     const pinned = (await client.readResource({ uri: 'canvas://pinned-context' })).contents[0]!;
     expect('text' in pinned && pinned.text).toContain(nodeId);
     expect(JSON.stringify((await client.readResource({ uri: 'canvas://history' })).contents)).toContain(
@@ -927,6 +938,68 @@ function mcpText(content: unknown): string {
   if (!Array.isArray(content) || typeof content[0]?.text !== 'string') throw new Error('Expected MCP text');
   return content[0].text;
 }
+
+test('two handoffs on one OAuth connection attribute import reads to the addressed task', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-session-imports-'));
+  const grants = boardGrants(directory),
+    sessions = boardSessions(directory, grants, 'owner', 'fixture', 'https://canvas.example');
+  const db = new Database(join(directory, 'grants.sqlite'));
+  const connectionId = crypto.randomUUID();
+  try {
+    canvasState.setWorkspaceRoot(directory);
+    canvasState.loadFromDisk({ clearExisting: true });
+    const boardId = canvasState.createBoard('Concurrent tasks')!.id;
+    db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'https://ampcode.com', 'Amp');
+    db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
+      connectionId,
+      grants.oauthAccount('fixture', 'owner', 'owner'),
+      'amp-cli',
+      Date.now(),
+      'v1',
+      Date.now() + 60_000,
+    );
+    const start = (instruction: string) =>
+      sessions.start('owner', {
+        boardId,
+        connectionId,
+        instruction,
+        provider: 'Amp',
+        selectedNodeIds: [],
+        requestId: crypto.randomUUID(),
+      }).sessionId;
+    const first = start('Import'),
+      second = start('Edit');
+    sessions.join(first, connectionId);
+    sessions.join(second, connectionId);
+    const imports = async (target: { boardId?: string; sessionId?: string }) => {
+      const req = new Request('https://canvas.example/mcp', {
+        method: 'POST',
+        headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'canvas_list_imports', arguments: target },
+        }),
+      });
+      const response = await sessionMcp(req, sessions, connectionId);
+      expect(mcpText((await response.json()).result.content)).toBe('[]');
+    };
+    await imports({ sessionId: first });
+    const rows = sessions.list('owner', boardId);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((s) => s.sessionId === first)?.activity).toBe('read');
+    expect(rows.find((s) => s.sessionId === second)?.visibleTouches).toEqual([]);
+    await imports({ boardId });
+    expect(sessions.list('owner', boardId)).toHaveLength(3);
+  } finally {
+    db.close();
+    sessions.close();
+    grants.close();
+    canvasState.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test('Stage C comments keep their retry result while a sponsor and agent can use the same request ID', () => {
   const directory = mkdtempSync(join(tmpdir(), 'pmx-note-retries-'));

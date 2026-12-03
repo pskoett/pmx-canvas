@@ -223,6 +223,7 @@ test(
       for (let i = 0; i < 100 && !(await send('/health').then((r) => r.ok)); i++) await Bun.sleep(20);
       const a = canvasState.createBoard('Research')!.id,
         b = canvasState.createBoard('Private')!.id;
+      grants.saveProfile('Alex', { label: 'Alex West', picture: null });
       grants.set('Alex', `board:${a}`, 'edit');
       grants.set('Alex', `board:${b}`, 'edit');
       const owner = await browser(config.owner),
@@ -343,7 +344,7 @@ test(
       expect((await send('/mcp', { method: 'POST', headers: { authorization: `Bearer ${legacy}` } })).status).toBe(401);
       const history = () => editorAmp.modern('resources/read', { uri: `canvas://boards/${a}/history` });
       expect(JSON.parse((await (await history()).json()).result.contents[0].text)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ operation: 'node.add', subject: 'Alex' })]),
+        expect.arrayContaining([expect.objectContaining({ operation: 'node.add', authorLabel: 'Alex West' })]),
       );
       const deniedBoard = canvasState.createBoard('Not shared')!.id;
       expect((await editorAmp.call('canvas_edit_board', { ...edit, expectedBoardId: deniedBoard })).text).toContain(
@@ -445,9 +446,7 @@ test(
       };
       expect((await claude.call('canvas_edit_board', taskEdit)).data?.ok).toBe(true);
       const before = [a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion);
-      expect((await claude.call('canvas_edit_board', { ...taskEdit, expectedBoardId: b })).text).toContain(
-        'Specify a boardId or a handoff sessionId',
-      );
+      expect((await claude.call('canvas_edit_board', { ...taskEdit, expectedBoardId: b })).status).toBe(400);
       expect([a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion)).toEqual(before);
       const steer = await (
         await alex(`/agent/sessions/${sessionId}/steer`, { message: 'Read the brief', requestId: crypto.randomUUID() })
@@ -505,11 +504,156 @@ test(
       expect((await claude.modern('resources/read', { uri: skillUri })).status).toBe(401);
       expect((await claude.refresh()).status).toBe(400);
       expect((await otherClaude.refresh()).status).toBe(200);
+      // A fresh board: any accidental direct session will appear as an extra row, even after ending.
+      const boardId = canvasState.createBoard('Import handoff')!.id;
+      const ownerClient = (await (await owner('/access?format=json')).json()).connections.find(
+        (c: { mine: boolean }) => c.mine,
+      );
+      const startImport = async (browser: typeof owner, connectionId: string) => {
+        const response = await browser('/agent/sessions', {
+          ...body,
+          boardId,
+          provider: 'Amp',
+          connectionId,
+          requestId: crypto.randomUUID(),
+        });
+        expect(response.status).toBe(201);
+        return (await response.json()).sessionId as string;
+      };
+      const handoffId = await startImport(owner, ownerClient.id);
+      const rows = async () => (await (await owner(`/agent/sessions?board=${boardId}`)).json()).sessions;
+      const call = async (name: string, args: object, state = 'connected') => {
+        const reply = await amp.call(name, { sessionId: handoffId, ...args });
+        expect(reply.data, `${name}: ${reply.text ?? reply.status}`).toBeTruthy();
+        const sessions = await rows();
+        expect(sessions).toEqual([expect.objectContaining({ sessionId: handoffId, state })]);
+        return { data: reply.data, row: sessions[0] };
+      };
+      const fixtureImport = (id: string) =>
+        canvasState.withBoard(boardId, () => {
+          const file = canvasState.storeAttachment({ boardId, name: id, mime: 'text/plain', bytes: Buffer.from(id) })!;
+          canvasState.addNode({
+            id,
+            type: 'markdown',
+            data: { attachmentId: file.id },
+            position: { x: 0, y: 0 },
+            size: { width: 320, height: 180 },
+            zIndex: 0,
+            collapsed: false,
+            pinned: false,
+          });
+          return canvasState.withBoardWriter(config.owner, null, () =>
+            canvasState.requestDocumentImport(canvasState.createDocumentImport(file.id, { x: 0, y: 0 })!.id),
+          )!;
+        });
+      const sample = fixtureImport('sample.txt'),
+        unsupported = fixtureImport('unsupported');
+      const cases = {
+        canvas_get_layout: {},
+        canvas_steering: { action: 'claim' },
+        canvas_list_imports: {},
+        canvas_read_attachment: { id: 'sample.txt' },
+        canvas_submit_import: {
+          id: sample.id,
+          requestId: crypto.randomUUID(),
+          sections: [{ title: 'Sample', markdown: 'sample.txt' }],
+          agentDescription: 'Fixture',
+        },
+        canvas_import_unavailable: { id: unsupported.id, requestId: crypto.randomUUID(), reason: 'Unsupported format' },
+        canvas_add_node: { title: 'Note', content: 'First', requestId: crypto.randomUUID() },
+        canvas_update_node: {
+          id: 'sample.txt',
+          content: 'Updated',
+          expectedContentRevision: 0,
+          requestId: crypto.randomUUID(),
+        },
+        canvas_edit_board: {
+          operation: 'node.add',
+          args: { type: 'markdown', content: 'Second' },
+          requestId: crypto.randomUUID(),
+        },
+        canvas_comment: { body: 'Read the sample', requestId: crypto.randomUUID() },
+      };
+      await call('canvas_session', { action: 'join' });
+      const tools = (await (await amp.rpc('tools/list', {})).json()).result.tools;
+      for (const [name, args] of Object.entries(cases)) {
+        const schema = tools.find((t: { name: string }) => t.name === name).inputSchema;
+        expect(schema.properties.sessionId, name).toMatchObject({ format: 'uuid' });
+        if ('requestId' in args) {
+          expect(schema.properties.requestId, name).toMatchObject({
+            format: 'uuid',
+            description: expect.stringContaining('UUID'),
+          });
+          const invalid = await (
+            await amp.rpc('tools/call', { name, arguments: { ...args, sessionId: handoffId, requestId: 'import-1' } })
+          ).json();
+          expect(JSON.stringify(invalid), name).toContain('UUID');
+          expect(invalid.error?.code === -32602 || invalid.result?.isError === true).toBe(true);
+        }
+        expect((await amp.call(name, { ...args, sessionId: handoffId, boardId: b })).status).toBe(400);
+      }
+      const snapshot = await call('canvas_get_layout', { boardId });
+      expect(snapshot.data.id).toBe(boardId);
+      const listed = await call('canvas_list_imports', {});
+      expect(listed.data).toHaveLength(2);
+      const bytes = await call('canvas_read_attachment', cases.canvas_read_attachment);
+      expect(bytes.data.base64).toBe(Buffer.from('sample.txt').toString('base64'));
+      expect(bytes.row).toMatchObject({ activity: 'read', focusNodeId: 'sample.txt' });
+      expect((await call('canvas_submit_import', cases.canvas_submit_import)).data.import.status).toBe('drafted');
+      expect((await call('canvas_import_unavailable', cases.canvas_import_unavailable)).data.import.status).toBe(
+        'unavailable',
+      );
+      const note = (await call('canvas_add_node', cases.canvas_add_node)).data.nodeId;
+      const node = (await call('canvas_get_layout', { id: note })).data;
+      const updated = await call('canvas_update_node', {
+        ...cases.canvas_update_node,
+        id: note,
+        expectedContentRevision: node.contentRevision,
+      });
+      expect(updated.row).toMatchObject({ activity: 'edit', focusNodeId: note });
+      await call('canvas_edit_board', { ...cases.canvas_edit_board, boardId, expectedBoardId: boardId });
+      await call('canvas_steering', cases.canvas_steering);
+      await call('canvas_comment', cases.canvas_comment);
+      await call('canvas_session', { action: 'end' }, 'ended');
+      for (const [name, args] of Object.entries(cases))
+        expect((await amp.call(name, { ...args, sessionId: handoffId })).status).toBe(403);
+
+      const next = await startImport(owner, ownerClient.id);
+      expect((await amp.call('canvas_session', { sessionId: next, action: 'join' })).data.role).toBe('edit');
+      expect((await amp.call('canvas_list_imports', { boardId })).data).toEqual([]);
+      expect(await rows()).toHaveLength(3); // Ended task, open task, separate direct work.
+      // Discovery still includes editor tools through Alex's grant on A; admission must use this board's live role.
+      grants.set('Alex', `board:${boardId}`, 'edit');
+      const memberConnection = (await (await alex('/access?format=json')).json()).connections.find(
+        (c: { clientLabel: string }) => c.clientLabel === 'Amp',
+      );
+      const memberSession = await startImport(alex, memberConnection.id);
+      expect((await editorAmp.call('canvas_session', { action: 'join', sessionId: memberSession })).data.role).toBe(
+        'edit',
+      );
+      grants.set('Alex', `board:${boardId}`, 'read');
+      const memberTools = (await (await editorAmp.rpc('tools/list', {})).json()).result.tools.map(
+        (t: { name: string }) => t.name,
+      );
+      for (const [name, args] of Object.entries(cases)) {
+        if (name === 'canvas_add_node' || name === 'canvas_update_node') expect(memberTools).not.toContain(name);
+        else if (name === 'canvas_get_layout' || name === 'canvas_steering')
+          expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).data).toBeTruthy();
+        else expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).status).toBe(403);
+      }
+      grants.revoke('Alex', `board:${boardId}`);
+      grants.set('Alex', `board:${boardId}`, 'edit');
+      for (const [name, args] of Object.entries(cases)) {
+        if (memberTools.includes(name))
+          expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).status).toBe(403);
+      }
       const p = grants.policy(config.owner);
       expect(
         (await owner('/owner/access', { action: 'toggleAgents', subject: config.owner, version: p.version })).status,
       ).toBe(200);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(401);
+      for (const [name, args] of Object.entries(cases))
+        expect((await amp.call(name, { ...args, sessionId: next })).status).toBe(401);
       expect((await amp.modern('skills/list')).status).toBe(401);
       issuer.kill();
       await issuer.exited;

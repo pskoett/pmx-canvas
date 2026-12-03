@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
-import { registerBoardOperations, serveMcp } from './mcp.js';
+import { type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
 import { commentInput } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 
@@ -14,43 +14,47 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   const server = new McpServer({ name: 'pmx-canvas', version: '1' }),
     sessionId = z.uuid();
-  const target = { boardId: z.string().min(1).optional(), sessionId: sessionId.optional() };
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
   const client = store.client(connection);
   skills ??= loadCanvasSkills(join(import.meta.dir, 'skills'));
   (await skills).attach(server);
   function admit<T>(
-    input: { boardId?: string; sessionId?: string },
+    input: BoardTarget,
     need: 'read' | 'comment' | 'edit',
     fn: (ctx: ReturnType<BoardSessions['access']>) => T,
     emptyPoll = false,
   ) {
     return store.admit(() => {
-      if (!!input.sessionId === !!input.boardId)
-        throw new OperationError('Specify a boardId or a handoff sessionId.', 400);
-      const id = input.sessionId ?? store.direct(input.boardId!, connection, !emptyPoll);
+      const board = input.boardId ?? input.expectedBoardId;
+      if (!input.sessionId && !board) throw new OperationError('Specify a boardId or a handoff sessionId.', 400);
+      if (input.expectedBoardId && input.expectedBoardId !== board)
+        throw new OperationError('Board IDs do not match.', 400);
+      const id = input.sessionId ?? store.direct(board!, connection, !emptyPoll);
       if (!id) return null;
-      // A direct read may include links to other granted boards. Recheck those grants at delivery too.
-      const stamp = input.boardId && !client.owner && store.grantStamp(client.subject);
       const check = () => {
         const ctx = store.access(id, connection);
+        if (board && ctx.s.board !== board) throw new OperationError('Board does not match the session.', 400);
         if ((need === 'edit' && ctx.effective !== 'edit') || (need === 'comment' && ctx.effective === 'read'))
           throw new OperationError(`${need} permission required.`, 403);
         return ctx;
       };
-      deliveryChecks.push(() => {
-        check();
-        if (stamp && stamp !== store.grantStamp(client.subject))
-          throw new OperationError('Board access changed. Retry.', 409);
-      });
-      const result = fn(check());
+      deliveryChecks.push(check);
+      const ctx = check();
+      // A direct session can see links to other granted boards, even when addressed by sessionId.
+      if (!ctx.s.body && !client.owner) {
+        const stamp = store.grantStamp(client.subject);
+        deliveryChecks.push(() => {
+          if (stamp !== store.grantStamp(client.subject)) throw new OperationError('Board access changed. Retry.', 409);
+        });
+      }
+      const result = fn(ctx);
       store.contact(id);
       return { result, id };
     });
   }
   function task<T>(
-    input: { boardId?: string; sessionId?: string },
+    input: BoardTarget,
     need: 'read' | 'edit' | 'comment',
     fn: (ctx: ReturnType<BoardSessions['access']>) => T,
     emptyPoll = false,
@@ -64,8 +68,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     client.owner,
     client.level,
     null,
-    async (boardId, need, run, activity, sessionId) => {
-      const admitted = admit({ boardId, sessionId }, need, ({ s, view }) =>
+    async (scope, need, run, activity) => {
+      const admitted = admit(scope, need, ({ s, view }) =>
         canvasState.withBoardWriter(
           s.subject,
           connection,
@@ -129,7 +133,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_get_layout',
     {
       description: 'Read a board by boardId; use id to focus one card. A private handoff can supply sessionId instead.',
-      inputSchema: z.strictObject({ ...target, id: z.string().optional() }),
+      inputSchema: z.strictObject({ ...sessionTarget, id: z.string().optional() }),
     },
     ({ id, ...scope }) =>
       task(scope, 'read', ({ s, view }) => {
@@ -144,7 +148,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_comment',
     {
       description: 'Comment on the addressed board. Visible to people with board access.',
-      inputSchema: commentInput.extend(target),
+      inputSchema: commentInput.extend(sessionTarget),
     },
     ({ sessionId, boardId, ...input }) =>
       task({ sessionId, boardId }, 'comment', ({ s, view }) => {
@@ -157,7 +161,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_steering',
     {
       description: 'Claim your starter’s queued instructions between steps. Mark each received instruction by ID.',
-      inputSchema: z.strictObject({ ...target, action: z.enum(['claim', 'mark']), id: z.uuid().optional() }),
+      inputSchema: z.strictObject({ ...sessionTarget, action: z.enum(['claim', 'mark']), id: z.uuid().optional() }),
     },
     (input) =>
       task(

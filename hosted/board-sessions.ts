@@ -311,7 +311,7 @@ export function boardSessions(
         .query<Session, [string, string]>('SELECT * FROM board_sessions WHERE subject=? AND request=?')
         .get(subject, task.requestId)!;
       if (s.body !== body) throw new OperationError('Request already used.', 409);
-      const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id} for the task. Between steps check canvas_steering. End this session when finished.`;
+      const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Between steps check canvas_steering. End this session when finished.`;
       return {
         sessionId: s.id,
         state: refresh(s).state,
