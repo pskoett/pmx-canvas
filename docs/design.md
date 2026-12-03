@@ -68,11 +68,9 @@ the saved theme before the first paint. A named `?theme=` override takes precede
 `?theme=auto` resolves the host color scheme before paint. Neither override changes
 the saved theme. Startup and recovery use the same palette, without a fixed blue gradient.
 
-The local and hosted tab icon uses [Option 01, theme tile](https://ampcode.com/artifacts/visuals/pmx-canvas-favicons-edfd7923-98ad-443e-ad90-82604d2d57a6). The tile uses the canvas background and the Focus Field rings use its accent. Before the workbench loads, the neutral tile is dark on light browser chrome and light on dark chrome.
-
 ## Plugin logo
 
-The plugin keeps the original Focus Field brand mark:
+The plugin uses the existing Focus Field brand mark, matching the canvas favicon:
 blue (`#4BBCFF`) concentric rounded squares on Harbor navy (`#081524`). The source is
 [`PluginLogo.svg`](design/PluginLogo.svg), exported at 512 × 512 to
 [`plugin-logo.png`](design/plugin-logo.png). The plugin build copies that PNG to the
@@ -290,6 +288,8 @@ session opt-in. Reserve the lifecycle row's space only while its filters are vis
   session panels: at 1200 px or less the minimap sits above the measured composer/selection
   stack, with a 10 px gap even when the minimap magnifies on hover. Hidden composers reserve
   no space. Wider canvases keep the minimap in the bottom-right corner.
+  Hide the minimap when there are no cards or positioned agents to show, without changing
+  the user's Minimap setting. A live agent cursor can appear before the first card.
   At workbench widths up to 1180 px, the expanded Session drawer ends 10 px above the
   visible composer, including its pinned-context chips. Wider panels stay beside the canvas.
 - **Knowledge lifecycle OFF** hides Home Review, card Review, review-policy and category

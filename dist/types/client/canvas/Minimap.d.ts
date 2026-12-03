@@ -21,7 +21,10 @@ interface MinimapFrame {
     bounds: MinimapBounds;
     scale: number;
 }
-export declare function computeMinimapFrame(nodeMap: Map<string, CanvasNodeState>, currentViewport: ViewportState, containerWidth: number, containerHeight: number): MinimapFrame;
+export declare function computeMinimapFrame(nodeMap: Map<string, CanvasNodeState>, currentViewport: ViewportState, containerWidth: number, containerHeight: number, cursors?: ReadonlyArray<{
+    x: number;
+    y: number;
+}>): MinimapFrame;
 interface MinimapProps {
     viewport: Signal<ViewportState>;
     nodes: Signal<Map<string, CanvasNodeState>>;
@@ -30,5 +33,5 @@ interface MinimapProps {
     containerWidth: number;
     containerHeight: number;
 }
-export declare function Minimap({ viewport, nodes, onNavigate, containerWidth, containerHeight }: MinimapProps): import("preact/jsx-runtime").JSX.Element;
+export declare function Minimap({ viewport, nodes, onNavigate, containerWidth, containerHeight }: MinimapProps): import("preact/jsx-runtime").JSX.Element | null;
 export {};

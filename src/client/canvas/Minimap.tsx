@@ -43,42 +43,45 @@ export function computeMinimapFrame(
   currentViewport: ViewportState,
   containerWidth: number,
   containerHeight: number,
+  cursors: ReadonlyArray<{ x: number; y: number }> = [],
 ): MinimapFrame {
-  const all = Array.from(nodeMap.values());
-
-  let minX = 0;
-  let minY = 0;
-  let maxX = 1000;
-  let maxY = 800;
-
-  if (all.length > 0) {
-    minX = Number.POSITIVE_INFINITY;
-    minY = Number.POSITIVE_INFINITY;
-    maxX = Number.NEGATIVE_INFINITY;
-    maxY = Number.NEGATIVE_INFINITY;
-    for (const node of all) {
-      minX = Math.min(minX, node.position.x);
-      minY = Math.min(minY, node.position.y);
-      maxX = Math.max(maxX, node.position.x + node.size.width);
-      maxY = Math.max(maxY, node.position.y + node.size.height);
-    }
+  let minX = -currentViewport.x / currentViewport.scale;
+  let minY = -currentViewport.y / currentViewport.scale;
+  let maxX = minX + containerWidth / currentViewport.scale;
+  let maxY = minY + containerHeight / currentViewport.scale;
+  for (const node of nodeMap.values()) {
+    minX = Math.min(minX, node.position.x);
+    minY = Math.min(minY, node.position.y);
+    maxX = Math.max(maxX, node.position.x + node.size.width);
+    maxY = Math.max(maxY, node.position.y + node.size.height);
   }
-
-  const viewportLeft = -currentViewport.x / currentViewport.scale;
-  const viewportTop = -currentViewport.y / currentViewport.scale;
-  const viewportRight = viewportLeft + containerWidth / currentViewport.scale;
-  const viewportBottom = viewportTop + containerHeight / currentViewport.scale;
-
-  const bounds = {
-    minX: Math.min(minX, viewportLeft) - PADDING,
-    minY: Math.min(minY, viewportTop) - PADDING,
-    maxX: Math.max(maxX, viewportRight) + PADDING,
-    maxY: Math.max(maxY, viewportBottom) + PADDING,
-  };
+  for (const cursor of cursors) {
+    minX = Math.min(minX, cursor.x);
+    minY = Math.min(minY, cursor.y);
+    maxX = Math.max(maxX, cursor.x);
+    maxY = Math.max(maxY, cursor.y);
+  }
+  const bounds = { minX: minX - PADDING, minY: minY - PADDING, maxX: maxX + PADDING, maxY: maxY + PADDING };
 
   const worldW = bounds.maxX - bounds.minX || 1;
   const worldH = bounds.maxY - bounds.minY || 1;
 
+  if (cursors.length) {
+    // A cursor has a screen-space radius even at a very distant world position.
+    const inset = 8;
+    const scale = Math.min((MINIMAP_W - 2 * inset) / worldW, (MINIMAP_H - 2 * inset) / worldH);
+    const padX = (MINIMAP_W / scale - worldW) / 2;
+    const padY = (MINIMAP_H / scale - worldH) / 2;
+    return {
+      bounds: {
+        minX: bounds.minX - padX,
+        minY: bounds.minY - padY,
+        maxX: bounds.maxX + padX,
+        maxY: bounds.maxY + padY,
+      },
+      scale,
+    };
+  }
   return {
     bounds,
     scale: Math.min(MINIMAP_W / worldW, MINIMAP_H / worldH),
@@ -100,10 +103,10 @@ export function Minimap({ viewport, nodes, onNavigate, containerWidth, container
 
   const nodeMap = nodes.value;
   const v = viewport.value;
-  const frame = computeMinimapFrame(nodeMap, v, containerWidth, containerHeight);
-  const { bounds, scale } = frame;
-  const toX = (x: number) => (x - bounds.minX) * scale;
-  const toY = (y: number) => (y - bounds.minY) * scale;
+  const currentFrame = useCallback(() => {
+    const cursors = nodes.value.size ? [] : agentPresences.value.flatMap((p) => p.cursor ?? []);
+    return computeMinimapFrame(nodes.value, viewport.value, containerWidth, containerHeight, cursors);
+  }, [nodes, viewport, containerWidth, containerHeight]);
 
   const handleNavigateFromEvent = useCallback(
     (e: MouseEvent | PointerEvent) => {
@@ -113,7 +116,7 @@ export function Minimap({ viewport, nodes, onNavigate, containerWidth, container
       const rect = map.getBoundingClientRect();
       const mx = ((e.clientX - rect.left) / rect.width) * MINIMAP_W;
       const my = ((e.clientY - rect.top) / rect.height) * MINIMAP_H;
-      const current = computeMinimapFrame(nodes.value, viewport.value, containerWidth, containerHeight);
+      const current = currentFrame();
       const vp = viewport.value;
       const vpW = containerWidth / vp.scale;
       const vpH = containerHeight / vp.scale;
@@ -121,7 +124,7 @@ export function Minimap({ viewport, nodes, onNavigate, containerWidth, container
       const worldY = my / current.scale + current.bounds.minY;
       onNavigate(-(worldX - vpW / 2) * vp.scale, -(worldY - vpH / 2) * vp.scale);
     },
-    [nodes, viewport, containerWidth, containerHeight, onNavigate],
+    [currentFrame, viewport, containerWidth, containerHeight, onNavigate],
   );
 
   const handlePointerDown = useCallback(
@@ -170,6 +173,10 @@ export function Minimap({ viewport, nodes, onNavigate, containerWidth, container
     }))
     .filter((dot): dot is typeof dot & { at: { x: number; y: number } } => dot.at !== null);
 
+  if (!nodeMap.size && !presenceDots.length) return null;
+  const { bounds, scale } = currentFrame();
+  const toX = (x: number) => (x - bounds.minX) * scale;
+  const toY = (y: number) => (y - bounds.minY) * scale;
   const vpLeft = -v.x / v.scale;
   const vpTop = -v.y / v.scale;
 

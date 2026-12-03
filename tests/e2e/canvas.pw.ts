@@ -8210,6 +8210,36 @@ test('ungroup is the same action for the human and the agent: dissolve, children
   expect(restored.nodes.find((node) => node.id === agent.b)?.data.parentGroup).toBe(agent.group);
 });
 
+test('minimap v2: appears with the first card and disappears with the last', async ({ page, request }) => {
+  await page.goto('/workbench');
+  await expect(page.locator('.empty-state')).toBeVisible();
+  const minimap = page.getByTestId('minimap');
+  await expect(minimap).toBeHidden();
+
+  await page.getByRole('button', { name: /^Start a note/ }).click();
+  await expect(minimap.locator('.minimap-node')).toHaveCount(1);
+  await page.locator('.canvas-node .node-titlebar').click();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.empty-state')).toBeVisible();
+  await expect(minimap).toBeHidden();
+
+  // An agent can point somewhere before creating a card, even far outside the camera.
+  const source = 'minimap-check';
+  await request.post('/api/canvas/ax/presence', { data: { source, cursor: { x: -5000, y: 120 } } });
+  const dot = minimap.locator('.minimap-presence');
+  await expect(dot).toBeVisible();
+  const mapBox = (await minimap.boundingBox())!;
+  for (const mark of [dot, minimap.locator('.minimap-frame')]) {
+    const box = (await mark.boundingBox())!;
+    expect(box.x).toBeGreaterThan(mapBox.x);
+    expect(box.y).toBeGreaterThan(mapBox.y);
+    expect(box.x + box.width).toBeLessThan(mapBox.x + mapBox.width);
+    expect(box.y + box.height).toBeLessThan(mapBox.y + mapBox.height);
+  }
+  await request.post('/api/canvas/ax/presence', { data: { source, cursor: null } });
+  await expect(minimap).toBeHidden();
+});
+
 test('minimap v2: true-scale rects from the store, selection mirrored, click jumps, hover magnifies', async ({
   page,
   request,
