@@ -1,5 +1,82 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+/** Sample rendered frames, not just the settled camera: a displaced cursor can glide back before a poll. */
+export async function checkCursorZoom(page: Page, cardId: string, onCard: string[], parked: string[] = []) {
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.bringToFront();
+  await page.keyboard.press('f');
+  for (const id of [...onCard, ...parked])
+    await expect(page.locator(`.agent-cursor[data-session-id="${id}"] svg`)).toBeInViewport();
+  await page.waitForTimeout(400); // Let Fit and any initial card handoff settle.
+  const area = (await page.locator('.canvas-viewport').boundingBox())!;
+  for (const [i, id] of parked.entries()) {
+    const glyph = (await page.locator(`.agent-cursor[data-session-id="${id}"] svg`).boundingBox())!;
+    expect(glyph.x - area.x).toBeCloseTo(32, 0);
+    expect(glyph.y - area.y).toBeCloseTo(32 + 28 * i, 0);
+  }
+  const probe = await page.evaluateHandle(
+    ({ cardId, onCard, parked }) => {
+      const card = document.querySelector(`.canvas-node[data-node-id="${cardId}"]`)!;
+      const world = document.querySelector('.canvas-world')!;
+      const positions = () => {
+        const rect = card.getBoundingClientRect();
+        const scale = new DOMMatrixReadOnly(getComputedStyle(world).transform).a;
+        return [...onCard, ...parked].flatMap((id, i) => {
+          const cursor = document.querySelector(`.agent-cursor[data-session-id="${id}"]`)!;
+          const tip = cursor.querySelector('svg')!.getBoundingClientRect();
+          if (i < onCard.length) return [tip.x - (rect.right - 28 * scale), tip.y - (rect.top + 16 * scale)];
+          const chip = cursor.querySelector('.agent-cursor-chip')!.getBoundingClientRect();
+          return [tip.x, tip.y, chip.x, chip.y];
+        });
+      };
+      const initial = positions();
+      const peak = initial.map(() => 0);
+      let error = 0,
+        frame = 0;
+      const sample = () => {
+        positions().forEach((n, i) => {
+          error = Math.max(error, Math.abs(n - initial[i]!));
+          peak[i] = Math.max(peak[i]!, Math.abs(n - initial[i]!));
+        });
+        frame = requestAnimationFrame(sample);
+      };
+      sample();
+      return {
+        stop() {
+          cancelAnimationFrame(frame);
+          return { error, peak, initial };
+        },
+      };
+    },
+    { cardId, onCard, parked },
+  );
+  const camera = () => page.locator('.canvas-world').evaluate((el) => getComputedStyle(el).transform);
+  const change = async (input: () => Promise<void>) => {
+    const before = await camera();
+    await input();
+    await expect.poll(camera).not.toBe(before);
+    await page.waitForTimeout(250); // Include the old 220ms rebound.
+  };
+  await page.mouse.move(800, 420, { steps: 12 });
+  for (const delta of [-100, 100]) await change(() => page.mouse.wheel(0, delta));
+  // Chromium delivers trackpad pinch as a Ctrl-modified wheel with smooth deltas.
+  await page.keyboard.down('Control');
+  for (const delta of [-14, 14]) await change(() => page.mouse.wheel(0, delta));
+  await page.keyboard.up('Control');
+  await change(() => page.mouse.wheel(45, 12));
+  for (const name of ['Zoom in', 'Zoom out']) {
+    const button = page.getByRole('button', { name, exact: true });
+    if (await button.isVisible()) await change(() => button.click());
+    else {
+      await page.getByRole('button', { name: /^More: export/ }).click();
+      await change(() => page.getByRole('menuitem', { name, exact: true }).click());
+    }
+  }
+  const report = await probe.evaluate((p) => p.stop());
+  console.log('Zoom anchor samples:', JSON.stringify(report));
+  return report.error;
+}
+
 export const cursorCards = ['Design', 'Build', 'Review', 'Verify', 'Deliver'].map((title, i) => ({
   type: 'markdown',
   title,

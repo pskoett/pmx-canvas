@@ -378,11 +378,11 @@ function notePresence(
     // canvas node may become the cursor's focus (orchestration review #9:
     // the cursor aimed at a work-item id and pointed at nothing).
     const focusNodeId = touched && canvasState.getNode(touched) ? touched : null;
-    const points =
-      erasedStroke ??
-      (name === 'annotation.add' || name === 'annotation.update'
-        ? canvasState.getAnnotations().find((a) => a.id === asRecord(asRecord(result).annotation).id)?.points
-        : undefined);
+    const annotation =
+      name === 'annotation.add' || name === 'annotation.update'
+        ? canvasState.getAnnotations().find((a) => a.id === asRecord(asRecord(result).annotation).id)
+        : undefined;
+    const points = erasedStroke ?? annotation?.points;
     const { summary, nodeId } = describeWrite(name, rawInput, result);
     const consumerIdentity =
       isDeliveryOp && typeof input.consumer === 'string' && input.consumer.trim() ? input.consumer.trim() : null;
@@ -395,10 +395,11 @@ function notePresence(
       ...(focusNodeId ? { focusNodeId } : {}),
       ...(points?.length
         ? {
-            trail:
-              name === 'annotation.update' && typeof input.id === 'string'
-                ? { id: crypto.randomUUID(), points: points.slice(-1), annotationId: input.id }
-                : { id: crypto.randomUUID(), points: strokeTrail(points) },
+            trail: {
+              id: crypto.randomUUID(),
+              points: name === 'annotation.update' ? points.slice(-1) : strokeTrail(points),
+              ...(annotation ? { annotationId: annotation.id } : {}),
+            },
           }
         : {}),
       op: true,

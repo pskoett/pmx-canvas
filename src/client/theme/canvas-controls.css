@@ -1181,7 +1181,8 @@ html.is-node-resizing .ext-app-preview-catcher {
   z-index: 9998;
 }
 
-.annotation-layer {
+.annotation-layer,
+.pen-preview {
   position: absolute;
   inset: 0;
   width: 1px;

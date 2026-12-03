@@ -29,6 +29,7 @@ export function AnnotationLayer({ annotations }: { annotations: CanvasAnnotation
         return (
           <path
             key={annotation.id}
+            data-annotation-id={annotation.id}
             d={annotationPath(annotation.points)}
             fill="none"
             stroke={color}

@@ -179,7 +179,7 @@ export function boardSessions(
       s: Session,
       action: BoardActivity,
       result?: unknown,
-    ): { key: string; title?: string; points?: CursorPoint[] }[] {
+    ): { key: string; title?: string; points?: CursorPoint[]; annotationId?: string }[] {
       // Persist only what any reader of this board can see, never a linked board's private title.
       const board = sharedBoard(s.subject, owner, grants, s.board, true).snapshot().board;
       const record = z.record(z.string(), z.unknown()).safeParse(result).data ?? {};
@@ -203,6 +203,7 @@ export function boardSessions(
               {
                 key: `annotation:${a.id}`,
                 title: `Drawing: ${a.label ?? a.id}`,
+                annotationId: op === 'annotation.remove' ? undefined : a.id,
                 points: op === 'annotation.update' ? a.points.slice(-1) : strokeTrail(a.points),
               },
             ]

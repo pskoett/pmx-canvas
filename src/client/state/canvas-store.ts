@@ -739,6 +739,7 @@ export function removeAnnotation(id: string): void {
 }
 
 export async function createAnnotationFromClient(input: {
+  id?: string;
   type?: CanvasAnnotation['type'];
   points: CanvasAnnotation['points'];
   color: string;

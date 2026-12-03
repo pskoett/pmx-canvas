@@ -98,9 +98,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
               ? {
                   id: crypto.randomUUID(),
                   points,
-                  ...(activity.operation === 'annotation.update' && typeof activity.args?.id === 'string'
-                    ? { annotationId: activity.args.id }
-                    : {}),
+                  ...(target.annotationId ? { annotationId: target.annotationId } : {}),
                 }
               : undefined,
           );

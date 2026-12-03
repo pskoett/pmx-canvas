@@ -11,8 +11,8 @@ function tangent(a: Point, b: Point, c: Point): Point {
   return x * x + y * y < 1 ? { x: 0, y: 0 } : { x: x / 2, y: y / 2 };
 }
 
-function* segments(points: Point[]) {
-  for (let i = 1; i < points.length; i++) {
+function* segments(points: Point[], first = 1, end = points.length) {
+  for (let i = first; i < end; i++) {
     const a = points[i - 1]!,
       b = points[i]!;
     const t = tangent(points[i - 2] ?? a, a, b),
@@ -22,10 +22,10 @@ function* segments(points: Point[]) {
   }
 }
 
-export function annotationPath(points: Point[]) {
+export function annotationPath(points: Point[], first = 0, end = points.length) {
   if (!points.length) return '';
-  let path = `M ${points[0]!.x} ${points[0]!.y}`;
-  for (const { a, b, c, e } of segments(points)) {
+  let path = first === 0 ? `M ${points[0]!.x} ${points[0]!.y}` : '';
+  for (const { a, b, c, e } of segments(points, Math.max(1, first), end)) {
     path +=
       c.x === a.x && c.y === a.y && e.x === b.x && e.y === b.y
         ? ` L ${b.x} ${b.y}`

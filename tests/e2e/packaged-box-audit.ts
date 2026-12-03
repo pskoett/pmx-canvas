@@ -6,7 +6,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Database } from 'bun:sqlite';
-import { checkCursorLabels, cursorCards } from './cursor-labels';
+import { checkCursorLabels, checkCursorZoom, cursorCards } from './cursor-labels';
+import { measureDrawing } from './drawing-motion';
 import { appDocument, checkViewerBoard, seedViewerBoard } from './packaged-card-viewers';
 
 const [work, output] = process.argv.slice(2) as [string, string];
@@ -1004,17 +1005,27 @@ try {
           const deadline = performance.now() + 7000;
           let bent = false;
           function frame() {
-            const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-            if (Math.abs(m.e - 480) < 70 && m.f < 160) bent = true;
-            if (bent && Math.abs(m.e - 820) < 2 && Math.abs(m.f - 320) < 2) resolve(true);
-            else if (performance.now() > deadline) resolve(false);
-            else requestAnimationFrame(frame);
+            const path = document.querySelector<SVGPathElement>('.annotation-layer path');
+            if (path) {
+              const visible = path.getTotalLength() - (parseFloat(getComputedStyle(path).strokeDashoffset) || 0);
+              const point = path.getPointAtLength(visible);
+              const screen = point.matrixTransform(path.getScreenCTM()!);
+              const tip = el.querySelector('svg')!.getBoundingClientRect();
+              if (path.style.strokeDasharray && Math.hypot(tip.x - screen.x, tip.y - screen.y) > 1)
+                return resolve(false);
+              if (Math.abs(point.x - 480) < 70 && point.y < 160) bent = true;
+              if (bent && Math.abs(point.x - 820) < 2 && Math.abs(point.y - 320) < 2) return resolve(true);
+            }
+            if (performance.now() > deadline) return resolve(false);
+            requestAnimationFrame(frame);
           }
           frame();
         }),
     );
     const drawing = await edit('annotation.add', { points, label: 'Test arrow' });
     expect(drawing.data?.id, drawing.error).toBeTruthy();
+    await tab.mouse.move(480, 210);
+    await tab.mouse.wheel(0, -60);
     expect(await following).toBe(true);
     await expect(tab.locator('.annotation-layer path')).toBeInViewport();
     const shaft = [
@@ -1284,7 +1295,7 @@ try {
         provider,
         connectionId: connection.id,
         instruction: `Private handoff: ${card.title}`,
-        selectedNodeIds: [id],
+        selectedNodeIds: i < 3 ? [id] : [],
         requestId: crypto.randomUUID(),
       })
     ).json();
@@ -1293,17 +1304,34 @@ try {
   const five = await browser.newContext({
     storageState: await owner.context().storageState(),
     ignoreHTTPSErrors: true,
-    viewport: { width: 390, height: 844 },
-    recordVideo: { dir: work, size: { width: 390, height: 844 } },
+    viewport: { width: 1440, height: 844 },
+    recordVideo: { dir: work, size: { width: 1440, height: 844 } },
   });
   try {
+    const zoom = await five.newPage();
+    await zoom.goto(`${origin}/?board=${fiveBoard}`);
+    await expect(zoom.getByRole('button', { name: 'Use your agent' })).toBeVisible();
+    await expect(zoom.locator('.agent-chip')).toHaveCount(0);
+    for (const { sessionId, client } of tasks)
+      expect((await client('canvas_session', { sessionId, action: 'join' })).error).toBeUndefined();
+    const onCard = tasks.slice(0, 3).map((t) => t.sessionId);
+    for (const { sessionId, client } of tasks.slice(0, 3))
+      expect((await client('canvas_get_layout', { sessionId, id: tasks[0]!.id })).error).toBeUndefined();
+    const error = await checkCursorZoom(
+      zoom,
+      tasks[0]!.id,
+      onCard,
+      tasks.slice(3).map((t) => t.sessionId),
+    );
+    const zoomVideo = zoom.video()!;
+    await zoom.close();
+    await zoomVideo.saveAs(`${out}/cursor-zoom.webm`);
+    console.log('Maximum cursor anchor drift during zoom and pan (CSS px):', error);
+    expect(error).toBeLessThan(1);
     const page = await five.newPage();
     await page.goto(`${origin}/?board=${fiveBoard}`);
-    await expect(page.getByRole('button', { name: 'Use your agent' })).toBeVisible();
-    await expect(page.locator('.agent-chip')).toHaveCount(0);
     await Promise.all(
       tasks.map(async ({ id, sessionId, client }) => {
-        expect((await client('canvas_session', { sessionId, action: 'join' })).error).toBeUndefined();
         expect((await client('canvas_get_layout', { sessionId, id })).data.id).toBe(id);
       }),
     );
@@ -1366,6 +1394,50 @@ try {
   console.log(
     'Five OAuth sessions across Amp, Claude Code and five people joined and left live. Four roles saw the roster at 390, 1440 and 2560px; cursor labels cleared the cards and board edges.',
   );
+  // Measure one foreground renderer without other role tabs or a video encoder competing for frames.
+  for (const ctx of browser.contexts()) if (ctx !== owner.context()) await ctx.close();
+  await owner.goto('about:blank');
+  const { client } = tasks[0]!;
+  const inkBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Live drawing' })).json()).board.id;
+  await post(
+    owner,
+    '/api/canvas/node',
+    { type: 'markdown', title: 'Ink study', content: 'Agent and pen strokes', x: 85, y: 70, width: 240, height: 130 },
+    { 'x-pmx-board': inkBoard },
+  );
+  const writer = (await client('canvas_get_layout', { boardId: inkBoard, threadKey: crypto.randomUUID() })).data
+    .sessionId;
+  const reader = (await client('canvas_get_layout', { boardId: inkBoard, threadKey: crypto.randomUUID() })).data
+    .sessionId;
+  for (const record of [true, false]) {
+    const viewport = { width: 1024, height: 700 };
+    const ctx = await browser.newContext({
+      viewport,
+      storageState: await owner.context().storageState(),
+      ignoreHTTPSErrors: true,
+      ...(record ? { recordVideo: { dir: work, size: viewport } } : {}),
+    });
+    const pen = await ctx.newPage();
+    await pen.goto(`${origin}/?board=${inkBoard}`);
+    const motion = await measureDrawing(pen, writer, async (operation, args) =>
+      client('canvas_edit_board', {
+        sessionId: writer,
+        expectedBoardId: inkBoard,
+        expectedBoardRevision: (await client('canvas_get_layout', { sessionId: reader })).data.revision,
+        operation,
+        args,
+        requestId: crypto.randomUUID(),
+      }),
+    );
+    const video = pen.video();
+    await ctx.close();
+    if (video) await video.saveAs(`${out}/drawing-motion.webm`);
+    else {
+      expect(motion.maxTipGap).toBeLessThan(1);
+      expect(motion.movingFrames).toBeGreaterThan(8);
+      expect(motion.stalls).toBeLessThan(motion.frames / 3);
+    }
+  }
 } finally {
   await browser.close();
   web.kill();

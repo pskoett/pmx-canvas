@@ -59,21 +59,68 @@ function placeLabels(layer: HTMLElement, area: Element) {
     chip,
     size: chip.getBoundingClientRect(),
     tip: chip.parentElement!.getBoundingClientRect(),
-    parked: chip.closest('.phase-idle:not(.has-explicit-cursor)') !== null,
+    idle: chip.closest('.phase-idle:not(.has-explicit-cursor)') !== null,
+    docked: chip.closest('[data-corner]') !== null,
   }));
-  for (const { tip, parked } of labels) if (!parked && visible(tip)) blocked.push(tip);
-  for (const { chip, size, tip, parked } of labels) {
-    const spot = !parked && visible(tip) && labelSpot(bounds, tip, size, blocked);
+  for (const { tip, idle } of labels) if (!idle && visible(tip)) blocked.push(tip);
+  for (const { chip, size, tip, idle, docked } of labels.sort((a, b) => Number(b.docked) - Number(a.docked))) {
+    // A corner badge belongs to the viewport. If a card passes underneath, hide the
+    // badge instead of sending it across the board in search of another empty spot.
+    const spot =
+      !idle &&
+      visible(tip) &&
+      (docked
+        ? new DOMRect(tip.right + 3, tip.y + (tip.height - size.height) / 2, size.width, size.height)
+        : labelSpot(bounds, tip, size, blocked));
+    const clear =
+      spot &&
+      (!docked ||
+        (spot.right <= bounds.right &&
+          spot.bottom <= bounds.bottom &&
+          !blocked.some(
+            (b) => b.left < spot.right && b.right > spot.left && b.top < spot.bottom && b.bottom > spot.top,
+          )));
     // On a completely packed canvas, leave the glyph rather than masking a card.
-    chip.style.visibility = spot ? '' : 'hidden';
+    chip.style.visibility = clear ? '' : 'hidden';
     if (spot) {
-      blocked.push(spot);
+      if (clear) blocked.push(spot);
       chip.style.transform = `translate(${spot.x - tip.x}px, ${spot.y - tip.y}px)`;
     }
   }
 }
 
 const playing = new WeakMap<HTMLElement, { id: string; animation: Animation }>();
+type Stroke = {
+  points: CursorTrail['points'];
+  start: number;
+  duration: number;
+  from: number;
+  shown: number;
+  length: number;
+};
+
+// One distance along the rendered Bézier controls both the visible ink and every cursor on it.
+function strokePlayback(
+  path: SVGPathElement,
+  points: CursorTrail['points'],
+  trail: CursorTrail,
+  prior?: Stroke,
+): Stroke {
+  const samePrefix =
+    prior &&
+    prior.points.length <= points.length &&
+    prior.points.every((p, i) => p.x === points[i]!.x && p.y === points[i]!.y);
+  if (samePrefix && prior.points.length === points.length) return prior;
+  const length = path.getTotalLength();
+  const from = samePrefix ? Math.min(length, prior.shown) : !prior && trail.points.length > 1 ? 0 : length;
+  const start = performance.now();
+  // Continue from the last painted frame when another packet extends an unfinished stroke.
+  const duration = prior
+    ? Math.max(100, Math.min(180, start - prior.start))
+    : Math.min(1200, Math.max(450, trail.points.length * 60));
+  return { points, start, duration, from, shown: from, length };
+}
+
 function followTrail(el: HTMLElement | null, trail?: CursorTrail) {
   if (!el) return;
   const prior = playing.get(el);
@@ -103,6 +150,7 @@ export function AgentPresenceLayer() {
   // node that was just removed stays where it was instead of vanishing.
   const lastPositions = useRef(new Map<string, { x: number; y: number }>());
   const layerRef = useRef<HTMLDivElement>(null);
+  const strokes = useRef(new Map<SVGPathElement, Stroke>());
 
   const scale = viewport.value.scale;
   const nodeMap = nodes.value;
@@ -137,18 +185,18 @@ export function AgentPresenceLayer() {
     : agentPresences.value.map((p) => ({ ...p, action: agentPhaseLabel(p) }));
   const occupied = new Map<string, number>();
   const cursors = writers.flatMap((presence) => {
-    const tip = presence.trail?.annotationId ? ink.get(presence.trail.annotationId)?.points.at(-1) : undefined;
+    // Presence can arrive before the geometry. Wait at the first sample, not the far end of the unseen curve.
+    const tip = presence.trail?.annotationId
+      ? (ink.get(presence.trail.annotationId)?.points.at(-1) ?? presence.trail.points[0])
+      : undefined;
     const resolved = tip ?? presence.trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
     if (resolved) lastPositions.current.set(presence.sessionId, resolved);
-    const position =
-      resolved ??
-      lastPositions.current.get(presence.sessionId) ??
-      (box ? { x: (32 - viewport.value.x) * counterScale, y: (32 - viewport.value.y) * counterScale } : null);
-    if (!position) return [];
-    const anchor = `${position.x}:${position.y}`;
+    const position = resolved ?? lastPositions.current.get(presence.sessionId);
+    if (!position && !box) return [];
+    const anchor = position ? `${position.x}:${position.y}` : 'corner';
     const slot = occupied.get(anchor) ?? 0;
     occupied.set(anchor, slot + 1);
-    return [{ presence, position: { x: position.x, y: position.y + slot * 28 * counterScale } }];
+    return [{ presence, position, slot }];
   });
   for (const id of lastPositions.current.keys())
     if (!writers.some((w) => w.sessionId === id)) lastPositions.current.delete(id);
@@ -156,12 +204,51 @@ export function AgentPresenceLayer() {
   useLayoutEffect(() => {
     const layer = layerRef.current;
     const area = layer?.closest('.canvas-region');
-    if (!layer || !area) return;
+    if (!layer || !area) {
+      strokes.current.clear();
+      return;
+    }
+    const drawings = new Map<SVGPathElement, HTMLElement[]>();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const [i, { presence }] of cursors.entries()) {
+        const trail = presence.trail;
+        if (!trail?.annotationId) continue;
+        const points = ink.get(trail.annotationId)?.points;
+        const path = area.querySelector<SVGPathElement>(`path[data-annotation-id="${CSS.escape(trail.annotationId)}"]`);
+        if (!path || !points) continue;
+        strokes.current.set(path, strokePlayback(path, points, trail, strokes.current.get(path)));
+        const targets = drawings.get(path) ?? [];
+        targets.push(layer.children[i] as HTMLElement);
+        drawings.set(path, targets);
+      }
+    }
+    for (const path of strokes.current.keys()) if (!drawings.has(path)) strokes.current.delete(path);
     let frame = 0;
     const place = () => placeLabels(layer, area);
+    const finish = (path: SVGPathElement, targets: HTMLElement[]) => {
+      path.style.strokeDasharray = path.style.strokeDashoffset = '';
+      for (const el of targets) el.style.removeProperty('--ink-tip');
+    };
     const glide = () => {
+      let drawing = false;
+      for (const [path, targets] of drawings) {
+        const s = strokes.current.get(path)!;
+        s.shown = s.from + (s.length - s.from) * Math.min(1, (performance.now() - s.start) / s.duration);
+        if (s.shown >= s.length) {
+          finish(path, targets);
+          continue;
+        }
+        drawing = true;
+        const tip = path.getPointAtLength(s.shown);
+        path.style.strokeDasharray = `${s.length}`;
+        path.style.strokeDashoffset = `${s.length - s.shown}`;
+        for (const el of targets) el.style.setProperty('--ink-tip', `translate(${tip.x}px, ${tip.y}px)`);
+      }
       place();
-      if (Array.from(layer.children).some((el) => el.getAnimations().some((a) => a.playState === 'running'))) {
+      if (
+        drawing ||
+        Array.from(layer.children).some((el) => el.getAnimations().some((a) => a.playState === 'running'))
+      ) {
         frame = requestAnimationFrame(glide);
       }
     };
@@ -172,6 +259,7 @@ export function AgentPresenceLayer() {
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      for (const [path, targets] of drawings) finish(path, targets);
     };
   });
 
@@ -179,19 +267,28 @@ export function AgentPresenceLayer() {
 
   return (
     <div ref={layerRef} class="agent-presence-layer" aria-hidden="true">
-      {cursors.map(({ presence, position }) => (
+      {cursors.map(({ presence, position, slot }) => (
         <div
           key={presence.sessionId}
-          ref={(el) => followTrail(el, presence.trail)}
+          ref={(el) => followTrail(el, presence.trail?.annotationId ? undefined : presence.trail)}
           class={`agent-cursor phase-${presence.phase}${presence.cursor ? ' has-explicit-cursor' : ''}${presence.attached ? '' : ' is-external'}${presence.parentAgentId ? ' is-worker' : ''}`}
           data-session-id={presence.sessionId}
+          data-corner={position ? undefined : ''}
           style={{
-            transform: `translate(${position.x}px, ${position.y}px)`,
-            transition: presence.trail?.annotationId ? 'none' : undefined,
+            // Only changes of board position glide. Project the fixed corner immediately with the camera.
+            transform: position
+              ? presence.trail?.annotationId
+                ? `var(--ink-tip, translate(${position.x}px, ${position.y}px))`
+                : `translate(${position.x}px, ${position.y}px)`
+              : `translate(${(32 - viewport.value.x) * counterScale}px, ${(32 - viewport.value.y) * counterScale}px)`,
+            transition: !position || presence.trail?.annotationId ? 'none' : undefined,
             '--identity-color': writerColor(presence.sessionId),
           }}
         >
-          <div class="agent-cursor-inner" style={{ transform: `scale(${counterScale})` }}>
+          <div
+            class="agent-cursor-inner"
+            style={{ transform: `scale(${counterScale})${slot ? ` translateY(${slot * 28}px)` : ''}` }}
+          >
             <svg class="agent-cursor-glyph" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
               <path
                 d="M1.5 1.5L14.5 9.2 8.3 10.6 5.2 16.5z"

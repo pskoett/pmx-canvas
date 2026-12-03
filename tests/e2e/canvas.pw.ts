@@ -14,7 +14,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import { RELATION_PRESETS } from '../../src/shared/relations.js';
-import { assertCursorLabelsClear, checkCursorLabels, cursorCards } from './cursor-labels';
+import { assertCursorLabelsClear, checkCursorLabels, checkCursorZoom, cursorCards } from './cursor-labels';
 
 const playwrightPort = Number(process.env.PMX_PLAYWRIGHT_PORT ?? '4517');
 
@@ -5494,8 +5494,12 @@ test('can start pen and text annotations over nodes', async ({ page, request }) 
   await page.mouse.move(220, 190);
   await page.mouse.down();
   await page.mouse.move(300, 230, { steps: 6 });
+  await page.mouse.move(346, 182, { steps: 5 });
+  const preview = await page.locator('.pen-preview path').getAttribute('d');
+  expect(preview).toContain(' C ');
   await page.mouse.up();
-  await expect(page.locator('.annotation-layer path')).toHaveCount(1);
+  await expect(page.locator('.annotation-layer path')).toHaveAttribute('d', preview!);
+  await expect(page.locator('.pen-preview path')).not.toHaveAttribute('d', /.+/);
 
   await pickAnnotateTool(page, 'Text note');
   await page.mouse.click(240, 260);
@@ -7158,12 +7162,17 @@ test('five standalone stdio MCP cursor labels clear cards and viewport edges', a
             agentId: ids[i],
             attached: true,
             label: cursorCards[i]!.title,
-            focusNodeId: nodes[i],
+            focusNodeId: nodes[i === 1 ? 0 : i],
           },
         });
         expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
       }),
     );
+    expect(await checkCursorZoom(page, nodes[0]!, ids.slice(0, 2))).toBeLessThan(1);
+    await clients[1]!.callTool({
+      name: 'canvas_ax_state',
+      arguments: { action: 'set-presence', agentId: ids[1], focusNodeId: nodes[1] },
+    });
     await checkCursorLabels(page, ids, async (width) => {
       await page.screenshot({ path: test.info().outputPath(`five-local-${width}.png`) });
     });

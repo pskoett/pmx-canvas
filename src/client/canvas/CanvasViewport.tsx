@@ -1,7 +1,7 @@
 import { effect } from '@preact/signals';
 import { isReadOnlyBoard } from '../state/workbench-transport';
 import { Component } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { askText } from './TextPrompt';
 import { boardIncarnation } from '../state/boards-store';
 import { ContextNode } from '../nodes/ContextNode';
@@ -175,17 +175,6 @@ interface LassoRect {
   currentY: number;
 }
 
-interface AnnotationDraft {
-  id: string;
-  type: 'freehand' | 'text';
-  points: Array<{ x: number; y: number }>;
-  bounds: { x: number; y: number; width: number; height: number };
-  color: string;
-  width: number;
-  text?: string;
-  createdAt: string;
-}
-
 interface TextAnnotationDraft {
   x: number;
   y: number;
@@ -292,7 +281,15 @@ export function CanvasViewport({
   const isAnnotating = useRef(false);
   const annotationPoints = useRef<Array<{ x: number; y: number }>>([]);
   const [lasso, setLasso] = useState<LassoRect | null>(null);
-  const [draftAnnotation, setDraftAnnotation] = useState<AnnotationDraft | null>(null);
+  const penPath = useRef<SVGPathElement>(null);
+  const penPrefix = useRef('');
+  const submittedPen = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (submittedPen.current && annotations.peek().has(submittedPen.current)) {
+      penPath.current?.removeAttribute('d');
+      submittedPen.current = null;
+    }
+  });
   const [textDraft, setTextDraftState] = useState<TextAnnotationDraft | null>(null);
   const textDraftRef = useRef<TextAnnotationDraft | null>(null);
   const [dropActive, setDropActive] = useState(false);
@@ -430,15 +427,9 @@ export function CanvasViewport({
           y: (e.clientY - rect.top - vp.y) / vp.scale,
         };
         annotationPoints.current = [point];
-        setDraftAnnotation({
-          id: 'draft-annotation',
-          type: 'freehand',
-          points: [point],
-          bounds: { x: 0, y: 0, width: 0, height: 0 },
-          color: ANNOTATION_COLOR,
-          width: ANNOTATION_WIDTH,
-          createdAt: '',
-        });
+        submittedPen.current = null;
+        penPrefix.current = annotationPath([point]);
+        penPath.current?.setAttribute('d', `${penPrefix.current} l 0 0`);
         container.setPointerCapture(e.pointerId);
         return;
       }
@@ -508,14 +499,23 @@ export function CanvasViewport({
         if (!container) return;
         const rect = container.getBoundingClientRect();
         const vp = viewport.value;
-        const point = {
-          x: (e.clientX - rect.left - vp.x) / vp.scale,
-          y: (e.clientY - rect.top - vp.y) / vp.scale,
-        };
-        const previous = annotationPoints.current.at(-1);
-        if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 2) return;
-        annotationPoints.current = [...annotationPoints.current, point];
-        setDraftAnnotation((draft) => (draft ? { ...draft, points: annotationPoints.current } : null));
+        const points = annotationPoints.current;
+        const before = points.length;
+        const samples = e.getCoalescedEvents?.();
+        for (const sample of samples?.length ? samples : [e]) {
+          const point = {
+            x: (sample.clientX - rect.left - vp.x) / vp.scale,
+            y: (sample.clientY - rect.top - vp.y) / vp.scale,
+          };
+          const previous = points.at(-1)!;
+          if (Math.hypot(point.x - previous.x, point.y - previous.y) * vp.scale >= 1) points.push(point);
+        }
+        if (points.length !== before) {
+          // Only the last curve can change tangent when the next pen sample arrives.
+          const last = points.length - 1;
+          penPrefix.current += annotationPath(points, Math.max(1, before - 1), last);
+          penPath.current?.setAttribute('d', penPrefix.current + annotationPath(points, last));
+        }
         return;
       }
 
@@ -538,10 +538,15 @@ export function CanvasViewport({
       isAnnotating.current = false;
       const points = annotationPoints.current;
       annotationPoints.current = [];
-      setDraftAnnotation(null);
       if (points.length >= 2) {
-        void createAnnotationFromClient({ points, color: ANNOTATION_COLOR, width: ANNOTATION_WIDTH });
-      }
+        const id = crypto.randomUUID();
+        submittedPen.current = id;
+        void createAnnotationFromClient({ id, points, color: ANNOTATION_COLOR, width: ANNOTATION_WIDTH }).then(
+          ({ ok }) => {
+            if (!ok && submittedPen.current === id) penPath.current?.removeAttribute('d');
+          },
+        );
+      } else penPath.current?.removeAttribute('d');
       const container = containerRef.current;
       if (container?.hasPointerCapture(e.pointerId)) {
         container.releasePointerCapture(e.pointerId);
@@ -599,7 +604,7 @@ export function CanvasViewport({
     if (!isAnnotating.current && !isLassoing.current) return;
     isAnnotating.current = false;
     annotationPoints.current = [];
-    setDraftAnnotation(null);
+    penPath.current?.removeAttribute('d');
     isLassoing.current = false;
     lassoRef.current = null;
     setLasso(null);
@@ -607,12 +612,12 @@ export function CanvasViewport({
 
   useEffect(() => {
     if (annotationMode) return;
-    if (!isAnnotating.current && !draftAnnotation && !textDraft) return;
+    if (!isAnnotating.current && !textDraft) return;
     isAnnotating.current = false;
     annotationPoints.current = [];
-    setDraftAnnotation(null);
+    penPath.current?.removeAttribute('d');
     setTextDraft(null);
-  }, [annotationMode, draftAnnotation, setTextDraft, textDraft]);
+  }, [annotationMode, setTextDraft, textDraft]);
 
   const commitTextDraft = useCallback(() => {
     const draft = textDraftRef.current;
@@ -962,7 +967,19 @@ export function CanvasViewport({
           </div>
         )}
         <AnnotationLayer annotations={Array.from(annotations.value.values())} />
-        {draftAnnotation && draftAnnotation.points.length >= 2 && <AnnotationLayer annotations={[draftAnnotation]} />}
+        {annotationTool === 'pen' && (
+          <svg class="pen-preview" aria-hidden="true">
+            <path
+              ref={penPath}
+              fill="none"
+              stroke="var(--c-annotation)"
+              stroke-width={ANNOTATION_WIDTH}
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              opacity="0.9"
+            />
+          </svg>
+        )}
         {worldNodes.map((node) => (
           <WorldNode
             key={node.id}
