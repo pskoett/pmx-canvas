@@ -279,7 +279,8 @@
   .top-bar-right > .context-chip-wrap {
     order: 1;
   }
-  .top-bar-right > .agent-chips {
+  .top-bar-right > .agent-chips,
+  .top-bar-right > .agent-chip-more {
     order: 2;
   }
   .top-bar-right > .top-bar-more {
@@ -455,7 +456,7 @@
   color: var(--c-agent);
 }
 @media (max-width: 760px) {
-  .agent-chips.has-overflow {
+  .agent-chips:empty {
     display: none;
   }
   .top-bar .agent-chip-more {

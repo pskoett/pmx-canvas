@@ -241,7 +241,7 @@ function AgentChip() {
           aria-expanded={showAll}
           onClick={(e) => toggle(null, e.currentTarget)}
         >
-          <span>+{overflow.length} · </span>
+          {visible.length > 0 && `+${overflow.length} · `}
           {ranked.length} agents
         </button>
       )}

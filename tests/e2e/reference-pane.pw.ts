@@ -328,12 +328,15 @@ test('a top bar compacted by agent writers keeps the 4 px artboard gap', async (
   for (const agentId of writers) await presence(agentId, true);
   try {
     await page.goto('/workbench');
+    await expect(page.locator('.agent-chip-initial:visible')).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Show all 4 agents on this board' })).toHaveText('+1 · 4 agents');
     await expect(page.locator('.top-bar')).toHaveClass(/is-compact/);
     const dot = (await page.locator('.connection-dot').boundingBox())!;
     const board = (await page.locator('.board-switcher-button').boundingBox())!;
     // Compact bars tighten gaps to 4 px (ContextChip600.dc.html); the dot and board name never touch.
     expect(board.x - dot.x - dot.width).toBeGreaterThanOrEqual(4);
     expect(board.x - dot.x - dot.width).toBeLessThan(10);
+    await page.locator('.top-bar').screenshot({ path: test.info().outputPath('compact-agents.png') });
   } finally {
     for (const agentId of writers) await presence(agentId, false);
   }
