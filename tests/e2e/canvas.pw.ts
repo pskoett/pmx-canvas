@@ -2645,9 +2645,9 @@ test('#64: status nodes expose the standard remove (×) control', async ({ page,
   await expect(node).toHaveCount(1);
 
   await node.hover();
-  const closeBtn = node.locator('.node-titlebar').getByLabel('Close', { exact: true });
-  await expect(closeBtn).toBeVisible();
-  await closeBtn.click();
+  const remove = node.locator('.node-titlebar').getByRole('button', { name: 'Remove card', exact: true });
+  await expect(remove).toBeVisible();
+  await remove.click();
   await expect(node).toHaveCount(0);
 });
 
@@ -5095,10 +5095,10 @@ test('header controls stay under the pointer when hover actions appear', async (
     const card = page.locator(`[data-node-id="${id}"]`);
     const pin = card.getByRole('button', { name: 'Add to context', exact: true });
     const more = card.getByRole('button', { name: 'More actions', exact: true });
-    const close = card.getByLabel('Close', { exact: true });
+    const remove = card.getByRole('button', { name: 'Remove card', exact: true });
     await expect(pin).toBeVisible();
     await expect(more).toBeHidden();
-    await expect(close).toBeHidden();
+    await expect(remove).toBeHidden();
     const resting = (await pin.boundingBox())!;
     await page.screenshot({ path: info.outputPath(`${type}-resting.png`) });
     // Measure focus separately from pin/unpin changes to the card's state.
@@ -5111,7 +5111,7 @@ test('header controls stay under the pointer when hover actions appear', async (
     const target = { x: resting.x + resting.width / 2, y: resting.y + resting.height / 2 };
     await page.mouse.move(target.x, target.y);
     await expect(more).toBeVisible();
-    await expect(close).toBeVisible();
+    await expect(remove).toBeVisible();
     expect((await pin.boundingBox())!.x).toBeCloseTo(resting.x, 1);
     await page.mouse.down();
     await page.mouse.up();
