@@ -47,6 +47,10 @@ export declare function storeAttachment(db: Database, input: {
     name: string;
     mime: string;
     bytes: Uint8Array;
+    boardLimit?: {
+        bytes: number;
+        files: number;
+    };
 }): Attachment;
 export declare function getAttachment(db: Database, id: string): Attachment | null;
 export declare function readAttachmentBytes(db: Database, id: string): Uint8Array | null;

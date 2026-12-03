@@ -15,6 +15,14 @@ export interface WebpageSnapshot {
     frameBlocked: boolean;
     frameBlockedReason: string | null;
 }
+declare class WebpageFetchError extends Error {
+    readonly statusCode: number | null;
+    readonly contentType: string | null;
+    constructor(message: string, options?: {
+        statusCode?: number;
+        contentType?: string | null;
+    });
+}
 export declare function normalizeWebpageUrl(rawUrl: string): string;
 export declare function summarizeWebpageContent(data: Record<string, unknown>, maxLength?: number): string;
 export type AddressScope = 'public' | 'private' | 'link-local';
@@ -34,10 +42,13 @@ type ResolveHost = (hostname: string) => Promise<Array<{
  * server on purpose still loads, and may redirect within the local network.
  */
 export declare function checkWebpageHop(originScope: AddressScope, hopScope: AddressScope, hopUrl: string): void;
+export declare class UnsafeWebpageUrl extends WebpageFetchError {
+}
 export declare function fetchWebpageSnapshot(inputUrl: string, options?: {
     resolveHost?: ResolveHost;
     timeoutMs?: number;
     signal?: AbortSignal;
+    publicOnly?: boolean;
 }): Promise<WebpageSnapshot>;
 export declare function getWebpageFetchErrorDetails(error: unknown): {
     message: string;

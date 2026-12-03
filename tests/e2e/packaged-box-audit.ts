@@ -487,6 +487,13 @@ try {
   }
   await owner.setViewportSize({ width: 1440, height: 900 });
   console.log('Owner and viewer signed out at 1440 and 390px: both cookies cleared, personal MCP still connected');
+  const uploadArgs = {
+    boardId: board,
+    name: 'observations.txt',
+    base64: Buffer.from('One observation\r\n').toString('base64'),
+    requestId: crypto.randomUUID(),
+  };
+  expect((await viewer('canvas_upload_file', uploadArgs)).error).toContain('not found');
   expect(
     (await viewer('canvas_comment', { boardId: board, body: 'Denied', requestId: crypto.randomUUID() })).status,
   ).toBe(403);
@@ -495,7 +502,7 @@ try {
       await viewer('canvas_edit_board', {
         expectedBoardId: board,
         operation: 'node.add',
-        args: { type: 'markdown', content: 'Denied' },
+        args: { type: 'webpage', url: 'https://example.com/' },
         requestId: crypto.randomUUID(),
       })
     ).error,
@@ -678,6 +685,30 @@ try {
   for (const level of ['comment', 'edit']) {
     await role.selectOption(level);
     await expect(guest.locator('html')).toHaveAttribute('data-board-role', level);
+    const upload = await viewer('canvas_upload_file', uploadArgs);
+    if (level === 'edit') {
+      expect(upload.data?.import.status, upload.error).toBe('attached');
+      const added = await viewer('canvas_edit_board', {
+        boardId: board,
+        operation: 'node.add',
+        args: { type: 'webpage', url: 'https://example.com/', x: 3800, y: 2800 },
+        expectedBoardRevision: (await viewer('canvas_get_layout', { boardId: board })).data.revision,
+        requestId: crypto.randomUUID(),
+      });
+      expect(added.data?.nodeId, added.error).toBeTruthy();
+    } else {
+      expect(upload.error).toContain('not found');
+      expect(
+        (
+          await viewer('canvas_edit_board', {
+            boardId: board,
+            operation: 'node.add',
+            args: { type: 'webpage', url: 'https://example.com' },
+            requestId: crypto.randomUUID(),
+          })
+        ).error,
+      ).toContain('not found');
+    }
     await guest.locator('.task-chip').tap();
     await expect(button(guest, 'Copy board link')).toBeVisible();
     await button(guest, 'New task').tap();
@@ -859,6 +890,136 @@ try {
   ]);
   await capture(owner, 'direct-receipt');
   await button(owner, 'Close sessions').click();
+  const authoringBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Agent authoring' })).json()).board.id;
+  await owner.goto(`${origin}/?board=${authoringBoard}`);
+  const taskId = (await independent('canvas_get_layout', { boardId: authoringBoard, threadKey: crypto.randomUUID() }))
+    .data.sessionId;
+  const agent = (name: string, args: object = {}) => independent(name, { sessionId: taskId, ...args });
+  const edit = async (operation: string, args: object) =>
+    agent('canvas_edit_board', {
+      operation,
+      args,
+      expectedBoardRevision: (await agent('canvas_get_layout')).data.revision,
+      requestId: crypto.randomUUID(),
+    });
+  const page = await edit('node.add', {
+    type: 'webpage',
+    title: 'Public reference',
+    url: 'https://example.com/',
+    position: { x: 80, y: 100 },
+    size: { width: 530, height: 430 },
+  });
+  expect(page.data?.nodeId, page.error).toBeTruthy();
+  await expect(
+    owner.locator(`[data-node-id="${page.data.nodeId}"] a[href="https://example.com/"]`).first(),
+  ).toBeAttached();
+  expect((await edit('node.add', { type: 'webpage', url: 'file:///document.txt' })).error).toContain('http(s)');
+  expect((await edit('node.add', { type: 'webpage', url: 'http://localhost/' })).error).toContain('public HTTP(S)');
+  expect((await edit('node.add', { type: 'checklist', position: { x: 45, y: 99 } })).error).toContain('markdown');
+  const list = (
+    await edit('node.add', {
+      type: 'markdown',
+      title: 'Review checklist',
+      content: '- [ ] Review',
+      position: { x: 1684, y: 1850 },
+      size: { width: 580, height: 350 },
+    })
+  ).data.nodeId;
+  expect((await agent('canvas_get_layout', { id: list })).data).toMatchObject({
+    position: { x: 1684, y: 1850 },
+    size: { width: 580, height: 350 },
+  });
+  for (const fields of [{ position: { x: 56, y: 99 } }, { x: 56, y: 99 }])
+    expect((await edit('node.update', { id: list, ...fields })).error).toContain('canvas.apply-updates');
+  expect(
+    (
+      await edit('canvas.apply-updates', {
+        updates: [
+          { id: list, position: { x: 90, y: 2800 } },
+          { id: page.data.nodeId, position: { x: 3000, y: 560 } },
+        ],
+      })
+    ).data.applied,
+  ).toBe(2);
+  const authoringTouches = async () =>
+    (await (await owner.request.get(`${origin}/agent/sessions?board=${authoringBoard}`)).json()).sessions.find(
+      (r: { sessionId: string }) => r.sessionId === taskId,
+    ).visibleTouches;
+  // The move must refresh both named touches ahead of the board read that obtained its revision.
+  expect((await authoringTouches()).slice(0, 2)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'edit', title: 'Review checklist' }),
+      expect.objectContaining({ kind: 'edit', title: 'Public reference' }),
+    ]),
+  );
+  expect((await agent('canvas_get_layout', { id: list })).data.position).toEqual({ x: 90, y: 2800 });
+  const points = [
+    { x: 12, y: 34 },
+    { x: 56, y: 78 },
+  ];
+  expect((await edit('annotation.add', { points, title: 'Test arrow' })).error).toContain('Use label');
+  const drawing = await edit('annotation.add', { points, label: 'Test arrow' });
+  expect(drawing.data?.id, drawing.error).toBeTruthy();
+  expect(
+    (await edit('edge.add', { type: 'references', from: list, to: page.data.nodeId, label: 'Review source' })).data.id,
+  ).toBeTruthy();
+  expect((await edit('node.remove', { id: list })).data.ok).toBe(true);
+  const payload = { ...uploadArgs, boardId: authoringBoard, name: 'field-report.txt', requestId: crypto.randomUUID() };
+  const file = (await agent('canvas_upload_file', payload)).data;
+  expect(file.import.status).toBe('attached');
+  expect((await agent('canvas_upload_file', payload)).data.nodeId).toBe(file.nodeId);
+  for (const [fields, reason] of [
+    [{ base64: '%%%%' }, 'base64'],
+    [{ name: 'x.pdf' }, 'matching contents'],
+    [{ base64: Buffer.alloc(256 * 1024 + 1).toString('base64') }, '256 KiB'],
+  ] as const)
+    expect(
+      (await agent('canvas_upload_file', { ...payload, ...fields, requestId: crypto.randomUUID() })).error,
+    ).toContain(reason);
+  expect((await agent('canvas_read_attachment', { id: file.nodeId })).error).toContain('request import');
+  const fileCard = owner.locator(`.canvas-node[data-node-id="${file.nodeId}"]`);
+  await expect(fileCard).toContainText('field-report.txt');
+  await fileCard.getByRole('button', { name: 'Ask agent to import' }).click();
+  await expect(fileCard).toContainText('Waiting for agent');
+  expect((await agent('canvas_list_imports')).data).toContainEqual(expect.objectContaining({ id: file.import.id }));
+  expect((await agent('canvas_read_attachment', { id: file.nodeId })).data.base64).toBe(payload.base64);
+  expect(
+    (
+      await agent('canvas_submit_import', {
+        id: file.import.id,
+        sections: [{ title: 'Extracted report', markdown: 'One observation' }],
+        agentDescription: 'UTF-8',
+        requestId: crypto.randomUUID(),
+      })
+    ).data.import.status,
+  ).toBe('drafted');
+  await fileCard.getByRole('button', { name: /Review Markdown/ }).click();
+  await owner
+    .getByRole('dialog', { name: 'Review imported Markdown' })
+    .getByRole('button', { name: 'Add to board' })
+    .click();
+  await expect(owner.locator('.canvas-node').filter({ hasText: 'Extracted report' }).first()).toBeAttached();
+  const touches = await authoringTouches();
+  for (const [kind, title] of [
+    ['edit', 'Public reference'],
+    ['edit', 'Review checklist'],
+    ['delete', 'Review checklist'],
+    ['edit', 'Drawing: Test arrow'],
+    ['edit', 'Relation: Review source'],
+    ['read', 'Requested import: field-report.txt'],
+    ['edit', 'Import draft: field-report.txt'],
+  ])
+    expect(touches).toContainEqual(expect.objectContaining({ kind, title }));
+  expect((await agent('canvas_session', { action: 'end' })).data.ok).toBe(true);
+  await owner.locator('.task-chip').click();
+  await owner.getByText(/^Past sessions \(/).click();
+  await owner.locator('article summary').click();
+  await expect(owner.locator('article details')).toContainText('Deleted · Review checklist');
+  await capture(owner, 'oauth-authoring-receipt');
+  await owner.goto(url);
+  console.log(
+    'OAuth native webpage, five edit shapes, named receipts and original file to human-requested draft passed',
+  );
   await access(owner);
   await button(owner, 'Connections').click();
   const mine = owner.locator('.share-row').filter({ hasText: 'Owner' }).filter({ hasText: 'active' });

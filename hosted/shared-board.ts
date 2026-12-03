@@ -43,7 +43,19 @@ const displayFields = {
   graph: ['spec'],
   'json-render': ['spec'],
   'mcp-app': ['content'],
-  webpage: ['description', 'excerpt', 'url'],
+  webpage: [
+    'description',
+    'excerpt',
+    'url',
+    'content',
+    'status',
+    'pageTitle',
+    'frameBlocked',
+    'frameBlockedReason',
+    'fetchedAt',
+    'statusCode',
+    'error',
+  ],
   image: ['alt', 'caption'],
   prompt: ['text'],
   response: ['content'],
@@ -110,6 +122,10 @@ export function sharedBoard(
       // Preserve authored content, not cached foreign titles, rendered markup, provenance or transport config.
       const attachment = typeof data.attachmentId === 'string' ? canvasState.getAttachment(data.attachmentId) : null;
       const display: Record<string, unknown> = {};
+      if (node.type === 'file' && attachment?.boardId === id) {
+        display.size = attachment.size;
+        display.mime = attachment.mime;
+      }
       if (!portal)
         for (const k of displayFields[node.type])
           if (data[k] !== undefined) {

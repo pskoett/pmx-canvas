@@ -36,6 +36,10 @@ export declare class BoardCatalog {
         name: string;
         mime: string;
         bytes: Uint8Array;
+        boardLimit?: {
+            bytes: number;
+            files: number;
+        };
     }): Attachment | null;
     getAttachment(id: string): Attachment | null;
     readAttachmentBytes(id: string): Uint8Array | null;

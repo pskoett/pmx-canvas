@@ -57,8 +57,6 @@ import { workbenchToken } from './workbench-auth.js';
 import type { BackupFile, BackupStatus } from './backup.js';
 import type { ExportManifest } from './board-export.js';
 import { onFileNodeChanged } from './file-watcher.js';
-import { findOpenCanvasPosition } from './placement.js';
-import { overlapsAny } from '../shared/placement.js';
 import { buildSpatialContext } from './spatial-analysis.js';
 import { searchCanvasNodes } from './operations/ops/query.js';
 import { mutationHistory, diffLayouts, formatDiff } from './mutation-history.js';
@@ -66,6 +64,7 @@ import { buildCodeGraphSummary, formatCodeGraph } from './code-graph.js';
 import {
   addCanvasNode,
   addCanvasEdge,
+  attachBoardFile,
   applyCanvasNodeUpdates,
   arrangeCanvasNodes,
   clearCanvas,
@@ -837,31 +836,16 @@ export class PmxCanvas extends EventEmitter {
   } {
     if (canvasState.activeBoardId !== input.boardId) throw new Error('The captured target board is not active.');
     assertInsideFence('node.add', createTarget(input));
-    const obstacles = canvasState.getLayout().nodes;
-    const requested = { x: input.x ?? 40, y: input.y ?? 80 };
-    const position = overlapsAny(requested, 440, 360, obstacles, 48)
-      ? findOpenCanvasPosition(obstacles, 440, 360, 48)
-      : requested;
-    assertInsideFence('node.add', createTarget(position));
-    const attachment = canvasState.storeAttachment({ ...input, mime: input.mime ?? 'application/octet-stream' });
-    if (!attachment) throw new Error('Board not found.');
-    const { id: nodeId, node } = addCanvasNode({
-      type: 'file',
-      title: input.name,
-      data: { attachmentId: attachment.id, mime: attachment.mime, size: attachment.size },
-      ...position,
-      defaultWidth: 440,
-      defaultHeight: 360,
-      fileMode: 'auto',
-    });
-    const job = canvasState.createDocumentImport(attachment.id, { x: node.position.x, y: node.position.y + 400 });
-    if (!job) throw new Error('Could not create import.');
-    emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
-    return {
+    const {
       attachment,
-      import: job,
       nodeId,
-    };
+      import: job,
+    } = attachBoardFile(
+      { ...input, mime: input.mime ?? 'application/octet-stream', x: input.x ?? 40, y: input.y ?? 80 },
+      undefined,
+      (p) => assertInsideFence('node.add', createTarget(p)),
+    );
+    return { attachment, nodeId, import: job };
   }
 
   async requestImport(id: string, consent: true, trustedHumanToken: string): Promise<DocumentImport> {

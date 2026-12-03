@@ -84,6 +84,8 @@ const NODE_TYPE_SET = new Set<string>(NODE_TYPES);
 /** Per-type default node frame size (formerly copy-pasted ladders). */
 export function defaultNodeSize(type: string): { width: number; height: number } {
   switch (type) {
+    case 'webpage':
+      return WEBPAGE_NODE_DEFAULT_SIZE;
     case 'html':
       return { width: 720, height: 640 };
     case 'file':

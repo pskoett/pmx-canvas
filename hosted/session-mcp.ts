@@ -69,27 +69,25 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     client.level,
     null,
     async (scope, need, run, activity) => {
-      const admitted = admit(scope, need, ({ s, view }) =>
-        canvasState.withBoardWriter(
+      const removing = activity?.operation?.endsWith('.remove');
+      let targets: ReturnType<BoardSessions['receiptTargets']> = [];
+      const admitted = admit(scope, need, ({ s, view }) => {
+        if (removing && activity) targets = store.receiptTargets(s, activity);
+        return canvasState.withBoardWriter(
           s.subject,
           connection,
           () => canvasState.withBoard(s.board, () => run(view, s.board)),
           view.mayEdit,
           view.editFloor,
-        ),
-      );
+        );
+      });
       if (!admitted) throw new OperationError('Board unavailable.', 403);
       const result = await admitted.result;
       if (activity) {
-        const created =
-          activity.kind === 'edit' && result && typeof result === 'object' && 'nodeId' in result
-            ? result.nodeId
-            : undefined;
-        store.activity(
-          store.access(admitted.id, connection).s,
-          activity.kind,
-          activity.node ?? (typeof created === 'string' ? created : undefined),
-        );
+        const { s } = store.access(admitted.id, connection);
+        if (!removing) targets = store.receiptTargets(s, activity, result);
+        if (!targets.length && !removing) store.activity(s, activity.kind, activity.operation, activity.operation);
+        for (const target of targets) store.activity(s, activity.kind, target.key, target.title);
       }
       return result;
     },
@@ -141,7 +139,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         const board = view.snapshot().board;
         const result = id ? board.nodes.find((n) => n.id === id) : board;
         if (!result) throw new Error('Card unavailable.');
-        store.activity(s, 'read', id);
+        const title = id ? store.receiptTargets(s, { kind: 'read', node: id })[0]?.title : undefined;
+        store.activity(s, 'read', id, title);
         return { ...result, sessionId: s.id };
       }),
   );

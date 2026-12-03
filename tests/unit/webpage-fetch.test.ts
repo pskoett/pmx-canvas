@@ -83,6 +83,21 @@ describe('checkWebpageHop', () => {
 });
 
 describe('fetchWebpageSnapshot redirects', () => {
+  test('hosted snapshots require every resolved address to be public; standalone can read the local fixture', async () => {
+    await expect(
+      fetchWebpageSnapshot('http://mixed.example/', {
+        publicOnly: true,
+        resolveHost: async () => [
+          { family: 4, address: '93.184.216.34' },
+          { family: 4, address: '127.0.0.1' },
+        ],
+      }),
+    ).rejects.toThrow('public HTTP(S)');
+    await expect(fetchWebpageSnapshot('https://user:password@example.com/', { publicOnly: true })).rejects.toThrow(
+      'without credentials',
+    );
+    expect((await fetchWebpageSnapshot(base)).pageTitle).toBe('Local page');
+  });
   test('uses another validated address when the first connection is refused', async () => {
     const snapshot = await fetchWebpageSnapshot(`http://pinned.test:${server.port}/host`, {
       resolveHost: async () => [

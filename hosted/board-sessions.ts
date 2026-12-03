@@ -8,6 +8,7 @@ import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
 import { sharedBoard } from './shared-board.js';
+import type { BoardActivity } from './mcp.js';
 
 const roles = ['read', 'comment', 'edit'] as const;
 type Role = (typeof roles)[number];
@@ -51,6 +52,8 @@ export function boardSessions(
     CREATE TABLE IF NOT EXISTS session_inbox(id TEXT PRIMARY KEY,session TEXT NOT NULL,request TEXT NOT NULL,message TEXT NOT NULL,lease INTEGER,acked INTEGER,UNIQUE(session,request)) STRICT;
     CREATE TABLE IF NOT EXISTS session_touches(session TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(session,node,kind)) STRICT;
     CREATE INDEX IF NOT EXISTS sessions_board ON board_sessions(board,created);`);
+  if (!db.query("SELECT 1 FROM pragma_table_info('session_touches') WHERE name='title'").get())
+    db.exec('ALTER TABLE session_touches ADD COLUMN title TEXT');
   const since = Date.now();
   const changes = new Map<string, { version: string; wake: AbortController }>();
   function changed(board: string) {
@@ -95,9 +98,11 @@ export function boardSessions(
   function contact(id: string) {
     db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), id);
   }
-  function activity(s: Session, kind: 'read' | 'edit' | 'comment' | 'delete', node = '') {
+  function activity(s: Session, kind: 'read' | 'edit' | 'comment' | 'delete', node = '', title?: string) {
     const stamp = Date.now();
-    db.query('INSERT OR REPLACE INTO session_touches VALUES(?,?,?,?)').run(s.id, node, kind, stamp);
+    db.query(
+      'INSERT INTO session_touches(session,node,kind,stamp,title) VALUES(?,?,?,?,?) ON CONFLICT(session,node,kind) DO UPDATE SET stamp=excluded.stamp,title=coalesce(excluded.title,title)',
+    ).run(s.id, node, kind, stamp, title ?? null);
     changed(s.board);
   }
   function handoff(s: Session) {
@@ -112,8 +117,8 @@ export function boardSessions(
     const mine = s.subject === subject,
       live = s.state === 'connected',
       touches = db
-        .query<{ node: string; kind: string; stamp: number }, [string]>(
-          'SELECT node,kind,stamp FROM session_touches WHERE session=? ORDER BY stamp DESC',
+        .query<{ node: string; kind: string; stamp: number; title: string | null }, [string]>(
+          'SELECT node,kind,stamp,title FROM session_touches WHERE session=? ORDER BY stamp DESC,rowid DESC',
         )
         .all(s.id);
     const last = touches[0],
@@ -136,10 +141,10 @@ export function boardSessions(
       activity: active ? last.kind : null,
       focusNodeId: active && titles.has(last.node) ? last.node : null,
       focusTitle: active ? (titles.get(last.node) ?? null) : null,
-      visibleTouches: touches.map(({ node, kind }, index) => ({
+      visibleTouches: touches.map(({ node, kind, title }, index) => ({
         node: titles.has(node) ? node : `touch-${index}`,
         kind,
-        title: node ? (titles.get(node) ?? 'Removed card') : 'Board',
+        title: node ? (titles.get(node) ?? title ?? 'Removed card') : 'Board',
       })),
       canSteer: mine && live,
       canEnd: mine && (live || s.state === 'waiting'),
@@ -158,6 +163,49 @@ export function boardSessions(
     };
   }
   return {
+    receiptTargets(s: Session, action: BoardActivity, result?: unknown): { key: string; title?: string }[] {
+      // Persist only what any reader of this board can see, never a linked board's private title.
+      const board = sharedBoard(s.subject, owner, grants, s.board, true).snapshot().board;
+      const record = z.record(z.string(), z.unknown()).safeParse(result).data ?? {};
+      const { operation: op, args = {} } = action;
+      const id = action.node ?? record.nodeId ?? record.groupId ?? record.id ?? args.id ?? args.edge_id;
+      if (op === 'canvas.apply-updates' && Array.isArray(args.updates)) {
+        const ids = new Set(args.updates.map((u) => u.id));
+        return board.nodes.filter((n) => ids.has(n.id)).map((n) => ({ key: n.id, title: n.title }));
+      }
+      if (op?.startsWith('annotation.')) {
+        const a = board.annotations.find((a) => a.id === id);
+        return a ? [{ key: `annotation:${a.id}`, title: `Drawing: ${a.label ?? a.id}` }] : [];
+      }
+      if (op?.startsWith('edge.')) {
+        const e = board.edges.find((e) => e.id === id);
+        return e && !e.locked
+          ? [
+              {
+                key: `edge:${e.id}`,
+                title: `Relation: ${e.label || `${board.nodes.find((n) => n.id === e.from)?.title ?? e.from} → ${board.nodes.find((n) => n.id === e.to)?.title ?? e.to}`}`,
+              },
+            ]
+          : [];
+      }
+      if (op?.startsWith('import.')) {
+        const jobs = op === 'import.list' ? (Array.isArray(result) ? result : []) : [record.import];
+        const touches = jobs.flatMap((job) => {
+          const n = board.nodes.find((n) => n.attachmentId && n.attachmentId === job?.attachmentId);
+          return n
+            ? [
+                {
+                  key: `${op}:${job.id}`,
+                  title: `${op === 'import.submit' ? 'Import draft' : op === 'import.unavailable' ? 'Unavailable import' : 'Requested import'}: ${n.title}`,
+                },
+              ]
+            : [];
+        });
+        return touches.length ? touches : [{ key: 'import:list', title: 'Requested imports' }];
+      }
+      const n = board.nodes.find((n) => n.id === id);
+      return n ? [{ key: n.id, title: n.title }] : [];
+    },
     async waitForCursor(board: string, version: string | null, signal: AbortSignal) {
       if (!changes.has(board)) changed(board);
       const current = changes.get(board)!;

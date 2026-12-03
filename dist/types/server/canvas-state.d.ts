@@ -194,6 +194,10 @@ declare class CanvasStateManager {
         name: string;
         mime: string;
         bytes: Uint8Array;
+        boardLimit?: {
+            bytes: number;
+            files: number;
+        };
     }) => import("./document-import.js").Attachment | null;
     readonly getAttachment: (id: string) => import("./document-import.js").Attachment | null;
     readonly readAttachmentBytes: (id: string) => Uint8Array | null;

@@ -43,6 +43,17 @@ describe('document imports', () => {
     expect((await sdk.requestImport(attached.import.id, true, workbenchToken)).status).toBe('requested');
   });
 
+  test('agent storage limits count all originals on this board, including duplicate bytes', () => {
+    const { boardId, sdk } = setup();
+    const input = { boardId, name: 'source.txt', mime: 'text/plain', bytes: Buffer.from('abc') };
+    sdk.attachDocument(input);
+    const add = (bytes: number, files: number) =>
+      canvasState.storeAttachment({ ...input, boardLimit: { bytes, files } });
+    expect(() => add(5, 3)).toThrow('Board upload limit');
+    expect(add(6, 2)?.size).toBe(3);
+    expect(() => add(100, 2)).toThrow('Board upload limit');
+  });
+
   for (const transport of ['sdk', 'http']) {
     test(`${transport} attachments avoid current cards and each other, preserving free drop positions`, async () => {
       const { sdk, boardId } = setup();

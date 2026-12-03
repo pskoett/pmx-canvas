@@ -129,6 +129,27 @@ export declare function syncCanvasRuntimeBackends(options?: {
     rehydrated: number;
     failed: number;
 }>;
+/** The file card, original bytes and pending import belong to one board write. */
+export declare function attachBoardFile(input: {
+    boardId: string;
+    name: string;
+    mime: string;
+    bytes: Uint8Array;
+    x: number;
+    y: number;
+    boardLimit?: {
+        bytes: number;
+        files: number;
+    };
+}, requestId?: string, checkPosition?: (p: {
+    x: number;
+    y: number;
+}) => void): {
+    ok: boolean;
+    attachment: import("./document-import.js").Attachment;
+    nodeId: string;
+    import: import("./document-import.js").DocumentImport;
+};
 export declare function mergeTraceNodeDataFields(base: Record<string, unknown>, input: Record<string, unknown>): Record<string, unknown>;
 export declare function hasTraceNodeDataFields(input: Record<string, unknown>): boolean;
 export declare function scheduleCodeGraphRecompute(onComplete?: () => void): void;

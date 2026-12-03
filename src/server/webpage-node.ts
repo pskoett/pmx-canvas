@@ -3,6 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
+import ipaddr from 'ipaddr.js';
 
 const FETCH_TIMEOUT_MS = 10000;
 const MAX_HTML_LENGTH = 1_000_000;
@@ -384,9 +385,11 @@ export function checkWebpageHop(originScope: AddressScope, hopScope: AddressScop
   }
 }
 
+export class UnsafeWebpageUrl extends WebpageFetchError {}
+
 export async function fetchWebpageSnapshot(
   inputUrl: string,
-  options: { resolveHost?: ResolveHost; timeoutMs?: number; signal?: AbortSignal } = {},
+  options: { resolveHost?: ResolveHost; timeoutMs?: number; signal?: AbortSignal; publicOnly?: boolean } = {},
 ): Promise<WebpageSnapshot> {
   options.signal?.throwIfAborted();
   const url = normalizeWebpageUrl(inputUrl);
@@ -398,11 +401,28 @@ export async function fetchWebpageSnapshot(
 
   try {
     // Redirects are followed by hand so every hop's host is checked before it is fetched.
-    let resolved = await abortable(resolveHop(new URL(url), resolveHost), signal);
+    const resolvePage = (value: string) => {
+      const u = new URL(value);
+      if (
+        options.publicOnly &&
+        (u.username || u.password || u.hostname === 'localhost' || u.hostname.endsWith('.localhost'))
+      )
+        throw new UnsafeWebpageUrl('Use a public HTTP(S) webpage URL without credentials.');
+      return abortable(resolveHop(u, resolveHost), signal);
+    };
+    let resolved = await resolvePage(url);
     const originScope = resolved.scope;
     let hopUrl = url;
     let response: Response;
     for (let hop = 0; ; hop++) {
+      if (
+        options.publicOnly &&
+        resolved.addresses.some((address) => {
+          const ip = ipaddr.process(address);
+          return ip.range() !== 'unicast' || (ip.kind() === 'ipv6' && (ip.toByteArray()[0] & 0xe0) !== 0x20);
+        })
+      )
+        throw new UnsafeWebpageUrl('Use a public HTTP(S) webpage URL without credentials.');
       checkWebpageHop(originScope, resolved.scope, hopUrl);
       response = await requestHop(new URL(hopUrl), resolved, signal);
       const location = response.headers.get('location');
@@ -410,7 +430,7 @@ export async function fetchWebpageSnapshot(
       await response.body?.cancel();
       if (hop === MAX_REDIRECTS) throw new WebpageFetchError(`Too many redirects while fetching ${url}.`);
       hopUrl = normalizeWebpageUrl(new URL(location, hopUrl).toString());
-      resolved = await abortable(resolveHop(new URL(hopUrl), resolveHost), signal);
+      resolved = await resolvePage(hopUrl);
     }
 
     const contentType = response.headers.get('content-type');

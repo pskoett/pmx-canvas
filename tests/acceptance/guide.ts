@@ -1277,6 +1277,7 @@ export const GUIDE: GuideRow[] = [
       'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
       'A handoff keeps imports, attachment reads, and edits on one session; a board-only call stays separate even when exactly one task is open.',
+      'Hosted editors can create native public webpage cards and upload bounded originals without granting import consent. The packaged OAuth audit checks validation, retries, human review and named drawing, relation, movement, import and deletion receipts.',
       'On a Box, only an agent’s starter can steer it from the workbench composer. Broadcasts and steers to another person’s agent are refused, and the agent receives addressed steering through canvas_steering.',
       'The Box confirms queueing without predicting a turn for a connected agent; only an idle session says queued for next turn.',
     ],

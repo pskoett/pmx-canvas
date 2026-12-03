@@ -5,14 +5,12 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { canvasState } from './canvas-state.js';
 import { closeAllMcpAppSessions } from './mcp-app-runtime.js';
-import { findOpenCanvasPosition } from './placement.js';
-import { overlapsAny } from '../shared/placement.js';
 import { CANVAS_APP_WRITE_CONTRACT } from '../shared/canvas-app.js';
 import { withoutExternalMcp } from './mcp-app-runtime.js';
 import { mutationHistory } from './mutation-history.js';
 import { normalizeCanvasTheme, type CanvasTheme } from './canvas-db.js';
 import {
-  addCanvasNode,
+  attachBoardFile,
   emitCanvasLayoutUpdate,
   cancelCodeGraphRecompute,
   setCanvasLayoutUpdateEmitter,
@@ -473,47 +471,13 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
               return responseJson({ ok: false, error: 'The captured target board is no longer active.' }, 409);
             if (!isWorkbenchToken(req.headers.get('x-pmx-workbench-token')))
               return responseJson({ ok: false, error: 'A trusted human upload is required.' }, 403);
-            let added = false;
-            const attach = () => {
-              const attachment = canvasState.storeAttachment({ boardId, name, mime, bytes });
-              if (!attachment) throw new OperationError('Board not found.', 404);
-              const obstacles = canvasState.getLayout().nodes;
-              const position = overlapsAny({ x, y }, 440, 360, obstacles, 48)
-                ? findOpenCanvasPosition(obstacles, 440, 360, 48)
-                : { x, y };
-              const { node } = addCanvasNode({
-                type: 'file',
-                title: name,
-                data: { attachmentId: attachment.id, mime, size: attachment.size },
-                ...position,
-                defaultWidth: 440,
-                defaultHeight: 360,
-                fileMode: 'auto',
-              });
-              const created = canvasState.createDocumentImport(attachment.id, {
-                x: node.position.x,
-                y: node.position.y + 400,
-              });
-              if (!created) throw new OperationError('Could not create an import.');
-              added = true;
-              return { ok: true, attachment, nodeId: node.id, import: created };
-            };
             const requestId = req.headers.get('idempotency-key');
             if (gate && (!requestId || !/^[0-9a-f-]{36}$/i.test(requestId)))
               return responseJson({ ok: false, error: 'An upload request ID is required.' }, 400);
             try {
               const receipt = withCurrentActor({ actor: 'human', source: 'browser' }, () =>
-                gate
-                  ? canvasState.commitEdit(
-                      requestId!,
-                      'attachment.add',
-                      JSON.stringify([name, mime, x, y, new Bun.CryptoHasher('sha256').update(bytes).digest('hex')]),
-                      attach,
-                    )
-                  : attach(),
+                attachBoardFile({ boardId, name, mime, bytes, x, y }, gate ? requestId! : undefined),
               );
-              if (added)
-                workbench.emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
               return responseJson(receipt, 201);
             } catch (error) {
               if (error instanceof OperationError)

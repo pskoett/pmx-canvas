@@ -60,6 +60,10 @@ The board link is not a credential. Add the Box’s `/mcp` URL as a personal Str
 
 ## Use and check the Box
 
+Sponsored editors, including the owner's agent, can create native public webpage cards with `canvas_edit_board` (`node.add`, `type: webpage`, `url`). The Box checks each outbound address and redirect before fetching. A site that blocks embedding can still show a text snapshot.
+
+`canvas_upload_file` accepts a filename, base64 bytes and a UUID `requestId`. A retry returns the original file card and import ID. The single-call limit is 256 KiB decoded (349,528 base64 characters), the same size as one attachment read chunk. Use the browser for larger originals, up to 20 MiB. The agent upload checks the file extension and contents for TXT, MD, CSV, PDF, DOCX or XLSX. The board must stay within 64 MiB and 512 stored originals for an agent to upload. Viewers and commenters cannot upload. Uploading does not authorize extraction or accept a draft.
+
 On a shared board, an `edit` grant lets the signed-in human and agents they sponsor edit alongside the owner. Stale edits are rejected rather than merged. A conflicting Markdown edit keeps your draft beside the committed text until you choose one; a stale drag refreshes the board instead of moving the card again.
 
 On the Box, `canvas_add_node` and `canvas_update_node` require a UUID `requestId`. Reuse it if the response is lost. The same writer on the same board gets the original result, even if the card has since changed. An update also requires the card's last observed `expectedContentRevision`. A new edit needs a new ID. A browser upload uses the `Idempotency-Key` header for the same purpose: its file bytes, card and import job commit together.

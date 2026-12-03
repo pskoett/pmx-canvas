@@ -32,6 +32,7 @@ import { OperationError } from './operations/types.js';
 import { clampCreateNodeSize } from './canvas-validation.js';
 import { validCanvasNodeUpdates } from './canvas-geometry.js';
 import { computeGroupBounds, findOpenCanvasPosition } from './placement.js';
+import { overlapsAny } from '../shared/placement.js';
 import { searchNodes } from './spatial-analysis.js';
 import { getCanvasNodeTitle } from './canvas-serialization.js';
 import { computeAutoArrange } from '../shared/auto-arrange.js';
@@ -750,6 +751,56 @@ function shouldTreatFileContentAsPath(input: CanvasAddNodeInput): boolean {
   return content.startsWith('/') || content.startsWith('./') || content.startsWith('../') || content.includes('/');
 }
 
+/** The file card, original bytes and pending import belong to one board write. */
+export function attachBoardFile(
+  input: {
+    boardId: string;
+    name: string;
+    mime: string;
+    bytes: Uint8Array;
+    x: number;
+    y: number;
+    boardLimit?: { bytes: number; files: number };
+  },
+  requestId?: string,
+  checkPosition?: (p: { x: number; y: number }) => void,
+) {
+  const { name, mime, bytes, x, y } = input;
+  let added = false;
+  const attach = () => {
+    const obstacles = canvasState.getLayout().nodes;
+    const position = overlapsAny({ x, y }, 440, 360, obstacles, 48)
+      ? findOpenCanvasPosition(obstacles, 440, 360, 48)
+      : { x, y };
+    checkPosition?.(position);
+    const attachment = canvasState.storeAttachment(input);
+    if (!attachment) throw new OperationError('Board not found.', 404);
+    const { node } = addCanvasNode({
+      type: 'file',
+      title: name,
+      data: { attachmentId: attachment.id, mime, size: attachment.size },
+      ...position,
+      defaultWidth: 440,
+      defaultHeight: 360,
+      fileMode: 'auto',
+    });
+    const job = canvasState.createDocumentImport(attachment.id, { x: node.position.x, y: node.position.y + 400 });
+    if (!job) throw new OperationError('Could not create an import.');
+    added = true;
+    return { ok: true, attachment, nodeId: node.id, import: job };
+  };
+  const receipt = requestId
+    ? canvasState.commitEdit(
+        requestId,
+        'attachment.add',
+        JSON.stringify([name, mime, x, y, new Bun.CryptoHasher('sha256').update(bytes).digest('hex')]),
+        attach,
+      )
+    : attach();
+  if (added) emitCanvasLayoutUpdate();
+  return receipt;
+}
+
 function buildFileNodeData(input: CanvasAddNodeInput): Record<string, unknown> {
   if (!shouldTreatFileContentAsPath(input)) {
     return {
@@ -829,9 +880,9 @@ function buildWebpageNodeData(input: CanvasAddNodeInput): Record<string, unknown
   return {
     ...(input.data ?? {}),
     url,
-    title: explicitTitle || url,
+    title: explicitTitle || (typeof input.data?.pageTitle === 'string' && input.data.pageTitle) || url,
     titleSource: explicitTitle ? 'user' : 'page',
-    status: 'idle',
+    status: input.data?.status ?? 'idle',
     content: typeof input.data?.content === 'string' ? input.data.content : '',
     excerpt: typeof input.data?.excerpt === 'string' ? input.data.excerpt : '',
   };

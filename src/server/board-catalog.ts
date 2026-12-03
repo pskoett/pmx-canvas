@@ -277,7 +277,13 @@ export class BoardCatalog {
     });
   }
 
-  storeAttachment(input: { boardId: string; name: string; mime: string; bytes: Uint8Array }): Attachment | null {
+  storeAttachment(input: {
+    boardId: string;
+    name: string;
+    mime: string;
+    bytes: Uint8Array;
+    boardLimit?: { bytes: number; files: number };
+  }): Attachment | null {
     if (!this.persistence.db) return null;
     if (input.boardId === this.host.activeBoardId()) this.host.flushToDisk();
     if (!getBoardFromDB(this.persistence.db, input.boardId)) return null;

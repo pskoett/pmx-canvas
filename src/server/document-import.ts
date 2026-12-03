@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
+import { OperationError } from './operations/types.js';
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 2 * 1024 * 1024;
@@ -94,7 +95,13 @@ const imported = (r: ImportRow): DocumentImport => ({
 
 export function storeAttachment(
   db: Database,
-  input: { boardId: string; name: string; mime: string; bytes: Uint8Array },
+  input: {
+    boardId: string;
+    name: string;
+    mime: string;
+    bytes: Uint8Array;
+    boardLimit?: { bytes: number; files: number };
+  },
 ): Attachment {
   if (!input.name.trim() || input.name.length > MAX_ATTACHMENT_NAME_LENGTH)
     throw new Error(`Attachment name must be 1-${MAX_ATTACHMENT_NAME_LENGTH} characters.`);
@@ -111,6 +118,17 @@ export function storeAttachment(
     createdAt: new Date().toISOString(),
   };
   db.transaction(() => {
+    if (input.boardLimit) {
+      const used = db
+        .query<{ bytes: number; files: number }, [string]>(
+          'SELECT coalesce(sum(size),0) AS bytes,count(*) AS files FROM attachments WHERE board_id=?',
+        )
+        .get(input.boardId)!;
+      if (used.bytes + value.size > input.boardLimit.bytes || used.files >= input.boardLimit.files)
+        throw new OperationError(
+          `Board upload limit reached (${input.boardLimit.bytes} bytes or ${input.boardLimit.files} originals).`,
+        );
+    }
     db.run('INSERT OR IGNORE INTO attachment_bytes (sha256,data,size) VALUES (?,?,?)', [
       sha256,
       input.bytes,

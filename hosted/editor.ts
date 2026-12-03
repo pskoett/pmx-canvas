@@ -10,9 +10,18 @@ import { renderWikiMarkdown } from '../src/server/wiki-links.js';
 import type { SharedBoard, SharedSnapshot } from './shared-board.js';
 import { sharedHttp } from './shared-http.js';
 import { handleJsonRenderView, handleNodeSurface } from '../src/server/surface-routes.js';
+import { normalizeWebpageUrl } from '../src/server/webpage-node.js';
+
+/** Leave the write transaction for network I/O only on a new, authorized creation. */
+export class WebpageSnapshotRequired extends Error {}
 
 const rect = { x: z.number(), y: z.number() };
 const size = { width: z.number().positive(), height: z.number().positive() };
+const geometry = {
+  ...z.object({ ...rect, ...size }).partial().shape,
+  position: z.strictObject(rect).optional(),
+  size: z.strictObject(size).optional(),
+};
 const fields = {
   title: z.string().optional(),
   content: z.string().optional(),
@@ -49,7 +58,8 @@ const nodeCreate = z.strictObject({
     'webpage',
     'mcp-app',
   ]),
-  ...z.object({ ...rect, ...size }).partial().shape,
+  ...geometry,
+  url: z.string().optional(),
 });
 const nodePatch = z.strictObject({
   ...fields,
@@ -159,6 +169,7 @@ export async function editOperation(
   agent: string | null,
   name: (typeof editorOps)[number],
   raw: Record<string, unknown>,
+  webpage?: Record<string, unknown>,
 ) {
   if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
   const {
@@ -186,7 +197,20 @@ export async function editOperation(
               ),
             );
   const parsed = schema.safeParse(body);
-  if (!parsed.success || !op.executeInTransaction) throw new OperationError('Invalid board edit.');
+  if (!parsed.success) {
+    const hint =
+      name === 'node.add' && body.type === 'checklist'
+        ? ' Use type markdown and content with - [ ] checkboxes.'
+        : name === 'node.update' && Object.keys(geometry).some((k) => k in body)
+          ? ' Move or resize with canvas.apply-updates: updates: [{id, position: {x, y}}] and expectedBoardRevision.'
+          : name === 'annotation.add' && 'title' in body
+            ? ' Use label instead of title.'
+            : '';
+    throw new OperationError(
+      `${name}: ${parsed.error.issues.map((i) => `args${i.path.length ? `.${i.path.join('.')}` : ''}: ${i.message}`).join('; ')}.${hint}`,
+    );
+  }
+  if (!op.executeInTransaction) throw new OperationError(`${name} is not available as a board edit.`);
   const command = {
     ...parsed.data,
     requestId,
@@ -206,6 +230,15 @@ export async function editOperation(
           humanAuthor: !agent,
           fromWorkbench: !agent,
           prepareBoardEdit(input) {
+            if (name === 'node.add' && input.type === 'webpage') {
+              const url = normalizeWebpageUrl(String(input.url ?? input.content ?? ''));
+              if (agent && !webpage) throw new WebpageSnapshotRequired(url);
+              return {
+                ...input,
+                content: url,
+                data: webpage,
+              };
+            }
             if (name === 'board.update' && input.id !== board)
               throw new OperationError('Use the board bound to this request.', 403);
             const node = typeof input.id === 'string' ? canvasState.getNode(input.id) : undefined;
@@ -244,6 +277,13 @@ export async function editOperation(
   );
   if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
   const record = z.record(z.string(), z.unknown()).parse(result);
+  if (
+    name === 'annotation.add' &&
+    typeof record.annotation === 'object' &&
+    record.annotation &&
+    'id' in record.annotation
+  )
+    return { ok: true, id: record.annotation.id };
   if (name === 'snapshot.save') return record;
   return Object.fromEntries(
     Object.entries(record).filter(

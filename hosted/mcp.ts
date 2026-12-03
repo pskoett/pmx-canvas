@@ -6,11 +6,17 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { isUtf8 } from 'node:buffer';
+import { extname } from 'node:path';
+import { attachBoardFile } from '../src/server/canvas-operations.js';
+import { withCurrentActor } from '../src/server/attribution.js';
+import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
+import { fetchWebpageSnapshot, UnsafeWebpageUrl } from '../src/server/webpage-node.js';
 import { agentPresence } from '../src/server/agent-presence.js';
 import { waitForAxCondition } from '../src/server/ax-wait.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { executeOperation, getOperation } from '../src/server/operations/index.js';
-import { editorOps, editOperation } from './editor.js';
+import { editorOps, editOperation, WebpageSnapshotRequired } from './editor.js';
 import type { boardGrants } from './grants.js';
 import { commentInput, requestId, sharedBoard, type SharedBoard } from './shared-board.js';
 
@@ -27,11 +33,35 @@ export type BoardTarget = { boardId?: string; expectedBoardId?: string; sessionI
 function splitTarget<T extends object>({ boardId, expectedBoardId, sessionId, ...args }: T & BoardTarget) {
   return [{ boardId, expectedBoardId, sessionId }, args] as const;
 }
+export type BoardActivity = {
+  kind: 'read' | 'edit' | 'delete';
+  node?: string;
+  operation?: string;
+  args?: Record<string, unknown>;
+};
+const fileLimit = 256 * 1024;
+function uploadMime(name: string, bytes: Buffer) {
+  const ext = extname(name).toLowerCase();
+  if (ext === '.pdf' && bytes.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  if (
+    ['.xlsx', '.docx'].includes(ext) &&
+    bytes.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4])) &&
+    bytes.includes('[Content_Types].xml') &&
+    bytes.includes(ext === '.xlsx' ? 'xl/workbook.xml' : 'word/document.xml')
+  )
+    return `application/vnd.openxmlformats-officedocument.${ext === '.xlsx' ? 'spreadsheetml.sheet' : 'wordprocessingml.document'}`;
+  if (isUtf8(bytes) && !bytes.includes(0)) {
+    if (ext === '.txt') return 'text/plain';
+    if (ext === '.md') return 'text/markdown';
+    if (ext === '.csv') return 'text/csv';
+  }
+  throw new Error('Use UTF-8 TXT, MD or CSV, a PDF, DOCX or XLSX with matching contents.');
+}
 type BoardCall = <T>(
   target: BoardTarget,
   need: Permission,
   run: (view: SharedBoard, id: string) => T,
-  activity?: { kind: 'read' | 'edit' | 'delete'; node?: string },
+  activity?: BoardActivity,
 ) => T | Promise<T>;
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
@@ -235,7 +265,7 @@ export function registerBoardOperations(
       'canvas_edit_board',
       {
         description:
-          'Edit this board. Use the board revision from the layout for structure or geometry, or a content revision for text. Reuse the request ID only to retry the same edit.',
+          'Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Draw with annotation.add, points and label. Pass the layout revision for structure or geometry, or the card content revision for text.',
         inputSchema: z.object({
           ...writeTarget(target),
           operation: z.enum(editorOps),
@@ -248,16 +278,84 @@ export function registerBoardOperations(
       },
       async (input) => {
         const [scope, { operation, args, ...preconditions }] = splitTarget(input);
+        const edit = (webpage?: Record<string, unknown>) =>
+          onBoard(
+            scope,
+            'edit',
+            (view, id) =>
+              editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }, webpage),
+            {
+              kind: ['node.remove', 'annotation.remove', 'edge.remove'].includes(operation) ? 'delete' : 'edit',
+              operation,
+              args,
+              node: operation.startsWith('node.') && typeof args.id === 'string' ? args.id : undefined,
+            },
+          );
+        try {
+          return text(await edit());
+        } catch (pending) {
+          if (!(pending instanceof WebpageSnapshotRequired)) throw pending;
+          const url = pending.message;
+          let webpage: Record<string, unknown>;
+          try {
+            webpage = {
+              ...(await fetchWebpageSnapshot(url, { publicOnly: true, signal: req.signal })),
+              status: 'ready',
+            };
+          } catch (error) {
+            req.signal.throwIfAborted();
+            if (error instanceof UnsafeWebpageUrl) throw error;
+            webpage = { url, status: 'error', error: 'Could not load the public page snapshot.' };
+          }
+          return text(await edit(webpage));
+        }
+      },
+    );
+    server.registerTool(
+      'canvas_upload_file',
+      {
+        description:
+          'Upload one original file as a file card (up to 256 KiB decoded). Send base64 bytes, not a path or URL. The human requests import and reviews the draft separately.',
+        inputSchema: z.strictObject({
+          ...writeTarget(target),
+          name: z
+            .string()
+            .trim()
+            .min(1)
+            .max(255)
+            .regex(/^[^/\\\p{Cc}]+$/u, 'Use a filename without path separators or control characters.'),
+          base64: z
+            .string()
+            .min(4)
+            .max(4 * Math.ceil(fileLimit / 3), 'File exceeds 256 KiB.')
+            .describe('Standard padded base64 for TXT, MD, CSV, PDF, DOCX or XLSX.'),
+          x: z.number().default(40),
+          y: z.number().default(40),
+          requestId,
+        }),
+      },
+      async (input) => {
+        const [scope, { name, base64, x, y, requestId }] = splitTarget(input);
         return text(
           await onBoard(
             scope,
             'edit',
-            (view, id) =>
-              editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }),
-            {
-              kind: operation === 'node.remove' ? 'delete' : 'edit',
-              node: typeof args.id === 'string' ? args.id : undefined,
+            (_, boardId) => {
+              const bytes = Buffer.from(base64, 'base64');
+              if (bytes.length > fileLimit)
+                throw new Error('File exceeds 256 KiB. Use the browser upload for larger files.');
+              if (!bytes.length || bytes.toString('base64') !== base64)
+                throw new Error('Send non-empty standard padded base64 without whitespace.');
+              const mime = uploadMime(name, bytes);
+              return withCurrentActor({ actor: 'agent', source: 'mcp', agentId: writer.name }, () =>
+                attachBoardFile(
+                  { boardId, name, mime, bytes, x, y, boardLimit: { bytes: 64 * 1024 * 1024, files: 512 } },
+                  requestId,
+                  (p) => assertAgentWriteAllowed('node.add', p, writer.name),
+                ),
+              );
             },
+            { kind: 'edit' },
           ),
         );
       },
@@ -269,7 +367,12 @@ export function registerBoardOperations(
         inputSchema: z.strictObject(readTarget),
       },
       async (scope) =>
-        text(await onBoard(scope, 'edit', () => canvasState.sponsoredImportRequests(), { kind: 'read' })),
+        text(
+          await onBoard(scope, 'edit', () => canvasState.sponsoredImportRequests(), {
+            kind: 'read',
+            operation: 'import.list',
+          }),
+        ),
     );
     for (const action of ['submit', 'unavailable']) {
       const op = getOperation(`import.${action}`);
@@ -284,6 +387,8 @@ export function registerBoardOperations(
           return text(
             await onBoard(scope, 'edit', () => invoke(op.name, { ...job, expectedStatus: 'requested' }), {
               kind: 'edit',
+              operation: op.name,
+              args: job,
             }),
           );
         },

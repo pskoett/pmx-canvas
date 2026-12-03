@@ -561,6 +561,7 @@ test(
       const sample = fixtureImport('sample.txt'),
         unsupported = fixtureImport('unsupported');
       const cases = {
+        canvas_upload_file: { name: 'handoff.txt', base64: 'dGVzdA==', requestId: crypto.randomUUID() },
         canvas_get_layout: {},
         canvas_steering: { action: 'claim' },
         canvas_list_imports: {},
@@ -606,6 +607,7 @@ test(
       }
       const snapshot = await call('canvas_get_layout', { boardId });
       expect(snapshot.data.id).toBe(boardId);
+      expect((await call('canvas_upload_file', cases.canvas_upload_file)).data.import.status).toBe('attached');
       const listed = await call('canvas_list_imports', {});
       expect(listed.data).toHaveLength(2);
       const bytes = await call('canvas_read_attachment', cases.canvas_read_attachment);
