@@ -85,6 +85,7 @@ const front = Bun.serve({
     if (
       location &&
       [
+        'github-app://oauth/callback?',
         'https://vscode.dev/redirect?',
         'https://claude.ai/api/mcp/auth_callback?',
         'https://chatgpt.com/connector_platform_oauth_redirect?',
@@ -156,7 +157,7 @@ async function connect(p: Page, clientId = 'amp-cli', callbackOverride?: string)
               : redirect),
     resource = `${origin}/mcp`;
   const tab = await p.context().newPage();
-  const destination = callbackUrl.startsWith('https:') ? `${origin}/fixture-client-callback` : callbackUrl;
+  const destination = callbackUrl.startsWith('http:') ? callbackUrl : `${origin}/fixture-client-callback`;
   await tab.goto(
     origin +
       '/oauth/authorize?' +
@@ -1361,7 +1362,10 @@ try {
         `claude mcp add --transport http pmx-canvas ${origin}/mcp && claude mcp login pmx-canvas`,
       );
     }
-    const call = await connect(provider === 'ChatGPT' ? await open('Owner') : owner, clientId);
+    const cli = provider === 'GitHub Copilot' ? await connect(owner, clientId) : null;
+    const call = cli
+      ? await connect(owner, 'https://github.com/copilot/desktop/client-metadata.json', 'github-app://oauth/callback')
+      : await connect(provider === 'ChatGPT' ? await open('Owner') : owner, clientId);
     const vsCode = provider === 'GitHub Copilot' ? await connect(owner, clientId, 'https://vscode.dev/redirect') : null;
     await button(owner, 'Close sessions').click();
     const { id } = await (
@@ -1408,6 +1412,7 @@ try {
       await capture(owner, 'copilot-app-handoff');
     }
     const joined = await call('canvas_session', { action: 'join', sessionId });
+    if (cli) expect((await cli('canvas_session', { action: 'join', sessionId })).data.selected).toMatchObject([{ id }]);
     if (vsCode)
       expect((await vsCode('canvas_session', { action: 'join', sessionId })).data.selected).toMatchObject([{ id }]);
     expect(joined.error, provider).toBeUndefined();
@@ -1445,6 +1450,7 @@ try {
       await connection.getByRole('button', { name: 'Disconnect' }).click();
       await button(owner, 'Confirm').click();
       expect((await call('canvas_list_boards')).status).toBe(401);
+      expect((await cli!('canvas_list_boards')).status).toBe(401);
       expect((await vsCode('canvas_list_boards')).status).toBe(401);
       await button(owner, 'Close access').click();
     } else await button(owner, 'Close sessions').click();

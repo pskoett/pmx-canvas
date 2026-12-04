@@ -1,5 +1,6 @@
 // Pin only the authorization-code grants and callbacks supported by this issuer.
 export const copilotId = 'https://github.com/copilot/cli/client-metadata.json';
+export const copilotDesktopId = 'https://github.com/copilot/desktop/client-metadata.json';
 export const chatgptId = 'https://chatgpt.com/oauth/client.json';
 export const copilotLauncher = (appLink: string) =>
   `https://github.com/copilot/app/launch?open=${encodeURIComponent(appLink)}`;
@@ -29,6 +30,7 @@ export const clients = [
 
 export type ClientName = (typeof clients)[number]['name'];
 export function clientName(id: string): ClientName | undefined {
+  if (id === copilotDesktopId) return 'GitHub Copilot';
   if (id === 'https://claude.ai/oauth/claude-code-client-metadata') return 'Claude Code';
   if (/^https:\/\/ampcode\.com\/oauth\/client-metadata(?:\/[A-Za-z0-9_-]+)?\.json$/.test(id)) return 'Amp';
   return clients.find((c) => c.id === id)?.name;

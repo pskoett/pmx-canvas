@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import Provider, { errors } from 'oidc-provider';
 import { oauthPage } from './page.ts';
 import { storage } from './storage.mjs';
-import { clients, clientName, copilotId, chatgptId } from './clients.ts';
+import { clients, clientName, copilotId, copilotDesktopId, chatgptId } from './clients.ts';
 
 process.umask(0o077);
 const env = process.env;
@@ -24,7 +24,8 @@ const liveAccount = (id) =>
   WHERE a.id=? AND a.provider=? AND a.generation=coalesce(p.version,'initial') AND coalesce(p.enabled,1)=1
   AND (a.subject=? OR EXISTS(SELECT 1 FROM grants g WHERE g.subject=a.subject))`)
     .get(id, namespace, env.PMX_OWNER_ID);
-const connectionId = (grant) => createHash('sha256').update(grant).digest('hex');
+const connectionId = (grant) =>
+  grantConnections.find(grant)?.connection ?? createHash('sha256').update(grant).digest('hex');
 const liveGrant = (id) => {
   const row = policy
     .prepare('SELECT account FROM oauth_connections WHERE id=? AND revokedAt IS NULL')
@@ -40,7 +41,7 @@ const adapter = storage(join(directory, 'oauth.sqlite'), env.APP_SESSION_SECRET,
   },
 });
 const keys = new adapter('ProviderKeys');
-const copilotConnections = new adapter('CopilotConnection');
+const grantConnections = new adapter('GrantConnection');
 let jwks = keys.find('issuer');
 if (!jwks) {
   jwks = { keys: [generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })] };
@@ -53,7 +54,13 @@ const provider = new Provider(origin, {
   responseTypes: ['code'],
   clientAuthMethods: ['none'],
   cookies: { keys: [createHash('sha256').update(`issuer cookies:${env.APP_SESSION_SECRET}`).digest('hex')] },
-  clients: clients
+  clients: [
+    ...clients,
+    {
+      id: copilotDesktopId,
+      callbacks: ['github-app://oauth/callback', 'http://127.0.0.1/', 'http://127.0.0.1/callback'],
+    },
+  ]
     .filter((c) => c.id !== chatgptId)
     .flatMap((c) =>
       c.id === 'claude-code' ? [c, { ...c, id: 'https://claude.ai/oauth/claude-code-client-metadata' }] : [c],
@@ -159,7 +166,9 @@ const server = createServer(async (req, res) => {
             ? `${client} can use every board you can access, with your current role on each. Disconnect this client at any time in Settings → Access.`
             : 'Continue with the account you used to sign in to PMX Canvas.',
           `<form method="post"><button class="primary">${consent ? 'Connect client' : 'Continue'}</button></form>`,
-          new URL(interaction.params.redirect_uri).origin,
+          interaction.params.redirect_uri === 'github-app://oauth/callback'
+            ? 'github-app:'
+            : new URL(interaction.params.redirect_uri).origin,
         );
         res.writeHead(200, page.headers).end(page.html);
         return;
@@ -182,8 +191,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const client = String(interaction.params.client_id);
-      const existing =
-        interaction.grantId ?? (client === copilotId ? copilotConnections.find(account)?.grantId : undefined);
+      const existing = interaction.grantId;
       const grant =
         (existing && (await provider.Grant.find(existing))) ||
         new provider.Grant({ accountId: account, clientId: client });
@@ -195,15 +203,24 @@ const server = createServer(async (req, res) => {
         return;
       }
       const label = clientName(client);
+      const product = label === 'GitHub Copilot' ? copilotId : client;
+      // OAuth grants stay bound to the requesting client. Canvas tasks and revocation use the product connection.
+      const shared =
+        product === copilotId &&
+        policy
+          .prepare(
+            'SELECT id FROM oauth_connections WHERE account=? AND client=? AND revokedAt IS NULL AND expiresAt>? LIMIT 1',
+          )
+          .get(account, product, Date.now());
+      if (shared) grantConnections.upsert(grantId, { connection: shared.id }, grant.remainingTTL);
       policy
         .prepare('INSERT INTO oauth_clients VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label')
-        .run(client, client.startsWith('https://') ? new URL(client).origin : 'Native client', label);
+        .run(product, product.startsWith('https://') ? new URL(product).origin : 'Native client', label);
       policy
         .prepare(
           'INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?) ON CONFLICT(id) DO UPDATE SET expiresAt=excluded.expiresAt',
         )
-        .run(connectionId(grantId), account, client, Date.now(), crypto.randomUUID(), grant.exp * 1000);
-      if (client === copilotId) copilotConnections.upsert(account, { grantId }, grant.remainingTTL);
+        .run(connectionId(grantId), account, product, Date.now(), crypto.randomUUID(), grant.exp * 1000);
       await provider.interactionFinished(req, res, { consent: { grantId } }, { mergeWithLastSubmission: true });
       return;
     }
