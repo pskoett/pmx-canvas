@@ -429,6 +429,7 @@ export const GUIDE: GuideRow[] = [
       'The inline editor preserves reasons; dependency cycles warn, while illustrated loops remain inert.',
       'Parallel counts, affected counts and qualified source warnings remain separate from relation ink and authorship.',
       'Each legend preset persists through reload; custom kinds show "Custom vocabulary".',
+      'At 390 and 600 px, relation filters, Updates and temporary change notifications are independently reachable.',
       'Pin, agent and warning colours are never relation inks.',
     ],
     touches: [
@@ -446,6 +447,7 @@ export const GUIDE: GuideRow[] = [
       'inline relations edit reasons, distinguish dependency cycles and keep flow loops inert',
       'Home manages shared relation presets',
       'all relation kinds stay reachable without horizontal scrolling',
+      'narrow board relation filters remain reachable alongside Updates',
     ],
     unit: [
       'tests/unit/relation-revisions.test.ts',

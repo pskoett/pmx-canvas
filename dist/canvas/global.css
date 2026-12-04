@@ -4877,8 +4877,14 @@ html.is-node-resizing .ext-app-preview-catcher {
   background: var(--c-input-bg);
   color: var(--c-text);
 }
-.relation-legend { position: absolute; top: 8px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: min(180px, 25%); overflow-x: hidden; overflow-y: auto; pointer-events: none; }
-.lifecycle-filters ~ .relation-legend { top: 48px; }
+.relation-legend { position: absolute; top: var(--relation-legend-top, 8px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: min(180px, 25%); overflow-x: hidden; overflow-y: auto; pointer-events: none; }
+/* Keep a stable slot for Updates, including its widest unread badge (9+). */
+.canvas-region:has(> .relation-legend):not(:has(> .lifecycle-filters, > .group-breadcrumbs)) {
+  --relation-updates-width: 7rem;
+}
+.relation-legend:has(~ .attention-history-tab) { right: calc(12px + var(--relation-updates-width, 0px)); }
+.relation-legend ~ .attention-history-tab { width: var(--relation-updates-width, auto); justify-content: center; }
+.canvas-region:has(> .lifecycle-filters) { --relation-legend-top: 48px; }
 .relation-legend > * { pointer-events: auto; flex-shrink: 0; max-width: 100%; height: 24px; box-sizing: border-box; border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-panel); color: var(--c-text); font: 500 11px var(--font-ui); padding: 0 9px; cursor: pointer; }
 .relation-legend select { background: var(--c-panel-soft); font-weight: 600; padding: 0 10px; }
 .relation-legend button { display: flex; align-items: center; gap: 6px; min-height: 24px; height: auto; overflow-wrap: anywhere; text-align: left; border-radius: var(--r-pill); }
@@ -4901,9 +4907,9 @@ html.is-node-resizing .ext-app-preview-catcher {
 .group-breadcrumbs { position: absolute; top: 8px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-height: 64px; overflow: auto; pointer-events: auto; color: var(--c-muted); font: 500 11px var(--font-ui); }
 .group-breadcrumbs button[aria-current] { color: var(--c-text); cursor: default; }
 .group-breadcrumbs > button:last-child { margin-left: auto; }
-.canvas-region:has(.group-breadcrumbs) .relation-legend { top: 80px; }
+.canvas-region:has(> .group-breadcrumbs) { --relation-legend-top: 80px; }
 .canvas-region:has(.group-breadcrumbs) .lifecycle-filters { top: 80px; }
-.canvas-region:has(.group-breadcrumbs) .lifecycle-filters ~ .relation-legend { top: 120px; }
+.canvas-region:has(> .group-breadcrumbs):has(> .lifecycle-filters) { --relation-legend-top: 120px; }
 .group-inside-frame { position: absolute; border: 1px dashed var(--c-line); border-radius: 12px; pointer-events: none; box-sizing: border-box; z-index: -6; }
 .group-inside-frame > span { position: absolute; top: -9px; left: 12px; padding: 0 6px; background: var(--c-bg); color: var(--c-muted); font: 500 12px var(--font-ui); }
 .group-outside-endpoint { position: absolute; width: 170px; height: 60px; z-index: 2; }
@@ -5654,6 +5660,13 @@ html.is-node-resizing .ext-app-preview-catcher {
 .attention-toast:hover {
   background: color-mix(in srgb, var(--c-panel-glass) 100%, transparent);
   box-shadow: 0 10px 28px var(--c-shadow-heavy);
+}
+
+@container canvas (max-width: 980px) {
+  .canvas-region:has(> .canvas-viewport):has(> .attention-history-tab) > .attention-toast {
+    /* Clear the wrapped legend or the 30px Updates tab at top: 7px, whichever ends lower. */
+    top: calc(max(37px, var(--relation-legend-top, 8px) + var(--relation-legend-height, 0px)) + 8px);
+  }
 }
 
 .attention-toast:focus-visible {

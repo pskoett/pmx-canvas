@@ -713,6 +713,8 @@ with counts, never a preset name or “Custom vocabulary”. Rounded count chips
 The legend stays below the lifecycle filters, outside the
 scrollable canvas. Relation categories wrap instead of using a horizontal scrollbar, including
 long custom names; Fit reserves the legend's rendered height as well as the lifecycle filters.
+When the legend shares a row with Updates, its chips wrap before the Updates button.
+In narrow board panes, temporary change notifications appear below both the button and the wrapped filters.
 Parallel links
 receive separate endpoint slots. Hover explains endpoints, kind and reason; the expanded
 card's Relations view uses the same qualified graph as agents, with navigable targets and a

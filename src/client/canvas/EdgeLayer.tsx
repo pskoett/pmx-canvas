@@ -30,12 +30,21 @@ export function RelationLegend() {
   const board = activeBoard();
   const list = [...edges.value.values()];
   const legendRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const legend = legendRef.current;
-    if (!legend) return;
-    const observer = new ResizeObserver(() => void reportClientViewportSize());
+    const region = legend?.closest<HTMLElement>('.canvas-region');
+    if (!legend || !region) return;
+    const measure = () => region.style.setProperty('--relation-legend-height', `${legend.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(() => {
+      measure();
+      void reportClientViewportSize();
+    });
     observer.observe(legend);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      region.style.removeProperty('--relation-legend-height');
+    };
   }, [board?.id, list.length > 0]);
   if (!board || list.length === 0) return null;
   const kinds = [...new Set(list.map(relationKind))];

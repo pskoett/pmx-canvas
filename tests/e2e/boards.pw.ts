@@ -2465,76 +2465,118 @@ test('wiki navigation and human remote-card connections survive renames and reta
   expect((await boards(request)).activeBoardId).toBe(source.id);
 });
 
+test('narrow board relation filters remain reachable alongside Updates', async ({ page, request }) => {
+  const from = await note(request, 'Claim');
+  const to = await note(request, 'Evidence', 550);
+  const kinds = ['flow', 'loop', 'supports', 'depends-on', 'cites', 'related'];
+  for (const kind of kinds) {
+    expect((await request.post('/api/canvas/edge', { data: { from, to, type: 'relation', kind } })).ok()).toBe(true);
+  }
+  await page.goto('/workbench');
+  const updates = page.getByRole('button', { name: /^Recent updates/ });
+  const toast = page.locator('.attention-toast');
+  for (const width of [390, 600]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      (await request.post('/api/canvas/context-pins', { data: { nodeIds: width === 390 ? [from] : [to] } })).ok(),
+    ).toBe(true);
+    await expect(toast).toBeVisible();
+    const legend = (await page.getByLabel('Relation legend').boundingBox())!;
+    const tab = (await updates.boundingBox())!;
+    expect((await toast.boundingBox())!.y).toBeGreaterThan(Math.max(legend.y + legend.height, tab.y + tab.height));
+    const loop = page.getByRole('button', { name: 'loop 1', exact: true });
+    await loop.click();
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
+    await toast.click();
+    await page.getByRole('button', { name: 'Collapse changes panel' }).click();
+    for (const kind of kinds) {
+      const filter = page.getByRole('button', { name: `${kind} 1`, exact: true });
+      await filter.click();
+      await expect(filter).toHaveAttribute('aria-pressed', 'true');
+      await expect(updates).toBeVisible();
+    }
+    await updates.click();
+    await page.getByRole('button', { name: 'Collapse changes panel' }).click();
+  }
+});
+
 test('narrow library filters remain reachable alongside retained Updates', async ({ page, request }) => {
   const id = await note(request, 'Retained update probe');
   const original = (await boards(request)).activeBoardId!;
   const second = (await (await request.post('/api/canvas/boards', { data: { name: 'Context peer' } })).json()).board;
-  for (const boardId of [original, second.id]) {
-    expect((await request.post(`/api/canvas/boards/${boardId}/pin`, { headers: HUMAN })).ok()).toBe(true);
-  }
-  await page.setViewportSize({ width: 600, height: 900 });
-  await page.goto('/workbench');
-  await page.route(`**/api/canvas/node/${id}`, async (route) => {
-    if (route.request().method() !== 'DELETE') return route.continue();
-    await route.fulfill({ status: 409, json: { ok: false, error: 'Keep this review note.' } });
-  });
-  await page.locator(`[data-node-id="${id}"] .node-title`).click();
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('button', { name: /Recent updates/i })).toBeVisible();
-  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  // Home intentionally clears board attention. A refused write while browsing
-  // the library supplies a real retained notice, rather than injecting UI state.
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await page.route('**/api/canvas/boards', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue();
-    await route.fulfill({ status: 409, json: { ok: false, error: 'Library is temporarily read-only.' } });
-  });
-  await page.getByRole('button', { name: /Board:/ }).click();
-  await page.getByRole('menuitem', { name: 'New board…', exact: true }).click();
-  await page.getByRole('dialog').getByRole('textbox').fill('Refused library board');
-  await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
-  await page.keyboard.press('Escape');
-  const updates = page.getByRole('button', { name: /Recent updates/i });
-  await expect(updates).toBeVisible();
-  const filters = page.getByRole('button', { name: 'Filters', exact: true });
-  const a = (await updates.boundingBox())!;
-  const b = (await filters.boundingBox())!;
-  expect(a.y >= b.y + b.height || b.y >= a.y + a.height || a.x >= b.x + b.width || b.x >= a.x + a.width).toBe(true);
-  await filters.click();
-  await expect(filters).toHaveAttribute('aria-expanded', 'true');
-  const search = page.getByRole('searchbox', { name: 'Search graph', exact: true });
-  for (const width of [390, 600, 760, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    // The toolbar can wrap on resize. Observe the painted layout after its
-    // ResizeObserver has positioned Updates, not rectangles from different frames.
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const boardIds = [original, second.id];
+  try {
+    for (const boardId of boardIds) {
+      expect((await request.post(`/api/canvas/boards/${boardId}/pin`, { headers: HUMAN })).ok()).toBe(true);
+    }
+    await page.setViewportSize({ width: 600, height: 900 });
+    await page.goto('/workbench');
+    await page.route(`**/api/canvas/node/${id}`, async (route) => {
+      if (route.request().method() !== 'DELETE') return route.continue();
+      await route.fulfill({ status: 409, json: { ok: false, error: 'Keep this review note.' } });
+    });
+    await page.locator(`[data-node-id="${id}"] .node-title`).click();
+    await page.keyboard.press('Delete');
+    await expect(page.getByRole('button', { name: /Recent updates/i })).toBeVisible();
+    await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
+    // Home intentionally clears board attention. A refused write while browsing
+    // the library supplies a real retained notice, rather than injecting UI state.
+    await page.getByRole('button', { name: 'Graph', exact: true }).click();
+    await page.route('**/api/canvas/boards', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await route.fulfill({ status: 409, json: { ok: false, error: 'Library is temporarily read-only.' } });
+    });
+    await page.getByRole('button', { name: /Board:/ }).click();
+    await page.getByRole('menuitem', { name: 'New board…', exact: true }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('Refused library board');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const updates = page.getByRole('button', { name: /Recent updates/i });
+    await expect(updates).toBeVisible();
+    const filters = page.getByRole('button', { name: 'Filters', exact: true });
     const a = (await updates.boundingBox())!;
     const b = (await filters.boundingBox())!;
     expect(a.y >= b.y + b.height || b.y >= a.y + a.height || a.x >= b.x + b.width || b.x >= a.x + a.width).toBe(true);
     await filters.click();
-    await expect(filters).toHaveAttribute('aria-expanded', 'false');
-    await filters.click();
     await expect(filters).toHaveAttribute('aria-expanded', 'true');
-    const tab = (await updates.boundingBox())!;
-    const field = (await search.boundingBox())!;
-    expect(tab.x + tab.width <= field.x || tab.y + tab.height <= field.y).toBe(true);
-    expect(tab.x).toBeGreaterThanOrEqual(0);
-    await search.fill('Search still reachable');
-    await expect(search).toHaveValue('Search still reachable');
-    await search.fill('');
-    const context = page.getByTestId('context-chip');
-    const chip = (await context.boundingBox())!;
-    expect(chip.x + chip.width).toBeLessThanOrEqual(width);
-    await context.click();
-    await expect(page.getByRole('dialog', { name: "In the agent's context" })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await page.getByTestId('external-indicator').click();
-    await expect(page.getByTestId('activity-feed')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('activity-feed')).toHaveCount(0);
+    const search = page.getByRole('searchbox', { name: 'Search graph', exact: true });
+    for (const width of [390, 600, 760, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      // The toolbar can wrap on resize. Observe the painted layout after its
+      // ResizeObserver has positioned Updates, not rectangles from different frames.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const a = (await updates.boundingBox())!;
+      const b = (await filters.boundingBox())!;
+      expect(a.y >= b.y + b.height || b.y >= a.y + a.height || a.x >= b.x + b.width || b.x >= a.x + a.width).toBe(true);
+      await filters.click();
+      await expect(filters).toHaveAttribute('aria-expanded', 'false');
+      await filters.click();
+      await expect(filters).toHaveAttribute('aria-expanded', 'true');
+      const tab = (await updates.boundingBox())!;
+      const field = (await search.boundingBox())!;
+      expect(tab.x + tab.width <= field.x || tab.y + tab.height <= field.y).toBe(true);
+      expect(tab.x).toBeGreaterThanOrEqual(0);
+      await search.fill('Search still reachable');
+      await expect(search).toHaveValue('Search still reachable');
+      await search.fill('');
+      const context = page.getByTestId('context-chip');
+      const chip = (await context.boundingBox())!;
+      expect(chip.x + chip.width).toBeLessThanOrEqual(width);
+      await context.click();
+      await expect(page.getByRole('dialog', { name: "In the agent's context" })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.getByTestId('external-indicator').click();
+      await expect(page.getByTestId('activity-feed')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('activity-feed')).toHaveCount(0);
+    }
+    await updates.click();
+    await expect(page.getByRole('complementary', { name: 'Recent semantic changes' })).toBeVisible();
+  } finally {
+    for (const boardId of boardIds) {
+      await expect(request.post(`/api/canvas/boards/${boardId}/unpin`, { headers: HUMAN })).resolves.toBeOK();
+    }
   }
-  await updates.click();
-  await expect(page.getByRole('complementary', { name: 'Recent semantic changes' })).toBeVisible();
 });
 
 test('relation refreshes preserve an unsaved Source draft, selection and wiki preview through Save', async ({
