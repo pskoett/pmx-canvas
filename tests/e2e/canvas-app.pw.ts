@@ -938,8 +938,9 @@ test('curated structured notes and AX focus reach the host context', async ({ pa
   await chip.click();
   await app.getByRole('button', { name: 'Clear all', exact: true }).click();
   await expect(chip).toContainText('Nothing in context');
+  await app.getByRole('dialog').getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(chip).toContainText('1 card');
   await page.keyboard.press('Escape');
-  await app.locator(`[data-node-id="${status.id}"] .ctx-pin-btn`).click();
   await app.locator(`[data-node-id="${focused.id}"]`).getByRole('button', { name: 'Set focus', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => JSON.stringify(window.pmxTestHost.acknowledgedContexts.at(-1))))

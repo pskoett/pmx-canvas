@@ -11,7 +11,7 @@ import {
 import { computeAutoArrange } from '../../shared/auto-arrange';
 import { canvasArea, canvasAreaCenter, canvasFitInsets } from '../canvas/canvas-area';
 import { activeBoardId, boardsLoaded } from './boards-store';
-import { pushCanvasUpdate, requestBestEffort, requestJson, requestOk, updateViewportFromClient } from './intent-bridge';
+import { pushCanvasUpdate, requestJson, requestOk, updateViewportFromClient } from './intent-bridge';
 import { isBoxWorkbench, isHostedWorkbench } from './workbench-transport';
 import { syncAttentionFromSse } from './attention-bridge';
 import { grabbingNodeId } from './human-store';
@@ -175,6 +175,8 @@ export function resetCanvasInteractionState(): void {
     searchHighlightIds.value = null;
     dragDropTarget.value = null;
     contextPinnedNodeIds.value = new Set();
+    clearedContextPins.value = null;
+    pinClearPending.value = false;
   });
   dropSuppressedForDrag = false;
 }
@@ -533,6 +535,8 @@ export function getSelectedNodes(): CanvasNodeState[] {
 // Fence reads against both local writes and newer authoritative pin frames.
 export let contextPinsRevision = 0;
 export let contextPinsPendingWrites = 0;
+export const clearedContextPins = signal<Set<string> | null>(null);
+export const pinClearPending = signal(false);
 
 export function toggleContextPin(id: string): void {
   const next = new Set(contextPinnedNodeIds.value);
@@ -562,11 +566,33 @@ export function removeContextPins(ids: string[]): void {
   syncContextPinsToServer(new Set(ids), 'remove');
 }
 
-export function clearContextPins(): void {
-  if (contextPinnedNodeIds.value.size === 0) return;
+export async function clearContextPins(): Promise<void> {
+  const ids = contextPinnedNodeIds.value;
+  if (!ids.size || pinClearPending.value) return;
+  pinClearPending.value = true;
+  const previousClear = clearedContextPins.value;
+  clearedContextPins.value = ids;
   contextPinnedNodeIds.value = new Set();
-  persistLayout();
-  syncContextPinsToServer(new Set());
+  const epoch = canvasInteractionEpoch.value;
+  const ok = await syncContextPinsToServer(ids, 'remove');
+  if (epoch !== canvasInteractionEpoch.value) return;
+  if (!ok) {
+    clearedContextPins.value = previousClear;
+    contextPinnedNodeIds.value = new Set([...contextPinnedNodeIds.value, ...ids]);
+  }
+  pinClearPending.value = false;
+}
+
+export async function undoClearContextPins(): Promise<void> {
+  const cleared = clearedContextPins.value;
+  if (!cleared || pinClearPending.value) return;
+  pinClearPending.value = true;
+  const epoch = canvasInteractionEpoch.value;
+  const ids = new Set([...cleared].filter((id) => nodes.value.has(id)));
+  const ok = await syncContextPinsToServer(ids, 'add');
+  if (epoch !== canvasInteractionEpoch.value) return;
+  if (ok) clearedContextPins.value = null;
+  pinClearPending.value = false;
 }
 
 export function replaceContextPinsFromServer(ids: string[]): void {
@@ -596,13 +622,13 @@ export async function refreshContextPins(): Promise<void> {
   }
 }
 
-function syncContextPinsToServer(ids: Set<string>, mode: 'set' | 'remove' = 'set'): void {
+async function syncContextPinsToServer(ids: Set<string>, mode: 'set' | 'remove' | 'add' = 'set'): Promise<boolean> {
   contextPinsRevision++;
   contextPinsPendingWrites++;
   const epoch = canvasInteractionEpoch.value;
   // Through the bridge so the write carries the workbench marker — a bare
   // fetch makes the human's pin look like an anonymous `api` agent.
-  void requestBestEffort('syncContextPinsToServer', '/api/canvas/context-pins', {
+  const { ok } = await requestOk('syncContextPinsToServer', '/api/canvas/context-pins', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -610,12 +636,12 @@ function syncContextPinsToServer(ids: Set<string>, mode: 'set' | 'remove' = 'set
       mode,
       ...(boardsLoaded.value ? { expectedBoardId: activeBoardId.value } : {}),
     }),
-  }).then(() => {
-    if (epoch !== canvasInteractionEpoch.value) return;
-    contextPinsPendingWrites--;
-    contextPinsRevision++;
-    void refreshContextPins();
   });
+  if (epoch !== canvasInteractionEpoch.value) return false;
+  contextPinsPendingWrites--;
+  contextPinsRevision++;
+  void refreshContextPins();
+  return ok;
 }
 
 let maxZ = 1;

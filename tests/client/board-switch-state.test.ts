@@ -25,6 +25,7 @@ import {
   pendingConnection,
   selectedEdgeId,
   selectedNodeIds,
+  undoClearContextPins,
   viewport,
 } from '../../src/client/state/canvas-store.ts';
 import { EVENT_HANDLERS } from '../../src/client/state/sse-bridge.ts';
@@ -298,6 +299,9 @@ describe('board switch client state', () => {
     await Bun.sleep(0);
     EVENT_HANDLERS['context-pins-changed']({ nodeIds: ['B-agent'] });
     expect([...contextPinnedNodeIds.value]).toEqual(['B-agent']);
+    applyBoards(boardPayload('C'));
+    await undoClearContextPins();
+    expect(writes).toHaveLength(3);
   });
 
   test('shared ids do not preserve interaction state across boards', () => {

@@ -469,6 +469,21 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(await (await asGuest(shared('snapshot'))).text()).toContain('First revision');
     expect(await (await asGuest(`${shared('bytes')}&id=${attachment.id}`)).text()).toBe('original upload');
     expect(await (await asGuest(shared('brief'))).text()).not.toContain(nodeId);
+    const guestPins = (mode: string, nodeIds: string[]) =>
+      request('/api/canvas/context-pins', {
+        method: 'POST',
+        headers: { cookie: guestCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ expectedBoardId: boardId, mode, nodeIds }),
+      });
+    expect((await guestPins('set', [note.id])).ok).toBe(true);
+    expect((await guestPins('remove', [note.id])).ok).toBe(true);
+    expect((await guestPins('add', [nodeId])).ok).toBe(true);
+    expect((await guestPins('add', [note.id])).ok).toBe(true);
+    expect((await (await asGuest('/api/workbench/poll')).json()).events).toContainEqual({
+      event: 'context-pins-changed',
+      payload: { boardId, boardPinned: false, nodeIds: [nodeId, note.id] },
+    });
+    expect((await guestPins('set', [])).ok).toBe(true);
     expect(
       (
         await client.callTool({

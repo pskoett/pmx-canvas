@@ -346,7 +346,7 @@ export async function editorHttp(
               layout: layout(data),
             },
           },
-          { event: 'context-pins-changed', payload: data.pins },
+          { event: 'context-pins-changed', payload: { boardId: board, ...data.pins } },
         );
       }
       const role = view.requireBoard();
@@ -438,7 +438,7 @@ export async function editorHttp(
     const parsed = z
       .strictObject({
         nodeIds: z.array(z.string()),
-        mode: z.enum(['set', 'remove']).default('set'),
+        mode: z.enum(['set', 'add', 'remove']).default('set'),
         expectedBoardId: z.literal(board).optional(),
       })
       .safeParse(await req.json());
@@ -447,7 +447,11 @@ export async function editorHttp(
       ids = new Set(parsed.data.nodeIds);
     if ([...ids].some((id) => !snapshot.board.nodes.some((n) => n.id === id)))
       throw new OperationError('Card unavailable.', 404);
-    const next = parsed.data.mode === 'set' ? ids : new Set(snapshot.pins.nodeIds.filter((id) => !ids.has(id)));
+    const next = parsed.data.mode === 'set' ? ids : new Set(snapshot.pins.nodeIds);
+    for (const id of ids) {
+      if (parsed.data.mode === 'add') next.add(id);
+      if (parsed.data.mode === 'remove') next.delete(id);
+    }
     view.replacePins([...next]);
     return json({ ok: true, count: next.size });
   }

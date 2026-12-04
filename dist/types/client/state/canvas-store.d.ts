@@ -101,10 +101,13 @@ export declare function arrangeSelection(gap?: number): void;
 export declare function getSelectedNodes(): CanvasNodeState[];
 export declare let contextPinsRevision: number;
 export declare let contextPinsPendingWrites: number;
+export declare const clearedContextPins: import("@preact/signals-core").Signal<Set<string> | null>;
+export declare const pinClearPending: import("@preact/signals-core").Signal<boolean>;
 export declare function toggleContextPin(id: string): void;
 export declare function addContextPins(ids: string[]): void;
 export declare function removeContextPins(ids: string[]): void;
-export declare function clearContextPins(): void;
+export declare function clearContextPins(): Promise<void>;
+export declare function undoClearContextPins(): Promise<void>;
 export declare function replaceContextPinsFromServer(ids: string[]): void;
 /** Reconcile dropped frames and refused/normalized writes without replaying old pins. */
 export declare function refreshContextPins(): Promise<void>;

@@ -179,6 +179,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'One summary shows context cost, not a budget; Near cards arrive as summaries with a reason.',
       'Removing one pin keeps the others.',
+      'Undo after clearing card pins restores their membership without replacing later pins.',
       'A pinned board travels as a map and never becomes the write target.',
     ],
     touches: [
@@ -197,6 +198,7 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'large cards enter and leave nearby context by their edges',
       'renders server-created nodes and syncs context pins from the UI',
+      'sessions off restores the bottom context pill without the composer',
       'whole-library Graph updates card context on board pin and unpin',
     ],
     unit: [

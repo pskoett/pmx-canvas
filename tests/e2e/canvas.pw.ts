@@ -8993,11 +8993,20 @@ test.describe('workspace beta settings', () => {
     const footer = await pill.boundingBox();
     if (!selection || !footer) throw new Error('Selection or context footer not rendered');
     expect(selection.y + selection.height).toBeLessThan(footer.y);
-    await pill.getByRole('button', { name: 'Clear all context pins', exact: true }).click();
-    await expect(pill).toBeHidden();
+    await pill.getByRole('button', { name: 'Clear pins', exact: true }).click();
+    await expect(pill).toContainText('Pins cleared');
     expect((await (await request.get('/api/canvas/pinned-context')).json()).nodeIds).toEqual([]);
-    await request.post('/api/canvas/context-pins', { data: { nodeIds: [ids[0]] } });
+    const later = await (
+      await request.post('/api/canvas/node', { data: { type: 'markdown', title: 'Pinned later' } })
+    ).json();
+    await request.post('/api/canvas/context-pins', { data: { nodeIds: [later.id], mode: 'add' } });
     await expect(pill).toContainText('1 card in context');
+    await pill.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(pill).toContainText('3 cards in context');
+    expect(new Set((await (await request.get('/api/canvas/pinned-context')).json()).nodeIds)).toEqual(
+      new Set([...ids, later.id]),
+    );
+    await expect(pill.getByRole('button', { name: 'Undo', exact: true })).toBeHidden();
     await page.getByRole('button', { name: /PMX Canvas.*Home/ }).click();
     await expect(page.getByTestId('home-view')).toBeVisible();
     await expect(pill).toBeHidden();

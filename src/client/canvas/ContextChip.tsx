@@ -1,9 +1,16 @@
 import { age } from '../utils/time-ago';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { IconClose, IconPin } from '../icons';
+import { IconPin } from '../icons';
 import { attentionHistoryOpen } from '../state/attention-store';
 import { activeBoardId, boardList, browsingMemory, setBoardPinned } from '../state/boards-store';
-import { clearContextPins, nodes, toggleContextPin } from '../state/canvas-store';
+import {
+  clearContextPins,
+  clearedContextPins,
+  nodes,
+  pinClearPending,
+  toggleContextPin,
+  undoClearContextPins,
+} from '../state/canvas-store';
 import { activeContextPinnedNodeIds } from '../state/knowledge-store';
 import {
   approxTokens,
@@ -15,24 +22,33 @@ import {
 import { contextPinMeta, linksChanged, pinnedReadState, writerName } from '../state/context-status-store';
 import { nearPins } from '../state/near-pin-store';
 import { activeSession } from '../state/presence-store';
-import { BarHint } from './BarHint';
 import { GLYPHS } from './NodeContextMark';
 
 /** The quiet footer when Agent sessions is off; pins still curate agent context. */
 export function ContextPinBar() {
   const count = activeContextPinnedNodeIds.value.size;
-  if (count === 0 || attentionHistoryOpen.value) return null;
+  const canUndo = clearedContextPins.value !== null;
+  if ((!count && !canUndo) || attentionHistoryOpen.value) return null;
 
   return (
     <div class="context-pin-bar" role="region" aria-label="Pinned context">
       <IconPin size={14} />
-      <span>{plural(count, 'card')} in context</span>
-      <BarHint label="Clear all context pins" side="up" align="end">
-        <button type="button" aria-label="Clear all context pins" onClick={clearContextPins}>
-          <IconClose size={12} />
+      <span role="status">{count ? `${plural(count, 'card')} in context` : 'Pins cleared'}</span>
+      {count > 0 && (
+        <button type="button" disabled={pinClearPending.value} onClick={clearContextPins}>
+          Clear pins
         </button>
-      </BarHint>
+      )}
+      {canUndo && <UndoPins />}
     </div>
+  );
+}
+
+function UndoPins() {
+  return (
+    <button type="button" class="context-panel-link" disabled={pinClearPending.value} onClick={undoClearContextPins}>
+      Undo
+    </button>
   );
 }
 
@@ -146,6 +162,12 @@ export function ContextChip() {
             <span class="context-panel-title">In the agent’s context</span>
             {cost && <span class="context-panel-mono">{cost}</span>}
           </div>
+          {!library && clearedContextPins.value && (
+            <div class="context-panel-section">
+              <span>Pins cleared</span>
+              <UndoPins />
+            </div>
+          )}
           {empty ? (
             <p class="context-panel-cap">
               Nothing is pinned. Pin a card or a board and the agent gets it first; it can still find and pull anything
@@ -163,7 +185,12 @@ export function ContextChip() {
               <div class="context-panel-section">
                 <span>Cards on this board · {cardIds.length}</span>
                 {cardIds.length > 0 && (
-                  <button type="button" class="context-panel-link" onClick={() => clearContextPins()}>
+                  <button
+                    type="button"
+                    class="context-panel-link"
+                    disabled={pinClearPending.value}
+                    onClick={clearContextPins}
+                  >
                     Clear all
                   </button>
                 )}

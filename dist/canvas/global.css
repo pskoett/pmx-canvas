@@ -2342,9 +2342,9 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
+  min-height: 26px;
+  padding: 0 8px;
+  font: inherit;
   border: 0;
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--c-pin) 14%, transparent);

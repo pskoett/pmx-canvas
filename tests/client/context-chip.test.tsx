@@ -8,7 +8,7 @@ import {
   boardsLoaded,
   browsingMemory,
 } from '../../src/client/state/boards-store.ts';
-import { contextPinnedNodeIds, nodes } from '../../src/client/state/canvas-store.ts';
+import { contextPinnedNodeIds, nodes, resetCanvasInteractionState } from '../../src/client/state/canvas-store.ts';
 import { briefSize, pinnedBoardReads } from '../../src/client/state/context-chip-store.ts';
 import { applyContextStatus } from '../../src/client/state/context-status-store.ts';
 import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/presence-store.ts';
@@ -62,7 +62,7 @@ beforeEach(() => {
   activeBoardId.value = 'open';
   boardList.value = [board('open', 'Pricing research')];
   nodes.value = new Map();
-  contextPinnedNodeIds.value = new Set();
+  resetCanvasInteractionState();
   briefSize.value = null;
   pinnedBoardReads.value = new Map();
   applyContextStatus({});
@@ -181,7 +181,7 @@ describe('ContextChip', () => {
     ).toEqual([
       { nodeIds: ['a', 'b'], mode: 'set', expectedBoardId: 'open' },
       { nodeIds: ['a'], mode: 'set', expectedBoardId: 'open' },
-      { nodeIds: [], mode: 'set', expectedBoardId: 'open' },
+      { nodeIds: ['a'], mode: 'remove', expectedBoardId: 'open' },
     ]);
   });
 
@@ -196,8 +196,8 @@ describe('ContextChip', () => {
     });
     const write = calls.find((call) => call.url === '/api/canvas/context-pins');
     expect(JSON.parse(String(write?.init?.body))).toEqual({
-      nodeIds: [],
-      mode: 'set',
+      nodeIds: ['a'],
+      mode: 'remove',
       ...(loaded ? { expectedBoardId: 'open' } : {}),
     });
   });

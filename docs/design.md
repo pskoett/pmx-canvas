@@ -283,8 +283,10 @@ session opt-in. Reserve the lifecycle row's space only while its filters are vis
   remains, and approvals, scope fences, human edit locks and veto protections still apply;
   required approval decisions must remain reachable outside the hidden session UI. Restore
   the bottom-center **N nodes in context** pill for pinned cards on the current board, with
-  Clear all and its styled tooltip, independently of attachment or lifecycle. Hide it on Home
-  and when no cards are pinned. Keep the top-bar context summary unchanged. The selection
+  a visible **Clear pins** action, independently of attachment or lifecycle. Hide it on Home.
+  When cleared, show **Pins cleared · Undo**. Undo is also available in the top-bar context
+  details; it restores card membership without replacing pins added later, until the next clear,
+  board switch or reload. Otherwise hide the footer when no cards are pinned. The selection
   toolbar wraps within the canvas above the pill; at narrow widths a visible minimap sits
   10 px above the toolbar's measured height, or above the pill if nothing is selected. Fit
   and focus reserve the pill's screen-space bounds. ContextChip shows this footer exception
