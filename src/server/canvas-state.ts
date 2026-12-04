@@ -2481,6 +2481,14 @@ class CanvasStateManager {
                 }));
             }
             applied = true;
+            // Return the exact transaction's stamps, including on idempotent replay.
+            // Reading the current board later could include someone else's edit.
+            if (!writer.agent && ['node.remove', 'node.update', 'canvas.apply-updates'].includes(operation))
+              return {
+                ...receipt,
+                beforeRevision: state.storageVersion,
+                afterRevision: boardStorageVersion(db, board),
+              };
             return receipt;
           } finally {
             this.pendingCommit = null;

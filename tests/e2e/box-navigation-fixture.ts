@@ -191,6 +191,7 @@ if (process.argv[3] === 'sessions') {
   }, 1000);
   db.close();
 }
+canvasState.flushToDisk();
 console.log(JSON.stringify({ origin, boards }));
 process.on('SIGTERM', () => {
   stopCanvasServer();

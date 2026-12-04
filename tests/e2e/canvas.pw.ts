@@ -15,6 +15,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import { RELATION_PRESETS } from '../../src/shared/relations.js';
 import { assertCursorLabelsClear, checkCursorLabels, checkCursorZoom, cursorCards } from './cursor-labels';
+import { checkRapidDeletes } from './rapid-deletes';
+import { withBox } from './with-box';
 
 const playwrightPort = Number(process.env.PMX_PLAYWRIGHT_PORT ?? '4517');
 
@@ -6328,6 +6330,34 @@ test('the Settings menu opens anchored to its button, not the toolbar edge (Find
   // of the trigger, bottom-aligned with it (bottom utility cluster).
   expect(Math.abs(menuBox.x - (buttonBox.x + buttonBox.width + 8))).toBeLessThan(24);
   expect(Math.abs(menuBox.y + menuBox.height - (buttonBox.y + buttonBox.height))).toBeLessThan(24);
+});
+
+test('rapid deletes persist in the hosted and standalone workbench', async ({ page, request }) => {
+  await withBox(async ({ origin, boards }) => {
+    await page.goto(`${origin}/?board=${boards[0]}`);
+    await checkRapidDeletes(page, ['Research note', 'Review']);
+    await expect(page.locator('[data-node-id="reference-card"]')).toBeVisible();
+  });
+  for (const [i, title] of ['Local A', 'Local B', 'Local control'].entries()) {
+    expect(
+      (
+        await request.post('/api/canvas/node', {
+          data: {
+            type: 'markdown',
+            title,
+            content: 'Keep or remove',
+            x: 80 + 355 * i,
+            y: 100,
+            width: 300,
+            height: 160,
+          },
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  await page.goto('/workbench');
+  await checkRapidDeletes(page, ['Local A', 'Local B']);
+  await expect(page.locator('.canvas-node .node-title')).toHaveText('Local control');
 });
 
 test('plain title-bar click selects only that node; shift-click adds; drag moves without selecting', async ({

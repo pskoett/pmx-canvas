@@ -180,6 +180,7 @@ export declare function cancelViewportAnimation(): void;
 export declare function persistLayout(options?: {
     recordHistory?: boolean;
     raisedNodeId?: string;
+    resizedNodeId?: string;
     expectedBoardRevision?: number;
 }): void;
 export declare function restoreLayout(): Map<string, Partial<CanvasNodeState>> | null;

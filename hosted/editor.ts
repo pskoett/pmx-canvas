@@ -295,9 +295,19 @@ export async function editOperation(
   return Object.fromEntries(
     Object.entries(record).filter(
       ([key, value]) =>
-        ['ok', 'id', 'nodeId', 'groupId', 'removed', 'contentRevision', 'arranged', 'applied', 'skipped'].includes(
-          key,
-        ) && ['boolean', 'string', 'number'].includes(typeof value),
+        [
+          'ok',
+          'id',
+          'nodeId',
+          'groupId',
+          'removed',
+          'contentRevision',
+          'beforeRevision',
+          'afterRevision',
+          'arranged',
+          'applied',
+          'skipped',
+        ].includes(key) && ['boolean', 'string', 'number'].includes(typeof value),
     ),
   );
 }

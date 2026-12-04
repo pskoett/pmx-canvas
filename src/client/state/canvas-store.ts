@@ -1015,13 +1015,24 @@ function afterGroupView(action: () => void): void {
 const STORAGE_KEY = 'pmx-canvas-layout';
 
 export function persistLayout(
-  options: { recordHistory?: boolean; raisedNodeId?: string; expectedBoardRevision?: number } = {},
+  options: {
+    recordHistory?: boolean;
+    raisedNodeId?: string;
+    resizedNodeId?: string;
+    expectedBoardRevision?: number;
+  } = {},
 ): void {
   try {
     const allNodes = Array.from(nodes.value.values());
     const raised = options.raisedNodeId ? nodes.value.get(options.raisedNodeId) : undefined;
     const raisedChildren = raised?.type === 'group' && Array.isArray(raised.data.children) ? raised.data.children : [];
-    const nodeUpdates = allNodes.map((n) => ({
+    // A queued drag must not send the old geometry of other cards, including a
+    // card this tab just deleted. A group translates its children; a fit parent can grow.
+    const affected =
+      raised && isBoxWorkbench()
+        ? allNodes.filter((n) => n === raised || raisedChildren.includes(n.id) || n.id === raised.data.parentGroup)
+        : allNodes;
+    const nodeUpdates = affected.map((n) => ({
       id: n.id,
       position: n.position,
       size: n.size,
@@ -1052,7 +1063,12 @@ export function persistLayout(
     };
     // Opaque MCP App frames have no localStorage; the daemon persists layout.
     if (!isBoxWorkbench() && !isHostedWorkbench()) localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-    void pushCanvasUpdate(nodeUpdates, options);
+    if (isBoxWorkbench() && options.resizedNodeId) {
+      const node = nodes.value.get(options.resizedNodeId);
+      if (node) void pushCanvasUpdate([{ id: node.id, size: node.size }], options);
+      return;
+    }
+    void pushCanvasUpdate(nodeUpdates, { ...options, fullLayout: isBoxWorkbench() && !raised });
   } catch (error) {
     logCanvasStoreError('persistLayout', error);
   }

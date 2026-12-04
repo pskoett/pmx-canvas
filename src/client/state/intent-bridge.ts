@@ -289,19 +289,20 @@ export async function pushCanvasUpdate(
     collapsed?: boolean;
     zIndex?: number;
   }>,
-  options: { recordHistory?: boolean; expectedBoardRevision?: number } = {},
+  options: { recordHistory?: boolean; expectedBoardRevision?: number; fullLayout?: boolean } = {},
 ): Promise<void> {
   await requestBestEffort('pushCanvasUpdate', '/api/canvas/update', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.expectedBoardRevision !== undefined
+        ? { 'x-pmx-board-revision': String(options.expectedBoardRevision) }
+        : {}),
+    },
     body: JSON.stringify({
       updates,
-      ...(isBoxWorkbench()
-        ? {
-            requestId: crypto.randomUUID(),
-            expectedBoardRevision: options.expectedBoardRevision ?? boxLayoutRevision(),
-          }
-        : {}),
+      // A full snapshot can contain stale geometry even from this tab's own earlier gesture.
+      ...(options.fullLayout ? { expectedBoardRevision: options.expectedBoardRevision ?? boxLayoutRevision() } : {}),
       ...(boardsLoaded.value ? { expectedBoardId: activeBoardId.value } : {}),
       ...(options.recordHistory === false ? { recordHistory: false } : {}),
     }),

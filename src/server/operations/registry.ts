@@ -636,8 +636,26 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
         } else if (
           !(name === 'node.add' && input.type !== 'group') &&
           input.expectedBoardRevision !== canvasState.boardStorageRevision
-        )
+        ) {
+          console.warn(
+            '[board-conflict]',
+            JSON.stringify({
+              board: canvasState.activeBoardId,
+              operation: name,
+              nodeId:
+                name.startsWith('node.') && typeof input.id === 'string' && /^[\w-]{1,100}$/.test(input.id)
+                  ? input.id
+                  : undefined,
+              status: 409,
+              requestId: key.data,
+              actor: writer.agent ? 'agent' : 'human',
+              subjectHash: createHash('sha256').update(writer.subject).digest('hex').slice(0, 16),
+              expected: typeof input.expectedBoardRevision === 'number' ? input.expectedBoardRevision : null,
+              actual: canvasState.boardStorageRevision,
+            }),
+          );
           throw new OperationError('Board changed. Refresh before retrying.', 409);
+        }
         if (input.destinationBoardId !== undefined) throw new OperationError('Use the board bound to this request.');
         const { requestId: _, ...command } = meta.prepareBoardEdit?.(input) ?? input;
         changed = true;

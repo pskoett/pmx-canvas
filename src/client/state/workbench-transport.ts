@@ -44,6 +44,11 @@ export function boxLayoutRevision() {
   return isBoxWorkbench() && boxLayout?.board === boxBoard() ? boxLayout?.revision : undefined;
 }
 
+// Only consecutive receipts from this tab can advance a gesture's captured revision.
+// A gap belongs to another writer. Leave the server's conflict check in place.
+let cardWrites = Promise.resolve();
+let ownChanges: { board: string; from: number; to: number } | undefined;
+
 export const workbenchFetch: WorkbenchFetch = (input, init) => {
   if (hostFetch) return hostFetch(input, init);
   if (isBoxWorkbench() && typeof input === 'string' && input.startsWith('/api/')) {
@@ -51,8 +56,39 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
     if (!headers.has('x-pmx-board')) headers.set('x-pmx-board', boxBoard() ?? '');
     if (init?.method && !['GET', 'HEAD'].includes(init.method)) {
       if (!headers.has('idempotency-key')) headers.set('idempotency-key', crypto.randomUUID());
-      const revision = boxLayoutRevision();
+      const revision = headers.has('x-pmx-board-revision')
+        ? Number(headers.get('x-pmx-board-revision'))
+        : boxLayoutRevision();
       if (revision !== undefined) headers.set('x-pmx-board-revision', String(revision));
+      const board = headers.get('x-pmx-board');
+      if (board && (input === '/api/canvas/update' || /^\/api\/canvas\/node\/[\w-]+$/.test(input))) {
+        const request = cardWrites.then(async () => {
+          if (
+            ownChanges?.board === board &&
+            revision !== undefined &&
+            revision >= ownChanges.from &&
+            revision <= ownChanges.to
+          )
+            headers.set('x-pmx-board-revision', String(ownChanges.to));
+          const response = await globalThis.fetch(input, { ...init, headers });
+          if (response.ok) {
+            const { beforeRevision, afterRevision } = await response.clone().json();
+            if (typeof beforeRevision === 'number' && typeof afterRevision === 'number')
+              ownChanges = {
+                board,
+                from:
+                  ownChanges?.board === board && ownChanges.to === beforeRevision ? ownChanges.from : beforeRevision,
+                to: afterRevision,
+              };
+          }
+          return response;
+        });
+        cardWrites = request.then(
+          () => {},
+          () => {},
+        );
+        return request;
+      }
     }
     return globalThis.fetch(input, { ...init, headers });
   }

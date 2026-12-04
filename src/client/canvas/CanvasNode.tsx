@@ -226,7 +226,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
     // canvas-layout-update broadcast. persistLayout() persists the new size.
     updateNodeData(node.id, { userResized: true });
     void updateNodeFromClient(node.id, { data: { userResized: true } });
-    persistLayout({ expectedBoardRevision: gestureRevision.current });
+    persistLayout({ resizedNodeId: node.id, expectedBoardRevision: gestureRevision.current });
   }, [node.id]);
 
   const startResize = useNodeResize({
@@ -421,7 +421,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
           window.clearTimeout(autoFitPersistTimer.current);
         }
         autoFitPersistTimer.current = window.setTimeout(() => {
-          persistLayout({ recordHistory: false });
+          persistLayout({ resizedNodeId: node.id, recordHistory: false });
           autoFitPersistTimer.current = null;
         }, 0);
       }
