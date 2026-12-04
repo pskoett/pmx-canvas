@@ -87,7 +87,7 @@ export async function launchLocalAgent(input: {
   client: 'amp' | 'claude' | 'copilot';
 }): Promise<LocalAgentLaunch> {
   const { client } = input;
-  const name = { amp: 'Amp', claude: 'Claude Code', copilot: 'Copilot CLI' }[client];
+  const name = { amp: 'Amp', claude: 'Claude Code', copilot: 'GitHub Copilot' }[client];
   const binary = Bun.which(client);
   if (!binary) throw new OperationError(`Install the ${name} CLI and sign in to start agents from the board.`, 409);
   const consumer = `${client}-${randomBytes(3).toString('hex')}`;

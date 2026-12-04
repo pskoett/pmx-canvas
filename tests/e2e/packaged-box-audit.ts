@@ -84,9 +84,11 @@ const front = Bun.serve({
     const location = response.headers.get('location');
     if (
       location &&
-      ['https://claude.ai/api/mcp/auth_callback?', 'https://chatgpt.com/connector_platform_oauth_redirect?'].some((s) =>
-        location.startsWith(s),
-      )
+      [
+        'https://vscode.dev/redirect?',
+        'https://claude.ai/api/mcp/auth_callback?',
+        'https://chatgpt.com/connector_platform_oauth_redirect?',
+      ].some((s) => location.startsWith(s))
     )
       return Response.redirect(new URL('/fixture-client-callback' + new URL(location).search, u.origin));
     return response;
@@ -139,10 +141,11 @@ async function open(who: string, phone = false) {
   p.setDefaultTimeout(7000);
   return p;
 }
-async function connect(p: Page, clientId = 'amp-cli') {
+async function connect(p: Page, clientId = 'amp-cli', callbackOverride?: string) {
   const verifier = randomBytes(32).toString('base64url'),
     callbackUrl =
-      clientId === 'https://claude.ai/oauth/mcp-oauth-client-metadata'
+      callbackOverride ??
+      (clientId === 'https://claude.ai/oauth/mcp-oauth-client-metadata'
         ? 'https://claude.ai/api/mcp/auth_callback'
         : clientId === 'https://chatgpt.com/oauth/client.json'
           ? 'https://chatgpt.com/connector_platform_oauth_redirect'
@@ -150,7 +153,7 @@ async function connect(p: Page, clientId = 'amp-cli') {
             ? new URL('/callback', redirect).href
             : clientId.startsWith('https:')
               ? new URL('/', redirect).href
-              : redirect,
+              : redirect),
     resource = `${origin}/mcp`;
   const tab = await p.context().newPage();
   const destination = callbackUrl.startsWith('https:') ? `${origin}/fixture-client-callback` : callbackUrl;
@@ -168,6 +171,7 @@ async function connect(p: Page, clientId = 'amp-cli') {
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       }),
   );
+  if (clientId === 'https://chatgpt.com/oauth/client.json') await expect(button(tab, 'Connect client')).toBeVisible();
   for (let i = 0; i < 3 && !tab.url().startsWith(`${destination}?`); i++) {
     const btn = tab.getByRole('button', { name: /^Continue$|^Connect client$/ });
     const previous = tab.url();
@@ -175,12 +179,25 @@ async function connect(p: Page, clientId = 'amp-cli') {
   }
   const code = new URL(tab.url()).searchParams.get('code') ?? '';
   if (clientId === 'https://chatgpt.com/oauth/client.json') {
+    const challenge = await p.request.post(resource);
+    expect(challenge.status()).toBe(401);
+    const discovery = /resource_metadata="([^"]+)"/.exec(challenge.headers()['www-authenticate']!)![1]!;
+    expect(await (await p.request.get(discovery)).json()).toMatchObject({
+      resource,
+      authorization_servers: [origin],
+      scopes_supported: ['canvas:session'],
+    });
     expect(new URL(tab.url()).searchParams.get('iss')).toBe(origin);
     const metadata = await (await p.request.get(`${origin}/.well-known/oauth-authorization-server`)).json();
     expect(metadata).toMatchObject({
       issuer: origin,
       authorization_response_iss_parameter_supported: true,
       client_id_metadata_document_supported: true,
+      authorization_endpoint: `${origin}/oauth/authorize`,
+      token_endpoint: `${origin}/oauth/token`,
+      token_endpoint_auth_methods_supported: expect.arrayContaining(['none']),
+      code_challenge_methods_supported: ['S256'],
+      scopes_supported: expect.arrayContaining(['canvas:session']),
     });
   }
   expect(code.length).toBeGreaterThan(0);
@@ -448,9 +465,17 @@ try {
   await expect(panel.getByText('Amp connected')).toBeVisible();
   await expect(button(owner, 'Copy board link')).toHaveCount(0);
   await capture(owner, 'connected-home');
-  for (const client of ['Copilot (VS Code)', 'Copilot CLI', 'Claude Code', 'Claude (web/desktop)', 'ChatGPT']) {
+  await expect(panel.getByLabel('Client').locator('option').filter({ hasText: 'Copilot' })).toHaveCount(1);
+  for (const client of ['GitHub Copilot', 'Claude Code', 'Claude (web/desktop)', 'ChatGPT']) {
     await panel.getByLabel('Client').selectOption(client);
     await expect(panel.getByText('Connect MCP')).toBeVisible();
+    if (client === 'GitHub Copilot') {
+      await expect(panel.getByRole('link', { name: 'Open GitHub Copilot app' })).toHaveAttribute(
+        'href',
+        'https://github.com/copilot/app/launch?open=ghapp%3A%2F%2F',
+      );
+      await capture(owner, 'copilot-app-home');
+    }
   }
   await panel.getByLabel('Client').selectOption('Amp');
   await panel.getByRole('link', { name: 'Field study' }).click();
@@ -1300,8 +1325,7 @@ try {
   console.log('Live role transitions, client disconnect, both agent switches and grant removal passed');
 
   for (const [provider, clientId] of [
-    ['Copilot (VS Code)', 'https://vscode.dev/oauth/client-metadata.json'],
-    ['Copilot CLI', 'https://github.com/copilot/cli/client-metadata.json'],
+    ['GitHub Copilot', 'https://github.com/copilot/cli/client-metadata.json'],
     ['Claude Code', 'https://claude.ai/oauth/claude-code-client-metadata'],
     ['Claude (web/desktop)', 'https://claude.ai/oauth/mcp-oauth-client-metadata'],
     ['ChatGPT', 'https://chatgpt.com/oauth/client.json'],
@@ -1313,13 +1337,20 @@ try {
     await panel.getByLabel('Client').selectOption(provider);
     await expect(panel.getByText('Connect MCP')).toBeVisible();
     await capture(owner, `setup-${provider === 'Claude Code' ? 'claude-code' : clientId.split('/')[2]}`);
-    if (provider === 'Copilot (VS Code)') {
+    if (provider === 'GitHub Copilot') {
+      await panel.getByText('Use VS Code or Copilot CLI').click();
       const href = await panel.getByRole('link', { name: /Connect in VS Code/ }).getAttribute('href');
       expect(JSON.parse(decodeURIComponent(href!.split('?')[1]!))).toMatchObject({
         name: 'pmx-canvas',
         type: 'http',
         url: `${origin}/mcp`,
+        oauth: { clientId },
       });
+      await button(owner, 'Copy setup command').click();
+      expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(
+        `copilot mcp add --transport http pmx-canvas ${origin}/mcp`,
+      );
+      await capture(owner, 'copilot-other-setups');
     } else if (provider === 'Claude (web/desktop)') {
       const href = new URL((await panel.getByRole('link', { name: /Connect in Claude/ }).getAttribute('href'))!);
       expect(href.searchParams.get('connectorUrl')).toBe(`${origin}/mcp`);
@@ -1327,12 +1358,11 @@ try {
       await button(owner, 'Copy setup command').click();
       await expect(panel.getByText('Command copied.')).toBeVisible();
       expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(
-        provider === 'Claude Code'
-          ? `claude mcp add --transport http pmx-canvas ${origin}/mcp && claude mcp login pmx-canvas`
-          : `copilot mcp add --transport http pmx-canvas ${origin}/mcp`,
+        `claude mcp add --transport http pmx-canvas ${origin}/mcp && claude mcp login pmx-canvas`,
       );
     }
-    const call = await connect(owner, clientId);
+    const call = await connect(provider === 'ChatGPT' ? await open('Owner') : owner, clientId);
+    const vsCode = provider === 'GitHub Copilot' ? await connect(owner, clientId, 'https://vscode.dev/redirect') : null;
     await button(owner, 'Close sessions').click();
     const { id } = await (
       await post(
@@ -1348,13 +1378,38 @@ try {
     await expect(panel.getByText(`${provider} connected`)).toBeVisible();
     await expect(button(owner, 'Manage')).toBeVisible();
     await panel.getByLabel('Task', { exact: true }).fill('Review the selected card');
+    if (provider === 'GitHub Copilot')
+      await owner
+        .context()
+        .route('https://github.com/copilot/app/launch?*', (route) =>
+          route.fulfill({ body: 'Native launcher fixture' }),
+        );
     await button(owner, `Start task in ${provider}`).click();
+    if (provider === 'GitHub Copilot') await owner.bringToFront();
     await button(owner, 'Copy handoff').click();
     await expect(panel.getByText('Handoff copied.')).toBeVisible();
     const sessionId = /action join and sessionId ([\w-]+)/.exec(
       await owner.evaluate(() => navigator.clipboard.readText()),
     )![1];
+    if (provider === 'GitHub Copilot') {
+      const href = (await panel.getByRole('link', { name: 'Open GitHub Copilot' }).getAttribute('href'))!;
+      const appLink = new URL(new URL(href).searchParams.get('open')!);
+      expect(`${appLink.protocol}//${appLink.host}${appLink.pathname}`).toBe('ghapp://session/new');
+      expect(appLink.searchParams.get('prompt')).toContain(`action join and sessionId ${sessionId}`);
+      expect(href).not.toContain('Review');
+      await expect
+        .poll(() =>
+          owner
+            .context()
+            .pages()
+            .some((p) => p.url() === href),
+        )
+        .toBe(true);
+      await capture(owner, 'copilot-app-handoff');
+    }
     const joined = await call('canvas_session', { action: 'join', sessionId });
+    if (vsCode)
+      expect((await vsCode('canvas_session', { action: 'join', sessionId })).data.selected).toMatchObject([{ id }]);
     expect(joined.error, provider).toBeUndefined();
     expect(joined.data).toMatchObject({ instruction: 'Review the selected card', selected: [{ id }] });
     const card = (await call('canvas_get_layout', { sessionId, id })).data;
@@ -1383,7 +1438,16 @@ try {
       await (await owner.request.get(`${origin}/agent/sessions?board=${auditBoard}`)).json()
     ).sessions.find((s: { sessionId: string }) => s.sessionId === sessionId);
     expect(receipt.visibleTouches).toContainEqual(expect.objectContaining({ kind: 'edit', node: id }));
-    await button(owner, 'Close sessions').click();
+    if (vsCode) {
+      await button(owner, 'Manage').click();
+      const connection = owner.locator('.share-row').filter({ hasText: 'GitHub Copilot' });
+      await expect(connection).toHaveCount(1);
+      await connection.getByRole('button', { name: 'Disconnect' }).click();
+      await button(owner, 'Confirm').click();
+      expect((await call('canvas_list_boards')).status).toBe(401);
+      expect((await vsCode('canvas_list_boards')).status).toBe(401);
+      await button(owner, 'Close access').click();
+    } else await button(owner, 'Close sessions').click();
   }
   const fiveBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Five concurrent tasks' })).json()).board
     .id;
@@ -1404,14 +1468,14 @@ try {
       await button(member, 'Close access').click();
       await expect(member.locator('html')).toHaveAttribute('data-board-role', role);
     }
-    const provider = ['Amp', 'Copilot CLI', 'Claude Code', 'Copilot (VS Code)', 'Claude (web/desktop)'][i]!;
+    const provider = ['Amp', 'GitHub Copilot', 'Claude Code', 'ChatGPT', 'Claude (web/desktop)'][i]!;
     const client = await connect(
       member,
       [
         'amp-cli',
         'https://github.com/copilot/cli/client-metadata.json',
         'claude-code',
-        'https://vscode.dev/oauth/client-metadata.json',
+        'https://chatgpt.com/oauth/client.json',
         'https://claude.ai/oauth/mcp-oauth-client-metadata',
       ][i],
     );

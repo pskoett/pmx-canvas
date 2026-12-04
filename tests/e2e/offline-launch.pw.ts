@@ -10,7 +10,7 @@ import { setWorkspaceFeatures } from './workspace-fixture.js';
 for (const [binary, label] of [
   ['amp', 'Amp'],
   ['claude', 'Claude Code'],
-  ['copilot', 'Copilot CLI'],
+  ['copilot', 'GitHub Copilot'],
 ] as const)
   test(`offline local ${label} launch passes selected cards and continues the same client on steer`, async ({
     browser,

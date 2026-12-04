@@ -17,6 +17,9 @@ done < <(bun -e 'console.log(Bun.YAML.parse(await Bun.file(".amp/box.yaml").text
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key" -out "$work/cert" -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1,DNS:localhost >/dev/null 2>&1
 # Exercise each OAuth client and five simultaneous sessions across five people and four roles.
 bun tests/e2e/packaged-box-audit.ts "$work" "${1:-$root/test-results/box-audit}"
+for panel in copilot-app-home copilot-other-setups copilot-app-handoff setup-chatgpt.com; do
+  test -s "${1:-$root/test-results/box-audit}/$panel.jpg"
+done
 for role in owner edit comment read; do
   for width in 390 1440 2560; do test -s "${1:-$root/test-results/box-audit}/roster-$role-$width.jpg"; done
 done

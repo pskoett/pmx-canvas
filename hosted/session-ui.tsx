@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { clients } from './oauth/clients.js';
+import { clients, copilotId, copilotLauncher } from './oauth/clients.js';
 
 type Row = {
   sessionId: string;
@@ -163,11 +163,11 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   const past = rows.filter(isPast);
   const connections = access?.connections.filter((c) => c.mine && c.state === 'active') ?? [];
   const personal = connections.filter((c) => c.clientLabel === client);
+  const copilot = client === 'GitHub Copilot';
   const url = access?.mcp.url ?? '';
-  const command =
-    client === 'Copilot CLI'
-      ? `copilot mcp add --transport http pmx-canvas ${url}`
-      : `claude mcp add --transport http pmx-canvas ${url} && claude mcp login pmx-canvas`;
+  const command = copilot
+    ? `copilot mcp add --transport http pmx-canvas ${url}`
+    : `claude mcp add --transport http pmx-canvas ${url} && claude mcp login pmx-canvas`;
   const connectionId = personal.length === 1 ? personal[0]?.id : personal.find((c) => c.id === choice)?.id;
   return (
     <>
@@ -284,37 +284,33 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                                 </a>
                               </div>
                             </>
-                          ) : client === 'Copilot (VS Code)' ? (
-                            <>
-                              <small>
-                                Install the server in VS Code, start it and sign in with this Canvas account. Use it in
-                                agent mode.
-                              </small>
-                              <a
-                                class="task-action"
-                                href={`vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'pmx-canvas', type: 'http', url, oauth: { clientId: clients.find((c) => c.name === client)!.id } }))}`}
-                              >
-                                Connect in VS Code ↗
-                              </a>
-                            </>
-                          ) : client === 'Claude (web/desktop)' || client === 'ChatGPT' ? (
+                          ) : client === 'Claude (web/desktop)' || client === 'ChatGPT' || copilot ? (
                             <>
                               <small>
                                 {client === 'ChatGPT'
-                                  ? 'Copy the URL. In ChatGPT Plugins choose + → Add custom MCP server, paste it, choose OAuth with client metadata (CIMD), then create and install. Write tasks require Business or Enterprise/Edu and workspace permission.'
-                                  : 'Review the prefilled connector, keep Claude’s published identity and sign in with this Canvas account. Your Claude desktop app uses the same connection.'}
+                                  ? 'Copy the URL. In Plugins choose + → Add custom MCP server. Name it PMX Canvas, paste the URL, choose OAuth with client metadata (CIMD), acknowledge the warning, then Create as a plugin → Install. Select @PMX Canvas in chat. Writes require Business or Enterprise/Edu and workspace permission.'
+                                  : copilot
+                                    ? 'Copy the URL. In the app open Customize → MCP, add a custom HTTP server named pmx-canvas, paste the URL and sign in to Canvas. Already configured Copilot CLI? The app uses the same server.'
+                                    : 'Review the prefilled connector, keep Claude’s published identity and sign in with this Canvas account. Your Claude desktop app uses the same connection.'}
                               </small>
                               <a
                                 class="task-action"
                                 href={
                                   client === 'ChatGPT'
                                     ? 'https://chatgpt.com/plugins'
-                                    : `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: 'add-custom-connector', connectorName: 'PMX Canvas', connectorUrl: url })}`
+                                    : copilot
+                                      ? copilotLauncher('ghapp://')
+                                      : `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: 'add-custom-connector', connectorName: 'PMX Canvas', connectorUrl: url })}`
                                 }
                                 target="_blank"
                                 rel="noreferrer"
                               >
-                                {client === 'ChatGPT' ? 'Open ChatGPT Plugins' : 'Connect in Claude'} ↗
+                                {client === 'ChatGPT'
+                                  ? 'Open ChatGPT Plugins'
+                                  : copilot
+                                    ? 'Open GitHub Copilot app'
+                                    : 'Connect in Claude'}{' '}
+                                ↗
                               </a>
                               <button
                                 onClick={() =>
@@ -329,11 +325,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                             </>
                           ) : (
                             <>
-                              <small>
-                                {client === 'Copilot CLI'
-                                  ? 'Run this command, then use /mcp auth pmx-canvas in Copilot to sign in.'
-                                  : 'Run this line in your project to add Canvas and open the OAuth sign-in.'}
-                              </small>
+                              <small>Run this line in your project to add Canvas and open the OAuth sign-in.</small>
                               <code>{command}</code>
                               <button
                                 onClick={() =>
@@ -348,6 +340,33 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                             </>
                           )}
                         </div>
+                      )}
+                      {copilot && (
+                        <details>
+                          <summary>Use VS Code or Copilot CLI</summary>
+                          <div class="task-setup">
+                            <a
+                              href={`vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'pmx-canvas', type: 'http', url, oauth: { clientId: copilotId } }))}`}
+                            >
+                              Connect in VS Code ↗
+                            </a>
+                            <small>
+                              Or run this in your terminal, then use /mcp auth pmx-canvas in Copilot CLI. Sign in if
+                              prompted.
+                            </small>
+                            <code>{command}</code>
+                            <button
+                              onClick={() =>
+                                void run(async () => {
+                                  await navigator.clipboard.writeText(command);
+                                  say('Command copied.');
+                                })
+                              }
+                            >
+                              Copy setup command
+                            </button>
+                          </div>
+                        </details>
                       )}
                     </>
                   )}
@@ -368,7 +387,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                         e.preventDefault();
                         void run(async () => {
                           // Open on the click, before the session request consumes browser user activation.
-                          const tab = client === 'Amp' ? window.open('about:blank', '_blank') : null;
+                          const tab = client === 'Amp' || copilot ? window.open('about:blank', '_blank') : null;
                           if (tab) tab.opener = null;
                           try {
                             const result = await request<{
@@ -506,9 +525,9 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
             <h3>Continue in {r.provider}</h3>
             {r.handoff.url ? (
               <>
-                <p>Send the prompt in Amp to start the task.</p>
+                <p>Send the prompt in {r.provider} to start the task.</p>
                 <a class="task-action" href={r.handoff.url} target="_blank" rel="noreferrer">
-                  Open Amp ↗
+                  Open {r.provider} ↗
                 </a>
               </>
             ) : (

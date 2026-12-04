@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import Provider, { errors } from 'oidc-provider';
 import { oauthPage } from './page.ts';
 import { storage } from './storage.mjs';
-import { clients, clientName } from './clients.ts';
+import { clients, clientName, copilotId, chatgptId } from './clients.ts';
 
 process.umask(0o077);
 const env = process.env;
@@ -40,6 +40,7 @@ const adapter = storage(join(directory, 'oauth.sqlite'), env.APP_SESSION_SECRET,
   },
 });
 const keys = new adapter('ProviderKeys');
+const copilotConnections = new adapter('CopilotConnection');
 let jwks = keys.find('issuer');
 if (!jwks) {
   jwks = { keys: [generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })] };
@@ -53,6 +54,7 @@ const provider = new Provider(origin, {
   clientAuthMethods: ['none'],
   cookies: { keys: [createHash('sha256').update(`issuer cookies:${env.APP_SESSION_SECRET}`).digest('hex')] },
   clients: clients
+    .filter((c) => c.id !== chatgptId)
     .flatMap((c) =>
       c.id === 'claude-code' ? [c, { ...c, id: 'https://claude.ai/oauth/claude-code-client-metadata' }] : [c],
     )
@@ -92,8 +94,12 @@ const provider = new Provider(origin, {
     clientIdMetadataDocument: {
       enabled: true,
       ack: 'draft-03',
-      allowFetch: (_ctx, id) => /^https:\/\/ampcode\.com\/oauth\/client-metadata(?:\/[A-Za-z0-9_-]+)?\.json$/.test(id),
-      allowClient: (_ctx, c) => c.clientAuthMethod === 'none',
+      allowFetch: (_ctx, id) =>
+        id === chatgptId || /^https:\/\/ampcode\.com\/oauth\/client-metadata(?:\/[A-Za-z0-9_-]+)?\.json$/.test(id),
+      allowClient: (_ctx, c) =>
+        c.clientAuthMethod === 'none' &&
+        (c.clientId !== chatgptId ||
+          c.redirectUris.every((uri) => uri === 'https://chatgpt.com/connector_platform_oauth_redirect')),
     },
   },
   interactions: { url: (_ctx, i) => `/oauth/interaction/${i.uid}` },
@@ -136,6 +142,16 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET') {
         const client = String(interaction.params.client_id);
         const consent = interaction.prompt.name === 'consent';
+        // The gateway has already authenticated this browser. Keep the consent screen, not a second login click.
+        if (interaction.prompt.name === 'login' && clientName(client) === 'ChatGPT') {
+          await provider.interactionFinished(
+            req,
+            res,
+            { login: { accountId: account } },
+            { mergeWithLastSubmission: false },
+          );
+          return;
+        }
         // Chromium applies form-action through the issuer's redirect to the validated client callback.
         const page = oauthPage(
           consent ? 'Connect this MCP client?' : 'Connect your account',
@@ -165,9 +181,12 @@ const server = createServer(async (req, res) => {
         res.writeHead(403).end();
         return;
       }
-      const grant = interaction.grantId
-        ? await provider.Grant.find(interaction.grantId)
-        : new provider.Grant({ accountId: account, clientId: interaction.params.client_id });
+      const client = String(interaction.params.client_id);
+      const existing =
+        interaction.grantId ?? (client === copilotId ? copilotConnections.find(account)?.grantId : undefined);
+      const grant =
+        (existing && (await provider.Grant.find(existing))) ||
+        new provider.Grant({ accountId: account, clientId: client });
       grant.addResourceScope(resource, scope);
       grant.addOIDCScope(interaction.prompt.details.missingOIDCScope?.join(' ') ?? '');
       const grantId = await grant.save();
@@ -175,16 +194,16 @@ const server = createServer(async (req, res) => {
         res.writeHead(403).end();
         return;
       }
-      const client = String(interaction.params.client_id);
       const label = clientName(client);
       policy
-        .prepare('INSERT OR IGNORE INTO oauth_clients VALUES(?,?,?)')
+        .prepare('INSERT INTO oauth_clients VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label')
         .run(client, client.startsWith('https://') ? new URL(client).origin : 'Native client', label);
       policy
         .prepare(
           'INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?) ON CONFLICT(id) DO UPDATE SET expiresAt=excluded.expiresAt',
         )
         .run(connectionId(grantId), account, client, Date.now(), crypto.randomUUID(), grant.exp * 1000);
+      if (client === copilotId) copilotConnections.upsert(account, { grantId }, grant.remainingTTL);
       await provider.interactionFinished(req, res, { consent: { grantId } }, { mergeWithLastSubmission: true });
       return;
     }

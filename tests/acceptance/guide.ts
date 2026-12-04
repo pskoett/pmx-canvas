@@ -1281,7 +1281,7 @@ export const GUIDE: GuideRow[] = [
     id: '34',
     title: 'Start a personal agent from the board',
     pass: [
-      'Selected cards and a task start Amp, Claude Code or Copilot CLI locally, on the account of the person who starts it. The hosted panel offers each client its own personal connection, including VS Code, Claude web or desktop, and ChatGPT web.',
+      'Selected cards and a task start Amp, Claude Code or GitHub Copilot locally. The hosted GitHub Copilot task opens in the app and uses one connection across the app, VS Code and CLI. ChatGPT can sign in and return directly to consent.',
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
       'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',

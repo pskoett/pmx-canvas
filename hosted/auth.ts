@@ -68,6 +68,7 @@ export function boxAuth(
       const board = url.searchParams.get('board') ?? '';
       const invite = url.searchParams.get('invite') ?? '';
       const approval = url.searchParams.get('approval') ?? '';
+      const oauth = url.searchParams.get('oauth') ?? '';
       const access = url.searchParams.get('settings') === 'access' ? 'access' : '';
       if ((invite && !/^[\w-]{43}$/.test(invite)) || (approval && !/^[\w-]{32}$/.test(approval)))
         return new Response('Invalid link', { status: 400 });
@@ -85,7 +86,7 @@ export function boxAuth(
           'Referrer-Policy': 'no-referrer',
           'Set-Cookie': cookie(
             transaction,
-            await seal({ state, nonce, verifier, board, invite, approval, access }, transaction, 600),
+            await seal({ state, nonce, verifier, board, invite, approval, access, oauth }, transaction, 600),
             600,
           ),
         },
@@ -128,6 +129,7 @@ export function boxAuth(
           !(target === '/' && sharing?.hasAccess(subject))
         )
           throw new Error('Sign-in refused');
+        else if (typeof tx.oauth === 'string' && tx.oauth) target = `/oauth/authorize?${new URLSearchParams(tx.oauth)}`;
         else if (typeof tx.approval === 'string' && tx.approval) target = `/agent/approve?code=${tx.approval}`;
         else if (tx.access === 'access' && subject === config.owner) target = '/owner/access';
         else if (subject !== config.owner && target === '/') target = '/access';

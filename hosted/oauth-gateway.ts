@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { boardGrants } from './grants.js';
 import type { OwnerConfig } from './oidc.js';
 import { oauthPage } from './oauth/page.js';
+import { chatgptId } from './oauth/clients.js';
 
 export function oauthGateway(
   directory: string,
@@ -78,6 +79,16 @@ export function oauthGateway(
       if (authorize || interaction || resume || confirm) {
         const who = await auth(req);
         if (who instanceof Response) {
+          if (authorize && url.searchParams.get('client_id') === chatgptId) {
+            return new Response(null, {
+              status: 303,
+              headers: {
+                location: `/auth/signin?${new URLSearchParams({ oauth: url.searchParams.toString() })}`,
+                'cache-control': 'no-store',
+                'referrer-policy': 'no-referrer',
+              },
+            });
+          }
           const page = oauthPage(
             'Sign in to PMX Canvas',
             'Sign in in a new tab, then return here and reload to connect your client.',

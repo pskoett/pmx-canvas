@@ -10,7 +10,7 @@ import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
 import { sharedBoard } from './shared-board.js';
 import type { BoardActivity } from './mcp.js';
-import { clients, clientName, type ClientName } from './oauth/clients.js';
+import { clients, clientName, copilotLauncher, type ClientName } from './oauth/clients.js';
 
 const roles = ['read', 'comment', 'edit'] as const;
 type Role = (typeof roles)[number];
@@ -123,6 +123,9 @@ export function boardSessions(
     return {
       prompt,
       ...(s.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
+      ...(s.provider === 'GitHub Copilot'
+        ? { url: copilotLauncher(`ghapp://session/new?prompt=${encodeURIComponent(prompt)}`) }
+        : {}),
     };
   }
   function project(s: Session, subject: string, titles: Map<string, string>) {

@@ -47,7 +47,7 @@ export async function startAmpAgent(nodeIds: string[]): Promise<void> {
             },
             [
               ['amp', 'Amp'],
-              ['copilot', 'Copilot CLI'],
+              ['copilot', 'GitHub Copilot'],
               ['claude', 'Claude Code'],
             ].map(([value, label]) => h('option', { value }, label)),
           ),

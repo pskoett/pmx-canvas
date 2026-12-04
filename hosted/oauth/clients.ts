@@ -1,5 +1,8 @@
-// Each registration belongs to one client surface and its own credential store.
 // Pin only the authorization-code grants and callbacks supported by this issuer.
+export const copilotId = 'https://github.com/copilot/cli/client-metadata.json';
+export const chatgptId = 'https://chatgpt.com/oauth/client.json';
+export const copilotLauncher = (appLink: string) =>
+  `https://github.com/copilot/app/launch?open=${encodeURIComponent(appLink)}`;
 export const clients = [
   {
     name: 'Amp',
@@ -7,14 +10,9 @@ export const clients = [
     callbacks: ['http://localhost:8976/oauth/callback', 'http://127.0.0.1:8976/oauth/callback'],
   },
   {
-    name: 'Copilot (VS Code)',
-    id: 'https://vscode.dev/oauth/client-metadata.json',
-    callbacks: ['http://127.0.0.1:33418/', 'https://vscode.dev/redirect'],
-  },
-  {
-    name: 'Copilot CLI',
-    id: 'https://github.com/copilot/cli/client-metadata.json',
-    callbacks: ['http://127.0.0.1/', 'http://127.0.0.1/callback'],
+    name: 'GitHub Copilot',
+    id: copilotId,
+    callbacks: ['http://127.0.0.1/', 'http://127.0.0.1/callback', 'https://vscode.dev/redirect'],
   },
   { name: 'Claude Code', id: 'claude-code', callbacks: ['http://localhost/callback', 'http://127.0.0.1/callback'] },
   {
@@ -24,7 +22,7 @@ export const clients = [
   },
   {
     name: 'ChatGPT',
-    id: 'https://chatgpt.com/oauth/client.json',
+    id: chatgptId,
     callbacks: ['https://chatgpt.com/connector_platform_oauth_redirect'],
   },
 ] as const;
