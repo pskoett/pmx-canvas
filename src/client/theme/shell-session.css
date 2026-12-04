@@ -173,6 +173,7 @@
 .top-bar.is-folded:not(.is-compact) .has-overflow .agent-chip {
   padding-inline: 6px;
   gap: 4px;
+  max-width: 195px;
 }
 .top-bar.is-compact {
   gap: 4px;

@@ -4,6 +4,7 @@ import { humanName } from '../state/human-store';
 import { requestJson } from '../state/intent-bridge';
 import { boxBoard, isBoxWorkbench } from '../state/workbench-transport';
 import { askText } from './TextPrompt';
+import { h } from 'preact';
 
 interface LaunchResult {
   ok: boolean;
@@ -27,10 +28,31 @@ export async function startAmpAgent(nodeIds: string[]): Promise<void> {
     return;
   }
   const box = isBoxWorkbench();
-  const instruction = await askText('Start an Amp agent', 'What should the agent do?', {
+  let client = 'amp';
+  const instruction = await askText(box ? 'Start an Amp agent' : 'Start an agent', 'What should the agent do?', {
     confirm: 'Start agent',
     maxLength: 4000,
-    description: `${nodeIds.length ? `${nodeIds.length} selected card${nodeIds.length === 1 ? ' becomes' : 's become'} its task. ` : ''}It runs on your own Amp account${box ? ' with your access to this board' : ''}.`,
+    accessory: box
+      ? undefined
+      : h(
+          'label',
+          {},
+          'Client ',
+          h(
+            'select',
+            {
+              onChange: (e: { currentTarget: HTMLSelectElement }) => {
+                client = e.currentTarget.value;
+              },
+            },
+            [
+              ['amp', 'Amp'],
+              ['copilot', 'Copilot CLI'],
+              ['claude', 'Claude Code'],
+            ].map(([value, label]) => h('option', { value }, label)),
+          ),
+        ),
+    description: `${nodeIds.length ? `${nodeIds.length} selected card${nodeIds.length === 1 ? ' becomes' : 's become'} its task. ` : ''}It runs on your own ${box ? 'Amp account with your access to this board' : 'CLI login'}.`,
   });
   if (!instruction) return;
   const body = JSON.stringify({
@@ -41,7 +63,7 @@ export async function startAmpAgent(nodeIds: string[]): Promise<void> {
   });
   const result = await requestJson<LaunchResult>(
     'startAmpAgent',
-    box ? '/agent/start' : '/api/canvas/agents/amp',
+    box ? '/agent/start' : `/api/canvas/agents/${client}`,
     { ok: false, error: 'Canvas unavailable.' },
     {
       method: 'POST',

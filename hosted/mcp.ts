@@ -213,6 +213,7 @@ export function registerBoardOperations(
       'canvas_add_node',
       {
         description: 'Add a Markdown card. Reuse requestId only to retry the same creation.',
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
         inputSchema: z.strictObject({
           ...writeTarget(board),
           title: z.string(),
@@ -238,6 +239,7 @@ export function registerBoardOperations(
       'canvas_update_node',
       {
         description: 'Edit a card on the selected board.',
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
         inputSchema: z.strictObject({
           ...writeTarget(board),
           id: z.string(),
@@ -264,6 +266,7 @@ export function registerBoardOperations(
     server.registerTool(
       'canvas_edit_board',
       {
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
         description:
           'Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Draw a stroke with annotation.add, points and label. Change an existing mark with annotation.update, id and the fields to replace. Pass the layout revision for structure or geometry, or the card content revision for text.',
         inputSchema: z.object({
@@ -316,6 +319,7 @@ export function registerBoardOperations(
     server.registerTool(
       'canvas_upload_file',
       {
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
         description:
           'Upload one original file as a file card (up to 256 KiB decoded). Send base64 bytes, not a path or URL. The human requests import and reviews the draft separately.',
         inputSchema: z.strictObject({
@@ -366,6 +370,7 @@ export function registerBoardOperations(
       'canvas_list_imports',
       {
         description: 'List your sponsor’s requested imports on the selected board.',
+        annotations: { readOnlyHint: true },
         inputSchema: z.strictObject(readTarget),
       },
       async (scope) =>
@@ -382,6 +387,7 @@ export function registerBoardOperations(
         op.mcp!.toolName,
         {
           description: op.mcp!.description,
+          annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           inputSchema: z.strictObject({ ...op.inputShape, ...writeTarget(target), requestId }),
         },
         async (input) => {
@@ -399,6 +405,7 @@ export function registerBoardOperations(
     server.registerTool(
       'canvas_read_attachment',
       {
+        annotations: { readOnlyHint: true },
         description:
           'After your sponsor requests import, read uploaded bytes by card ID in 256 KiB base64 chunks. Continue at nextOffset until null.',
         inputSchema: z.strictObject({

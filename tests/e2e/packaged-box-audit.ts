@@ -69,9 +69,10 @@ const front = Bun.serve({
   port: 0,
   tls,
   idleTimeout: 0,
-  fetch(req) {
+  async fetch(req) {
     const u = new URL(req.url);
-    return fetch(base + u.pathname + u.search, {
+    if (u.pathname === '/fixture-client-callback') return new Response('Client connected.');
+    const response = await fetch(base + u.pathname + u.search, {
       method: req.method,
       headers: req.headers,
       body: req.body,
@@ -79,6 +80,16 @@ const front = Bun.serve({
       decompress: false,
       signal: req.signal,
     });
+    // Check the exact hosted callback without sending a fixture code to a vendor.
+    const location = response.headers.get('location');
+    if (
+      location &&
+      ['https://claude.ai/api/mcp/auth_callback?', 'https://chatgpt.com/connector_platform_oauth_redirect?'].some((s) =>
+        location.startsWith(s),
+      )
+    )
+      return Response.redirect(new URL('/fixture-client-callback' + new URL(location).search, u.origin));
+    return response;
   },
 });
 const origin = front.url.origin,
@@ -109,8 +120,8 @@ const viewerBoard = seedViewerBoard(`${work}/data`);
 const web = spawn('bun', 'index.js'),
   issuer = spawn('node', 'issuer.mjs');
 const browser = await chromium.launch({ headless: false, executablePath: process.env.CHROME_BIN });
-const redirect = 'http://127.0.0.1:8976/oauth/callback';
-const callback = Bun.serve({ hostname: '127.0.0.1', port: 8976, fetch: () => new Response('Client connected.') });
+const callback = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('Client connected.') });
+const redirect = new URL('/oauth/callback', callback.url).href;
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
 async function open(who: string, phone = false) {
   const ctx = await browser.newContext({
@@ -130,9 +141,19 @@ async function open(who: string, phone = false) {
 }
 async function connect(p: Page, clientId = 'amp-cli') {
   const verifier = randomBytes(32).toString('base64url'),
-    callbackUrl = clientId === 'claude-code' ? new URL('/callback', redirect).href : redirect,
+    callbackUrl =
+      clientId === 'https://claude.ai/oauth/mcp-oauth-client-metadata'
+        ? 'https://claude.ai/api/mcp/auth_callback'
+        : clientId === 'https://chatgpt.com/oauth/client.json'
+          ? 'https://chatgpt.com/connector_platform_oauth_redirect'
+          : clientId === 'claude-code' || clientId === 'https://claude.ai/oauth/claude-code-client-metadata'
+            ? new URL('/callback', redirect).href
+            : clientId.startsWith('https:')
+              ? new URL('/', redirect).href
+              : redirect,
     resource = `${origin}/mcp`;
   const tab = await p.context().newPage();
+  const destination = callbackUrl.startsWith('https:') ? `${origin}/fixture-client-callback` : callbackUrl;
   await tab.goto(
     origin +
       '/oauth/authorize?' +
@@ -147,12 +168,21 @@ async function connect(p: Page, clientId = 'amp-cli') {
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       }),
   );
-  for (let i = 0; i < 3 && !tab.url().startsWith(`${callbackUrl}?`); i++) {
+  for (let i = 0; i < 3 && !tab.url().startsWith(`${destination}?`); i++) {
     const btn = tab.getByRole('button', { name: /^Continue$|^Connect client$/ });
     const previous = tab.url();
     await Promise.all([tab.waitForURL((u) => u.href !== previous, { waitUntil: 'domcontentloaded' }), btn.click()]);
   }
   const code = new URL(tab.url()).searchParams.get('code') ?? '';
+  if (clientId === 'https://chatgpt.com/oauth/client.json') {
+    expect(new URL(tab.url()).searchParams.get('iss')).toBe(origin);
+    const metadata = await (await p.request.get(`${origin}/.well-known/oauth-authorization-server`)).json();
+    expect(metadata).toMatchObject({
+      issuer: origin,
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
+    });
+  }
   expect(code.length).toBeGreaterThan(0);
   await tab.close();
   const res = await p.request.post(`${origin}/oauth/token`, {
@@ -418,6 +448,11 @@ try {
   await expect(panel.getByText('Amp connected')).toBeVisible();
   await expect(button(owner, 'Copy board link')).toHaveCount(0);
   await capture(owner, 'connected-home');
+  for (const client of ['Copilot (VS Code)', 'Copilot CLI', 'Claude Code', 'Claude (web/desktop)', 'ChatGPT']) {
+    await panel.getByLabel('Client').selectOption(client);
+    await expect(panel.getByText('Connect MCP')).toBeVisible();
+  }
+  await panel.getByLabel('Client').selectOption('Amp');
   await panel.getByRole('link', { name: 'Field study' }).click();
   await expect(owner.locator('.task-chip')).toHaveAttribute('aria-expanded', 'false');
   await owner.locator('.task-chip').click();
@@ -477,6 +512,7 @@ try {
       );
       await logout.click();
       expect((await response).status()).toBe(303);
+      await page.waitForURL(`${origin}/auth/signed-out`);
       await expect(page.getByRole('heading', { name: 'You’re signed out' })).toBeVisible();
       if (account === 'Guest' && width === 390) await capture(page, 'signed-out-phone');
       expect(await cookies()).toEqual([]);
@@ -1263,6 +1299,92 @@ try {
   else expect([401, 403]).toContain(revoked.status);
   console.log('Live role transitions, client disconnect, both agent switches and grant removal passed');
 
+  for (const [provider, clientId] of [
+    ['Copilot (VS Code)', 'https://vscode.dev/oauth/client-metadata.json'],
+    ['Copilot CLI', 'https://github.com/copilot/cli/client-metadata.json'],
+    ['Claude Code', 'https://claude.ai/oauth/claude-code-client-metadata'],
+    ['Claude (web/desktop)', 'https://claude.ai/oauth/mcp-oauth-client-metadata'],
+    ['ChatGPT', 'https://chatgpt.com/oauth/client.json'],
+  ] as const) {
+    const auditBoard = (await (await post(owner, '/api/canvas/boards', { name: `${provider} task` })).json()).board.id;
+    await owner.setViewportSize({ width: 1440, height: 900 });
+    await owner.goto(`${origin}/?board=${auditBoard}`);
+    await owner.locator('.task-chip').click();
+    await panel.getByLabel('Client').selectOption(provider);
+    await expect(panel.getByText('Connect MCP')).toBeVisible();
+    await capture(owner, `setup-${provider === 'Claude Code' ? 'claude-code' : clientId.split('/')[2]}`);
+    if (provider === 'Copilot (VS Code)') {
+      const href = await panel.getByRole('link', { name: /Connect in VS Code/ }).getAttribute('href');
+      expect(JSON.parse(decodeURIComponent(href!.split('?')[1]!))).toMatchObject({
+        name: 'pmx-canvas',
+        type: 'http',
+        url: `${origin}/mcp`,
+      });
+    } else if (provider === 'Claude (web/desktop)') {
+      const href = new URL((await panel.getByRole('link', { name: /Connect in Claude/ }).getAttribute('href'))!);
+      expect(href.searchParams.get('connectorUrl')).toBe(`${origin}/mcp`);
+    } else if (provider !== 'ChatGPT') {
+      await button(owner, 'Copy setup command').click();
+      await expect(panel.getByText('Command copied.')).toBeVisible();
+      expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(
+        provider === 'Claude Code'
+          ? `claude mcp add --transport http pmx-canvas ${origin}/mcp && claude mcp login pmx-canvas`
+          : `copilot mcp add --transport http pmx-canvas ${origin}/mcp`,
+      );
+    }
+    const call = await connect(owner, clientId);
+    await button(owner, 'Close sessions').click();
+    const { id } = await (
+      await post(
+        owner,
+        '/api/canvas/node',
+        { type: 'markdown', title: provider, content: 'Input', x: 140, y: 100 },
+        { 'x-pmx-board': auditBoard },
+      )
+    ).json();
+    await owner.locator(`[data-node-id="${id}"] .node-type-icon`).first().click();
+    await button(owner, 'Start agent').click();
+    await panel.getByLabel('Client').selectOption(provider);
+    await expect(panel.getByText(`${provider} connected`)).toBeVisible();
+    await expect(button(owner, 'Manage')).toBeVisible();
+    await panel.getByLabel('Task', { exact: true }).fill('Review the selected card');
+    await button(owner, `Start task in ${provider}`).click();
+    await button(owner, 'Copy handoff').click();
+    await expect(panel.getByText('Handoff copied.')).toBeVisible();
+    const sessionId = /action join and sessionId ([\w-]+)/.exec(
+      await owner.evaluate(() => navigator.clipboard.readText()),
+    )![1];
+    const joined = await call('canvas_session', { action: 'join', sessionId });
+    expect(joined.error, provider).toBeUndefined();
+    expect(joined.data).toMatchObject({ instruction: 'Review the selected card', selected: [{ id }] });
+    const card = (await call('canvas_get_layout', { sessionId, id })).data;
+    expect(card.id).toBe(id);
+    await post(owner, `/agent/sessions/${sessionId}/steer`, {
+      requestId: crypto.randomUUID(),
+      message: 'Update this card',
+    });
+    const [message] = (await call('canvas_steering', { action: 'claim', sessionId })).data;
+    expect(message.message).toBe('Update this card');
+    expect(
+      (
+        await call('canvas_edit_board', {
+          sessionId,
+          operation: 'node.update',
+          expectedContentRevision: card.contentRevision,
+          requestId: crypto.randomUUID(),
+          args: { id, content: 'Reviewed' },
+        })
+      ).data.ok,
+    ).toBe(true);
+    expect((await call('canvas_steering', { sessionId, action: 'mark', id: message.id })).data.acknowledged).toBe(true);
+    await expect(owner.locator('.top-bar .agent-chip')).toContainText(provider);
+    expect((await call('canvas_session', { action: 'end', sessionId })).data.ok).toBe(true);
+    const receipt = (
+      await (await owner.request.get(`${origin}/agent/sessions?board=${auditBoard}`)).json()
+    ).sessions.find((s: { sessionId: string }) => s.sessionId === sessionId);
+    expect(receipt.visibleTouches).toContainEqual(expect.objectContaining({ kind: 'edit', node: id }));
+    await button(owner, 'Close sessions').click();
+  }
   const fiveBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Five concurrent tasks' })).json()).board
     .id;
   const tasks = [];
@@ -1282,8 +1404,17 @@ try {
       await button(member, 'Close access').click();
       await expect(member.locator('html')).toHaveAttribute('data-board-role', role);
     }
-    const provider = i % 2 ? 'Claude Code' : 'Amp';
-    const client = await connect(member, i % 2 ? 'claude-code' : 'amp-cli');
+    const provider = ['Amp', 'Copilot CLI', 'Claude Code', 'Copilot (VS Code)', 'Claude (web/desktop)'][i]!;
+    const client = await connect(
+      member,
+      [
+        'amp-cli',
+        'https://github.com/copilot/cli/client-metadata.json',
+        'claude-code',
+        'https://vscode.dev/oauth/client-metadata.json',
+        'https://claude.ai/oauth/mcp-oauth-client-metadata',
+      ][i],
+    );
     const connection = (await (await member.request.get(`${origin}/access?format=json`)).json()).connections.find(
       (c: { mine: boolean; clientLabel: string; state: string }) =>
         c.mine && c.clientLabel === provider && c.state === 'active',
@@ -1335,7 +1466,15 @@ try {
         expect((await client('canvas_get_layout', { sessionId, id })).data.id).toBe(id);
       }),
     );
+    // Keep clients active across viewport captures; the server expires idle cursors after 60 seconds.
+    const contact = () =>
+      Promise.all(
+        tasks.map(async ({ sessionId, client }) => {
+          expect((await client('canvas_session', { sessionId, action: 'status' })).data.state).toBe('connected');
+        }),
+      );
     for (const t of tasks.slice(0, 4)) {
+      await contact();
       const observer = t.role === 'owner' ? page : t.member;
       for (const width of [390, 1440, 2560]) {
         await observer.setViewportSize({ width, height: 844 });
@@ -1356,6 +1495,7 @@ try {
         await expect(list).toBeHidden();
       }
     }
+    await contact();
     await checkCursorLabels(
       page,
       tasks.map((t) => t.sessionId),
@@ -1392,7 +1532,7 @@ try {
     await five.close();
   }
   console.log(
-    'Five OAuth sessions across Amp, Claude Code and five people joined and left live. Four roles saw the roster at 390, 1440 and 2560px; cursor labels cleared the cards and board edges.',
+    'Five OAuth clients joined and left live. Four roles saw the roster at 390, 1440 and 2560px; cursor labels cleared the cards and board edges.',
   );
   // Measure one foreground renderer without other role tabs or a video encoder competing for frames.
   for (const ctx of browser.contexts()) if (ctx !== owner.context()) await ctx.close();

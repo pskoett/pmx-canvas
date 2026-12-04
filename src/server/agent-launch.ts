@@ -66,7 +66,7 @@ export interface LocalAgentLaunch {
   consumer: string;
   label: string;
   threadId: string;
-  threadUrl: string;
+  threadUrl?: string;
 }
 
 /** Distinct from a personal `pmx-canvas` server, which may point at a hosted canvas. */
@@ -80,17 +80,18 @@ const cliPath = () => fileURLToPath(new URL('../cli/index.ts', import.meta.url))
  * the existing `pmx-canvas pump`, which continues the same thread per message.
  * Both processes are detached so a canvas restart does not cut a turn short.
  */
-export async function launchLocalAmpAgent(input: {
+export async function launchLocalAgent(input: {
   task: AgentTask;
   workspaceRoot: string;
   port: number;
-  amp?: string;
+  client: 'amp' | 'claude' | 'copilot';
 }): Promise<LocalAgentLaunch> {
-  const amp = input.amp ?? Bun.which('amp');
-  if (!amp)
-    throw new OperationError('Install the Amp CLI and run `amp login` to start Amp agents from the board.', 409);
-  const consumer = `amp-${randomBytes(3).toString('hex')}`;
-  const label = `Amp · ${input.task.startedBy}`;
+  const { client } = input;
+  const name = { amp: 'Amp', claude: 'Claude Code', copilot: 'Copilot CLI' }[client];
+  const binary = Bun.which(client);
+  if (!binary) throw new OperationError(`Install the ${name} CLI and sign in to start agents from the board.`, 409);
+  const consumer = `${client}-${randomBytes(3).toString('hex')}`;
+  const label = `${name} · ${input.task.startedBy}`;
   const connection = `Use only the MCP server named ${LOCAL_MCP_NAME} for this board: any other PMX Canvas server in your settings points at a different canvas. Your writer label is ${consumer}. Pass expectedBoardId "${input.task.boardId}" on every write, so a write is refused if the person has switched boards.
 Steering: people on the board can steer you. Between steps, claim it with canvas_ax_delivery { "action": "claim", "consumer": "${consumer}" }, act on each message, then mark it delivered with that consumer. Steering sent after your turn ends continues this thread.`;
   const env = {
@@ -111,18 +112,55 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
       },
     },
   };
+  const prompt = agentTaskPrompt(input.task, connection);
+  const config = JSON.stringify(
+    client === 'amp'
+      ? mcpConfig
+      : {
+          mcpServers: {
+            [LOCAL_MCP_NAME]: {
+              ...mcpConfig[LOCAL_MCP_NAME],
+              ...(client === 'copilot' ? { type: 'stdio', tools: ['*'] } : {}),
+            },
+          },
+        },
+  );
+  const flags =
+    client === 'copilot'
+      ? [
+          '--additional-mcp-config',
+          config,
+          '--disable-builtin-mcps',
+          '--allow-tool',
+          `${LOCAL_MCP_NAME}(canvas_query)`,
+          `${LOCAL_MCP_NAME}(canvas_node)`,
+          `${LOCAL_MCP_NAME}(canvas_ax_delivery)`,
+        ]
+      : ['--mcp-config', config];
+  if (client === 'claude')
+    flags.push(
+      '--strict-mcp-config',
+      '--allowedTools',
+      ...['canvas_query', 'canvas_node', 'canvas_ax_delivery'].map((tool) => `mcp__${LOCAL_MCP_NAME}__${tool}`),
+    );
   const child = spawn(
-    amp,
-    [
-      '-x',
-      agentTaskPrompt(input.task, connection),
-      '--stream-json',
-      '--no-archive-after-execute',
-      '--title',
-      `${input.task.boardName}: ${input.task.instruction}`.slice(0, 120),
-      '--mcp-config',
-      JSON.stringify(mcpConfig),
-    ],
+    binary,
+    client === 'amp'
+      ? [
+          '-x',
+          prompt,
+          '--stream-json',
+          '--no-archive-after-execute',
+          '--title',
+          `${input.task.boardName}: ${input.task.instruction}`.slice(0, 120),
+          ...flags,
+        ]
+      : [
+          ...flags,
+          ...(client === 'claude' ? ['--verbose', '--output-format', 'stream-json'] : ['--output-format', 'json']),
+          '-p',
+          prompt,
+        ],
     { cwd: input.workspaceRoot, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   child.unref();
@@ -141,11 +179,11 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
     let buffered = '';
     const timer = setTimeout(() => {
       stop(child);
-      reject(new OperationError('Amp did not start a thread within 60 seconds.', 409));
+      reject(new OperationError(`${name} did not start a session within 60 seconds.`, 409));
     }, 60_000);
     child.once('error', (error) => {
       clearTimeout(timer);
-      reject(new OperationError(`Amp could not start: ${error.message}`, 409));
+      reject(new OperationError(`${name} could not start: ${error.message}`, 409));
     });
     child.stdout.on('data', (chunk: Buffer) => {
       buffered += chunk.toString();
@@ -153,8 +191,12 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
         const line = buffered.slice(0, index);
         buffered = buffered.slice(index + 1);
         try {
-          const id = (JSON.parse(line) as { session_id?: unknown }).session_id;
-          if (typeof id === 'string' && /^T-[\w-]+$/.test(id)) {
+          const event = JSON.parse(line) as { session_id?: unknown; type?: string; data?: { sessionId?: unknown } };
+          const id = client === 'copilot' ? event.type === 'session.start' && event.data?.sessionId : event.session_id;
+          if (
+            typeof id === 'string' &&
+            (client === 'amp' ? /^T-[\w-]+$/ : /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i).test(id)
+          ) {
             clearTimeout(timer);
             resolve(id);
           }
@@ -165,7 +207,9 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
     });
     child.once('exit', (code) => {
       clearTimeout(timer);
-      reject(new OperationError(`Amp exited (${code}) before starting a thread: ${stderr.trim() || 'no output'}`, 409));
+      reject(
+        new OperationError(`${name} exited (${code}) before starting a session: ${stderr.trim() || 'no output'}`, 409),
+      );
     });
   });
   // Keep draining output so a full pipe never stalls the agent. The pipes belong to this
@@ -209,7 +253,11 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
         '--backlog=deliver',
         '--exec-argv',
         // Amp reads the steer from stdin. Keep paths and per-turn MCP config out of the shell on every OS.
-        JSON.stringify([amp, 'threads', 'continue', threadId, '--mcp-config', JSON.stringify(mcpConfig), '-x']),
+        JSON.stringify(
+          client === 'amp'
+            ? [binary, 'threads', 'continue', threadId, ...flags, '-x']
+            : [binary, ...flags, '--resume', threadId, '-p', 'Carry out the board steering message supplied on stdin.'],
+        ),
       ],
       { cwd: input.workspaceRoot, env, detached: true, stdio: 'ignore' },
     );
@@ -222,7 +270,12 @@ Steering: people on the board can steer you. Between steps, claim it with canvas
     }, 5_000);
     watch.unref();
   });
-  return { consumer, label, threadId, threadUrl: `https://ampcode.com/threads/${threadId}` };
+  return {
+    consumer,
+    label,
+    threadId,
+    ...(client === 'amp' ? { threadUrl: `https://ampcode.com/threads/${threadId}` } : {}),
+  };
 }
 
 /** The board a launch targets must be the one the workbench is showing. */

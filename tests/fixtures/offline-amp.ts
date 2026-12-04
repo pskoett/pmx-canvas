@@ -4,16 +4,25 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const args = process.argv.slice(2);
-const server = JSON.parse(args[args.indexOf('--mcp-config') + 1]!)['pmx-canvas-local'];
+const copilot = args.includes('--additional-mcp-config');
+const config = JSON.parse(args[args.indexOf(copilot ? '--additional-mcp-config' : '--mcp-config') + 1]!);
+const server = (config.mcpServers ?? config)['pmx-canvas-local'];
 assert.equal(server.env.PMX_CANVAS_WORKSPACE_ROOT, process.cwd());
-const first = args[0] === '-x';
-const task = first ? args[1]! : await Bun.stdin.text();
+const first = !args.includes('continue') && !args.includes('--resume');
+const task = first ? args[args.indexOf(config.mcpServers ? '-p' : '-x') + 1]! : await Bun.stdin.text();
+const uuid = '95d0164c-9d9e-41d2-8ded-b69fb41db4bb';
 if (first) {
   assert.match(task, /Selected cards.*"Local note" \(id /s);
-  console.log(JSON.stringify({ session_id: 'T-offline-audit' }));
+  console.log(
+    JSON.stringify(
+      copilot
+        ? { type: 'session.start', data: { sessionId: uuid } }
+        : { session_id: config.mcpServers ? uuid : 'T-offline-audit' },
+    ),
+  );
 } else {
-  assert.deepEqual(args.slice(0, 3), ['threads', 'continue', 'T-offline-audit']);
-  assert.equal(args.at(-1), '-x');
+  if (config.mcpServers) assert.equal(args[args.indexOf('--resume') + 1], uuid);
+  else assert.deepEqual(args.slice(0, 3), ['threads', 'continue', 'T-offline-audit']);
   assert.equal(task, 'Record the follow-up');
 }
 const client = new Client({ name: 'offline-audit', version: '1' });

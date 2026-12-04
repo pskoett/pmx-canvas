@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 /**
  * In-canvas replacement for `window.prompt`, which embedded browser panes
  * silently no-op (a Shift+F that "does nothing") and no test can drive. One
@@ -7,6 +8,7 @@ interface TextPromptRequest {
     title: string;
     placeholder: string;
     description?: string;
+    accessory?: ComponentChildren;
     maxLength?: number;
     /** Prefilled (and pre-selected) value — edit flows start from the current text. */
     initial: string;
@@ -24,6 +26,7 @@ export declare function askText(title: string, placeholder: string, opts?: {
     confirm?: string;
     description?: string;
     maxLength?: number;
+    accessory?: ComponentChildren;
 }): Promise<string | null>;
-export declare function TextPrompt(): import("preact/src").JSX.Element | null;
+export declare function TextPrompt(): import("preact").JSX.Element | null;
 export {};

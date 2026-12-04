@@ -16,7 +16,21 @@ You can also give the link to a connected agent directly. The `board` query para
 
 The top bar shows who is working on this board: each session's client, owner and activity. When more than three are active, select the count to see everyone. **Use your agent** opens your own connection and task controls, including **Past sessions** for earlier receipts.
 
-Choose **Copy board link** to work in an existing Amp thread. To send a private task instead, choose **New task**, or select cards and choose **Start agent**. Enter an instruction and choose **Start task in Amp**. Send the prefilled prompt in the new Amp tab. Claude Code uses a copied handoff instead. The handoff contains a reference, not the instruction or an access token. Only the chosen personal connection can retrieve it. Local Canvas still uses the local launcher.
+Choose **Copy board link** to work in an existing chat. To send a private task instead, select cards and choose **Start agent**, or choose **New task**. Amp opens a prefilled composer; for Copilot, Claude or ChatGPT, copy the handoff into the connected client. Only the chosen connection can retrieve the instruction and selected cards.
+
+On Home or a board, open **Use your agent** and select the surface you use. Each connection uses your Canvas sign-in and current board permissions; model billing and login stay in the client. No client secret is required. The counts below exclude personal sign-in, installer confirmation and OAuth consent.
+
+| Client | From the Connect step |
+| --- | --- |
+| Copilot in VS Code | **Connect in VS Code** (one link). Confirm installation, start the server and use Copilot agent mode. |
+| Copilot CLI | Copy and run `copilot mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp`. In Copilot, `/mcp auth pmx-canvas` starts sign-in (one setup command, one sign-in command). |
+| Claude Code | Copy one shell line: `claude mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp && claude mcp login pmx-canvas`. Run it in your project. The first command adds the server; the second immediately opens OAuth. |
+| Claude web or desktop | **Connect in Claude** (one link). Review the prefilled name and URL, keep Claude’s published identity, add and connect. Desktop uses the same account connector. Team/Enterprise may require an owner to add it first. |
+| ChatGPT web | **Copy MCP URL**, then **Open ChatGPT Plugins** (two panel clicks). In Plugins choose **+ → Add custom MCP server**, enter `PMX Canvas` and the copied URL, choose **OAuth → Client ID Metadata Document (CIMD)**, acknowledge the warning, create and install. In a chat select `@PMX Canvas` before pasting the handoff. No Developer Mode toggle is required in the current Plugins UI. |
+
+ChatGPT write tasks need Business or Enterprise/Edu on the web. On Business, an owner/admin creates the plugin; on Enterprise/Edu, a member with **Create plugins with MCPs** can also test it. Pro is read/fetch only. ChatGPT can ask for confirmation on writes. Custom MCP chat tools do not need `search`/`fetch`; this is not a company-knowledge or deep-research integration. ChatGPT has no standalone launcher. See [OpenAI’s plan and admin requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [MCP OAuth](https://developers.openai.com/apps-sdk/build/auth), [Claude’s install-link format](https://claude.com/docs/connectors/building/directory-vs-custom) and [Claude Code’s MCP login](https://code.claude.com/docs/en/mcp#authenticate-from-the-command-line).
+
+Standalone Canvas launches `amp`, `claude` or `copilot` from your PATH with this board's stdio MCP server. Sign in to that CLI first. After a successful turn, steering resumes the same CLI session. To discover guidance in a client that reads MCP resources, use `skill://working-on-canvas/SKILL.md` on the Box or `canvas://skills/pmx-canvas` locally.
 
 Each active board session has a cursor labeled with the agent, the signed-in person's name and a short session ID. Everyone on the board sees it move when the agent reads, creates or edits a card, whether it arrived directly or through a handoff. Before its first position is known, the cursor stays in the upper-left corner as you pan or zoom. Its label stays beside it and hides if it would cover a card or control. Cursors on the same card stack with fixed spacing. Ending a session removes its cursor without disconnecting the reusable OAuth connection.
 

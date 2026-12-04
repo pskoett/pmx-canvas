@@ -202,7 +202,7 @@ export function SelectionBar() {
           Pin as context
         </button>
       </BarHint>
-      <BarHint label="Start an Amp agent on these cards" side="up">
+      <BarHint label="Start an agent on these cards" side="up">
         <button
           type="button"
           class="selection-bar-action"

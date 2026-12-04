@@ -1279,9 +1279,9 @@ export const GUIDE: GuideRow[] = [
   },
   {
     id: '34',
-    title: 'Start an Amp agent from the board',
+    title: 'Start a personal agent from the board',
     pass: [
-      'Selected cards and a task start an Amp agent from the selection bar or command palette, always on the Amp account of the person who starts it.',
+      'Selected cards and a task start Amp, Claude Code or Copilot CLI locally, on the account of the person who starts it. The hosted panel offers each client its own personal connection, including VS Code, Claude web or desktop, and ChatGPT web.',
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
       'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
@@ -1312,7 +1312,10 @@ export const GUIDE: GuideRow[] = [
       'tests/e2e/offline-launch.pw.ts',
       'tests/fixtures/offline-amp.ts',
     ],
-    e2e: ['offline local Amp launch passes selected cards', 'One hosted workbench for all four roles'],
+    e2e: [
+      'launch passes selected cards and continues the same client on steer',
+      'One hosted workbench for all four roles',
+    ],
     unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',

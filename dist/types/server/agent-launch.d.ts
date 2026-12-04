@@ -24,7 +24,7 @@ export interface LocalAgentLaunch {
     consumer: string;
     label: string;
     threadId: string;
-    threadUrl: string;
+    threadUrl?: string;
 }
 /**
  * Run `amp -x` in the workspace with the board's MCP server, attach it as a
@@ -32,11 +32,11 @@ export interface LocalAgentLaunch {
  * the existing `pmx-canvas pump`, which continues the same thread per message.
  * Both processes are detached so a canvas restart does not cut a turn short.
  */
-export declare function launchLocalAmpAgent(input: {
+export declare function launchLocalAgent(input: {
     task: AgentTask;
     workspaceRoot: string;
     port: number;
-    amp?: string;
+    client: 'amp' | 'claude' | 'copilot';
 }): Promise<LocalAgentLaunch>;
 /** The board a launch targets must be the one the workbench is showing. */
 export declare function activeBoardTask(raw: unknown, startedBy: string): AgentTask;

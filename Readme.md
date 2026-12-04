@@ -95,6 +95,20 @@ through MCP, the protocol agents use to call tools. If your agent handled setup
 above, you're ready to make your first board. Otherwise,
 use a plugin or configure MCP directly. You don't need both for the same agent.
 
+### Connect to a hosted board
+
+On Home or a board, choose **Use your agent** and select your client. **Connect in VS Code** opens the Copilot MCP installer. **Connect in Claude** opens a prefilled connector for Claude web and desktop. **Connect in Amp** opens the setup prompt.
+
+For Claude Code, paste this line in your project to add the hosted server and open sign-in:
+
+```sh
+claude mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp && claude mcp login pmx-canvas
+```
+
+For Copilot CLI, run `copilot mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp`, then `/mcp auth pmx-canvas` in Copilot. For ChatGPT web, choose **Copy MCP URL** and **Open ChatGPT Plugins**. Add a custom MCP server using OAuth with client metadata, then install it.
+
+Approve access with your own Canvas account. The panel shows **connected → Manage**. See [hosted setup, permissions and plan requirements](docs/personal-box.md#connect-from-a-shared-board-link). For a standalone board, use the local setup below instead.
+
 ### Plugins
 
 The [PMX Canvas plugin](docs/agent-plugin.md) follows the open

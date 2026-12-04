@@ -15,18 +15,18 @@ while IFS= read -r artifact; do
   mv "$work/src/$artifact" "$work/pkg/$artifact"
 done < <(bun -e 'console.log(Bun.YAML.parse(await Bun.file(".amp/box.yaml").text()).artifacts.join("\n"))')
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key" -out "$work/cert" -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1,DNS:localhost >/dev/null 2>&1
-# Exercise OAuth authoring and five live Amp/Claude Code sessions across five people and four roles.
+# Exercise each OAuth client and five simultaneous sessions across five people and four roles.
 bun tests/e2e/packaged-box-audit.ts "$work" "${1:-$root/test-results/box-audit}"
 for role in owner edit comment read; do
   for width in 390 1440 2560; do test -s "${1:-$root/test-results/box-audit}/roster-$role-$width.jpg"; done
 done
 # Match the packaged OAuth card focus, receipt and offline export with the standalone flows.
 # The first-spreadsheet test checks upload refresh and minimap visibility in both editions.
-flows='One hosted workbench for all four roles|offline local Amp launch|inline markdown save updates authoritative|guest names survive reload'
+flows='One hosted workbench for all four roles|offline local .* launch passes selected cards|inline markdown save updates authoritative|guest names survive reload'
 flows+='|human-started session: start from the quiet board|first spreadsheet appears on an empty|export a board from the top bar and open the file with no server'
 flows+='|standalone stdio MCP cursor moves between created cards'
 flows+='|standalone prompt revisions and self-linked board counts'
 flows+='|five standalone stdio MCP cursor labels'
 flows+='|renders every canvas node type in the browser|hosts a standard MCP App node and proxies app-only tool calls'
 PMX_PLAYWRIGHT_DB_PATH="$work/local.db" bunx playwright test --headed --project=desktop --output "$work/playwright-results" -g "$flows"
-find "$work/playwright-results" \( -name 'sessions-*.png' -o -name 'five-local-*.png' \) -exec cp {} "${1:-$root/test-results/box-audit}/" \;
+find "$work/playwright-results" \( -name 'sessions-*.png' -o -name 'five-local-*.png' -o -name 'launch-local-*.png' \) -exec cp {} "${1:-$root/test-results/box-audit}/" \;

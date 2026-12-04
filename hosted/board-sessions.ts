@@ -10,12 +10,13 @@ import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
 import { sharedBoard } from './shared-board.js';
 import type { BoardActivity } from './mcp.js';
+import { clients, clientName, type ClientName } from './oauth/clients.js';
 
 const roles = ['read', 'comment', 'edit'] as const;
 type Role = (typeof roles)[number];
 const start = z.strictObject({
   boardId: z.string().min(1),
-  provider: z.enum(['Amp', 'Claude Code']),
+  provider: z.enum(clients.map((c) => c.name)),
   requestId: z.uuid(),
   instruction: z.string().trim().min(1).max(4000),
   selectedNodeIds: z.array(z.string().min(1)).max(100),
@@ -25,7 +26,7 @@ type Session = {
   id: string;
   board: string;
   subject: string;
-  provider: 'Amp' | 'Claude Code';
+  provider: ClientName;
   epoch: string;
   generation: string;
   instruction: string;
@@ -91,7 +92,7 @@ export function boardSessions(
     if (
       s.subject !== c.subject ||
       s.connection !== connection ||
-      (s.provider === 'Claude Code') !== (c.client === 'claude-code' || c.client.startsWith('https://claude.ai/')) ||
+      s.provider !== clientName(c.client) ||
       !(s.state === 'connected' || (join && s.state === 'waiting'))
     )
       deny();
@@ -329,7 +330,7 @@ export function boardSessions(
         id,
         board,
         c.subject,
-        c.client === 'claude-code' || c.client.startsWith('https://claude.ai/') ? 'Claude Code' : 'Amp',
+        clientName(c.client) ?? deny(),
         window,
         c.generation,
         connection,
@@ -434,12 +435,7 @@ export function boardSessions(
       if (task.selectedNodeIds.some((id) => !board.layout.nodes.some((n) => n.id === id)))
         throw new OperationError('Selected card unavailable.', 409);
       const client = connected(task.connectionId);
-      if (
-        client.subject !== subject ||
-        (task.provider === 'Claude Code') !==
-          (client.client === 'claude-code' || client.client.startsWith('https://claude.ai/'))
-      )
-        deny();
+      if (client.subject !== subject || task.provider !== clientName(client.client)) deny();
       const body = JSON.stringify(task);
       db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?,NULL)").run(
         crypto.randomUUID(),

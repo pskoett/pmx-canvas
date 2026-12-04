@@ -109,7 +109,11 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   );
   server.registerTool(
     'canvas_list_boards',
-    { description: 'List boards you can access directly with this connection.', inputSchema: z.strictObject({}) },
+    {
+      description: 'List boards you can access directly with this connection.',
+      inputSchema: z.strictObject({}),
+      annotations: { readOnlyHint: true },
+    },
     () => {
       const boards = store.boards(connection);
       deliveryChecks.push(() => {
@@ -123,6 +127,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_session',
     {
       description: 'Join the board task your account started, check it, or end it.',
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       inputSchema: z.strictObject({ sessionId, action: z.enum(['join', 'status', 'end']) }),
     },
     ({ sessionId: id, action }) =>
@@ -146,6 +151,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     {
       description:
         'For direct work, read the board with boardId and a new threadKey UUID, then pass the returned sessionId on every board call so your cursor and steering stay separate from other agents on this connection. A handoff already has a sessionId. Use id to focus one card.',
+      annotations: { readOnlyHint: true },
       inputSchema: z.strictObject({ ...sessionTarget, id: z.string().optional(), threadKey: z.uuid().optional() }),
     },
     ({ id, ...scope }) =>
@@ -162,6 +168,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_comment',
     {
       description: 'Comment on the addressed board. Visible to people with board access.',
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       inputSchema: commentInput.extend(sessionTarget),
     },
     ({ sessionId, boardId, ...input }) =>
@@ -175,6 +182,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_steering',
     {
       description: 'Claim your starter’s queued instructions between steps. Mark each received instruction by ID.',
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       inputSchema: z.strictObject({ ...sessionTarget, action: z.enum(['claim', 'mark']), id: z.uuid().optional() }),
     },
     (input) =>

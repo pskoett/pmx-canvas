@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { useFocusTrap } from './use-focus-trap';
 
@@ -11,6 +12,7 @@ interface TextPromptRequest {
   title: string;
   placeholder: string;
   description?: string;
+  accessory?: ComponentChildren;
   maxLength?: number;
   /** Prefilled (and pre-selected) value — edit flows start from the current text. */
   initial: string;
@@ -28,7 +30,14 @@ let promptSeq = 0;
 export function askText(
   title: string,
   placeholder: string,
-  opts: { initial?: string; allowEmpty?: boolean; confirm?: string; description?: string; maxLength?: number } = {},
+  opts: {
+    initial?: string;
+    allowEmpty?: boolean;
+    confirm?: string;
+    description?: string;
+    maxLength?: number;
+    accessory?: ComponentChildren;
+  } = {},
 ): Promise<string | null> {
   return new Promise((resolve) => {
     textPromptRequest.value?.resolve(null);
@@ -38,6 +47,7 @@ export function askText(
       title,
       placeholder,
       description: opts.description,
+      accessory: opts.accessory,
       maxLength: opts.maxLength,
       initial: opts.initial ?? '',
       allowEmpty: opts.allowEmpty ?? false,
@@ -100,6 +110,7 @@ export function TextPrompt() {
             {request.description}
           </div>
         )}
+        {request.accessory}
         <input
           // A fresh element per ask (so defaultValue applies) focused in the
           // ref callback, which Preact runs synchronously during commit — the

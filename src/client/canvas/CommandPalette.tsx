@@ -226,7 +226,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         },
       },
       {
-        label: 'Start Amp agent…',
+        label: 'Start agent…',
         icon: IconSteer,
         iconTone: 'purple' as const,
         action: () => {

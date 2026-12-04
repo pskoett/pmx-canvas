@@ -20,7 +20,7 @@ import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_NAME_LENGTH } from './document-imp
 import { dispatchOperationRoute, setOperationEventEmitter } from './operations/index.js';
 import { intentRegistry } from './intent-registry.js';
 import { agentPresence } from './agent-presence.js';
-import { activeBoardTask, launchLocalAmpAgent } from './agent-launch.js';
+import { activeBoardTask, launchLocalAgent } from './agent-launch.js';
 import { humanPresence } from './human-presence.js';
 import { startGateTtlSweeper, stopGateTtlSweeper } from './ax-gate-ttl.js';
 import { startBackupScheduler, stopBackupScheduler } from './backup.js';
@@ -540,7 +540,12 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
             return handleOpenExternalSurface(req, getCanvasServerPort());
           }
 
-          if (url.pathname === '/api/canvas/agents/amp' && req.method === 'POST') {
+          const client = url.pathname.slice('/api/canvas/agents/'.length);
+          if (
+            url.pathname.startsWith('/api/canvas/agents/') &&
+            (client === 'amp' || client === 'claude' || client === 'copilot') &&
+            req.method === 'POST'
+          ) {
             // Runs the person's own `amp` CLI with a prompt: only the workbench they opened may ask.
             if (!isWorkbenchToken(req.headers.get('x-pmx-workbench-token')))
               return responseJson({ ok: false, error: 'Start agents from the workbench.' }, 403);
@@ -550,7 +555,7 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
               const name = typeof body?.startedBy === 'string' ? body.startedBy.trim().slice(0, 60) : '';
               const task = activeBoardTask(body, name || 'the local user');
               if (port === null) throw new OperationError('Canvas server is not listening.', 409);
-              const launch = await launchLocalAmpAgent({ task, workspaceRoot: activeWorkspaceRoot, port });
+              const launch = await launchLocalAgent({ task, workspaceRoot: activeWorkspaceRoot, port, client });
               return responseJson({ ok: true, mode: 'local', startedBy: task.startedBy, ...launch });
             } catch (error) {
               if (error instanceof OperationError)

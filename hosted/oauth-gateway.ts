@@ -46,7 +46,10 @@ export function oauthGateway(
     async route(req: Request, auth: (req: Request) => Promise<string | Response>) {
       const url = new URL(req.url),
         path = url.pathname;
-      if (req.method === 'GET' && path === '/.well-known/oauth-protected-resource/mcp')
+      if (
+        req.method === 'GET' &&
+        (path === '/.well-known/oauth-protected-resource/mcp' || path === '/.well-known/oauth-protected-resource')
+      )
         return Response.json({
           resource,
           authorization_servers: [origin],

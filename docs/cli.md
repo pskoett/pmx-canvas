@@ -206,7 +206,7 @@ HTTP/MCP manage tours and retain their existing screenshot/automation surfaces.
 board citizen: it long-polls the per-consumer delivery claim and runs your
 command once per steer, marking per-consumer on success.
 
-Use `--exec-argv` with a JSON array of the executable and its arguments to bypass the shell. The board’s local Amp launcher uses this form to continue the same thread and passes the steer on stdin.
+Use `--exec-argv` with a JSON array of the executable and its arguments to bypass the shell. The board’s local Amp, Claude Code and Copilot CLI launchers use this form to continue the same session and pass the steer on stdin.
 
 On Windows `--exec` runs through `cmd.exe` and receives the steer message on
 stdin. The `{message}` and `{id}` placeholders are refused there: `cmd.exe`

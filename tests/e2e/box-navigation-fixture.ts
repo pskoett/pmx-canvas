@@ -153,7 +153,7 @@ if (process.argv[3] === 'sessions') {
   const sessions = boardSessions(directory, grants, 'owner', provider, origin);
   grants.toggleAgents('Robin', false, grants.policy('Robin').version, 'owner');
   const db = new Database(`${directory}/grants.sqlite`);
-  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('fixture-client', 'https://example.org', 'Amp');
+  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'Native client', 'Amp');
   for (const subject of ['owner', 'Editor', 'Alex']) {
     grants.toggleAgents(subject, true, grants.policy(subject).version, 'owner');
     const account = grants.oauthAccount(provider, subject, 'owner');
@@ -161,7 +161,7 @@ if (process.argv[3] === 'sessions') {
     db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
       subject,
       account,
-      'fixture-client',
+      'amp-cli',
       Date.now(),
       'fixture',
       Date.now() + 3600000,

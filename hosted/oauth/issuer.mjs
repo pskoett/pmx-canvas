@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import Provider, { errors } from 'oidc-provider';
 import { oauthPage } from './page.ts';
 import { storage } from './storage.mjs';
+import { clients, clientName } from './clients.ts';
 
 process.umask(0o077);
 const env = process.env;
@@ -51,17 +52,18 @@ const provider = new Provider(origin, {
   responseTypes: ['code'],
   clientAuthMethods: ['none'],
   cookies: { keys: [createHash('sha256').update(`issuer cookies:${env.APP_SESSION_SECRET}`).digest('hex')] },
-  clients: ['amp-cli', 'claude-code'].map((id) => ({
-    client_id: id,
-    application_type: 'native',
-    redirect_uris:
-      id === 'amp-cli'
-        ? ['http://localhost:8976/oauth/callback', 'http://127.0.0.1:8976/oauth/callback']
-        : ['http://localhost/callback', 'http://127.0.0.1/callback'],
-    response_types: ['code'],
-    grant_types: ['authorization_code', 'refresh_token'],
-    token_endpoint_auth_method: 'none',
-  })),
+  clients: clients
+    .flatMap((c) =>
+      c.id === 'claude-code' ? [c, { ...c, id: 'https://claude.ai/oauth/claude-code-client-metadata' }] : [c],
+    )
+    .map(({ id, callbacks }) => ({
+      client_id: id,
+      application_type: 'native',
+      redirect_uris: callbacks,
+      response_types: ['code'],
+      grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'none',
+    })),
   pkce: { required: () => true },
   ttl: { AuthorizationCode: 60, AccessToken: 600, RefreshToken: 2592000, Grant: 2592000 },
   issueRefreshToken: (_ctx, client) => client.grantTypeAllowed('refresh_token'),
@@ -90,9 +92,7 @@ const provider = new Provider(origin, {
     clientIdMetadataDocument: {
       enabled: true,
       ack: 'draft-03',
-      allowFetch: (_ctx, id) =>
-        /^https:\/\/ampcode\.com\/oauth\/client-metadata(?:\/[A-Za-z0-9_-]+)?\.json$/.test(id) ||
-        id === 'https://claude.ai/oauth/claude-code-client-metadata',
+      allowFetch: (_ctx, id) => /^https:\/\/ampcode\.com\/oauth\/client-metadata(?:\/[A-Za-z0-9_-]+)?\.json$/.test(id),
       allowClient: (_ctx, c) => c.clientAuthMethod === 'none',
     },
   },
@@ -176,7 +176,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const client = String(interaction.params.client_id);
-      const label = client === 'claude-code' || client.startsWith('https://claude.ai/') ? 'Claude Code' : 'Amp';
+      const label = clientName(client);
       policy
         .prepare('INSERT OR IGNORE INTO oauth_clients VALUES(?,?,?)')
         .run(client, client.startsWith('https://') ? new URL(client).origin : 'Native client', label);

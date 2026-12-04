@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
+import { clients } from './oauth/clients.js';
 
 type Row = {
   sessionId: string;
@@ -62,7 +63,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
     [rows, setRows] = useState<Row[]>([]),
     [access, setAccess] = useState<Access | null>(null),
     [selection, select] = useState<string[]>([]),
-    [client, setClient] = useState(agent === 'Claude Code' ? agent : 'Amp'),
+    [client, setClient] = useState<string>(clients.find((c) => c.name === agent)?.name ?? 'Amp'),
     [choice, choose] = useState(''),
     [instruction, write] = useState(''),
     [msg, say] = useState(''),
@@ -162,6 +163,11 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   const past = rows.filter(isPast);
   const connections = access?.connections.filter((c) => c.mine && c.state === 'active') ?? [];
   const personal = connections.filter((c) => c.clientLabel === client);
+  const url = access?.mcp.url ?? '';
+  const command =
+    client === 'Copilot CLI'
+      ? `copilot mcp add --transport http pmx-canvas ${url}`
+      : `claude mcp add --transport http pmx-canvas ${url} && claude mcp login pmx-canvas`;
   const connectionId = personal.length === 1 ? personal[0]?.id : personal.find((c) => c.id === choice)?.id;
   return (
     <>
@@ -205,8 +211,9 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                             startKey.current = crypto.randomUUID();
                           }}
                         >
-                          <option>Amp</option>
-                          <option>Claude Code</option>
+                          {clients.map((c) => (
+                            <option key={c.id}>{c.name}</option>
+                          ))}
                         </select>
                       </label>
                       {personal.length ? (
@@ -277,22 +284,61 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                                 </a>
                               </div>
                             </>
-                          ) : (
+                          ) : client === 'Copilot (VS Code)' ? (
                             <>
                               <small>
-                                Run this command, then open /mcp in Claude Code and authenticate with this Canvas
-                                account.
+                                Install the server in VS Code, start it and sign in with this Canvas account. Use it in
+                                agent mode.
                               </small>
-                              <code>
-                                claude mcp add --transport http --scope user --client-id claude-code pmx-box{' '}
-                                {access.mcp.url}
-                              </code>
+                              <a
+                                class="task-action"
+                                href={`vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'pmx-canvas', type: 'http', url, oauth: { clientId: clients.find((c) => c.name === client)!.id } }))}`}
+                              >
+                                Connect in VS Code ↗
+                              </a>
+                            </>
+                          ) : client === 'Claude (web/desktop)' || client === 'ChatGPT' ? (
+                            <>
+                              <small>
+                                {client === 'ChatGPT'
+                                  ? 'Copy the URL. In ChatGPT Plugins choose + → Add custom MCP server, paste it, choose OAuth with client metadata (CIMD), then create and install. Write tasks require Business or Enterprise/Edu and workspace permission.'
+                                  : 'Review the prefilled connector, keep Claude’s published identity and sign in with this Canvas account. Your Claude desktop app uses the same connection.'}
+                              </small>
+                              <a
+                                class="task-action"
+                                href={
+                                  client === 'ChatGPT'
+                                    ? 'https://chatgpt.com/plugins'
+                                    : `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: 'add-custom-connector', connectorName: 'PMX Canvas', connectorUrl: url })}`
+                                }
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {client === 'ChatGPT' ? 'Open ChatGPT Plugins' : 'Connect in Claude'} ↗
+                              </a>
                               <button
                                 onClick={() =>
                                   void run(async () => {
-                                    await navigator.clipboard.writeText(
-                                      `claude mcp add --transport http --scope user --client-id claude-code pmx-box ${access.mcp.url}`,
-                                    );
+                                    await navigator.clipboard.writeText(url);
+                                    say('MCP URL copied.');
+                                  })
+                                }
+                              >
+                                Copy MCP URL
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <small>
+                                {client === 'Copilot CLI'
+                                  ? 'Run this command, then use /mcp auth pmx-canvas in Copilot to sign in.'
+                                  : 'Run this line in your project to add Canvas and open the OAuth sign-in.'}
+                              </small>
+                              <code>{command}</code>
+                              <button
+                                onClick={() =>
+                                  void run(async () => {
+                                    await navigator.clipboard.writeText(command);
                                     say('Command copied.');
                                   })
                                 }
@@ -387,7 +433,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                         />
                       </label>
                       <button class="primary" disabled={busy || !connectionId || !instruction.trim()}>
-                        {client === 'Amp' ? 'Start task in Amp' : 'Create Claude Code handoff'}
+                        {`Start task in ${client}`}
                       </button>
                     </form>
                   )}
@@ -466,7 +512,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                 </a>
               </>
             ) : (
-              <p>Paste the handoff into Claude Code to start the task.</p>
+              <p>Paste the handoff into {r.provider} to start the task.</p>
             )}
             <button
               onClick={() =>

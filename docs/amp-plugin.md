@@ -8,9 +8,8 @@ format/review advice are off by default, with separate human consent.
 
 ## Start an Amp agent from the board
 
-Select cards and choose **Start agent** in the selection bar, or **Start Amp agent…** in the
-command palette, then describe the task. The agent is always the person who clicks it, on their
-own Amp account:
+Select cards and choose **Start agent** in the selection bar or command palette. Choose **Amp**
+and describe the task. The agent runs on the account of the person who starts it:
 
 - **Local canvas:** the canvas runs that person's `amp -x` CLI in the workspace with this
   canvas as the `pmx-canvas-local` MCP server, and opens the new thread. The board shows it as
