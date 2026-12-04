@@ -331,7 +331,9 @@ export async function updateBoard(
 /** Pin a board into the agent's working set, or unpin it. */
 export async function setBoardPinned(id: string, pinned: boolean): Promise<void> {
   const url = `/api/canvas/boards/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`;
-  applyBoards(await post(pinned ? 'pinBoard' : 'unpinBoard', url, 'POST', {}));
+  const result = await post(pinned ? 'pinBoard' : 'unpinBoard', url, 'POST', {});
+  if (result && isBoxWorkbench() && result.activeBoardId !== boxBoard()) await loadBoards();
+  else applyBoards(result);
 }
 
 export async function setBoardReadme(id: string, readmeNodeId: string | null): Promise<void> {

@@ -4,6 +4,8 @@ export declare function installWorkbenchTransport(transport: WorkbenchFetch | un
 export declare function isHostedWorkbench(): boolean;
 export declare function isBoxWorkbench(): boolean;
 export declare function boxBoard(): string | null;
+export declare function canManageLibrary(): boolean;
+export declare function canPinBoard(id: string): boolean;
 export declare function isReadOnlyBoard(): boolean;
 export declare function observeBoxLayout(board: string, revision: number): void;
 export declare function boxLayoutRevision(): number | undefined;

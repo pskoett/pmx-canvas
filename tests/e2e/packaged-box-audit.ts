@@ -295,6 +295,59 @@ try {
     Buffer.compare(await script.body(), Buffer.from(await Bun.file(`${work}/pkg/dist/canvas/index.js`).arrayBuffer())),
   ).toBe(0);
   console.log(`Packaged web/issuer healthy; verified served bundle; Chromium ${browser.version()}`);
+  const library = await browser.newContext({
+    storageState: await owner.context().storageState(),
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1440, height: 900 },
+    recordVideo: { dir: work, size: { width: 1440, height: 900 } },
+  });
+  try {
+    const tab = await library.newPage();
+    await tab.goto(origin);
+    const card = tab.locator(`[data-board-id="${board}"][data-testid="home-board"]`);
+    await card.getByRole('button', { name: 'Field study', exact: true }).click();
+    const pin = card.getByTestId('board-pin');
+    const bounds = (await pin.boundingBox())!;
+    await tab.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 18 });
+    await pin.click();
+    await expect(tab.getByRole('switch', { name: "In the agent's context" })).toBeChecked();
+    await capture(tab, 'library-pinned');
+    await tab.reload();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true');
+    await card.getByRole('button', { name: 'Field study', exact: true }).click();
+    await tab.getByRole('switch', { name: "In the agent's context" }).click();
+    await expect(pin).toHaveAttribute('aria-pressed', 'false');
+    const more = async (item: string) => {
+      await tab.getByRole('button', { name: /^More: move, rename/ }).click();
+      await tab.getByRole('menuitem', { name: item }).click();
+    };
+    await more('Create from…');
+    await button(tab, 'Create board').click();
+    await button(tab, 'Field study copy').click();
+    await more('Rename…');
+    await tab.getByRole('textbox', { name: 'Rename board' }).fill('Filed copy');
+    await button(tab, 'Rename').click();
+    await expect(button(tab, 'Filed copy')).toBeVisible();
+    await more('Move…');
+    await tab.getByLabel('New folder name').fill('Library audit');
+    await button(tab, 'Move board').click();
+    await tab.locator('[data-testid="home-section"][data-folder="Library audit"]').click();
+    await button(tab, 'Filed copy').click();
+    await more('Delete…');
+    await button(tab, 'Delete board').click();
+    await expect(button(tab, 'Filed copy')).toHaveCount(0);
+    await tab.reload();
+    await expect(pin).toHaveAttribute('aria-pressed', 'false');
+    await expect(tab.locator('[data-folder="Library audit"]')).toHaveCount(0);
+    const video = tab.video()!;
+    await tab.close();
+    await video.saveAs(`${out}/library-actions.webm`);
+    console.log(
+      'Owner Library: card pin and details unpin survived reload; copied, renamed, filed and deleted a board.',
+    );
+  } finally {
+    await library.close();
+  }
   await owner.getByRole('button', { name: /Switch board/ }).click();
   await owner.getByRole('menuitem', { name: 'All boards (Home)' }).click();
   await owner.locator('.task-chip').click();
@@ -374,6 +427,13 @@ try {
   expect(new URL(guest.url()).searchParams.get('board')).toBe(board);
   await expect(guest.locator('html')).toHaveAttribute('data-board-role', 'read');
   await expect(button(guest, 'Attach files')).toHaveCount(0);
+  const personalPin = guest.locator('.top-bar').getByTestId('board-pin');
+  await personalPin.click();
+  await guest.reload();
+  await expect(personalPin).toHaveAttribute('aria-pressed', 'true');
+  await expect(owner.locator('.top-bar').getByTestId('board-pin')).toHaveAttribute('aria-pressed', 'false');
+  await personalPin.click();
+  await expect(personalPin).toHaveAttribute('aria-pressed', 'false');
   await checkExport(guest);
   await action(guest, 'Comments');
   await expect(guest.getByLabel('Board comments').getByRole('textbox')).toHaveCount(0);

@@ -1,5 +1,6 @@
 import { IconPin } from '../icons';
 import { type BoardSummary, setBoardPinned } from '../state/boards-store';
+import { canPinBoard } from '../state/workbench-transport';
 
 /**
  * Board pins (docs/design/BoardPins.dc.html): the same pin as a card's, in the
@@ -7,6 +8,7 @@ import { type BoardSummary, setBoardPinned } from '../state/boards-store';
  * the agent's brief whichever board is open.
  */
 export function BoardPinButton({ board, inNodeHeader = false }: { board: BoardSummary; inNodeHeader?: boolean }) {
+  if (!canPinBoard(board.id)) return null;
   const pinned = !!board.pin;
   // No board name in the label: rows already name the board, and a name here would
   // make role+name lookups for the board's own open button ambiguous.

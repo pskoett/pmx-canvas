@@ -160,6 +160,14 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     const boardId = (await (await createBoard('Hosted fixture', boardKey)).json()).board.id;
     expect((await (await createBoard('Hosted fixture', boardKey)).json()).board.id).toBe(boardId);
     const second = (await (await createBoard('Second board')).json()).board.id;
+    expect((await post(`/api/canvas/boards/${second}/pin`, {})).status).toBe(200);
+    expect(canvasState.listBoards().find((b) => b.id === second)?.pin?.pinnedBy.actor).toBe('human');
+    expect((await post(`/api/canvas/boards/${second}/unpin`, {})).status).toBe(200);
+    const preset = { id: 'audit-preset', name: 'Audit', vocabulary: [] };
+    expect((await post('/api/canvas/knowledge/relation-preset', { preset })).status).toBe(200);
+    expect((await request(`/api/canvas/knowledge/relation-preset/${preset.id}`, { method: 'DELETE' })).status).toBe(
+      200,
+    );
     sub = 'verified-guest';
     grants.set(sub, `board:${boardId}`, 'comment');
     const agent = writers.issue('guest-agent', sub);
@@ -177,6 +185,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     const editorShell = await request(`/?board=${boardId}`);
     expect(editorShell.status).toBe(200);
     expect(await editorShell.text()).not.toContain('data-box-owner');
+    expect((await post(`/api/canvas/boards/${second}/pin`, {})).status).toBe(403);
+    expect((await request(`/api/canvas/boards/${boardId}`, { method: 'DELETE' })).status).toBe(403);
+    expect((await post('/api/canvas/boards/from', { sourceBoardId: boardId, name: 'Copy' })).status).toBe(403);
+    expect((await post('/api/canvas/knowledge/relation-preset', { preset })).status).toBe(403);
     expect((await request(`/owner/access?board=${boardId}`)).status).toBe(403);
     expect((await post('/owner/access', issue)).status).toBe(403);
     grants.set(sub, `board:${boardId}`, 'comment');

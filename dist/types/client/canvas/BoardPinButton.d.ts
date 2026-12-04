@@ -7,4 +7,4 @@ import { type BoardSummary } from '../state/boards-store';
 export declare function BoardPinButton({ board, inNodeHeader }: {
     board: BoardSummary;
     inNodeHeader?: boolean;
-}): import("preact/src").JSX.Element;
+}): import("preact/src").JSX.Element | null;

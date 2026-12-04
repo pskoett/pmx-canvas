@@ -16,6 +16,7 @@ import { folderAncestors, MIGRATED_SNAPSHOT_FOLDER, normalizeBoardFolder } from 
 import { askText } from './TextPrompt';
 import { BoardFolderDialog } from './BoardFolderDialog';
 import { requestJson } from '../state/intent-bridge';
+import { canManageLibrary, canPinBoard } from '../state/workbench-transport';
 import { approxTokens } from '../state/context-chip-store';
 import { BoardCopyDialog } from './BoardCopyDialog';
 import { BoardPinButton } from './BoardPinButton';
@@ -117,6 +118,7 @@ function BoardThumbnail({ board }: { board: BoardSummary }) {
  */
 export function HomeView() {
   const boards = boardList.value;
+  const manage = canManageLibrary();
   const enabled = knowledgeLifecycleEnabled.value;
   const [selectedView, setView] = useState<'Folders' | 'Map' | 'Graph' | 'Review'>('Folders');
   const view = !enabled && selectedView === 'Review' ? 'Folders' : selectedView;
@@ -415,6 +417,7 @@ export function HomeView() {
           role="switch"
           aria-checked={!!selected.pin}
           aria-label="In the agent's context"
+          disabled={!canPinBoard(selected.id)}
           class="home-switch"
           onClick={() => void setBoardPinned(selected.id, !selected.pin)}
         >
@@ -457,6 +460,7 @@ export function HomeView() {
             <button
               ref={moreButton}
               type="button"
+              disabled={!manage}
               class="home-button is-icon"
               aria-label="More: move, rename, create from, delete"
               aria-haspopup="menu"
@@ -537,9 +541,11 @@ export function HomeView() {
               {tab}
             </button>
           ))}
-        <button type="button" class="home-button" onClick={() => setRelationPresetsOpen(true)}>
-          Relation presets
-        </button>
+        {manage && (
+          <button type="button" class="home-button" onClick={() => setRelationPresetsOpen(true)}>
+            Relation presets
+          </button>
+        )}
       </nav>
       {view === 'Map' || view === 'Graph' ? (
         view === 'Map' ? (
@@ -553,7 +559,7 @@ export function HomeView() {
             <div class="home-library-head">
               <span class="home-library-title">Library</span>
               <span class="home-tree-count">{plural(boards.length, 'board')}</span>
-              {enabled && (
+              {manage && enabled && (
                 <button
                   type="button"
                   class="home-button"
@@ -578,9 +584,11 @@ export function HomeView() {
             <section class="home-library-section is-folders">
               <span class="home-section-label">Folders</span>
               {tree}
-              <button type="button" class="home-tree-new" onClick={() => void newFolder()}>
-                + New folder
-              </button>
+              {manage && (
+                <button type="button" class="home-tree-new" onClick={() => void newFolder()}>
+                  + New folder
+                </button>
+              )}
             </section>
           </aside>
 
@@ -643,7 +651,7 @@ export function HomeView() {
                       {query ? `Results for “${search.trim()}”` : folder ? leaf(folder) : 'Library'}
                     </h1>
                   </div>
-                  {enabled && (
+                  {manage && enabled && (
                     <button
                       type="button"
                       class="home-button"
@@ -655,13 +663,15 @@ export function HomeView() {
                       {folder ? 'Folder settings' : 'Categories'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    class="home-button is-primary"
-                    onClick={() => void promptNewBoard(folder || null)}
-                  >
-                    {folder ? 'New board here' : 'New board'}
-                  </button>
+                  {manage && (
+                    <button
+                      type="button"
+                      class="home-button is-primary"
+                      onClick={() => void promptNewBoard(folder || null)}
+                    >
+                      {folder ? 'New board here' : 'New board'}
+                    </button>
+                  )}
                 </div>
 
                 {enabled && knowledge.value && !query && (

@@ -18,6 +18,16 @@ export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }
 
+export function canManageLibrary(): boolean {
+  return (
+    typeof document === 'undefined' || !document.documentElement.matches('[data-board-role]:not([data-box-owner])')
+  );
+}
+
+export function canPinBoard(id: string): boolean {
+  return canManageLibrary() || id === boxBoard();
+}
+
 export function isReadOnlyBoard(): boolean {
   return (
     typeof document !== 'undefined' &&

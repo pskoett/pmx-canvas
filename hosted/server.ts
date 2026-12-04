@@ -521,6 +521,18 @@ export function boxGate(
       if (req.method === 'POST' && path === '/api/canvas/attachments')
         return canvasState.withBoardWriter(principal, null, () => onBoard(board, serve));
       if (!url.search) {
+        // Library operations name their target in the route or body, not the viewer's open board.
+        // Guests have already gone through the grant-filtered editor and personal-pin store above.
+        if (req.method === 'POST' && /^\/api\/canvas\/boards\/[\w-]+\/(?:pin|unpin)$/.test(path)) return serve();
+        if (
+          !board &&
+          ((['PATCH', 'DELETE'].includes(req.method) && /^\/api\/canvas\/boards\/[\w-]+$/.test(path)) ||
+            (req.method === 'POST' &&
+              (path === '/api/canvas/boards/from' ||
+                /^\/api\/canvas\/knowledge\/(?:category|folder|relation-preset)$/.test(path))) ||
+            (req.method === 'DELETE' && /^\/api\/canvas\/knowledge\/(?:category|relation-preset)\/[\w-]+$/.test(path)))
+        )
+          return serve();
         if (
           !board &&
           req.method === 'POST' &&

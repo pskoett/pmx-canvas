@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { activeBoard, activeBoardId, boardList, boardsLoaded, browsingMemory, openBoard } from '../state/boards-store';
 import { IconLogo, IconArrange, IconChevronDown, IconPlus } from '../icons';
 import { promptNewBoard } from './HomeView';
-import { isBoxWorkbench } from '../state/workbench-transport';
+import { canManageLibrary } from '../state/workbench-transport';
 
 const RECENT_LIMIT = 8;
 
@@ -107,7 +107,7 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
               ))}
             </div>
             <div class="board-switcher-actions">
-              {(!isBoxWorkbench() || document.documentElement.hasAttribute('data-box-owner')) && (
+              {canManageLibrary() && (
                 <button
                   type="button"
                   role="menuitem"

@@ -59,6 +59,8 @@ The Box refreshes your display name and optional account picture at sign-in. Boa
 
 Open your account avatar and choose **Sign out** to leave the workbench in this browser. Your personal MCP clients stay connected. Choose **Sign in** on the signed-out page to start a new browser session.
 
+On Home, the owner can pin a board from its card or the **In the agent's context** switch. The **⋯** menu moves, renames, copies or deletes the selected board. Other roles can pin the shared board they have open for their own agent without changing the owner’s pins.
+
 For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID` and guest grants. For example, issuer `https://login.example/realms/work` and subject `a72c` give `oidc:https://login.example/realms/work#a72c`. Obtain the subject for **this client** from the provider. Amp keeps its existing bare subject IDs. Switching issuers does not transfer grants or OAuth connections. Grant access to the new IDs deliberately and have each person authorize their client again. Old records are still present if you switch back.
 
 Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` checks configuration, persistence and issuer readiness, not whether upstream sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotating `APP_SESSION_SECRET` also changes the lookup and encryption keys for `oauth.sqlite`. Existing clients must authorize again; do not rotate it merely to sign out one browser.
