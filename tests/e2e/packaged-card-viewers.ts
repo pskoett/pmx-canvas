@@ -134,6 +134,7 @@ export async function checkCardTabs(page: Page, out: string) {
     }
     expect(new URL(tab.url()).searchParams.get('board')).toBe(new URL(page.url()).searchParams.get('board'));
     expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    await expect(tab.locator('.viewer-fallback')).toHaveCount(0);
     await tab.screenshot({ path: `${out}/tab-${type}.png` });
     await tab.close();
   }
