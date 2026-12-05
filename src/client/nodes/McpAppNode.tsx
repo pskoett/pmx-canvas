@@ -10,7 +10,7 @@ import { useAxSurfaceBridge } from './use-ax-surface-bridge';
 import { useIframeContentHeight } from './use-iframe-content-height';
 import { useSurfaceFrame } from './use-surface-frame';
 import { restoreViewerRuntimeState } from './viewer-runtime-state';
-import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
+import { boxCardTab, isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 
 function withViewerParams(
   url: string,
@@ -28,7 +28,7 @@ function withViewerParams(
     const hosted = isHostedWorkbench() && url.startsWith('/');
     const resolved = new URL(url, hosted ? 'https://pmx.invalid' : window.location.origin);
     resolved.searchParams.set('theme', theme);
-    if (expanded) resolved.searchParams.set('display', 'expanded');
+    if (expanded) resolved.searchParams.set('display', boxCardTab() ? 'site' : 'expanded');
     // Streaming json-render nodes bump specVersion as patches accumulate; including
     // it in the src reloads the iframe so it re-reads the latest accumulated spec.
     if (typeof specVersion === 'number') resolved.searchParams.set('v', String(specVersion));

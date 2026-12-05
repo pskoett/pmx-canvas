@@ -2,7 +2,7 @@ import { canvasTheme } from '../state/canvas-store';
 import { openNodeInSystemBrowserRequest } from '../state/intent-bridge';
 import { canOpenNodeAsSurface } from '../../shared/surface.js';
 import type { CanvasNodeState } from '../types';
-import { isHostedWorkbench } from '../state/workbench-transport';
+import { boxBoard, isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 import { showToast } from '../state/attention-bridge';
 
 /**
@@ -45,6 +45,8 @@ export function nodeSurfaceUrl(nodeId: string, opts: SurfaceUrlOptions = {}): st
 
 /** Whether a node can be opened as a standalone site (shared with the server). */
 export function canOpenAsSite(node: CanvasNodeState): boolean {
+  if (isBoxWorkbench() && node.type === 'mcp-app')
+    return typeof node.data.content === 'string' && node.data.content.trim().length > 0;
   return canOpenNodeAsSurface(node.type, node.data as Record<string, unknown>);
 }
 
@@ -54,6 +56,16 @@ export function canOpenAsSite(node: CanvasNodeState): boolean {
  * and headless/disabled-browser environments.
  */
 export async function openNodeAsSite(node: CanvasNodeState): Promise<void> {
+  if (isBoxWorkbench()) {
+    const board = boxBoard();
+    if (board)
+      window.open(
+        `/?${new URLSearchParams({ board, card: node.id, theme: canvasTheme.value })}`,
+        '_blank',
+        'noopener,noreferrer',
+      );
+    return;
+  }
   if (isHostedWorkbench()) {
     showToast(
       'context',

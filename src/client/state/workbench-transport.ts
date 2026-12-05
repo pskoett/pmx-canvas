@@ -18,6 +18,10 @@ export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }
 
+export function boxCardTab(): string | null {
+  return isBoxWorkbench() ? new URLSearchParams(location.search).get('card') : null;
+}
+
 export function canManageLibrary(): boolean {
   return (
     typeof document === 'undefined' || !document.documentElement.matches('[data-board-role]:not([data-box-owner])')

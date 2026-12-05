@@ -1210,6 +1210,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'The Box OAuth MCP serves only hosted guidance, with verified files and no access after agent disablement or disconnection.',
       'Every card type paints its content from the packaged Box, including graphs, JSON Render and sandboxed MCP app documents.',
+      'Open in new tab renders the selected graph, JSON Render, HTML, Mermaid, MCP app or webpage card. The tab requires current access to that board, including after sign-in.',
       'Only the hosted owner can invite one person to a board or all boards. Expired, used and revoked invites cannot grant access. The signed-in sponsor approves an agent before it can use MCP; either the sponsor or owner can revoke its token.',
       'New invitees cannot connect agents unless allowed. A collaborator can request a higher role or agent access only on an accessible board. The owner can deny or partially approve a request; disabling agents permanently invalidates existing tokens without removing human access.',
       'One personal OAuth connection lists only the person’s accessible boards, targets each call by board or session, and enforces live permissions without changing the browser target. Board-pinned writer connections apply only to the single-process self-host.',

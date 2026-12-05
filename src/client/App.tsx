@@ -28,7 +28,7 @@ import {
   undoFromKeyboard,
 } from './state/session-store';
 import { ActivityFeed, WritersSheet } from './canvas/ExternalWriters';
-import { ExpandedNodeOverlay } from './canvas/ExpandedNodeOverlay';
+import { ExpandedNodeOverlay, BoardCardTab } from './canvas/ExpandedNodeOverlay';
 import { Minimap } from './canvas/Minimap';
 import { SelectionBar } from './canvas/SelectionBar';
 import { AgentControls, SessionPanel } from './canvas/SessionPanel';
@@ -74,7 +74,7 @@ import { intents } from './state/intent-store';
 import { sessionActive, sessionChromeActive } from './state/presence-store';
 import { myBoxAgents, watchMyBoxAgents } from './state/box-agents';
 import { agentSessionsEnabled, knowledgeLifecycleEnabled } from './state/workspace-settings';
-import { isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard } from './state/workbench-transport';
+import { boxCardTab, isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard } from './state/workbench-transport';
 import {
   createGroupFromClient,
   removeEdgeFromClient,
@@ -109,6 +109,16 @@ const validReviewTarget = computed(() => {
 const reviewIsOpen = computed(() => knowledgeLifecycleEnabled.value && validReviewTarget.value);
 
 export function App() {
+  const ready = hasInitialServerLayout.value;
+  useEffect(() => connectSSE(), []);
+  useEffect(() => {
+    if (ready) (window as Window & { __pmxCanvasBootstrapReady?: () => void }).__pmxCanvasBootstrapReady?.();
+  }, [ready]);
+  const card = boxCardTab();
+  return card ? <BoardCardTab id={card} ready={ready} /> : <Workbench />;
+}
+
+function Workbench() {
   // Off by default in a narrow pane (Pane600.dc.html); the Settings menu turns it on.
   const [minimapVisible, setMinimapVisible] = useState(() => window.innerWidth >= 700);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
@@ -156,9 +166,6 @@ export function App() {
   }, []);
 
   useEffect(() => (isBoxWorkbench() ? watchMyBoxAgents() : undefined), []);
-  useEffect(() => {
-    return connectSSE();
-  }, []);
 
   useEffect(() => {
     const open = (event: Event) => {
@@ -445,12 +452,6 @@ export function App() {
     observer.observe(region);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (!hasInitialLayout) return;
-    const ready = (window as Window & { __pmxCanvasBootstrapReady?: () => void }).__pmxCanvasBootstrapReady;
-    if (typeof ready === 'function') ready();
-  }, [hasInitialLayout]);
 
   return (
     <div

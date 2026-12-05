@@ -66,6 +66,7 @@ export function boxAuth(
         nonce = random(),
         verifier = random();
       const board = url.searchParams.get('board') ?? '';
+      const card = url.searchParams.get('card') ?? '';
       const invite = url.searchParams.get('invite') ?? '';
       const approval = url.searchParams.get('approval') ?? '';
       const oauth = url.searchParams.get('oauth') ?? '';
@@ -86,7 +87,7 @@ export function boxAuth(
           'Referrer-Policy': 'no-referrer',
           'Set-Cookie': cookie(
             transaction,
-            await seal({ state, nonce, verifier, board, invite, approval, access, oauth }, transaction, 600),
+            await seal({ state, nonce, verifier, board, card, invite, approval, access, oauth }, transaction, 600),
             600,
           ),
         },
@@ -133,6 +134,7 @@ export function boxAuth(
         else if (typeof tx.approval === 'string' && tx.approval) target = `/agent/approve?code=${tx.approval}`;
         else if (tx.access === 'access' && subject === config.owner) target = '/owner/access';
         else if (subject !== config.owner && target === '/') target = '/access';
+        else if (tx.board && typeof tx.card === 'string' && tx.card) target += `&card=${encodeURIComponent(tx.card)}`;
         // The session proves identity, not authority. Never put grants in it.
         saveProfile?.(subject, profile);
         headers.append('Set-Cookie', cookie(session, await seal({ sub: subject }, session, 28800), 28800));
@@ -156,6 +158,7 @@ export function boxAuth(
       });
     if (req.method === 'GET' && ['/', '/workbench', '/access', '/agent/approve'].includes(url.pathname)) {
       const board = url.searchParams.get('board');
+      const card = url.searchParams.get('card');
       const approval = url.pathname === '/agent/approve' && url.searchParams.get('code');
       return new Response(null, {
         status: 303,
@@ -163,7 +166,7 @@ export function boxAuth(
           Location: approval
             ? `/auth/signin?approval=${encodeURIComponent(approval)}`
             : board
-              ? `/auth/signin?board=${encodeURIComponent(board)}`
+              ? `/auth/signin?${new URLSearchParams({ board, ...(card ? { card } : {}) })}`
               : '/auth/signin',
           'Referrer-Policy': 'no-referrer',
           'Cache-Control': 'no-store',

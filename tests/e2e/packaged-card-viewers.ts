@@ -3,7 +3,7 @@ import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state
 
 // Stored board fixtures exercise the renderers independently of which node types an agent can author.
 // The three viewers under regression are created over OAuth after the packaged server starts.
-export function seedViewerBoard(directory: string) {
+export function seedViewerBoard(directory: string, webpage: string) {
   canvasState.setWorkspaceRoot(directory);
   canvasState.loadFromDisk({ clearExisting: true });
   const board = canvasState.createBoard('Card viewer audit')!.id;
@@ -27,7 +27,12 @@ export function seedViewerBoard(directory: string) {
           '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="teal"/></svg>',
         ),
     },
-    webpage: { url: 'https://example.com/', description: 'Cached field reference' },
+    webpage: {
+      url: webpage,
+      description: 'Cached field reference',
+      content: 'Record the buoy reading at noon.',
+      status: 'ready',
+    },
     file: { fileContent: 'Field file contents', content: 'field.txt', title: 'field.txt' },
   } satisfies Record<Exclude<CanvasNodeState['type'], 'graph' | 'json-render' | 'mcp-app'>, Record<string, unknown>>;
   canvasState.withBoard(board, () => {
@@ -96,4 +101,41 @@ export async function checkViewerBoard(page: Page, out: string) {
   console.log(
     'All 18 packaged Box card types rendered; two chart bars, JSON text and MCP app tool-input notification verified',
   );
+}
+
+export async function checkCardTabs(page: Page, out: string) {
+  let graphUrl = '';
+  for (const type of ['graph', 'json-render', 'html', 'mermaid', 'mcp-app', 'webpage']) {
+    const card = page.locator(`.canvas-node[data-node-type="${type}"]`);
+    await card.locator('.node-titlebar').hover();
+    await card.getByRole('button', { name: 'More actions' }).click();
+    const action = page.locator('.context-menu-item').filter({ hasText: 'Open in new tab' });
+    await action.hover();
+    if (type === 'graph') await page.screenshot({ path: `${out}/open-graph-menu.png` });
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), action.click()]);
+    const frame = tab.frameLocator('main iframe');
+    if (type === 'graph') {
+      await expect(frame.locator('.recharts-bar-rectangle path')).toHaveCount(2);
+      await expect(frame.getByText('Tue', { exact: true })).toBeVisible();
+      graphUrl = tab.url();
+      await tab.reload();
+      await expect(frame.locator('.recharts-bar-rectangle path').first()).toBeVisible();
+      await expect(tab).toHaveTitle('Weekly samples');
+      await expect
+        .poll(async () => (await frame.locator('.recharts-surface').first().boundingBox())?.width ?? 0)
+        .toBeGreaterThan(tab.viewportSize()!.width * 0.8);
+    } else if (type === 'json-render') await expect(frame.getByText('Field sample confirmed')).toBeVisible();
+    else if (type === 'html') await expect(frame.getByRole('heading', { name: 'Field report' })).toBeVisible();
+    else if (type === 'mermaid') await expect(tab.locator('main svg').getByText('Approve')).toBeVisible();
+    else if (type === 'mcp-app') await expect(frame.getByText('Reading received')).toBeVisible();
+    else {
+      await expect(tab.getByText('Cached field reference')).toBeVisible();
+      await expect(frame.getByRole('heading', { name: 'Field guide' })).toBeVisible();
+    }
+    expect(new URL(tab.url()).searchParams.get('board')).toBe(new URL(page.url()).searchParams.get('board'));
+    expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    await tab.screenshot({ path: `${out}/tab-${type}.png` });
+    await tab.close();
+  }
+  return graphUrl;
 }

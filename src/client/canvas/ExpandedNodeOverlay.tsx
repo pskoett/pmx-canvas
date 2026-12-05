@@ -15,6 +15,8 @@ import { ImageNode } from '../nodes/ImageNode';
 import { WebpageNode } from '../nodes/WebpageNode';
 import { HtmlNode, shouldShowPresentationControls } from '../nodes/HtmlNode';
 import { canOpenAsSite, openNodeAsSite } from '../nodes/surface-url';
+import { activeBoardId } from '../state/boards-store';
+import { boxBoard } from '../state/workbench-transport';
 import { PromptNode } from '../nodes/PromptNode';
 import { AxStepControls } from '../nodes/AxStepControls';
 import { ResponseNode } from '../nodes/ResponseNode';
@@ -76,6 +78,28 @@ function renderContent(node: CanvasNodeState, expanded: boolean) {
     default:
       return <div>Unknown card type</div>;
   }
+}
+
+export function BoardCardTab({ id, ready }: { id: string; ready: boolean }) {
+  const board = boxBoard();
+  const node = ready && board && activeBoardId.value === board ? nodes.value.get(id) : undefined;
+  const title = node?.data.title;
+  useEffect(() => {
+    document.title = typeof title === 'string' ? title : 'PMX Canvas';
+  }, [title]);
+  return (
+    <main
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        overflow: 'auto',
+        background: 'var(--c-panel)',
+      }}
+    >
+      {node && canOpenAsSite(node) ? renderContent(node, true) : ready ? 'Card unavailable.' : 'Loading card…'}
+    </main>
+  );
 }
 
 /** Extract plain text content from a node for word count / copy. */

@@ -14,6 +14,8 @@ On Home or a shared board, choose **Use your agent**, then **Connect in Amp**. S
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
+Choose **More actions → Open in new tab**, or **Open in tab** in focus mode, to view a graph, JSON Render, HTML, Mermaid, MCP app or webpage card on its own. The link identifies the board and card; it grants no access. It also works for a signed-in reader of that board.
+
 The top bar shows who is working on this board: each session's client, owner and activity. When more than three are active, select the count to see everyone. **Use your agent** opens your own connection and task controls, including **Past sessions** for earlier receipts.
 
 Choose **Copy board link** to work in an existing chat. To send a private task instead, select cards and choose **Start agent**, or choose **New task**. Amp and the GitHub Copilot app open a prefilled composer. Review and send the prompt. For other clients, copy the handoff into the connected client. Only the chosen connection can retrieve the instruction and selected cards.

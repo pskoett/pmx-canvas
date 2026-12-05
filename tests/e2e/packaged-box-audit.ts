@@ -8,7 +8,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Database } from 'bun:sqlite';
 import { checkCursorLabels, checkCursorZoom, cursorCards } from './cursor-labels';
 import { measureDrawing } from './drawing-motion';
-import { appDocument, checkViewerBoard, seedViewerBoard } from './packaged-card-viewers';
+import { appDocument, checkCardTabs, checkViewerBoard, seedViewerBoard } from './packaged-card-viewers';
 
 const [work, output] = process.argv.slice(2) as [string, string];
 const out = resolve(output);
@@ -24,6 +24,10 @@ const idp = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url),
       origin = u.origin;
+    if (u.pathname === '/field-guide')
+      return new Response('<h1>Field guide</h1><p>Record the buoy reading at noon.</p>', {
+        headers: { 'Content-Type': 'text/html' },
+      });
     if (u.pathname === '/.well-known/openid-configuration')
       return Response.json({
         issuer: origin,
@@ -119,7 +123,7 @@ const spawn = (bin: string, entry: string) =>
     stdout: 'ignore',
     stderr: 'inherit',
   });
-const viewerBoard = seedViewerBoard(`${work}/data`);
+const viewerBoard = seedViewerBoard(`${work}/data`, new URL('/field-guide', idp.url).href);
 const web = spawn('bun', 'index.js'),
   issuer = spawn('node', 'issuer.mjs');
 const browser = await chromium.launch({ headless: false, executablePath: process.env.CHROME_BIN });
@@ -490,8 +494,10 @@ try {
     });
     expect(write.error).toBeUndefined();
   }
-  await cardsPage.goto(`${origin}/?board=${viewerBoard}`);
+  await cardsPage.goto(`${origin}/?board=${viewerBoard}&theme=daylight`);
   await checkViewerBoard(cardsPage, out);
+  const graphTab = await checkCardTabs(cardsPage, out);
+  expect((await guest.request.get(graphTab, { headers: { accept: 'text/html' } })).status()).toBe(403);
   // A reader receives the board projection, not the owner's raw node. The app must still receive its host input.
   await button(cardsPage, 'Share').click();
   await button(cardsPage, 'Copy invite link').click();
@@ -502,6 +508,20 @@ try {
   await expect(
     appReader.locator('[data-node-type="mcp-app"]').frameLocator('iframe').getByText('Reading received'),
   ).toBeVisible();
+  await appReader.locator('[data-node-type="graph"]').getByRole('button', { name: 'Expand (focus mode)' }).click();
+  const [readerTab] = await Promise.all([
+    appReader.context().waitForEvent('page'),
+    button(appReader, 'Open in tab').click(),
+  ]);
+  await expect(readerTab.frameLocator('main iframe').locator('.recharts-bar-rectangle path')).toHaveCount(2);
+  await readerTab.close();
+  await appReader.context().clearCookies({ name: '__Host-pmx-session' });
+  await appReader.goto(graphTab);
+  await expect(appReader.frameLocator('main iframe').locator('.recharts-bar-rectangle path')).toHaveCount(2);
+  const wrongBoard = new URL(graphTab);
+  wrongBoard.searchParams.set('board', board);
+  expect((await appReader.goto(wrongBoard.href))?.status()).toBe(403);
+  console.log('Six board-scoped card tabs rendered; shared reader saw two bars, ungranted boards returned 403');
   await appReader.context().close();
   // Exercise a broken installation too: diagnostics belong in the server log, not the document.
   const chart = await cardsPage.locator('.canvas-node[data-node-type="graph"]').getAttribute('data-node-id');

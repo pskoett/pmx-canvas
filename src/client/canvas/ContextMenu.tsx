@@ -29,6 +29,7 @@ import {
   updateNodeFromClient,
 } from '../state/intent-bridge';
 import { canOpenAsSite, openNodeAsSite } from '../nodes/surface-url';
+import { isBoxWorkbench } from '../state/workbench-transport';
 import { canCopyPrimitiveJson, copyPrimitiveJson } from '../nodes/primitive-copy';
 import { askText } from './TextPrompt';
 import { openBoardMove } from './BoardMoveDialog';
@@ -730,12 +731,14 @@ function buildNodeMenuItems(node: CanvasNodeState): MenuItem[] {
     } else {
       // Regular MCP app node
       const url = node.data.url as string;
-      items.push({
-        label: 'Open in browser',
-        action: () => {
-          if (url) window.open(url, '_blank');
-        },
-      });
+      // Box viewers have one board-scoped tab action, not a navigable raw viewer URL.
+      if (!isBoxWorkbench())
+        items.push({
+          label: 'Open in browser',
+          action: () => {
+            if (url) window.open(url, '_blank');
+          },
+        });
       items.push({
         label: 'Focus in TUI',
         action: () => sendIntent('mcp-app-focus', { url }),
