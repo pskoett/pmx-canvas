@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { z } from 'zod';
-import { normalizeBoardFolder } from '../shared/boards.js';
+import { folderAncestors, normalizeBoardFolder } from '../shared/boards.js';
 import { memoryKey, type MemoryTarget } from '../shared/memory-graph.js';
 import { currentActor, type ActorAttribution } from './attribution.js';
 import { OperationError } from './operations/types.js';
@@ -203,6 +203,56 @@ export class KnowledgeLifecycle {
     this.db().query('INSERT OR REPLACE INTO folder_properties VALUES (?, ?)').run(path, JSON.stringify(folder));
     this.changed();
     return folder;
+  }
+
+  folderPaths(): string[] {
+    return [
+      ...new Set(
+        this.db()
+          .query<{ path: string }, []>(
+            'SELECT path FROM folder_properties UNION SELECT folder AS path FROM boards WHERE folder IS NOT NULL',
+          )
+          .all()
+          .flatMap(({ path }) => folderAncestors(path)),
+      ),
+    ].sort();
+  }
+
+  changeFolder(operation: 'create-folder' | 'rename-folder' | 'delete-folder', path: string, destination?: string) {
+    const db = this.db();
+    db.transaction(() => {
+      const paths = this.folderPaths();
+      if (operation === 'create-folder') {
+        db.query('INSERT OR IGNORE INTO folder_properties VALUES (?, ?)').run(
+          path,
+          JSON.stringify({ path, categoryId: null, lifecycleOverride: null }),
+        );
+        return;
+      }
+      if (!paths.includes(path)) throw new OperationError('Folder not found.', 404);
+      if (operation === 'delete-folder') {
+        if (
+          paths.some((p) => p.startsWith(`${path}/`)) ||
+          db.query('SELECT 1 FROM boards WHERE folder=? LIMIT 1').get(path)
+        )
+          throw new OperationError('Move the boards and subfolders out before deleting this folder.', 409);
+        db.query('DELETE FROM folder_properties WHERE path=?').run(path);
+        return;
+      }
+      if (!destination || paths.includes(destination) || destination.startsWith(`${path}/`))
+        throw new OperationError('Choose an unused destination outside the source folder.', 409);
+      for (const old of paths.filter((p) => p === path || p.startsWith(`${path}/`))) {
+        const next = destination + old.slice(path.length);
+        if (next.split('/').length > 8) throw new OperationError('Folders can be nested up to 8 levels.');
+        db.query('UPDATE boards SET folder=? WHERE folder=?').run(next, old);
+        db.query("UPDATE folder_properties SET path=?, value=json_set(value,'$.path',?) WHERE path=?").run(
+          next,
+          next,
+          old,
+        );
+      }
+    }).immediate();
+    this.changed();
   }
 
   resolve(folderPath: string | null, override?: Lifecycle | null, catalog = this.list()) {

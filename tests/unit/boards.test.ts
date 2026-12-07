@@ -1254,6 +1254,34 @@ test('knowledge review queue joins authoritative titles and board-qualified stat
   expect(canvasState.activeBoardId).toBe(second.id);
 });
 
+test('a folder rename preserves descendant properties, respects closed board scopes and rolls back an overdeep subtree', async () => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  const board = canvasState.createBoard('Specimen')!;
+  const lifecycleOverride = { decayType: 'reality', rate: 'fast', triggers: [], revalidationMethod: 'Recheck' };
+  await executeOperation('knowledge.folder-set', { path: 'Field/A', categoryId: null, lifecycleOverride });
+  const change = (operation: string, args: object) => executeOperation('board.library', { operation, ...args });
+  await change('move-board', { boardId: board.id, path: 'Field/A' });
+  await change('create-folder', { path: 'Fieldwork' });
+  await expect(change('rename-folder', { path: 'Field', destination: 'Fieldwork' })).rejects.toThrow('unused');
+  await expect(change('rename-folder', { path: 'Field', destination: '1/2/3/4/5/6/7/8' })).rejects.toThrow('8 levels');
+  expect(await change('rename-folder', { path: 'Field', destination: 'Survey' })).toMatchObject({
+    folders: ['Fieldwork', 'Survey', 'Survey/A'],
+  });
+  expect(await executeOperation('knowledge.list', {})).toMatchObject({
+    folders: expect.arrayContaining([
+      expect.objectContaining({ path: 'Survey/A', lifecycleOverride: expect.objectContaining(lifecycleOverride) }),
+    ]),
+  });
+  canvasState.switchBoard(board.id);
+  canvasState.addNode(note('card', 'Scope'));
+  canvasState.setPolicy({ scope: { nodeIds: ['card'] } });
+  canvasState.switchBoard(null);
+  await expect(change('rename-folder', { path: 'Survey', destination: 'Archive' })).rejects.toThrow('scope');
+  await expect(change('move-board', { boardId: board.id, path: '' })).rejects.toThrow('scope');
+  expect(canvasState.listBoards().find((b) => b.id === board.id)?.folder).toBe('Survey/A');
+});
+
 test('category removal refuses empty-folder assignments, validates ids and persists unused deletion on Home', async () => {
   resetCanvasForTests(root);
   canvasState.loadFromDisk({ clearExisting: true });

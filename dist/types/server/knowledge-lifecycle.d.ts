@@ -159,6 +159,8 @@ export declare class KnowledgeLifecycle {
     setCategory(value: KnowledgeCategory): KnowledgeCategory;
     removeCategory(id: string): string;
     setFolder(value: FolderProperties): FolderProperties;
+    folderPaths(): string[];
+    changeFolder(operation: 'create-folder' | 'rename-folder' | 'delete-folder', path: string, destination?: string): void;
     resolve(folderPath: string | null, override?: Lifecycle | null, catalog?: {
         categories: KnowledgeCategory[];
         folders: FolderProperties[];

@@ -404,6 +404,8 @@ node or fit the new ids — auto-placement is board-relative, not camera-relativ
 
 ## Boards
 
+`pmx-canvas board library <operation> '[JSON fields]'` manages folders and board placement. See [Library operations](http-api.md#boards) for inputs.
+
 Home has Folders, Map, and Graph views. Folder paths organize boards independently
 of links; dragging a board in Map persists its position in SQLite.
 

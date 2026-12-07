@@ -117,6 +117,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
     {
       instructions:
         'To make a new local board, use canvas_board action "create" with name, then "open" with the returned board.id before adding cards. ' +
+        'For a subboard, add a board card on the parent with data.boardId set to the child. Use canvas_board action "library" for folders and working-set pins. ' +
         'Use canvas_edge for structural links that tools and the relations overview can read. An annotation arrow between cards adds visual emphasis only, with or without an edge. Bundled workbench guidance: skill://pmx-canvas/SKILL.md. Discover skills via skills/list when supported, or canvas://skills; read files through resources/read. Skill delivery does not grant permission to execute bundled scripts.',
     },
   );

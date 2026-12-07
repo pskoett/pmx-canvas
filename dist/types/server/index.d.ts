@@ -273,6 +273,16 @@ export declare class PmxCanvas extends EventEmitter {
     }>;
     createBoard(name: string, folder?: string): Promise<CanvasBoard>;
     /** Workspace category and folder actions do not open a board. */
+    manageLibrary(input: import('zod').infer<typeof import('./operations/ops/boards.js').libraryInput>): Promise<{
+        ok: true;
+        folders: string[];
+        boards: {
+            id: string;
+            name: string;
+            folder: string | null;
+            pinned: boolean;
+        }[];
+    }>;
     knowledge<T extends import('./knowledge-lifecycle.js').KnowledgeInput>(input: T): Promise<import('./knowledge-lifecycle.js').KnowledgeResults[T['action']]>;
     lifecycle<T extends import('./knowledge-lifecycle.js').LifecycleInput>(input: T): Promise<import('./knowledge-lifecycle.js').LifecycleResults[T['action']]>;
     /** Rename a board and/or file it under a folder (`folder: null` unfiles it). */

@@ -531,7 +531,59 @@ const boardDeleteOperation = defineOperation<z.infer<typeof deleteSchema>, Recor
   },
 });
 
+export const libraryInput = z.object({
+  operation: z.enum([
+    'list',
+    'create-folder',
+    'rename-folder',
+    'delete-folder',
+    'move-board',
+    'pin-board',
+    'unpin-board',
+  ]),
+  path: z.string().optional().describe('Library folder path. For move-board use an empty string to unfile.'),
+  destination: z.string().optional().describe('New full folder path for rename-folder.'),
+  boardId: z.string().min(1).optional().describe('Board to move, pin or unpin.'),
+});
+export const libraryDescription =
+  'Manage Library folders and board placement without opening a board. List folders and boards, create a folder by path, rename its whole subtree with path and destination, or delete an empty folder. Move a board with boardId and path (empty string for Unfiled), or pin/unpin it by boardId.';
+
+const libraryOperation = defineBoardOperation({
+  name: 'board.library',
+  mutates: false,
+  input: libraryInput,
+  inputShape: libraryInput.shape,
+  http: { method: 'POST', path: '/api/canvas/library' },
+  mcp: { toolName: 'canvas_manage_library', description: libraryDescription, formatResult: jsonResult },
+  handler: ({ operation, path, destination, boardId }, ctx) => {
+    if (operation === 'move-board' || operation === 'pin-board' || operation === 'unpin-board') {
+      if (!boardId) throw new OperationError('Supply boardId.');
+      if (operation === 'move-board' && path === undefined)
+        throw new OperationError('Supply path; use an empty string for Unfiled.');
+      const changed =
+        operation === 'move-board'
+          ? canvasState.updateBoard(boardId, { folder: boardFolder(path) ?? null })
+          : operation === 'pin-board'
+            ? canvasState.pinBoard(boardId)
+            : canvasState.unpinBoard(boardId);
+      if (!changed) throw new OperationError('Board not found.', 404);
+    } else if (operation !== 'list') {
+      const source = boardFolder(path);
+      if (!source) throw new OperationError('Supply a non-empty folder path.');
+      canvasState.knowledge.changeFolder(operation, source, boardFolder(destination) ?? undefined);
+      ctx.emit('knowledge-changed');
+    }
+    if (operation !== 'list') emitBoardsChanged(ctx);
+    return {
+      ok: true,
+      folders: canvasState.knowledge.folderPaths(),
+      boards: canvasState.listBoards().map(({ id, name, folder, pin }) => ({ id, name, folder, pinned: !!pin })),
+    };
+  },
+});
+
 export const boardOperations: Operation[] = [
+  libraryOperation,
   boardListOperation,
   boardOpenOperation,
   boardGetOperation,

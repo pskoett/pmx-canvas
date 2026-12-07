@@ -3,6 +3,18 @@
 import { cmd, die, getStringFlag, invokeOperation, output, parseFlags, showCommandHelp } from '../shared.js';
 
 cmd(
+  'board library',
+  'Manage Library folders, board placement and pins',
+  [
+    'pmx-canvas board library list',
+    'pmx-canvas board library rename-folder \'{"path":"Research","destination":"Archive/Research"}\'',
+  ],
+  async ([operation, json = '{}']) => {
+    output(await invokeOperation('board.library', { ...JSON.parse(json), operation }));
+  },
+);
+
+cmd(
   'board vocabulary',
   'Set a board relation vocabulary from JSON',
   ['pmx-canvas board vocabulary <id> \'[{"kind":"supports","ink":"supports","directed":true}]\''],

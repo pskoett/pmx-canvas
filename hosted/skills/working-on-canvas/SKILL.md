@@ -7,6 +7,8 @@ Use the authenticated PMX Canvas tools on this connection. A board link identifi
 
 For a new board, call `canvas_create_board` with `name` and a fresh `requestId` UUID. Use the returned `boardId` for direct work below. Only the Box owner's connection can create boards. If the tool is missing or denied, report that limitation; never mint a session or use deployment secrets to gain access.
 
+For a subboard, create the child and read its layout. In the parent's direct session, call `canvas_edit_board` with `operation: "node.add"`, `args: {type: "board", title, data: {boardId: childId}}` and `expectedTargetRevisions: {[childId]: childRevision}`. Verify the parent's board card points to the child. For Library folders use `canvas_manage_library`; `operation: "list"` shows folder paths, board locations and pins. Delete only empty folders; use `move-board` with `path: ""` to unfile a board.
+
 When editing, reuse the relevant card instead of duplicating it. Place new cards near related work without covering existing cards. Reread the layout to check positions and connections; leave unrelated cards where the human put them.
 
 Use `canvas_edit_board` with `operation: node.add`, `args: {type: "webpage", url: "https://example.com/"}` for a native public webpage. Create checklists as Markdown with `- [ ]` items. Position new cards with `position: {x,y}`; move existing cards with `canvas.apply-updates` and `updates: [{id, position: {x,y}}]`. Name an `annotation.add` drawing with `label`.

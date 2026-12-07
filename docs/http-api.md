@@ -290,6 +290,8 @@ the CLI, not an HTTP job endpoint.
 
 ## Boards
 
+`POST /api/canvas/library` manages the local Library without opening a board. `operation` is `list`, `create-folder` (`path`), `rename-folder` (`path`, `destination`), `delete-folder` (empty folder `path`), `move-board` (`boardId`, `path`, empty string for Unfiled), `pin-board` or `unpin-board` (`boardId`). Results contain `folders` and `boards` with `id`, `name`, `folder` and `pinned`. Renaming preserves boards, subfolders and folder settings; it never merges or overwrites another folder.
+
 A workspace holds many named boards; one is open at a time. Agent writes go to
 the open board. While no board is open (Home), the first write opens the most
 recently opened board, or creates one when the workspace has none;

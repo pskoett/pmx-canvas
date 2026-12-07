@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
+import { libraryDescription, libraryInput } from '../src/server/operations/ops/boards.js';
+import { assertAgentWriteAllowed, getOperation } from '../src/server/operations/registry.js';
+import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
+import { withCurrentActor } from '../src/server/attribution.js';
 import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
 import { boardName, commentInput, createHostedBoard, requestId } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
@@ -18,7 +22,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       {
         instructions:
           (client.owner
-            ? 'To make a new board, start with canvas_create_board. '
+            ? 'To make a new board or subboard, start with canvas_create_board. Use canvas_manage_library for folders, moving boards and pins. '
             : 'Only the Box owner can create boards. ') + boardMarkupInstructions,
       },
     ),
@@ -115,23 +119,45 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     },
     true,
   );
-  if (client.owner)
+  if (client.owner) {
+    const owner = () => {
+      const caller = store.client(connection);
+      if (!caller.owner) throw new OperationError('Box owner permission required.', 403);
+      return caller.subject;
+    };
+    server.registerTool(
+      'canvas_manage_library',
+      {
+        description: libraryDescription,
+        inputSchema: libraryInput.strict(),
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      },
+      (input) =>
+        store.admit(() => {
+          owner();
+          assertAgentWriteAllowed('board.library', input, connection);
+          return text(
+            withCurrentActor({ actor: 'agent', source: 'mcp', agentId: connection }, () =>
+              getOperation('board.library').executeInTransaction!(input, { emit: emitPrimaryWorkbenchEvent }),
+            ),
+          );
+        }),
+    );
     server.registerTool(
       'canvas_create_board',
       {
         description:
-          'Create a new empty board without switching anyone’s open board. To add cards, call canvas_get_layout with the returned boardId and a fresh threadKey UUID, then use its sessionId.',
+          'Create a new empty board without switching anyone’s open board. Supply name and a fresh UUID as requestId (in a shell: node -p "crypto.randomUUID()"). Retry with the same ID. Read it with canvas_get_layout, boardId and a fresh threadKey UUID. For a subboard, link the child on the parent using canvas_edit_board operation node.add, args {type:"board", title, data:{boardId:childId}}, expectedTargetRevisions:{[childId]:childRevision}, and the parent sessionId. A board card is a link, not an access grant.',
         inputSchema: z.strictObject({ name: boardName, requestId }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
       ({ name, requestId }) =>
         store.admit(() => {
-          const caller = store.client(connection);
-          if (!caller.owner) throw new OperationError('Box owner permission required.', 403);
-          const board = createHostedBoard(caller.subject, requestId, name, null, connection);
+          const board = createHostedBoard(owner(), requestId, name, null, connection);
           return text({ boardId: board.id, name: board.name });
         }),
     );
+  }
   server.registerTool(
     'canvas_list_boards',
     {

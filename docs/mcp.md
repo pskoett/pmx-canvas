@@ -13,6 +13,8 @@ agent writes retain their existing behavior.
 
 ## Board-targeted tools
 
+For local Library management, call `canvas_board` with `action: "library"` and a [Library operation](http-api.md#boards). To make a subboard, create the child, then add a `board` card to the parent with the child's ID in `data.boardId`. Hosted personal OAuth uses [the Box tools](personal-box.md) instead.
+
 Registry-backed tools and AX interaction/activity tools accept `targetBoardId` and `agentId`.
 Board-bound operations retain that target across awaits and nested batches without changing the
 human's view. See the [routing contract](http-api.md#board-targeted-operations) for conflicts,

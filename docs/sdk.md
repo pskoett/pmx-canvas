@@ -59,6 +59,10 @@ HTTP/MCP. Creation returns the mark ID; removal returns `true` or rejects if the
 ID does not exist. Bounds and creation time are server-derived, not SDK inputs.
 See [annotation defaults and retries](http-api.md#annotations).
 
+## Library folders
+
+`canvas.manageLibrary({ operation: 'list' })` returns folder paths, board locations and pin states. Use the [Library operations](http-api.md#boards) to change them without opening a board.
+
 ## Board tours
 
 `canvas.getTour()` returns `{ tour, derived, position }`, matching HTTP and MCP.

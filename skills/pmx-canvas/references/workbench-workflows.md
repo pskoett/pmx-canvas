@@ -295,7 +295,7 @@ conditional requirements. Use `tools/list` for non-registry tools such as `canva
 | `canvas_ax_gate` | `request`, `resolve`, `await` with `approval`, `elicitation`, or `mode` |
 | `canvas_ax_timeline` | `read`, `record-event`, `add-evidence`, `send-steering`, `reads`, `read-status` |
 | `canvas_ax_delivery` | `claim`, `mark` |
-| `canvas_board` | `list`, `get`, `create`, `create-from`, `move-selection`, `open`, `update`, `pin`, `unpin`, `knowledge-list`, `category-set`, `category-remove`, `folder-set`, `relation-preset-set`, `relation-preset-remove` |
+| `canvas_board` | `list`, `get`, `create`, `create-from`, `move-selection`, `open`, `update`, `pin`, `unpin`, `library`, `knowledge-list`, `category-set`, `category-remove`, `folder-set`, `relation-preset-set`, `relation-preset-remove` |
 | `canvas_snapshot` | `save`, `list`, `restore`, `restore-node`, `delete`, `gc`, `diff` |
 | `canvas_intent` | `signal`, `update`, `clear` |
 

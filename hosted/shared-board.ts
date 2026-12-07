@@ -12,7 +12,9 @@ import type { boardGrants } from './grants.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
 
-export const requestId = z.uuid().describe('Generate a UUID for each new action. Reuse it only to retry that action.');
+export const requestId = z
+  .uuid()
+  .describe('Generate a UUID (e.g. crypto.randomUUID()) for each new action. Reuse it only to retry that action.');
 export const boardName = z.string().trim().min(1).max(120);
 export function createHostedBoard(
   subject: string,
@@ -432,6 +434,7 @@ export function sharedBoard(
   }
   const replacePins = (ids: string[]) => notes((store) => store.replacePins(subject, board, ids));
   return {
+    mayManageLibrary: subject === owner && !taskBound,
     requireBoard,
     mayEdit,
     linkTargets() {

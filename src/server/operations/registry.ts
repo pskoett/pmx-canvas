@@ -325,6 +325,7 @@ function touchedNodeId(rawInput: unknown, result: unknown): string | null {
  * and re-touching after a `session-end` would resurrect the writer).
  */
 const PRESENCE_EXEMPT_OPS = new Set([
+  'board.library', // Filing or listing boards is not an edit to the open board.
   'settings.set',
   'ax.presence.set',
   'ax.presence.get',
@@ -435,7 +436,7 @@ export function validateOperationTarget(name: string, input: Record<string, unkn
     if (input[key] !== undefined && input[key] !== target)
       throw new OperationError(`${key} conflicts with targetBoardId. Rebind before targeting another board.`, 409);
   }
-  if (['board.open', 'board.delete', 'backup.restore'].includes(name) || name.startsWith('webview.'))
+  if (['board.open', 'board.delete', 'board.library', 'backup.restore'].includes(name) || name.startsWith('webview.'))
     throw new OperationError('This operation controls the shared view or workspace, not a scoped board.', 409);
   return target;
 }
@@ -558,6 +559,7 @@ export function assertAgentWriteAllowed(name: string, rawInput: unknown, writerK
     name === 'knowledge.relation-preset-set' ||
     name === 'knowledge.relation-preset-remove' ||
     name === 'knowledge.folder-set' ||
+    (name === 'board.library' && asRecord(rawInput).operation !== 'list') ||
     (name === 'board.update' && ['folder', 'relationVocabulary'].some((key) => Object.hasOwn(asRecord(rawInput), key)))
       ? checkScopeFence(op, rawInput, writerKey)
       : name === 'ax.policy.set'

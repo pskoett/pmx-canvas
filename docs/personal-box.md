@@ -81,6 +81,8 @@ The board link is not a credential. Add the Box’s `/mcp` URL as a personal Str
 
 Ask your connected agent to make a new board by name. The Box owner's OAuth connection offers `canvas_create_board` (`name`, UUID `requestId`); the result includes `boardId` for adding cards without changing anyone's open board. Shared board roles, including Editor, do not grant board creation.
 
+An owner can organize folders, move boards and manage the Library working-set pins with `canvas_manage_library`. Deleting a folder requires moving its boards and subfolders out first. A subboard is a board linked by a board card on its parent, not a folder: create the child, read its revision, and use `canvas_edit_board` on the parent with `node.add`, `type: "board"`, `data.boardId` and `expectedTargetRevisions` for the child. The link does not share the child with anyone.
+
 `canvas_list_boards` lists accessible boards and current roles. For direct work, address the board by `boardId`. For a handoff, pass the joined `sessionId` on every board tool, including attachments and imports. Any supplied `boardId` or `expectedBoardId` must match. A board ID alone never selects an open handoff: two threads can use the same OAuth connection without sharing private steering or activity. Board resources are direct reads at `canvas://boards/{boardId}/pinned-context`, `canvas://boards/{boardId}/history`, or, with edit permission, `canvas://boards/{boardId}/snapshots`. There is no default board. Calls do not change the board open in a browser.
 
 ## Use and check the Box

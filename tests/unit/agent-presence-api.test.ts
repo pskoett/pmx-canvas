@@ -186,9 +186,20 @@ describe('agent presence over HTTP', () => {
     expect(history.entries.slice(-2).map((entry) => entry.actor)).toEqual(['agent', 'human']);
   });
 
-  test('reads never count as presence', async () => {
+  test('reads and filing another board do not count as writer presence', async () => {
     const response = await fetch(`${baseUrl}/api/canvas/state`);
     expect(response.ok).toBe(true);
+    const { board } = await (
+      await postJson(
+        '/api/canvas/boards',
+        { name: 'Other' },
+        { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': workbenchToken },
+      )
+    ).json();
+    expect((await postJson('/api/canvas/library', { operation: 'list' })).ok).toBe(true);
+    expect(
+      (await postJson('/api/canvas/library', { operation: 'move-board', boardId: board.id, path: 'Archive' })).ok,
+    ).toBe(true);
     expect((await getPresence()).presences).toEqual([]);
   });
 

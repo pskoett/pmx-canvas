@@ -233,12 +233,22 @@ test(
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,
         otherClaude = await connect('Alex', 'claude-code');
       const editorAmp = await connect('Alex', 'amp-cli');
+      const mapEdit = (board: string, revision: number) => ({
+        operation: 'board.update',
+        requestId: crypto.randomUUID(),
+        expectedBoardRevision: revision,
+        args: { id: board, mapPosition: { x: 182, y: 37 } },
+      });
       const create = { name: 'Disposable OAuth board', requestId: crypto.randomUUID() };
       const createTool = 'canvas_create_board';
       const ownerTools = (await (await amp.rpc('tools/list', {})).json()).result.tools;
       expect(ownerTools).toContainEqual(expect.objectContaining({ name: createTool }));
       const editorTools = (await (await editorAmp.rpc('tools/list', {})).json()).result.tools;
       expect(editorTools).not.toContainEqual(expect.objectContaining({ name: createTool }));
+      expect(editorTools).not.toContainEqual(expect.objectContaining({ name: 'canvas_manage_library' }));
+      expect(
+        (await editorAmp.call('canvas_manage_library', { operation: 'create-folder', path: 'Private' })).data,
+      ).toBeFalsy();
       const boardCount = canvasState.listBoards().length;
       expect((await editorAmp.call(createTool, create)).data).toBeFalsy();
       expect(canvasState.listBoards()).toHaveLength(boardCount);
@@ -248,6 +258,48 @@ test(
       expect((await amp.call(createTool, create)).data).toEqual(made);
       expect((await amp.call(createTool, { ...create, name: 'Different' })).data).toBeFalsy();
       expect(canvasState.listBoards()).toHaveLength(boardCount + 1);
+      const library = async (operation: string, args: object = {}) =>
+        (await amp.call('canvas_manage_library', { operation, ...args })).data;
+      for (const [operation, pinned] of [
+        ['pin-board', true],
+        ['unpin-board', false],
+      ] as const) {
+        expect((await library(operation, { boardId: made.boardId })).boards).toContainEqual({
+          id: made.boardId,
+          name: create.name,
+          folder: null,
+          pinned,
+        });
+      }
+      expect((await library('create-folder', { path: 'Samples/Inner' })).folders).toContain('Samples/Inner');
+      expect((await library('move-board', { boardId: made.boardId, path: 'Samples/Inner' })).ok).toBe(true);
+      expect(await library('delete-folder', { path: 'Samples' })).toBeFalsy();
+      const moved = await library('rename-folder', { path: 'Samples', destination: 'Surveys' });
+      expect(moved.folders).not.toContain('Samples');
+      expect(moved.boards).toContainEqual({
+        id: made.boardId,
+        name: create.name,
+        folder: 'Surveys/Inner',
+        pinned: false,
+      });
+      expect((await library('move-board', { boardId: made.boardId, path: '' })).ok).toBe(true);
+      expect((await library('delete-folder', { path: 'Surveys/Inner' })).folders).not.toContain('Surveys/Inner');
+      const child = (await amp.call('canvas_get_layout', { boardId: made.boardId })).data;
+      expect(
+        (
+          await amp.call('canvas_edit_board', {
+            expectedBoardId: a,
+            operation: 'node.add',
+            requestId: crypto.randomUUID(),
+            expectedTargetRevisions: { [made.boardId]: child.revision },
+            args: { type: 'board', title: create.name, data: { boardId: made.boardId } },
+          })
+        ).data,
+      ).toBeTruthy();
+      const linkedParent = (await amp.call('canvas_get_layout', { boardId: a })).data;
+      expect(linkedParent.nodes).toContainEqual(
+        expect.objectContaining({ type: 'board', display: expect.objectContaining({ boardId: made.boardId }) }),
+      );
       expect((await editorAmp.call('canvas_get_layout', { boardId: made.boardId })).text).toContain(
         'Session unavailable',
       );
@@ -625,6 +677,11 @@ test(
       }
       const snapshot = await call('canvas_get_layout', { boardId });
       expect(snapshot.data.id).toBe(boardId);
+      expect(
+        (await amp.call('canvas_edit_board', { sessionId: handoffId, ...mapEdit(boardId, snapshot.data.revision) }))
+          .text,
+      ).toContain('owner');
+      expect(canvasState.listBoards().find((board) => board.id === boardId)?.mapPosition).toBeNull();
       expect((await call('canvas_upload_file', cases.canvas_upload_file)).data.import.status).toBe('attached');
       const listed = await call('canvas_list_imports', {});
       expect(listed.data).toHaveLength(2);
@@ -656,6 +713,11 @@ test(
       expect(await rows()).toHaveLength(3); // Ended task, open task, separate direct work.
       // Discovery still includes editor tools through Alex's grant on A; admission must use this board's live role.
       grants.set('Alex', `board:${boardId}`, 'edit');
+      const editable = (await editorAmp.call('canvas_get_layout', { boardId })).data;
+      expect(
+        (await editorAmp.call('canvas_edit_board', { boardId, ...mapEdit(boardId, editable.revision) })).text,
+      ).toContain('owner');
+      expect(canvasState.listBoards().find((board) => board.id === boardId)?.mapPosition).toBeNull();
       const memberConnection = (await (await alex('/access?format=json')).json()).connections.find(
         (c: { clientLabel: string }) => c.clientLabel === 'Amp',
       );

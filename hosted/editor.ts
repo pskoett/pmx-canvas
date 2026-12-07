@@ -211,6 +211,8 @@ export async function editOperation(
       `${name}: ${parsed.error.issues.map((i) => `args${i.path.length ? `.${i.path.join('.')}` : ''}: ${i.message}`).join('; ')}.${hint}`,
     );
   }
+  if (name === 'board.update' && ('folder' in parsed.data || 'mapPosition' in parsed.data) && !view.mayManageLibrary)
+    throw new OperationError('Library management requires the owner’s direct connection.', 403);
   if (!op.executeInTransaction) throw new OperationError(`${name} is not available as a board edit.`);
   const command = {
     ...parsed.data,

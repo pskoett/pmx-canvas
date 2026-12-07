@@ -14,6 +14,8 @@ Use this guide for standalone boards. A hosted board link is not a target for th
 
 For a new local board, call `canvas_board` with `action: "create"` and `name`, then `action: "open"` with the returned `board.id`. Verify `activeBoardId` before adding cards. No hosted connection is needed.
 
+For a subboard, create the child and add a `canvas_node` with `action: "add"`, `type: "board"`, `targetBoardId: parentId`, `data: {boardId: childId}` and the child's title. For Library folders, use `canvas_board` with `action: "library"`; `operation: "list"` shows the folder paths, board locations and pins.
+
 ## Runtime and skill identity
 
 PMX Canvas 0.14.1 requires **Bun >=1.4.4**, including npm installations. Check `bun --version`

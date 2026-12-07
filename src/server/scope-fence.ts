@@ -264,6 +264,29 @@ export function checkScopeFence(op: Operation, rawInput: unknown, writerKey?: st
   // Re-filing changes every card's lifecycle inheritance, even on a closed
   // board. Its stored policy applies without opening it or dropping the active fence.
   const input = asRecord(rawInput);
+  if (op.name === 'board.library' && (input.operation === 'rename-folder' || input.operation === 'move-board')) {
+    let path: string | null;
+    try {
+      path = normalizeBoardFolder(typeof input.path === 'string' ? input.path : null);
+    } catch {
+      return null; // The operation rejects invalid paths before writing.
+    }
+    for (const board of canvasState.listBoards()) {
+      if (
+        input.operation === 'move-board'
+          ? board.id !== input.boardId
+          : !path || !(board.folder === path || board.folder?.startsWith(`${path}/`))
+      )
+        continue;
+      const refusal = checkFenceTarget(
+        { boardWide: true },
+        op.name,
+        writerKey,
+        normalizeAxPolicy(canvasState.readBoard(board.id, false)?.state.ax?.policy),
+      );
+      if (refusal) return refusal;
+    }
+  }
   if (op.name === 'board.update' && typeof input.id === 'string' && input.id !== canvasState.activeBoardId) {
     const board = canvasState.readBoard(input.id, false);
     return checkFenceTarget(target, op.name, writerKey, normalizeAxPolicy(board?.state.ax?.policy));
