@@ -225,7 +225,7 @@ declare class CanvasStateManager {
     readonly getContextBriefCursor: (boardId: string, consumer: string) => number | null;
     readonly advanceContextBriefCursor: (boardId: string, consumer: string, revision: number) => void;
     readonly createBoard: (name: string, folder?: string | null) => CanvasBoard | null;
-    createJournaledBoard(subject: string, requestId: string, name: string, folder: string | null, onCreated: () => void): CanvasBoard;
+    createJournaledBoard(subject: string, requestId: string, name: string, folder: string | null, onCreated: () => void, agent?: string | null): CanvasBoard;
     /** The host supplies runtime ownership, not another copy of board state. */
     setMoveRuntimeBlockers(read: () => ReadonlyMap<string, string>): void;
     moveSelectionToNewBoard(input: BoardMoveInput): {

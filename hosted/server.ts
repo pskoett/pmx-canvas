@@ -6,7 +6,7 @@ import { canvasState } from '../src/server/canvas-state.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { executeOperation } from '../src/server/operations/index.js';
-import { emitPrimaryWorkbenchEvent, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
+import { startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
 import { agentConnect } from './agent-connect.js';
@@ -20,7 +20,7 @@ import { hostedMcp } from './mcp.js';
 import { agentLaunches } from './agent-launch.js';
 import { agentPresence } from '../src/server/agent-presence.js';
 import { agentTaskInput } from '../src/server/agent-launch.js';
-import { sharedBoard } from './shared-board.js';
+import { boardName, createHostedBoard, sharedBoard } from './shared-board.js';
 import { editorHttp } from './editor.js';
 import { sharedHttp } from './shared-http.js';
 import { writerStore } from './writers.js';
@@ -483,7 +483,7 @@ export function boxGate(
       if (stale) return stale;
       const key = z.uuid().safeParse(req.headers.get('idempotency-key'));
       const body = z
-        .strictObject({ name: z.string().trim().min(1).max(120), folder: z.string().nullable().optional() })
+        .strictObject({ name: boardName, folder: z.string().nullable().optional() })
         .safeParse(await req.json().catch(() => null));
       if (!key.success || !body.success)
         return Response.json(
@@ -491,13 +491,7 @@ export function boxGate(
           { status: 400 },
         );
       try {
-        const board = canvasState.createJournaledBoard(
-          principal,
-          key.data,
-          body.data.name,
-          body.data.folder ?? null,
-          () => emitPrimaryWorkbenchEvent('boards-changed', boardsPayload()),
-        );
+        const board = createHostedBoard(principal, key.data, body.data.name, body.data.folder ?? null, null);
         return Response.json({ ok: true, board });
       } catch (error) {
         if (error instanceof OperationError)

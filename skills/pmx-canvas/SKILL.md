@@ -12,6 +12,8 @@ PMX Canvas is a server-authoritative spatial workbench controlled through MCP, H
 Humans pin nodes to curate agent context through `canvas://pinned-context`. State survives refresh.
 Use this guide for standalone boards. A hosted board link is not a target for the local CLI or stdio server.
 
+For a new local board, call `canvas_board` with `action: "create"` and `name`, then `action: "open"` with the returned `board.id`. Verify `activeBoardId` before adding cards. No hosted connection is needed.
+
 ## Runtime and skill identity
 
 PMX Canvas 0.14.1 requires **Bun >=1.4.4**, including npm installations. Check `bun --version`

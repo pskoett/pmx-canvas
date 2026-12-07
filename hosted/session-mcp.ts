@@ -5,18 +5,26 @@ import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
-import { commentInput } from './shared-board.js';
+import { boardName, commentInput, createHostedBoard, requestId } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 
 let skills: ReturnType<typeof loadCanvasSkills> | undefined;
 
 export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
-  const server = new McpServer({ name: 'pmx-canvas', version: '1' }, { instructions: boardMarkupInstructions }),
+  const client = store.client(connection);
+  const server = new McpServer(
+      { name: 'pmx-canvas', version: '1' },
+      {
+        instructions:
+          (client.owner
+            ? 'To make a new board, start with canvas_create_board. '
+            : 'Only the Box owner can create boards. ') + boardMarkupInstructions,
+      },
+    ),
     sessionId = z.uuid();
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
-  const client = store.client(connection);
   skills ??= loadCanvasSkills(join(import.meta.dir, 'skills'));
   (await skills).attach(server);
   function admit<T>(
@@ -107,6 +115,23 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     },
     true,
   );
+  if (client.owner)
+    server.registerTool(
+      'canvas_create_board',
+      {
+        description:
+          'Create a new empty board without switching anyone’s open board. To add cards, call canvas_get_layout with the returned boardId and a fresh threadKey UUID, then use its sessionId.',
+        inputSchema: z.strictObject({ name: boardName, requestId }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      ({ name, requestId }) =>
+        store.admit(() => {
+          const caller = store.client(connection);
+          if (!caller.owner) throw new OperationError('Box owner permission required.', 403);
+          const board = createHostedBoard(caller.subject, requestId, name, null, connection);
+          return text({ boardId: board.id, name: board.name });
+        }),
+    );
   server.registerTool(
     'canvas_list_boards',
     {

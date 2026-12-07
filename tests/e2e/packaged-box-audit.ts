@@ -1038,7 +1038,9 @@ try {
   ]);
   await capture(owner, 'direct-receipt');
   await button(owner, 'Close sessions').click();
-  const authoringBoard = (await (await post(owner, '/api/canvas/boards', { name: 'Agent authoring' })).json()).board.id;
+  const made = await independent('canvas_create_board', { name: 'Agent authoring', requestId: crypto.randomUUID() });
+  expect(made.data, made.error).toMatchObject({ name: 'Agent authoring', boardId: expect.any(String) });
+  const authoringBoard = made.data.boardId;
   await owner.goto(`${origin}/?board=${authoringBoard}`);
   const taskId = (await independent('canvas_get_layout', { boardId: authoringBoard, threadKey: crypto.randomUUID() }))
     .data.sessionId;

@@ -9,8 +9,27 @@ import { wikiLinksFromData } from '../src/shared/memory-graph.js';
 import { boardNotes, type CommentCard } from './board-notes.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import type { boardGrants } from './grants.js';
+import { boardsPayload } from '../src/server/operations/ops/boards.js';
+import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
 
 export const requestId = z.uuid().describe('Generate a UUID for each new action. Reuse it only to retry that action.');
+export const boardName = z.string().trim().min(1).max(120);
+export function createHostedBoard(
+  subject: string,
+  key: string,
+  name: string,
+  folder: string | null,
+  agent: string | null,
+) {
+  return canvasState.createJournaledBoard(
+    subject,
+    key,
+    name,
+    folder,
+    () => emitPrimaryWorkbenchEvent('boards-changed', boardsPayload()),
+    agent,
+  );
+}
 export const commentInput = z.strictObject({
   body: z.string().trim().min(1).max(8000),
   parent: z.string().uuid().nullable().default(null),

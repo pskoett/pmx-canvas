@@ -1294,6 +1294,7 @@ export const GUIDE: GuideRow[] = [
       'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
       'A handoff keeps imports, attachment reads, and edits on one session; a board-only call stays separate even when exactly one task is open.',
+      'The Box owner can create a board by name over personal OAuth MCP and add cards there. Retrying the same request returns the same board. Shared editors cannot create boards.',
       'Hosted editors can create native public webpage cards and upload bounded originals without granting import consent. The packaged OAuth audit checks validation, retries, human review and named drawing, relation, movement, import and deletion receipts.',
       'Hosted OAuth and standalone stdio annotations move the rendered agent cursor to the stroke; hosted relation and batch edits visit the affected card centers on this board.',
       'The cursor stays at the growing stroke tip and its label avoids text annotations. Static responses, live prompt revisions, linked-board counts, full trace summaries, clean context text and webpage retargets are checked in the packaged audit.',

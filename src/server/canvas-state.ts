@@ -1314,6 +1314,7 @@ class CanvasStateManager {
     name: string,
     folder: string | null,
     onCreated: () => void,
+    agent: string | null = null,
   ): CanvasBoard {
     if (!this._db) throw new OperationError('Boards need a workspace database.', 409);
     const db = this._db,
@@ -1323,7 +1324,7 @@ class CanvasStateManager {
       db,
       id,
       subject,
-      null,
+      agent,
       requestId,
       'board.create',
       JSON.stringify([name, folder]),

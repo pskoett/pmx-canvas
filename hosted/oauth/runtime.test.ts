@@ -233,6 +233,24 @@ test(
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,
         otherClaude = await connect('Alex', 'claude-code');
       const editorAmp = await connect('Alex', 'amp-cli');
+      const create = { name: 'Disposable OAuth board', requestId: crypto.randomUUID() };
+      const createTool = 'canvas_create_board';
+      const ownerTools = (await (await amp.rpc('tools/list', {})).json()).result.tools;
+      expect(ownerTools).toContainEqual(expect.objectContaining({ name: createTool }));
+      const editorTools = (await (await editorAmp.rpc('tools/list', {})).json()).result.tools;
+      expect(editorTools).not.toContainEqual(expect.objectContaining({ name: createTool }));
+      const boardCount = canvasState.listBoards().length;
+      expect((await editorAmp.call(createTool, create)).data).toBeFalsy();
+      expect(canvasState.listBoards()).toHaveLength(boardCount);
+      const made = (await amp.call(createTool, create)).data;
+      expect(made.name).toBe(create.name);
+      expect(made.boardId).toBeString();
+      expect((await amp.call(createTool, create)).data).toEqual(made);
+      expect((await amp.call(createTool, { ...create, name: 'Different' })).data).toBeFalsy();
+      expect(canvasState.listBoards()).toHaveLength(boardCount + 1);
+      expect((await editorAmp.call('canvas_get_layout', { boardId: made.boardId })).text).toContain(
+        'Session unavailable',
+      );
       const skillUri = 'skill://working-on-canvas/SKILL.md';
       expect((await send('/mcp', { method: 'POST' })).status).toBe(401);
       const handshake = await (

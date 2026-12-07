@@ -79,6 +79,8 @@ Also invite a viewer without agents. Confirm they cannot connect until approved.
 
 The board link is not a credential. Add the Box’s `/mcp` URL as a personal Streamable HTTP server in Amp and complete consent in your browser. Amp manages the credentials. Do not copy tokens into prompts. A browser login alone does not authorize MCP.
 
+Ask your connected agent to make a new board by name. The Box owner's OAuth connection offers `canvas_create_board` (`name`, UUID `requestId`); the result includes `boardId` for adding cards without changing anyone's open board. Shared board roles, including Editor, do not grant board creation.
+
 `canvas_list_boards` lists accessible boards and current roles. For direct work, address the board by `boardId`. For a handoff, pass the joined `sessionId` on every board tool, including attachments and imports. Any supplied `boardId` or `expectedBoardId` must match. A board ID alone never selects an open handoff: two threads can use the same OAuth connection without sharing private steering or activity. Board resources are direct reads at `canvas://boards/{boardId}/pinned-context`, `canvas://boards/{boardId}/history`, or, with edit permission, `canvas://boards/{boardId}/snapshots`. There is no default board. Calls do not change the board open in a browser.
 
 ## Use and check the Box

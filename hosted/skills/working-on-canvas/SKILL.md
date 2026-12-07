@@ -1,9 +1,11 @@
 ---
 name: working-on-canvas
-description: Reads, comments on, and edits shared PMX Canvas boards through a hosted connection. Use when a person supplies a board link or hands off a board session.
+description: Creates, reads and edits hosted PMX Canvas boards. Use when asked to make a new board, work on a board link or join a board session.
 ---
 
 Use the authenticated PMX Canvas tools on this connection. A board link identifies a board; it does not grant access. If the hosted connection is unavailable, report it rather than starting a local canvas.
+
+For a new board, call `canvas_create_board` with `name` and a fresh `requestId` UUID. Use the returned `boardId` for direct work below. Only the Box owner's connection can create boards. If the tool is missing or denied, report that limitation; never mint a session or use deployment secrets to gain access.
 
 When editing, reuse the relevant card instead of duplicating it. Place new cards near related work without covering existing cards. Reread the layout to check positions and connections; leave unrelated cards where the human put them.
 
