@@ -245,7 +245,10 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     alg = 'ES256';
     const count = exchanges;
     fault = 'state';
-    expect((await login()).status).toBe(400);
+    const stale = await login();
+    expect(stale.status).toBe(303);
+    expect(stale.headers.get('location')).toBe('/auth/retry');
+    expect(stale.headers.getSetCookie()).toEqual([]);
     for (fault of ['response issuer', 'missing issuer']) expect((await login()).status, fault).toBe(403);
     expect(exchanges).toBe(count);
     for (fault of ['issuer', 'audience', 'additional audience', 'azp', 'nonce', 'expired', 'signature', 'userinfo']) {

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, renameSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { EncryptJWT, exportJWK, generateKeyPair, jwtDecrypt, SignJWT } from 'jose';
 import { Database } from 'bun:sqlite';
 import { checkCursorLabels, checkCursorZoom, cursorCards } from './cursor-labels';
 import { measureDrawing } from './drawing-motion';
@@ -17,6 +17,7 @@ const tls = { cert: Bun.file(`${work}/cert`), key: Bun.file(`${work}/key`) };
 const { publicKey, privateKey } = await generateKeyPair('RS256');
 const key = { ...(await exportJWK(publicKey)), kid: 'fixture', alg: 'RS256' };
 const codes = new Map<string, { nonce: string; sub: string }>();
+let exchanges = 0;
 const idp = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -46,6 +47,7 @@ const idp = Bun.serve({
       return Response.redirect(callback);
     }
     if (u.pathname === '/token') {
+      exchanges++;
       const code = String((await req.formData()).get('code')),
         tx = codes.get(code);
       codes.delete(code);
@@ -246,6 +248,53 @@ async function capture(p: Page, name: string) {
   await p.bringToFront();
   await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 80, scale: 'css', animations: 'disabled' });
 }
+async function checkCallbackRecovery() {
+  const p = await open('Owner');
+  await p.goto(`${origin}/auth/signed-out`);
+  const callbackRequest = p.waitForRequest((req) => new URL(req.url()).pathname === '/auth/callback');
+  await p.getByRole('link', { name: 'Sign in' }).click();
+  const used = (await callbackRequest).url();
+  await expect(p).toHaveURL(`${origin}/`);
+  await p.goBack();
+  await expect(p).toHaveURL(`${origin}/auth/signed-out`);
+  const count = exchanges;
+  // Restore the address of an old tab, then issue an actual browser reload.
+  async function reloadCallback(url: string) {
+    await p.evaluate((url) => history.replaceState(null, '', url), url);
+    await p.reload();
+  }
+  for (const signedIn of [true, false]) {
+    if (!signedIn) await p.context().clearCookies({ name: '__Host-pmx-session' });
+    await reloadCallback(used);
+    const destination = signedIn ? `${origin}/` : `${origin}/auth/retry`;
+    await expect(p).toHaveURL(destination);
+
+    // Backdate only the encrypted transaction's expiry; keep the cookie in the browser.
+    const start = await p.request.get(`${origin}/auth/signin`, { maxRedirects: 0 });
+    const issued = await p.request.get(start.headers().location!, { maxRedirects: 0 });
+    const tx = (await p.context().cookies()).find((c) => c.name === '__Host-pmx-signin')!;
+    const key = createHash('sha256').update(env.APP_SESSION_SECRET).digest();
+    const { payload, protectedHeader } = await jwtDecrypt(tx.value, key);
+    tx.value = await new EncryptJWT(payload).setProtectedHeader(protectedHeader).setExpirationTime(1).encrypt(key);
+    await p.context().addCookies([tx]);
+    await reloadCallback(issued.headers().location!);
+    await expect(p).toHaveURL(destination);
+    expect(exchanges).toBe(count);
+  }
+  const again = p.getByRole('link', { name: 'Sign in again' });
+  await expect(again).toBeVisible();
+  await capture(p, 'stale-signin');
+  await again.click();
+  await expect(p).toHaveURL(`${origin}/`);
+  expect(exchanges).toBe(count + 1);
+  await p.context().close();
+  const denied = await open('No grant');
+  expect((await denied.goto(`${origin}/auth/signin`))?.status()).toBe(403);
+  await expect(denied.getByRole('heading', { name: 'Sign-in refused' })).toBeVisible();
+  await capture(denied, 'refused-signin');
+  await denied.context().close();
+  console.log('Callback recovery passed: Back, used and expired links with and without a session, fresh sign-in.');
+}
 try {
   await expect
     .poll(async () =>
@@ -254,6 +303,7 @@ try {
         .catch(() => 0),
     )
     .toBe(200);
+  await checkCallbackRecovery();
   const owner = await open('Owner'),
     guest = await open('Guest', true);
   const signin = await owner.goto(`${origin}/auth/signin`);
@@ -521,6 +571,8 @@ try {
   const wrongBoard = new URL(graphTab);
   wrongBoard.searchParams.set('board', board);
   expect((await appReader.goto(wrongBoard.href))?.status()).toBe(403);
+  await appReader.goto(`${origin}/auth/callback`);
+  await expect(button(appReader, 'Close access')).toBeVisible();
   console.log('Six board-scoped card tabs rendered; shared reader saw two bars, ungranted boards returned 403');
   await appReader.context().close();
   // Exercise a broken installation too: diagnostics belong in the server log, not the document.

@@ -45,8 +45,23 @@ export function boxAuth(
       return null;
     }
   }
+  async function sessionSubject(req: Request) {
+    const sub = (await read(req, session))?.sub;
+    return typeof sub === 'string' && acceptsPrincipal(config.oidc?.issuer, sub) ? sub : null;
+  }
+  function retryPage(title: string, message: string, status = 200, headers = new Headers()) {
+    const page = oauthPage(title, message, '<a class="primary" href="/auth/signin">Sign in again</a>');
+    for (const [key, value] of Object.entries(page.headers)) headers.set(key, value);
+    headers.set('Referrer-Policy', 'no-referrer');
+    return new Response(page.html, { status, headers });
+  }
   return async (req: Request): Promise<Response | string> => {
     const url = new URL(req.url);
+    if (url.pathname === '/auth/retry' && req.method === 'GET')
+      return retryPage(
+        'Sign in again',
+        'This sign-in link is no longer active. Start a new sign-in to open your workbench.',
+      );
     if (url.pathname === '/auth/logout' && req.method === 'POST') {
       if (req.headers.get('origin') !== config.origin) return new Response('Origin refused', { status: 403 });
       const headers = new Headers({ Location: '/auth/signed-out', 'Cache-Control': 'no-store' });
@@ -98,18 +113,22 @@ export function boxAuth(
       const headers = new Headers({
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
-        'Set-Cookie': cookie(transaction, '', 0),
       });
+      // A restored tab must not cancel a newer sign-in in another tab.
+      const matches = tx && tx.state === url.searchParams.get('state');
+      if (matches) headers.set('Set-Cookie', cookie(transaction, '', 0));
       const code = url.searchParams.get('code');
       if (
-        !tx ||
+        !matches ||
         !code ||
         url.searchParams.has('error') ||
-        tx.state !== url.searchParams.get('state') ||
         typeof tx.verifier !== 'string' ||
         typeof tx.nonce !== 'string'
-      )
-        return new Response('Invalid sign-in transaction', { status: 400, headers });
+      ) {
+        const subject = await sessionSubject(req);
+        headers.set('Location', !subject ? '/auth/retry' : subject === config.owner ? '/' : '/access');
+        return new Response(null, { status: 303, headers });
+      }
       try {
         const { subject, profile } = await provider.identify(code, tx.nonce, tx.verifier, url.searchParams.get('iss'));
         let target = typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/';
@@ -141,11 +160,11 @@ export function boxAuth(
         headers.set('Location', target);
         return new Response(null, { status: 303, headers });
       } catch {
-        return new Response('Sign-in refused', { status: 403, headers });
+        return retryPage('Sign-in refused', 'Sign in with an account that has access to this workbench.', 403, headers);
       }
     }
-    const subject = (await read(req, session))?.sub;
-    if (typeof subject === 'string' && acceptsPrincipal(config.oidc?.issuer, subject)) return subject;
+    const subject = await sessionSubject(req);
+    if (subject) return subject;
     if (
       req.method === 'GET' &&
       url.pathname === '/owner/access' &&

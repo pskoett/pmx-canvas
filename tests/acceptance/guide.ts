@@ -1222,6 +1222,7 @@ export const GUIDE: GuideRow[] = [
       'Home and boards offer personal MCP setup before consent. Connected boards copy the canonical board link or open one private Amp task for the selected cards. The packaged Box audit joins the exact outbound handoff over OAuth MCP.',
       'Hosted avatars and comment authors show signed-in profile labels on desktop and mobile; the local guest nickname cannot change a hosted identity.',
       'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
+      'Back after sign-in skips the callback. Reloading a used or expired sign-in link opens Home with a session, or offers a fresh sign-in without one, without exchanging the old code.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent. Reloading during a guest’s zoom animation restores the requested zoom.',
       'An owner-sponsored MCP card creation and shared comments commit with actor-scoped retry results. A failed receipt leaves no card; retry after restore preserves subsequent edits.',
       'A failed upload leaves no bytes, card or import job. A stale content or geometry update is rejected. Shared replay after restart returns board-local invalidations and a filtered snapshot; access changes invalidate the checkpoint.',
