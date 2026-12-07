@@ -264,6 +264,9 @@ async function checkCallbackRecovery() {
     await p.reload();
   }
   for (const signedIn of [true, false]) {
+    // A live Home tab reloads itself when its session cookie disappears. Prepare
+    // the restored address on a static page, so only our reload navigates it.
+    await p.goto(`${origin}/auth/signed-out`);
     if (!signedIn) await p.context().clearCookies({ name: '__Host-pmx-session' });
     await reloadCallback(used);
     const destination = signedIn ? `${origin}/` : `${origin}/auth/retry`;
@@ -1093,6 +1096,28 @@ try {
   const made = await independent('canvas_create_board', { name: 'Agent authoring', requestId: crypto.randomUUID() });
   expect(made.data, made.error).toMatchObject({ name: 'Agent authoring', boardId: expect.any(String) });
   const authoringBoard = made.data.boardId;
+  const libraryCall = async (operation: string, args: object) =>
+    independent('canvas_manage_library', { operation, ...args });
+  const copy = await libraryCall('copy-board', {
+    boardId: authoringBoard,
+    name: 'Disposable copy',
+    requestId: crypto.randomUUID(),
+  });
+  const copyId = copy.data?.copiedBoardId;
+  expect(copyId, copy.error).toBeTruthy();
+  for (const [operation, args] of [
+    ['rename-board', { name: 'Field log' }],
+    ['move-board', { path: 'Specimens' }],
+    ['pin-board', {}],
+  ] as const)
+    expect((await libraryCall(operation, { boardId: copyId, ...args })).data?.ok).toBe(true);
+  expect((await libraryCall('delete-board', { boardId: copyId })).error).toContain('confirm');
+  expect((await libraryCall('list', {})).data.boards).toContainEqual(
+    expect.objectContaining({ id: copyId, name: 'Field log', folder: 'Specimens', pinned: true }),
+  );
+  expect(
+    (await libraryCall('delete-board', { boardId: copyId, confirmName: 'Field log' })).data.boards,
+  ).not.toContainEqual(expect.objectContaining({ id: copyId }));
   await owner.goto(`${origin}/?board=${authoringBoard}`);
   const taskId = (await independent('canvas_get_layout', { boardId: authoringBoard, threadKey: crypto.randomUUID() }))
     .data.sessionId;

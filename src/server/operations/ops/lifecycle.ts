@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { canvasState } from '../../canvas-state.js';
 import { categorySchema, folderPropertiesSchema, lifecycleSchema } from '../../knowledge-lifecycle.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, defineOperation, OperationError, type Operation } from '../types.js';
 import { readTargetBoard } from './boards.js';
 import { lifecycleQualification, lifecycleSnapshot } from '../../lifecycle-status.js';
 import { folderAncestors } from '../../../shared/boards.js';
@@ -13,7 +13,7 @@ const jsonResult = (result: unknown) => ({
 const target = { id: z.string().min(1), expectedBoardId: z.string().nullable().optional() };
 
 export const lifecycleOperations: Operation[] = [
-  defineOperation({
+  defineBoardOperation({
     name: 'knowledge.list',
     mutates: false,
     input: z.object({}),
@@ -40,7 +40,7 @@ export const lifecycleOperations: Operation[] = [
       };
     },
   }),
-  defineOperation({
+  defineBoardOperation({
     name: 'knowledge.category-set',
     mutates: false,
     input: z.object({ category: categorySchema }),
@@ -57,7 +57,7 @@ export const lifecycleOperations: Operation[] = [
       return { ok: true, category };
     },
   }),
-  defineOperation({
+  defineBoardOperation({
     name: 'knowledge.category-remove',
     mutates: false,
     input: z.object({ id: z.string().trim().min(1) }),
@@ -75,7 +75,7 @@ export const lifecycleOperations: Operation[] = [
       return { ok: true, id };
     },
   }),
-  defineOperation({
+  defineBoardOperation({
     name: 'knowledge.relation-preset-set',
     mutates: false,
     input: z.object({ preset: relationPresetSchema }),
@@ -92,7 +92,7 @@ export const lifecycleOperations: Operation[] = [
       return { ok: true, preset };
     },
   }),
-  defineOperation({
+  defineBoardOperation({
     name: 'knowledge.relation-preset-remove',
     mutates: false,
     input: z.object({ id: z.string().trim().min(1) }),
@@ -109,7 +109,7 @@ export const lifecycleOperations: Operation[] = [
       return { ok: true, id };
     },
   }),
-  defineOperation({
+  defineBoardOperation({
     name: 'knowledge.folder-set',
     mutates: false,
     input: folderPropertiesSchema,

@@ -1279,6 +1279,7 @@ test('a folder rename preserves descendant properties, respects closed board sco
   canvasState.switchBoard(null);
   await expect(change('rename-folder', { path: 'Survey', destination: 'Archive' })).rejects.toThrow('scope');
   await expect(change('move-board', { boardId: board.id, path: '' })).rejects.toThrow('scope');
+  await expect(change('delete-board', { boardId: board.id, confirmName: 'Specimen' })).rejects.toThrow('scope');
   expect(canvasState.listBoards().find((b) => b.id === board.id)?.folder).toBe('Survey/A');
 });
 

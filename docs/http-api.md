@@ -292,16 +292,14 @@ the CLI, not an HTTP job endpoint.
 
 `POST /api/canvas/library` manages the local Library without opening a board. `operation` is `list`, `create-folder` (`path`), `rename-folder` (`path`, `destination`), `delete-folder` (empty folder `path`), `move-board` (`boardId`, `path`, empty string for Unfiled), `pin-board` or `unpin-board` (`boardId`). Results contain `folders` and `boards` with `id`, `name`, `folder` and `pinned`. Renaming preserves boards, subfolders and folder settings; it never merges or overwrites another folder.
 
+Additional board operations take `boardId`: `rename-board` (`name`), `place-board` (`mapPosition: {x,y}` or `null` for automatic layout), `copy-board` (`name`, fresh UUID `requestId`, optional `path`, `nodeIds`, `includeReadme`, `includeStructure`; returns `copiedBoardId`), and `delete-board` (`confirmName` must exactly match the current name). Copies default to all reusable cards in the source folder, with README and structure. Before permanent deletion the agent must show the name and ID and wait for explicit human confirmation. The server checks the target, not the chat transcript.
+
 A workspace holds many named boards; one is open at a time. Agent writes go to
 the open board. While no board is open (Home), the first write opens the most
 recently opened board, or creates one when the workspace has none;
 `canvas.clear` on Home opens nothing. Agents can explicitly open a board using
 `POST /api/canvas/boards/open`; verify the returned `activeBoardId` before writing.
-This changes the shared workbench, not a private per-agent target. Only the
-trusted workbench deletes a board — deletion requires both `x-pmx-workbench: 1` and the
-per-boot `x-pmx-workbench-token` embedded in the served `/workbench` HTML;
-the marker alone is not authority. Public HTTP integrations must not delete
-boards. In-process SDK embedding hosts retain deletion authority.
+This changes the shared workbench, not a private per-agent target. The workbench's `DELETE` route still requires both `x-pmx-workbench: 1` and the per-boot `x-pmx-workbench-token`. Agents use confirmed Library deletion instead. In-process SDK embedding hosts retain deletion authority.
 Every change emits a `boards-changed` SSE frame with
 `{ activeBoardId, boards, catalogEpoch, catalogRevision, reloadRevision, boardGeneration }`.
 Board-list and board-mutation responses carry the same catalog fields. Within a server

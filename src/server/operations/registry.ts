@@ -436,7 +436,20 @@ export function validateOperationTarget(name: string, input: Record<string, unkn
     if (input[key] !== undefined && input[key] !== target)
       throw new OperationError(`${key} conflicts with targetBoardId. Rebind before targeting another board.`, 409);
   }
-  if (['board.open', 'board.delete', 'board.library', 'backup.restore'].includes(name) || name.startsWith('webview.'))
+  if (
+    [
+      'board.open',
+      'board.create',
+      'board.create-from',
+      'board.pin',
+      'board.unpin',
+      'board.delete',
+      'board.library',
+      'backup.restore',
+    ].includes(name) ||
+    name.startsWith('knowledge.') ||
+    name.startsWith('webview.')
+  )
     throw new OperationError('This operation controls the shared view or workspace, not a scoped board.', 409);
   return target;
 }

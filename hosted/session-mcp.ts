@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
-import { libraryDescription, libraryInput } from '../src/server/operations/ops/boards.js';
+import {
+  boardsPayload,
+  deletionInstructions,
+  libraryDescription,
+  libraryInput,
+} from '../src/server/operations/ops/boards.js';
+import { searchCanvasNodes } from '../src/server/operations/ops/query.js';
+import { categorySchema, folderPropertiesSchema } from '../src/server/knowledge-lifecycle.js';
+import { relationPresetSchema } from '../src/shared/relations.js';
 import { assertAgentWriteAllowed, getOperation } from '../src/server/operations/registry.js';
 import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
 import { withCurrentActor } from '../src/server/attribution.js';
@@ -22,7 +30,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       {
         instructions:
           (client.owner
-            ? 'To make a new board or subboard, start with canvas_create_board. Use canvas_manage_library for folders, moving boards and pins. '
+            ? `To make a new board or subboard, start with canvas_create_board. Use canvas_manage_library for board and folder management. ${deletionInstructions} `
             : 'Only the Box owner can create boards. ') + boardMarkupInstructions,
       },
     ),
@@ -128,17 +136,49 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     server.registerTool(
       'canvas_manage_library',
       {
-        description: libraryDescription,
-        inputSchema: libraryInput.strict(),
+        description:
+          libraryDescription +
+          ' Use overview for the Home Map and Graph, search with query for matching cards, and knowledge-list for the review queue, categories, folder properties and shared relation presets. Edit these with category-set/remove, folder-set or relation-preset-set/remove.',
+        inputSchema: libraryInput
+          .extend({
+            operation: z.enum([
+              ...libraryInput.shape.operation.options,
+              'overview',
+              'search',
+              'knowledge-list',
+              'category-set',
+              'category-remove',
+              'folder-set',
+              'relation-preset-set',
+              'relation-preset-remove',
+            ]),
+            category: categorySchema.optional(),
+            query: z.string().trim().min(1).optional(),
+            preset: relationPresetSchema.optional(),
+            id: z.string().optional(),
+            categoryId: folderPropertiesSchema.shape.categoryId.optional(),
+            lifecycleOverride: folderPropertiesSchema.shape.lifecycleOverride.optional(),
+          })
+          .strict(),
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       },
       (input) =>
         store.admit(() => {
           owner();
-          assertAgentWriteAllowed('board.library', input, connection);
+          if (input.operation === 'overview') return text(boardsPayload());
+          if (input.operation === 'search') {
+            if (!input.query) throw new OperationError('Supply query.');
+            return text(
+              searchCanvasNodes(input.query, { scope: 'library', folder: input.path, boardId: input.boardId }),
+            );
+          }
+          const op = libraryInput.shape.operation.safeParse(input.operation).success
+            ? 'board.library'
+            : `knowledge.${input.operation === 'knowledge-list' ? 'list' : input.operation}`;
+          assertAgentWriteAllowed(op, input, connection);
           return text(
             withCurrentActor({ actor: 'agent', source: 'mcp', agentId: connection }, () =>
-              getOperation('board.library').executeInTransaction!(input, { emit: emitPrimaryWorkbenchEvent }),
+              getOperation(op).executeInTransaction!(input, { emit: emitPrimaryWorkbenchEvent }),
             ),
           );
         }),
@@ -158,6 +198,53 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         }),
     );
   }
+  if (!client.owner)
+    server.registerTool(
+      'canvas_set_personal_pin',
+      {
+        description: 'Pin or unpin this shared board for your own account. Does not change the owner’s Library.',
+        inputSchema: z.strictObject({ ...sessionTarget, pinned: z.boolean() }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      ({ pinned, ...scope }) =>
+        task(scope, 'read', ({ view }) => {
+          view.pinBoard(pinned);
+          return { pinned };
+        }),
+    );
+  server.registerTool(
+    'canvas_export_board',
+    {
+      description:
+        'Save the signed-in user’s offline HTML board export from the returned text/html resource. Export does not grant board access.',
+      inputSchema: z.strictObject(sessionTarget),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (scope) => {
+      const admitted = admit(scope, 'read', ({ view, s }) => {
+        const before = view.snapshot();
+        deliveryChecks.push(() => {
+          const after = view.snapshot();
+          if (JSON.stringify([before.board, before.comments]) !== JSON.stringify([after.board, after.comments]))
+            throw new OperationError('Board changed. Retry export.', 409);
+        });
+        return { boardId: s.board, html: view.render(before) };
+      });
+      if (!admitted) throw new OperationError('Board unavailable.', 403);
+      return {
+        content: [
+          {
+            type: 'resource',
+            resource: {
+              uri: `canvas://boards/${admitted.result.boardId}/export.html`,
+              mimeType: 'text/html',
+              text: await admitted.result.html,
+            },
+          },
+        ],
+      };
+    },
+  );
   server.registerTool(
     'canvas_list_boards',
     {

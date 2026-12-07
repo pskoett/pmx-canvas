@@ -1330,9 +1330,13 @@ class CanvasStateManager {
       JSON.stringify([name, folder]),
       () => {
         created = true;
-        return createBoardInDB(db, name, folder, id);
+        // The request key identifies a receipt, not a board. A retry must never
+        // recreate a deleted board ID with its former access grants.
+        return createBoardInDB(db, name, folder);
       },
     );
+    if (!created && !this.listBoards().some((board) => board.id === result.id))
+      throw new OperationError('This request created a board that has since been deleted.', 409);
     if (created) onCreated();
     return result;
   }

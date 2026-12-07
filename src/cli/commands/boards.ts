@@ -1,10 +1,10 @@
-// Board commands. Opening changes the shared workbench; deletion remains human-only.
+// Opening changes the shared workbench; Library deletion requires confirmation.
 
 import { cmd, die, getStringFlag, invokeOperation, output, parseFlags, showCommandHelp } from '../shared.js';
 
 cmd(
   'board library',
-  'Manage Library folders, board placement and pins',
+  'Manage boards and folders, including copies, Map positions and confirmed deletion',
   [
     'pmx-canvas board library list',
     'pmx-canvas board library rename-folder \'{"path":"Research","destination":"Archive/Research"}\'',

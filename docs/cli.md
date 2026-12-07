@@ -449,7 +449,7 @@ Commands write to the board open in the workbench. `board open` switches the
 shared visible board, not a private CLI target. Verify its returned
 `activeBoardId` before writing; another participant can switch it later.
 A pinned board's README and pinned cards reach the agent's brief whichever board is open; it
-is read-only context, never a write target. Deletion remains human-only. `board from`
+is read-only context, never a write target. After human confirmation, `board library delete-board` takes the board ID and exact current name as `boardId` and `confirmName`. `board from`
 excludes `prompt`, `response`, `trace`, and `mcp-app` cards; selected reusable
 cards get fresh IDs. `--structure` includes group frames; edges between copied
 cards are retained automatically. `--readme` carries the designated README. The new board remains inactive and

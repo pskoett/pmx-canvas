@@ -16,6 +16,8 @@ For a new local board, call `canvas_board` with `action: "create"` and `name`, t
 
 For a subboard, create the child and add a `canvas_node` with `action: "add"`, `type: "board"`, `targetBoardId: parentId`, `data: {boardId: childId}` and the child's title. For Library folders, use `canvas_board` with `action: "library"`; `operation: "list"` shows the folder paths, board locations and pins.
 
+Use that same Library action to rename, copy, file, pin or place a board on the Map. For `delete-board`, show the current board name and ID, ask for confirmation of permanent deletion, and wait for the human’s reply. Only then supply `boardId` and the exact current name as `confirmName`. Deleting a subboard link is not deleting its target.
+
 ## Runtime and skill identity
 
 PMX Canvas 0.14.1 requires **Bun >=1.4.4**, including npm installations. Check `bun --version`

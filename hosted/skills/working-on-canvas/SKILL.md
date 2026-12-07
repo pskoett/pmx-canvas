@@ -11,6 +11,8 @@ For a subboard, create the child and read its layout. In the parent's direct ses
 
 When editing, reuse the relevant card instead of duplicating it. Place new cards near related work without covering existing cards. Reread the layout to check positions and connections; leave unrelated cards where the human put them.
 
+Use `canvas_manage_library` to rename, copy, file, pin or place an owned board on the Map, and manage categories, folder settings and relation presets. For `delete-board`, show the current board name and ID, ask for confirmation of permanent deletion, and wait for the human’s reply. Only then pass `boardId` and the exact current name as `confirmName`. Deleting a subboard link does not delete its target. Shared users can set their own board pin, not the owner’s. Keep board-bound tasks on their board; do not drop a session ID to perform Library actions. Copying a board link does not grant access; invitations and access changes belong in Share.
+
 Use `canvas_edit_board` with `operation: node.add`, `args: {type: "webpage", url: "https://example.com/"}` for a native public webpage. Create checklists as Markdown with `- [ ]` items. Position new cards with `position: {x,y}`; move existing cards with `canvas.apply-updates` and `updates: [{id, position: {x,y}}]`. Name an `annotation.add` drawing with `label`.
 
 Use `edge.add` with `from` and `to` card IDs for links that tools and the relations overview can read: `flow` for a sequence, `depends-on` for a dependency, `references` for a reference, or `relation` for a general relationship. Use `annotation.add` for highlights, circles, notes, handwriting and arrows. An arrow between cards adds visual emphasis, not a relation; you can also draw one over an edge.

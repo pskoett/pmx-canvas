@@ -19,6 +19,7 @@ import { createEmptyAxState } from './ax-state.js';
 import { computeGroupBounds, computeManualGroupLayout, computePackedGroupLayout } from './placement.js';
 import {
   saveStateToDB,
+  commitBoardChange,
   assertBoardStorageVersion,
   type CanvasTheme,
   advanceContextBriefCursor,
@@ -383,10 +384,29 @@ export class BoardCatalog {
     nodeIds?: string[];
     includeReadme?: boolean;
     includeStructure?: boolean;
+    requestId?: string;
   }): CanvasBoard | null {
     if (!this.persistence.db) return null;
     const source = this.host.readBoard(input.sourceBoardId, true);
     if (!source) return null;
+    if (input.requestId) {
+      const { requestId, ...options } = input;
+      const actor = currentActor();
+      const copy = commitBoardChange(
+        this.persistence.db,
+        source.board.id,
+        'library',
+        actor.agentId ?? null,
+        requestId,
+        'board.copy',
+        JSON.stringify(options),
+        () =>
+          this.createBoardFromBoard({ ...options, nodeIds: options.nodeIds ?? source.layout.nodes.map((n) => n.id) })!,
+      );
+      if (!getBoardFromDB(this.persistence.db, copy.id))
+        throw new OperationError('The copy has since been deleted.', 409);
+      return copy;
+    }
     const selected = new Set(input.nodeIds ?? []);
     if (input.includeReadme && source.board.readmeNodeId) selected.add(source.board.readmeNodeId);
     if (input.includeStructure) {

@@ -900,7 +900,14 @@ export class PmxCanvas extends EventEmitter {
     return (await executeOperation('board.library', input, { source: 'sdk' })) as {
       ok: true;
       folders: string[];
-      boards: { id: string; name: string; folder: string | null; pinned: boolean }[];
+      copiedBoardId?: string;
+      boards: {
+        id: string;
+        name: string;
+        folder: string | null;
+        pinned: boolean;
+        mapPosition?: { x: number; y: number };
+      }[];
     };
   }
 

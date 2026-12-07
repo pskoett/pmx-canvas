@@ -295,7 +295,7 @@ conditional requirements. Use `tools/list` for non-registry tools such as `canva
 | `canvas_ax_gate` | `request`, `resolve`, `await` with `approval`, `elicitation`, or `mode` |
 | `canvas_ax_timeline` | `read`, `record-event`, `add-evidence`, `send-steering`, `reads`, `read-status` |
 | `canvas_ax_delivery` | `claim`, `mark` |
-| `canvas_board` | `list`, `get`, `create`, `create-from`, `move-selection`, `open`, `update`, `pin`, `unpin`, `library`, `knowledge-list`, `category-set`, `category-remove`, `folder-set`, `relation-preset-set`, `relation-preset-remove` |
+| `canvas_board` | `list`, `get`, `create`, `create-from`, `move-selection`, `open`, `update`, `pin`, `unpin`, `library`, `export-preview`, `export`, `knowledge-list`, `category-set`, `category-remove`, `folder-set`, `relation-preset-set`, `relation-preset-remove` |
 | `canvas_snapshot` | `save`, `list`, `restore`, `restore-node`, `delete`, `gc`, `diff` |
 | `canvas_intent` | `signal`, `update`, `clear` |
 
@@ -768,7 +768,7 @@ not phrase matching. Board cards are text-only links through `data.boardId`; the
 are not direct cross-board card edges. `create-from` should be previewed first. It excludes prompt, response,
 trace, and MCP-app cards; groups and README are optional; creation assigns fresh
 IDs, records `previousBoardId`, copies no pins/AX/history, preserves the original, and leaves the new board
-inactive. Agents can open/switch boards; only the human deletes them.
+inactive. Agents can open/switch boards. Before `library` → `delete-board`, show the name and ID and wait for the human to confirm permanent deletion.
 
 To move original cards instead, use `canvas_board { action: "move-selection" }`,
 not copy/delete. Read the active source board's `contentRevision` with `get`, then

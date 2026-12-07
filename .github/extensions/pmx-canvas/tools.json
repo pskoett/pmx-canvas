@@ -1768,18 +1768,21 @@
     },
     {
       "name": "canvas_board",
-      "description": "\"move-selection\" previews or atomically relocates selected cards and group descendants to a new board, preserves identity and leaves a portal. Supply sourceBoardId, nodeIds, name, expectedRevision and requestId; preview:true reports blockers and the Undo/snapshot boundary. Retry identical input with the same requestId. It never opens the destination. Knowledge data: knowledge-list reads categories/folders/shared relation presets; category-set replaces category (id/name/glyph/decayType/rate/triggers/revalidationMethod); category-remove deletes an unused category by id (explicit folder assignments, including empty folders, refuse deletion); relation-preset-set saves preset (id/name/vocabulary); relation-preset-remove deletes a template without changing existing board vocabularies; folder-set replaces path/categoryId/lifecycleOverride (null inherits). These workspace actions never open a board and are refused under agent scope fences. Boards in this workspace — the library of the human's and your working memory, filed in folders on Home. Your writes always go to the open board (activeBoardId); on Home (no board open) your first write opens the most recent board, or a new one when there are none. Action \"list\" returns every board (with its folder), most recently opened first; \"get\" reads one (default: the open board); \"create\" makes a new empty board WITHOUT opening it (optional folder); \"open\" explicitly switches the server active board to id (null or omitted opens Home), changing the subsequent write target. Humans browsing Map/Graph stay in the library until they explicitly open a board/card; do not infer activeBoardId from their visible library. After creating a board, open its returned id and verify activeBoardId before writing; another participant can switch the board later. \"update\" renames a board, files it under a folder (folder \"\" removes it), or designates its README via readmeNodeId. As part of normal board authoring, read the board metadata; if readmeNodeId is null, choose or create a concise markdown introduction explaining its purpose and key context, then designate that node with \"update\". Preserve an existing README unless the human asks to change it; humans can override the designation manually. \"pin\" adds a board to the working set (its README and pinned cards reach your brief whichever board is open; optional reason), \"unpin\" removes it; a pinned board is read-only context, never a write target. Only the human deletes boards.",
+      "description": "Use action \"library\" for Library operations. List boards and folders. Create or delete an empty folder by path; rename a folder subtree with path and destination. Move a board with boardId and path (empty for Unfiled), pin/unpin by boardId, rename-board with name, place-board with mapPosition ({x,y} or null to reset), or copy-board with boardId, name and a fresh requestId UUID (defaults to all reusable cards, README and structure, in the source folder). Before deleting a board, show its current name and ID, ask the human to confirm permanent deletion, and wait for their reply. Only then call delete-board with boardId and confirmName matching its current name. To make a subboard, create the child, then add a board node on the parent with data.boardId set to the child id. \"move-selection\" previews or atomically relocates selected cards and group descendants to a new board, preserves identity and leaves a portal. Supply sourceBoardId, nodeIds, name, expectedRevision and requestId; preview:true reports blockers and the Undo/snapshot boundary. Retry identical input with the same requestId. It never opens the destination. Knowledge data: knowledge-list reads categories/folders/shared relation presets; category-set replaces category (id/name/glyph/decayType/rate/triggers/revalidationMethod); category-remove deletes an unused category by id (explicit folder assignments, including empty folders, refuse deletion); relation-preset-set saves preset (id/name/vocabulary); relation-preset-remove deletes a template without changing existing board vocabularies; folder-set replaces path/categoryId/lifecycleOverride (null inherits). These workspace actions never open a board and are refused under agent scope fences. Boards in this workspace: list or get metadata; create a board without opening it. Open its returned id and verify activeBoardId before authoring. On Home the first unbound write opens a recent or new board. Opening a board (null for Home) switches the shared workbench; another participant can switch it later. When authoring, if readmeNodeId is null, designate a useful markdown introduction with update. Preserve an existing README unless asked to change it. Pin adds the board README and pinned cards to the working set, not the write target; unpin removes it. Use export-preview or export for a local HTML file; include file contents or derived text only if requested.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "action": {
             "type": "string",
             "enum": [
+              "export-preview",
+              "export",
               "list",
               "get",
               "create",
               "create-from",
               "move-selection",
+              "library",
               "open",
               "update",
               "knowledge-list",
@@ -1791,7 +1794,16 @@
               "pin",
               "unpin"
             ],
-            "description": "Operation to perform: list | get | create | create-from | move-selection | open | update | pin | unpin | knowledge-list | category-set | category-remove | relation-preset-set | relation-preset-remove | folder-set."
+            "description": "Operation to perform: list | get | create | create-from | move-selection | open | update | pin | unpin | library | export-preview | export | knowledge-list | category-set | category-remove | relation-preset-set | relation-preset-remove | folder-set."
+          },
+          "board": {
+            "description": "Board id (default: the open board)"
+          },
+          "includeFiles": {
+            "description": "Include the contents of file cards (default: false)"
+          },
+          "includeDerivedText": {
+            "description": "Include imported document text (default: false; originals remain excluded)"
           },
           "id": {
             "description": "Board id (default: the open board)"
@@ -1831,6 +1843,62 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create-folder",
+              "rename-folder",
+              "delete-folder",
+              "rename-board",
+              "copy-board",
+              "place-board",
+              "delete-board",
+              "move-board",
+              "pin-board",
+              "unpin-board"
+            ]
+          },
+          "path": {
+            "description": "Library folder path. For move-board use an empty string to unfile.",
+            "type": "string"
+          },
+          "destination": {
+            "description": "New full folder path for rename-folder.",
+            "type": "string"
+          },
+          "boardId": {
+            "description": "Target board ID; for a copy, the source board.",
+            "type": "string",
+            "minLength": 1
+          },
+          "mapPosition": {
+            "description": "Persist a Home Map position; null returns to the generated folder layout",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmName": {
+            "description": "Only after explicit human approval, repeat the exact current board name.",
+            "type": "string"
           },
           "relationVocabulary": {
             "description": "Board relation vocabulary: open kinds with a meaning ink and direction",
@@ -1872,29 +1940,6 @@
             "anyOf": [
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "mapPosition": {
-            "description": "Persist a Home Map position; null returns to the generated folder layout",
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "x",
-                  "y"
-                ]
               },
               {
                 "type": "null"
@@ -2016,9 +2061,6 @@
             ],
             "additionalProperties": false
           },
-          "path": {
-            "type": "string"
-          },
           "categoryId": {
             "anyOf": [
               {
@@ -2108,6 +2150,96 @@
         "properties": {
           "result": {
             "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "const": "export.preview"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "const": "success"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "manifest": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "manifest"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "operation",
+                  "outcome",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "const": "export.run"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "const": "success"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "manifest": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "path",
+                      "url",
+                      "bytes",
+                      "manifest"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "operation",
+                  "outcome",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
               {
                 "type": "object",
                 "properties": {
@@ -2458,6 +2590,61 @@
                 "properties": {
                   "operation": {
                     "type": "string",
+                    "const": "board.library"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "const": "success"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "folders": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "boards": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "id"
+                          ],
+                          "additionalProperties": {}
+                        }
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "folders",
+                      "boards"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "operation",
+                  "outcome",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
                     "const": "knowledge.list"
                   },
                   "outcome": {
@@ -2729,11 +2916,14 @@
                   "operation": {
                     "type": "string",
                     "enum": [
+                      "export.preview",
+                      "export.run",
                       "board.list",
                       "board.get",
                       "board.create",
                       "board.create-from",
                       "board.move-selection",
+                      "board.library",
                       "board.open",
                       "board.update",
                       "knowledge.list",

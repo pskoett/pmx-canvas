@@ -77,6 +77,7 @@ export declare class BoardCatalog {
         nodeIds?: string[];
         includeReadme?: boolean;
         includeStructure?: boolean;
+        requestId?: string;
     }): CanvasBoard | null;
     moveSelectionToNewBoard(input: BoardMoveInput, active: {
         id: string | null;

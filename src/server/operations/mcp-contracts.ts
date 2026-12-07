@@ -80,6 +80,8 @@ const payloads: Record<string, ZodType> = {
   'snapshot.gc': ok,
   'snapshot.diff': message,
   'board.list': boards,
+  'export.preview': z.looseObject({ ok: z.boolean(), manifest: z.object({}).loose() }),
+  'export.run': z.looseObject({ ok: z.boolean(), path: id, url: id, bytes: count, manifest: z.object({}).loose() }),
   'board.library': z.looseObject({ ok: z.boolean(), folders: z.array(z.string()), boards: z.array(identified) }),
   'board.get': board,
   'board.create': board,

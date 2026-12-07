@@ -71,7 +71,7 @@ disappears, subsequent Canvas calls fail until a new turn starts, including afte
 
 Open still displays the shared workbench. There is no private per-thread browser. Bound calls
 cannot navigate the shared workbench, restore the workspace backup, or control/capture its shared
-WebView. Board deletion remains an unscoped human library action. Tour/camera commands affect
+WebView. Board deletion requires an unbound Library call after human confirmation. Tour/camera commands affect
 only their target board; they reach the browser only when
 that board is visible. CLI calls and MCP resource reads are **not** intercepted by the plugin;
 use routed MCP query tools for bound-board context.

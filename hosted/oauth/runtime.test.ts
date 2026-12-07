@@ -260,6 +260,55 @@ test(
       expect(canvasState.listBoards()).toHaveLength(boardCount + 1);
       const library = async (operation: string, args: object = {}) =>
         (await amp.call('canvas_manage_library', { operation, ...args })).data;
+      const copy = { boardId: a, name: 'Disposable copy', requestId: crypto.randomUUID() };
+      const copiedBoardId = (await library('copy-board', copy)).copiedBoardId;
+      expect(copiedBoardId).toBeString();
+      expect((await library('copy-board', copy)).copiedBoardId).toBe(copiedBoardId);
+      expect(await library('copy-board', { ...copy, name: 'different' })).toBeFalsy();
+      const target = { boardId: copiedBoardId };
+      expect((await library('rename-board', { ...target, name: 'Final name' })).ok).toBe(true);
+      expect((await library('place-board', { ...target, mapPosition: { x: -21, y: 94 } })).boards).toContainEqual(
+        expect.objectContaining({ id: copiedBoardId, mapPosition: { x: -21, y: 94 } }),
+      );
+      for (const args of [
+        target,
+        { ...target, confirmName: copy.name },
+        { ...target, confirmName: 'Final name', sessionId: crypto.randomUUID() },
+      ])
+        expect(await library('delete-board', args)).toBeFalsy();
+      expect(canvasState.readBoard(copiedBoardId)?.board.name).toBe('Final name');
+      for (const level of ['edit', 'comment', 'read'] as const) {
+        grants.set('Alex', `board:${copiedBoardId}`, level);
+        expect(
+          (
+            await editorAmp.call('canvas_manage_library', {
+              operation: 'delete-board',
+              ...target,
+              confirmName: 'Final name',
+            })
+          ).data,
+        ).toBeFalsy();
+        expect((await editorAmp.call('canvas_set_personal_pin', { ...target, pinned: true })).data).toEqual({
+          pinned: true,
+        });
+        expect(canvasState.listBoards().find((b) => b.id === copiedBoardId)?.pin).toBeFalsy();
+      }
+      const exported = await editorAmp.rpc('tools/call', { name: 'canvas_export_board', arguments: target });
+      expect((await exported.json()).result.content[0].resource).toMatchObject({
+        mimeType: 'text/html',
+        text: expect.stringContaining('Final name'),
+      });
+      expect((await library('delete-board', { ...target, confirmName: 'Final name' })).ok).toBe(true);
+      expect(canvasState.readBoard(copiedBoardId)).toBeNull();
+      expect(canvasState.readBoard(a)).toBeTruthy();
+      expect(await library('copy-board', copy)).toBeFalsy();
+      const transient = { name: 'Transient original', requestId: crypto.randomUUID() };
+      const original = (await amp.call(createTool, transient)).data;
+      expect((await library('delete-board', { boardId: original.boardId, confirmName: transient.name })).ok).toBe(true);
+      expect((await amp.call(createTool, transient)).data).toBeFalsy();
+      expect(canvasState.readBoard(original.boardId)).toBeNull();
+      expect((await library('overview')).boards).toContainEqual(expect.objectContaining({ id: a }));
+      expect((await library('knowledge-list')).categories).toBeArray();
       for (const [operation, pinned] of [
         ['pin-board', true],
         ['unpin-board', false],

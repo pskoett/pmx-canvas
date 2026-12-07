@@ -246,6 +246,7 @@ declare class CanvasStateManager {
         nodeIds?: string[];
         includeReadme?: boolean;
         includeStructure?: boolean;
+        requestId?: string;
     }) => CanvasBoard | null;
     /** Deletes a board and its snapshots; deleting the open board returns to Home first. */
     deleteBoard(id: string): boolean;

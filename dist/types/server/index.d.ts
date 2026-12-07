@@ -276,11 +276,16 @@ export declare class PmxCanvas extends EventEmitter {
     manageLibrary(input: import('zod').infer<typeof import('./operations/ops/boards.js').libraryInput>): Promise<{
         ok: true;
         folders: string[];
+        copiedBoardId?: string;
         boards: {
             id: string;
             name: string;
             folder: string | null;
             pinned: boolean;
+            mapPosition?: {
+                x: number;
+                y: number;
+            };
         }[];
     }>;
     knowledge<T extends import('./knowledge-lifecycle.js').KnowledgeInput>(input: T): Promise<import('./knowledge-lifecycle.js').KnowledgeResults[T['action']]>;

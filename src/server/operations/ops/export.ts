@@ -1,6 +1,6 @@
 /**
  * Static board export (plan 013): export.preview / export.run. HTTP, CLI and
- * SDK — sharing is the human's act, so there is no MCP surface. The written
+ * SDK and MCP. Export writes a local artifact, not an access grant. The written
  * file is served by GET /api/canvas/exports/:name (server.ts).
  *
  * This module must never import server.ts or index.ts.
@@ -34,6 +34,7 @@ const exportPreviewOperation = defineOperation<z.infer<typeof schema>, Record<st
   input: schema,
   inputShape: shape,
   http: { method: 'GET', path: '/api/canvas/export/preview' },
+  mcp: { toolName: 'canvas_preview_export', description: 'Preview the contents of a local HTML board export.' },
   handler: async (input) => {
     const { boardId, includeFiles } = target(input);
     const manifest = await previewBoardExport(
@@ -52,6 +53,10 @@ const exportRunOperation = defineOperation<z.infer<typeof schema>, Record<string
   input: schema,
   inputShape: shape,
   http: { method: 'POST', path: '/api/canvas/export' },
+  mcp: {
+    toolName: 'canvas_export_board',
+    description: 'Save the board as a local HTML file. Omit file contents and imported text unless requested.',
+  },
   handler: async (input) => {
     const { boardId, includeFiles } = target(input);
     const built = await buildBoardExport(

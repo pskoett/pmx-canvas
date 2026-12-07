@@ -1297,6 +1297,7 @@ export const GUIDE: GuideRow[] = [
       'A handoff keeps imports, attachment reads, and edits on one session; a board-only call stays separate even when exactly one task is open.',
       'The Box owner can create a board by name over personal OAuth MCP and add cards there. Retrying the same request returns the same board. Shared editors cannot create boards.',
       'Direct owner MCP and standalone MCP can link a new child board, file boards, rename a populated folder, pin/unpin a board and remove an empty folder without deleting boards. Hosted shared editors cannot manage the Library.',
+      'Owner Library MCP can copy, rename, position and delete a named board after confirmation. Missing or stale confirmation leaves it intact. Shared roles can set only their own pin and cannot delete the board.',
       'Hosted editors can create native public webpage cards and upload bounded originals without granting import consent. The packaged OAuth audit checks validation, retries, human review and named drawing, relation, movement, import and deletion receipts.',
       'Hosted OAuth and standalone stdio annotations move the rendered agent cursor to the stroke; hosted relation and batch edits visit the affected card centers on this board.',
       'The cursor stays at the growing stroke tip and its label avoids text annotations. Static responses, live prompt revisions, linked-board counts, full trace summaries, clean context text and webpage retargets are checked in the packaged audit.',

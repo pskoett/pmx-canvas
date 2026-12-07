@@ -4,7 +4,7 @@
  * (vision move 0a: the working set across boards).
  *
  * Agents can explicitly open boards as well as list, read and create them.
- * Deletion requires the human (HUMAN_ONLY_OPS in registry.ts).
+ * The workbench confirms deletion in-page; Library agents confirm the named board.
  * Every change broadcasts `boards-changed` with the full list.
  *
  * Route-order note: board.open (POST /api/canvas/boards/open) is registered
@@ -28,6 +28,10 @@ export declare const libraryInput: z.ZodObject<{
         "create-folder": "create-folder";
         "rename-folder": "rename-folder";
         "delete-folder": "delete-folder";
+        "rename-board": "rename-board";
+        "copy-board": "copy-board";
+        "place-board": "place-board";
+        "delete-board": "delete-board";
         "move-board": "move-board";
         "pin-board": "pin-board";
         "unpin-board": "unpin-board";
@@ -35,6 +39,17 @@ export declare const libraryInput: z.ZodObject<{
     path: z.ZodOptional<z.ZodString>;
     destination: z.ZodOptional<z.ZodString>;
     boardId: z.ZodOptional<z.ZodString>;
+    name: z.ZodOptional<z.ZodString>;
+    requestId: z.ZodOptional<z.ZodUUID>;
+    nodeIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    includeStructure: z.ZodOptional<z.ZodBoolean>;
+    includeReadme: z.ZodOptional<z.ZodBoolean>;
+    mapPosition: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+    }, z.core.$strip>>>;
+    confirmName: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
-export declare const libraryDescription = "Manage Library folders and board placement without opening a board. List folders and boards, create a folder by path, rename its whole subtree with path and destination, or delete an empty folder. Move a board with boardId and path (empty string for Unfiled), or pin/unpin it by boardId.";
+export declare const deletionInstructions = "Before deleting a board, show its current name and ID, ask the human to confirm permanent deletion, and wait for their reply. Only then call delete-board with boardId and confirmName matching its current name.";
+export declare const libraryDescription: string;
 export declare const boardOperations: Operation[];

@@ -424,7 +424,7 @@ its `action` to the same operation the legacy tool used, so results are identica
 | `canvas_ax_timeline` | `read` · `record-event` · `add-evidence` · `send-steering` · `reads` · `read-status` | `canvas_get_ax_timeline`, `canvas_record_ax_event`, `canvas_add_evidence`, `canvas_send_steering` (`reads` is the context read log; `read-status` is per node: last read, by whom, at which content revision) |
 | `canvas_ax_delivery` | `claim` (long-polls with `timeoutMs`) · `mark` | `canvas_claim_ax_delivery`, `canvas_mark_ax_delivery` |
 | `canvas_intent` | `signal` · `update` · `clear` | _(new — Ghost Cursor of Intent; no legacy standalone tool)_ |
-| `canvas_board` | `list` · `get` · `create` · `create-from` · `move-selection` · `open` · `update` · `pin` · `unpin` · `knowledge-list` · `category-set` · `category-remove` · `folder-set` · `relation-preset-set` · `relation-preset-remove` | Boards and explicit workspace category/folder/shared-preset data |
+| `canvas_board` | `list` · `get` · `create` · `create-from` · `move-selection` · `open` · `update` · `pin` · `unpin` · `library` · `export-preview` · `export` · `knowledge-list` · `category-set` · `category-remove` · `folder-set` · `relation-preset-set` · `relation-preset-remove` | Board management, local HTML exports and workspace category/folder/shared-preset data |
 | `canvas_snapshot` | `save` · `list` · `restore` · `restore-node` · `delete` · `gc` · `diff` | `canvas_snapshot` (legacy save tool), `canvas_list_snapshots`, `canvas_restore`, `canvas_delete_snapshot`, `canvas_gc_snapshots`, `canvas_diff` — removed in v0.4.0 after one deprecated minor |
 
 For receipt-safe single-card Undo, use `canvas_snapshot { action: "restore-node", id,
@@ -515,8 +515,7 @@ board and pass its id as `destinationBoardId` to `canvas_node { action: "add" }`
 For active-board operations, call `canvas_board { action: "open", id: "<returned-board-id>" }`
 and verify `activeBoardId` before writing. Opening changes the shared workbench the human sees and the target of
 subsequent writes; it is not a private agent selection. Another participant can
-switch it later, so recheck after interruptions. `id: null` opens Home. Deletion
-remains human-only.
+switch it later, so recheck after interruptions. `id: null` opens Home. For permanent deletion show the board name and ID, ask the human to confirm, then use `library` → `delete-board` with `boardId` and the exact current `confirmName`.
 
 ### `canvas_import` — agent-assisted document extraction
 

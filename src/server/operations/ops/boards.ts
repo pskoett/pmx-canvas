@@ -4,7 +4,7 @@
  * (vision move 0a: the working set across boards).
  *
  * Agents can explicitly open boards as well as list, read and create them.
- * Deletion requires the human (HUMAN_ONLY_OPS in registry.ts).
+ * The workbench confirms deletion in-page; Library agents confirm the named board.
  * Every change broadcasts `boards-changed` with the full list.
  *
  * Route-order note: board.open (POST /api/canvas/boards/open) is registered
@@ -509,7 +509,12 @@ const boardUnpinOperation = defineOperation<z.infer<typeof unpinSchema>, Record<
   },
 });
 
-// ── board.delete (human only) ─────────────────────────────────
+function deleteLibraryBoard(id: string) {
+  if (id === canvasState.activeBoardId) openCanvasBoard(null);
+  if (!canvasState.deleteBoard(id)) throw new OperationError(`Board "${id}" not found.`, 404);
+}
+
+// ── board.delete (workbench) ──────────────────────────────────
 
 const deleteShape = {
   id: z.unknown().optional().describe('Board id'),
@@ -524,9 +529,7 @@ const boardDeleteOperation = defineOperation<z.infer<typeof deleteSchema>, Recor
   http: { method: 'DELETE', path: '/api/canvas/boards/:id' },
   handler: (input, ctx) => {
     const id = typeof input.id === 'string' ? input.id : '';
-    // Deleting the open board returns to Home through the same path as opening it.
-    if (id === canvasState.activeBoardId) openCanvasBoard(null);
-    if (!canvasState.deleteBoard(id)) throw new OperationError(`Board "${id}" not found.`, 404);
+    deleteLibraryBoard(id);
     return { ok: true, ...emitBoardsChanged(ctx) };
   },
 });
@@ -537,16 +540,33 @@ export const libraryInput = z.object({
     'create-folder',
     'rename-folder',
     'delete-folder',
+    'rename-board',
+    'copy-board',
+    'place-board',
+    'delete-board',
     'move-board',
     'pin-board',
     'unpin-board',
   ]),
   path: z.string().optional().describe('Library folder path. For move-board use an empty string to unfile.'),
   destination: z.string().optional().describe('New full folder path for rename-folder.'),
-  boardId: z.string().min(1).optional().describe('Board to move, pin or unpin.'),
+  boardId: z.string().min(1).optional().describe('Target board ID; for a copy, the source board.'),
+  name: z.string().trim().min(1).max(120).optional().describe('New name for rename-board or copy-board.'),
+  requestId: z.uuid().optional().describe('Fresh UUID for copy-board. Retry with identical arguments and UUID.'),
+  nodeIds: fromShape.nodeIds.describe('Copy only these cards; omitted copies all reusable cards.'),
+  includeStructure: fromShape.includeStructure,
+  includeReadme: fromShape.includeReadme,
+  mapPosition: updateShape.mapPosition,
+  confirmName: z
+    .string()
+    .optional()
+    .describe('Only after explicit human approval, repeat the exact current board name.'),
 });
+export const deletionInstructions =
+  'Before deleting a board, show its current name and ID, ask the human to confirm permanent deletion, and wait for their reply. Only then call delete-board with boardId and confirmName matching its current name.';
 export const libraryDescription =
-  'Manage Library folders and board placement without opening a board. List folders and boards, create a folder by path, rename its whole subtree with path and destination, or delete an empty folder. Move a board with boardId and path (empty string for Unfiled), or pin/unpin it by boardId.';
+  'List boards and folders. Create or delete an empty folder by path; rename a folder subtree with path and destination. Move a board with boardId and path (empty for Unfiled), pin/unpin by boardId, rename-board with name, place-board with mapPosition ({x,y} or null to reset), or copy-board with boardId, name and a fresh requestId UUID (defaults to all reusable cards, README and structure, in the source folder). ' +
+  deletionInstructions;
 
 const libraryOperation = defineBoardOperation({
   name: 'board.library',
@@ -555,8 +575,37 @@ const libraryOperation = defineBoardOperation({
   inputShape: libraryInput.shape,
   http: { method: 'POST', path: '/api/canvas/library' },
   mcp: { toolName: 'canvas_manage_library', description: libraryDescription, formatResult: jsonResult },
-  handler: ({ operation, path, destination, boardId }, ctx) => {
-    if (operation === 'move-board' || operation === 'pin-board' || operation === 'unpin-board') {
+  handler: (input, ctx) => {
+    const { operation, path, destination, boardId } = input;
+    let copiedBoardId: string | undefined;
+    if (
+      operation === 'rename-board' ||
+      operation === 'copy-board' ||
+      operation === 'place-board' ||
+      operation === 'delete-board'
+    ) {
+      const board = canvasState.listBoards().find((b) => b.id === boardId);
+      if (!board) throw new OperationError('Supply an existing boardId.', 404);
+      if (operation === 'delete-board') {
+        if (input.confirmName !== board.name) throw new OperationError(deletionInstructions);
+        deleteLibraryBoard(board.id);
+      } else if (operation === 'copy-board') {
+        if (!input.requestId) throw new OperationError('Supply a fresh requestId UUID.');
+        copiedBoardId = canvasState.createBoardFromBoard({
+          sourceBoardId: board.id,
+          name: boardName(input.name),
+          folder: boardFolder(path) ?? (path === undefined ? board.folder : null),
+          nodeIds: input.nodeIds,
+          includeReadme: input.includeReadme ?? true,
+          includeStructure: input.includeStructure ?? true,
+          requestId: input.requestId,
+        })?.id;
+        if (!copiedBoardId) throw new OperationError('Board copy failed.', 409);
+      } else if (operation === 'place-board') {
+        if (input.mapPosition === undefined) throw new OperationError('Supply mapPosition, or null to reset.');
+        canvasState.updateBoard(board.id, { mapPosition: input.mapPosition });
+      } else canvasState.updateBoard(board.id, { name: boardName(input.name) });
+    } else if (operation === 'move-board' || operation === 'pin-board' || operation === 'unpin-board') {
       if (!boardId) throw new OperationError('Supply boardId.');
       if (operation === 'move-board' && path === undefined)
         throw new OperationError('Supply path; use an empty string for Unfiled.');
@@ -576,8 +625,15 @@ const libraryOperation = defineBoardOperation({
     if (operation !== 'list') emitBoardsChanged(ctx);
     return {
       ok: true,
+      ...(copiedBoardId ? { copiedBoardId } : {}),
       folders: canvasState.knowledge.folderPaths(),
-      boards: canvasState.listBoards().map(({ id, name, folder, pin }) => ({ id, name, folder, pinned: !!pin })),
+      boards: canvasState.listBoards().map(({ id, name, folder, pin, mapPosition }) => ({
+        id,
+        name,
+        folder,
+        pinned: !!pin,
+        ...(mapPosition ? { mapPosition } : {}),
+      })),
     };
   },
 });
