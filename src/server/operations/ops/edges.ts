@@ -67,7 +67,7 @@ const edgeAddOperation = defineBoardOperation<z.infer<typeof edgeAddSchema>, Can
   mcp: {
     toolName: 'canvas_add_edge',
     description:
-      'Add an edge (connection) between two nodes. Edge types: flow (sequential), depends-on (dependency), relation (general), references (cross-reference).',
+      'Connect cards with an edge to show a relationship: flow (sequential), depends-on (dependency), relation (general), references (cross-reference).',
     extraShape: {
       type: z.enum(['flow', 'depends-on', 'relation', 'references']).describe('Edge type'),
       label: z.string().optional().describe('Edge label text'),

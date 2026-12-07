@@ -125,7 +125,7 @@ const annotationAddOperation = defineBoardOperation<z.infer<typeof annotationAdd
   mcp: {
     toolName: 'canvas_add_annotation',
     description:
-      'Draw a pen stroke through ordered world-coordinate points or write a text note. Two points make a straight line; send separate strokes for arrowheads and pen lifts.',
+      'Draw through ordered world-coordinate points, one stroke per pen lift, or write a text note. A drawn arrow between cards adds emphasis without creating a relation. Use edge.add for a structural link.',
     extraShape: {
       type: z.enum(['freehand', 'text']).optional(),
       points: z.array(z.object({ x: z.number(), y: z.number() })).min(1),

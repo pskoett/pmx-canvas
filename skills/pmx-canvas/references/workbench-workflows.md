@@ -319,8 +319,8 @@ v0.4.0 after their deprecated 0.3.x window.
 
 ## Shared ink and questions
 
-Humans and agents share freehand ink, text notes and whole-mark erasing. Use marks
-when helpful, not for every task. The human may answer in the external agent host's
+Humans and agents share freehand ink, text notes and whole-mark erasing. An ink arrow between cards
+adds emphasis without creating a relation. Use `canvas_edge` when the cards should be linked too. The human may answer in the external agent host's
 composer; no PMX session, PMX composer or reply card is required. Marks are not
 approval gates, and a drawn loop does not execute work.
 

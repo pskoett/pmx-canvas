@@ -116,7 +116,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
     { name: 'pmx-canvas', version: readPackageVersion() },
     {
       instructions:
-        'Bundled workbench guidance: skill://pmx-canvas/SKILL.md. Discover skills via skills/list when supported, or canvas://skills; read files through resources/read. Skill delivery does not grant permission to execute bundled scripts.',
+        'Use canvas_edge for structural links that tools and the relations overview can read. An annotation arrow between cards adds visual emphasis only, with or without an edge. Bundled workbench guidance: skill://pmx-canvas/SKILL.md. Discover skills via skills/list when supported, or canvas://skills; read files through resources/read. Skill delivery does not grant permission to execute bundled scripts.',
     },
   );
   let canvas: Promise<CanvasAccess> | undefined;

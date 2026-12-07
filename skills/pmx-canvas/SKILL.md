@@ -175,8 +175,7 @@ Only presentation-marked HTML exposes Present. Raw HTML is not implicitly a deck
   from validation as unfinished layout work. Inspect after content settles and auto-arrange.
 - Keep related notes compact. Reserve only the room drawn edges, labels and authorship marks need;
   no universal gap or half-card spacing rule. Validate node overlap, then inspect relation readability.
-- Every node is a canvas card; there is no HUD/dock placement. Groups mean containment, edges mean
-  actual relationships (`flow`, `depends-on`, `relation`, `references`).
+- Every node is a canvas card; there is no HUD/dock placement. Groups mean containment. Use `canvas_edge` (`flow`, `depends-on`, `relation`, `references`) for links that tools and the relations overview can read. Highlights, circles, notes, handwriting and drawn arrows are annotations. An arrow between cards adds visual emphasis, not a relation; it can stand alone or accompany an edge.
 - JSON form/list edits are local runtime state, preserved across expand/close for the same spec
   in the current tab, not saved canvas data. Spec replacement, board switch or reload resets them.
   Persist important changes through the app's explicit save/AX path.

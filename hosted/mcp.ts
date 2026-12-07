@@ -65,6 +65,9 @@ type BoardCall = <T>(
 ) => T | Promise<T>;
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
+export const boardMarkupInstructions =
+  'Use edge.add for structural links that tools and the relations overview can read. An annotation.add arrow between cards is visual emphasis only; it can stand alone or accompany an edge.';
+
 /** Stateless Streamable HTTP. The authenticated writer, never tool arguments, supplies attribution. */
 export async function hostedMcp(
   req: Request,
@@ -82,7 +85,7 @@ export async function hostedMcp(
   if (!level || (pinned !== null && !canvasState.listBoards().some(({ id }) => id === pinned)))
     return new Response('Board unavailable.', { status: 403 });
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
-  const server = new McpServer({ name: 'pmx-canvas-box', version: '1' });
+  const server = new McpServer({ name: 'pmx-canvas-box', version: '1' }, { instructions: boardMarkupInstructions });
   const board = z.string().min(1);
   const target = pinned === null ? board : board.optional();
   function onBoard<T>(target: BoardTarget, need: Permission, run: (view: SharedBoard, id: string) => T) {
@@ -267,8 +270,7 @@ export function registerBoardOperations(
       'canvas_edit_board',
       {
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-        description:
-          'Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Draw a stroke with annotation.add, points and label. Change an existing mark with annotation.update, id and the fields to replace. Pass the layout revision for structure or geometry, or the card content revision for text.',
+        description: `${boardMarkupInstructions} For edge.add, pass from and to card IDs and type (flow, depends-on, relation or references). For a stroke, pass points and label; change it with annotation.update, id and the fields to replace. Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Pass the layout revision for structure or geometry, or the card content revision for text.`,
         inputSchema: z.object({
           ...writeTarget(target),
           operation: z.enum(editorOps),

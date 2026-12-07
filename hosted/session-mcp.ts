@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
-import { type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
+import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
 import { commentInput } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 
@@ -12,7 +12,7 @@ let skills: ReturnType<typeof loadCanvasSkills> | undefined;
 
 export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
-  const server = new McpServer({ name: 'pmx-canvas', version: '1' }),
+  const server = new McpServer({ name: 'pmx-canvas', version: '1' }, { instructions: boardMarkupInstructions }),
     sessionId = z.uuid();
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
