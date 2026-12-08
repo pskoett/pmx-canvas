@@ -74,7 +74,12 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
         : boxLayoutRevision();
       if (revision !== undefined) headers.set('x-pmx-board-revision', String(revision));
       const board = headers.get('x-pmx-board');
-      if (board && (input === '/api/canvas/update' || /^\/api\/canvas\/node\/[\w-]+$/.test(input))) {
+      if (
+        board &&
+        (input === '/api/canvas/update' ||
+          input === '/api/canvas/context-pins' ||
+          /^\/api\/canvas\/node\/[\w-]+$/.test(input))
+      ) {
         const request = cardWrites.then(async () => {
           if (
             ownChanges?.board === board &&

@@ -549,7 +549,7 @@ function resyncForBoardSwitch(initial: boolean): void {
   const pinsAtRequest = contextPinsRevision;
   void fetchCanvasState(boardId).then((layout) => {
     if (generation === boardResyncGeneration && layoutAtRequest === layoutRevision)
-      handleCanvasLayoutUpdate({ layout, boardId });
+      handleCanvasLayoutUpdate({ layout, boardId, boardRevision: layout.boardRevision });
   });
   void requestJson<{ nodeIds?: unknown }>('fetchPinnedContext', '/api/canvas/pinned-context', {}).then((data) => {
     if (generation === boardResyncGeneration && pinsAtRequest === contextPinsRevision)

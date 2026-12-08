@@ -190,14 +190,15 @@ describe('ContextChip', () => {
     expect(contextPinnedNodeIds.value.size).toBe(0);
     const writes = calls.filter((call) => call.init?.method && call.init.method !== 'GET');
     expect(writes.length).toBeGreaterThan(0);
+    expect(writes.some((call) => call.url === '/api/canvas/update')).toBe(false);
     for (const call of writes) expect(new Headers(call.init?.headers).get('x-pmx-workbench')).toBe('1');
     expect(
       calls
         .filter((call) => call.url === '/api/canvas/context-pins')
         .map((call) => JSON.parse(String(call.init?.body))),
     ).toEqual([
-      { nodeIds: ['a', 'b'], mode: 'set', expectedBoardId: 'open' },
-      { nodeIds: ['a'], mode: 'set', expectedBoardId: 'open' },
+      { nodeIds: ['b'], mode: 'add', expectedBoardId: 'open' },
+      { nodeIds: ['b'], mode: 'remove', expectedBoardId: 'open' },
       { nodeIds: ['a'], mode: 'remove', expectedBoardId: 'open' },
     ]);
   });

@@ -1523,7 +1523,7 @@ const layoutGetOperation = defineOperation<z.infer<typeof layoutGetSchema>, Reco
       return { content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }] };
     },
   },
-  handler: ({ includeBlobs, board }) => {
+  handler: ({ includeBlobs, board, expectedBoardId }) => {
     const full = includeBlobs === true || includeBlobs === 'true';
     if (typeof board === 'string' && board.trim()) {
       const target = readTargetBoard(board, full);
@@ -1532,7 +1532,10 @@ const layoutGetOperation = defineOperation<z.infer<typeof layoutGetSchema>, Reco
         : serializeCanvasLayoutWithBlobSummaries(target.layout)) as unknown as Record<string, unknown>;
     }
     return (full
-      ? serializeCanvasLayout(canvasState.getLayout())
+      ? {
+          ...serializeCanvasLayout(canvasState.getLayout()),
+          ...(expectedBoardId === canvasState.activeBoardId && { boardRevision: canvasState.boardStorageRevision }),
+        }
       : serializeCanvasLayoutWithBlobSummaries(
           withContextPinLayoutReadState({
             ...canvasState.getLayoutForPersistence(),

@@ -185,7 +185,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Context chip, near cards & board pins',
     pass: [
       'One summary shows context cost, not a budget; Near cards arrive as summaries with a reason.',
-      'Removing one pin keeps the others.',
+      'Adding or removing a card pin changes only that pin, without writing board geometry.',
       'Undo after clearing card pins restores their membership without replacing later pins.',
       'A pinned board travels as a map and never becomes the write target.',
       'After the last card is unpinned, the chip and panel still identify the open board as a pinned map.',

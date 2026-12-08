@@ -394,7 +394,10 @@ export async function editorHttp(
     }
     if (editable && path === '/api/canvas/human-presence')
       return json(canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board)));
-    if (path === '/api/canvas/state') return json(layout(view.snapshot()));
+    if (path === '/api/canvas/state') {
+      const data = view.snapshot();
+      return json({ ...layout(data), boardRevision: data.board.revision });
+    }
     if (path === '/api/canvas/pinned-context') return json(view.snapshot().pins);
     if (path.startsWith('/api/canvas/surface/') || path === '/api/canvas/json-render/view') {
       const viewer = path === '/api/canvas/json-render/view';

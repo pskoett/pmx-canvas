@@ -548,23 +548,20 @@ export function toggleContextPin(id: string): void {
     next.add(id);
   }
   contextPinnedNodeIds.value = next;
-  persistLayout();
-  syncContextPinsToServer(next);
+  syncContextPinsToServer(new Set([id]), next.has(id) ? 'add' : 'remove');
 }
 
 export function addContextPins(ids: string[]): void {
   const next = new Set(contextPinnedNodeIds.value);
   for (const id of ids) next.add(id);
   contextPinnedNodeIds.value = next;
-  persistLayout();
-  syncContextPinsToServer(next);
+  syncContextPinsToServer(new Set(ids), 'add');
 }
 
 export function removeContextPins(ids: string[]): void {
   const next = new Set(contextPinnedNodeIds.value);
   for (const id of ids) next.delete(id);
   contextPinnedNodeIds.value = next;
-  persistLayout();
   syncContextPinsToServer(new Set(ids), 'remove');
 }
 
@@ -624,7 +621,7 @@ export async function refreshContextPins(): Promise<void> {
   }
 }
 
-async function syncContextPinsToServer(ids: Set<string>, mode: 'set' | 'remove' | 'add' = 'set'): Promise<boolean> {
+async function syncContextPinsToServer(ids: Set<string>, mode: 'remove' | 'add'): Promise<boolean> {
   contextPinsRevision++;
   contextPinsPendingWrites++;
   const epoch = canvasInteractionEpoch.value;
@@ -751,7 +748,7 @@ export function removeNode(id: string): void {
     const pins = new Set(contextPinnedNodeIds.value);
     pins.delete(id);
     contextPinnedNodeIds.value = pins;
-    syncContextPinsToServer(pins);
+    syncContextPinsToServer(new Set([id]), 'remove');
   }
 }
 
