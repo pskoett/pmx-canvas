@@ -117,6 +117,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
     {
       instructions:
         'To make a new local board, use canvas_board action "create" with name, then "open" with the returned board.id before adding cards. ' +
+        'Import documents, notes and wiki pages as editable Markdown cards containing the full text. Source URLs or paths may accompany the content, never replace it. Convert internal page links to [[board-id#card-id|label]] and references edges. ' +
         'For a subboard, add a board card on the parent with data.boardId set to the child. Use canvas_board action "library" for board and folder management. Before delete-board, show the name and ID, ask the human to confirm permanent deletion and wait for their reply; then supply boardId and the exact current name as confirmName. ' +
         'Use canvas_edge for structural links that tools and the relations overview can read. An annotation arrow between cards adds visual emphasis only, with or without an edge. Bundled workbench guidance: skill://pmx-canvas/SKILL.md. Discover skills via skills/list when supported, or canvas://skills; read files through resources/read. Skill delivery does not grant permission to execute bundled scripts.',
     },

@@ -3086,7 +3086,7 @@
             "type": "string"
           },
           "content": {
-            "description": "Node content (markdown for markdown nodes, file path for file nodes, image path/URL/data-URI for image nodes, URL for webpage nodes)",
+            "description": "For markdown, supply the full editable text; a source URL or path can accompany it. For file, supply a workspace path; for image, a path/URL/data-URI; for webpage, a URL.",
             "type": "string"
           },
           "path": {

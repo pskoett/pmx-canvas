@@ -66,6 +66,7 @@ type BoardCall = <T>(
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
 export const boardMarkupInstructions =
+  'Import documents, notes and wiki pages as editable Markdown cards containing the full text. A source URL or path may accompany the content, never replace it. Hosted Canvas cannot read workspace files. Convert internal page links to [[board-id#card-id|label]] and references edges; use board cards as portals to subboards. ' +
   'Use edge.add for structural links that tools and the relations overview can read. An annotation.add arrow between cards is visual emphasis only; it can stand alone or accompany an edge.';
 
 /** Stateless Streamable HTTP. The authenticated writer, never tool arguments, supplies attribution. */
@@ -215,7 +216,8 @@ export function registerBoardOperations(
     server.registerTool(
       'canvas_add_node',
       {
-        description: 'Add a Markdown card. Reuse requestId only to retry the same creation.',
+        description:
+          'Add an editable Markdown card. Put the document text in content; a source link is optional. Reuse requestId only to retry the same creation.',
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
         inputSchema: z.strictObject({
           ...writeTarget(board),

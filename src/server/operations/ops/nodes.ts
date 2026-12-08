@@ -878,7 +878,7 @@ const nodeAddShape = {
     .optional()
     .catch(undefined)
     .describe(
-      'Node content (markdown for markdown nodes, file path for file nodes, image path/URL/data-URI for image nodes, URL for webpage nodes)',
+      'For markdown, supply the full editable text; a source URL or path can accompany it. For file, supply a workspace path; for image, a path/URL/data-URI; for webpage, a URL.',
     ),
   path: z
     .string()

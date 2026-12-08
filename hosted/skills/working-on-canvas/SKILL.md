@@ -11,6 +11,10 @@ For a subboard, create the child and read its layout. In the parent's direct ses
 
 When editing, reuse the relevant card instead of duplicating it. Place new cards near related work without covering existing cards. Reread the layout to check positions and connections; leave unrelated cards where the human put them.
 
+When loading documents, notes or a wiki, put the full Markdown in editable Markdown cards. A GitHub URL or source path can accompany the text; never substitute a link or stub for it. Hosted Canvas cannot read your workspace files. Read them on your side and send the content; upload an original if requested.
+
+Once the destination cards exist, replace links between imported pages with `[[board-id#card-id|label]]` using the returned IDs. Add `references` edges between the cards and use board cards as portals to subboards so the Library graph and board relations reflect the source. Keep genuine external references as ordinary links.
+
 Use `canvas_manage_library` to rename, copy, file, pin or place an owned board on the Map, and manage categories, folder settings and relation presets. For `delete-board`, show the current board name and ID, ask for confirmation of permanent deletion, and wait for the human’s reply. Only then pass `boardId` and the exact current name as `confirmName`. Deleting a subboard link does not delete its target. Shared users can set their own board pin, not the owner’s. Keep board-bound tasks on their board; do not drop a session ID to perform Library actions. Copying a board link does not grant access; invitations and access changes belong in Share.
 
 Use `canvas_edit_board` with `operation: node.add`, `args: {type: "webpage", url: "https://example.com/"}` for a native public webpage. Create checklists as Markdown with `- [ ]` items. Position new cards with `position: {x,y}`; move existing cards with `canvas.apply-updates` and `updates: [{id, position: {x,y}}]`. Name an `annotation.add` drawing with `label`.
