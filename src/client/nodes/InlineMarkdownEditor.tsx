@@ -42,6 +42,7 @@ export function InlineMarkdownEditor({
   onReady,
   onChange,
   onSave,
+  saveOnBlur = true,
 }: {
   markdown: string;
   initialHtml: string;
@@ -49,6 +50,8 @@ export function InlineMarkdownEditor({
   onReady?: (editor: HTMLElement) => void;
   onChange: (markdown: string) => void;
   onSave?: (markdown: string) => void;
+  /** A reopened draft stays unsaved until edited here or explicitly saved. */
+  saveOnBlur?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
@@ -191,7 +194,9 @@ export function InlineMarkdownEditor({
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
         onClick={handleClick}
-        onBlur={handleSave}
+        onBlur={() => {
+          if (edited.current || saveOnBlur) handleSave();
+        }}
       />
       <InlineFormatBar hostRef={rootRef} onChange={handleInput} />
     </>

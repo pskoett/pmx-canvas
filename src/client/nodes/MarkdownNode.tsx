@@ -220,6 +220,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
   const [sourceMode, setSourceMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const dirty = draft.dirty.value;
+  const editedHere = useRef<MarkdownDraft | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const focusEditorOnRequest = useCallback(
     (editor: HTMLElement) => {
@@ -319,6 +320,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
   const handleInput = useCallback(
     async (e: Event) => {
       const value = (e.target as HTMLTextAreaElement).value;
+      editedHere.current = draft;
       draft.dirty.value = true;
       latestMdRef.current = value;
       setContent(value);
@@ -506,6 +508,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
   // don't hit the backend on every letter.
   const handleInlineChange = useCallback(
     (md: string) => {
+      editedHere.current = draft;
       draft.dirty.value = true;
       setContent(md);
       latestMdRef.current = md;
@@ -729,6 +732,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
               onReady={focusEditorOnRequest}
               onChange={handleInlineChange}
               onSave={handleInlineSave}
+              saveOnBlur={editedHere.current === draft}
             />
           ) : (
             renderFailure || <div style={{ color: 'var(--c-dim)', fontStyle: 'italic', padding: '24px' }}>Loading…</div>
