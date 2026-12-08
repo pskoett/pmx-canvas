@@ -9,6 +9,76 @@ export type GraphScene =
 export const graphSceneKey = (scene: GraphScene) => (scene.kind === 'overview' ? 'overview' : JSON.stringify(scene));
 export const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort());
 
+/** Greedy weighted modularity: merge only when the observed connection exceeds
+ * the expectation from the two groups' degrees. Never join disconnected boards. */
+export function relationshipGroups(
+  nodes: MemoryGraphNode[],
+  links: { from: string; to: string; edges: MemoryGraphEdge[] }[],
+) {
+  const owner = new Map(nodes.map((n) => [n.key, n.key]));
+  const degree = new Map(nodes.map((n) => [n.key, 0]));
+  let total = 0;
+  for (const { from, to, edges } of links) {
+    total += edges.length;
+    degree.set(from, degree.get(from)! + edges.length);
+    degree.set(to, degree.get(to)! + edges.length);
+  }
+  const volume = new Map(degree);
+  for (;;) {
+    const between = new Map<string, number>();
+    for (const { from, to, edges } of links) {
+      const a = owner.get(from)!,
+        b = owner.get(to)!;
+      if (a === b) continue;
+      const key = pairKey(a, b);
+      between.set(key, (between.get(key) ?? 0) + edges.length);
+    }
+    let best = 0,
+      merge = '';
+    for (const [pair, count] of between) {
+      const [a, b]: string[] = JSON.parse(pair);
+      const gain = 2 * total * count - volume.get(a)! * volume.get(b)!;
+      if (gain > best || (gain === best && gain > 0 && pair < merge)) {
+        best = gain;
+        merge = pair;
+      }
+    }
+    if (!merge) break;
+    const [a, b]: string[] = JSON.parse(merge);
+    for (const [node, id] of owner) if (id === b) owner.set(node, a);
+    volume.set(a, volume.get(a)! + volume.get(b)!);
+  }
+  const groups = new Map<
+    string,
+    { id: string; members: MemoryGraphNode[]; inside: number; bridges: Map<string, number> }
+  >();
+  const strength = new Map<string, number>();
+  for (const n of nodes) {
+    const id = owner.get(n.key)!;
+    if (!groups.has(id)) groups.set(id, { id, members: [], inside: 0, bridges: new Map() });
+    groups.get(id)!.members.push(n);
+  }
+  for (const { from, to, edges } of links) {
+    const a = groups.get(owner.get(from)!)!,
+      b = groups.get(owner.get(to)!)!;
+    if (a === b) {
+      a.inside += edges.length;
+      for (const key of [from, to]) strength.set(key, (strength.get(key) ?? 0) + edges.length);
+    } else {
+      a.bridges.set(b.id, (a.bridges.get(b.id) ?? 0) + edges.length);
+      b.bridges.set(a.id, (b.bridges.get(a.id) ?? 0) + edges.length);
+    }
+  }
+  for (const group of groups.values())
+    group.members.sort(
+      (a, b) =>
+        (strength.get(b.key) ?? 0) - (strength.get(a.key) ?? 0) ||
+        a.title.localeCompare(b.title) ||
+        a.key.localeCompare(b.key),
+    );
+  return [...groups.values()].sort((a, b) => b.members.length - a.members.length || a.id.localeCompare(b.id));
+}
+
 /** Partition original facts once; grouping never changes authored endpoints. */
 export function graphEvidence(edges: MemoryGraphEdge[]) {
   const pairs = new Map<string, { boardId: string; peerId: string; edges: MemoryGraphEdge[] }>();
@@ -199,6 +269,7 @@ export function graphPositions(
   let packY = 0,
     rowHeight = 0;
   const rowWidth = Math.sqrt(keys.length) * 380;
+  const boardOverview = nodes.every((node) => node.kind === 'board');
   const anchoredComponent = (component: string[]) => component.some((key) => retained.has(key));
   components.sort((a, b) => Number(anchoredComponent(b)) - Number(anchoredComponent(a)));
   let packing = false;
@@ -231,6 +302,32 @@ export function graphPositions(
       positions.set(key, point);
       obstacles.push(point);
       placed.push(point);
+    }
+    // The collision pass finds empty slots, but can strand a board far from its peers.
+    // Swap only new, equally sized footprints. Never disturb a live or dragged anchor.
+    if (boardOverview && !anchored && component.length <= 80) {
+      const cost = (key: string, point: Point, except: string) => {
+        let length = 0;
+        for (const [peer, weight] of adjacency.get(key)!) {
+          if (peer === except) continue;
+          const target = positions.get(peer)!;
+          length += Math.sqrt(weight) * Math.hypot(point.x - target.x, point.y - target.y);
+        }
+        return length;
+      };
+      for (let pass = 0; pass < 8; pass++) {
+        let swapped = false;
+        for (const [i, a] of component.entries())
+          for (const b of component.slice(i + 1)) {
+            const p = positions.get(a)!,
+              q = positions.get(b)!;
+            if (cost(a, q, b) + cost(b, p, a) + 1 >= cost(a, p, b) + cost(b, q, a)) continue;
+            positions.set(a, q);
+            positions.set(b, p);
+            swapped = true;
+          }
+        if (!swapped) break;
+      }
     }
     if (!anchored && placed.length) {
       const left = Math.min(...placed.map((point) => point.x));

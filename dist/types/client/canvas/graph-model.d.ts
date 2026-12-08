@@ -12,6 +12,18 @@ export type GraphScene = {
 };
 export declare const graphSceneKey: (scene: GraphScene) => string;
 export declare const pairKey: (a: string, b: string) => string;
+/** Greedy weighted modularity: merge only when the observed connection exceeds
+ * the expectation from the two groups' degrees. Never join disconnected boards. */
+export declare function relationshipGroups(nodes: MemoryGraphNode[], links: {
+    from: string;
+    to: string;
+    edges: MemoryGraphEdge[];
+}[]): {
+    id: string;
+    members: MemoryGraphNode[];
+    inside: number;
+    bridges: Map<string, number>;
+}[];
 /** Partition original facts once; grouping never changes authored endpoints. */
 export declare function graphEvidence(edges: MemoryGraphEdge[]): {
     evidence: MemoryGraphEdge[];

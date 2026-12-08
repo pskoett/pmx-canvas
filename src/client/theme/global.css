@@ -81,6 +81,13 @@
 }
 
 :root {
+  /* Cut crystal is a fixed material across canvas themes. */
+  --crystal-base: #adb9c1;
+  --crystal-outline: #627482;
+  --crystal-crown: #eaf2f0;
+  --crystal-left: #a8bbc0;
+  --crystal-right: #627e88;
+  --crystal-ridge: #f9ffff;
   /* ── Core palette (dark · ink + cyan) ────────────────────── */
   --c-bg: #081524;
   --c-panel: #0f1d31;

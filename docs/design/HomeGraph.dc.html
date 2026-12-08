@@ -36,6 +36,17 @@ body{margin:0}
      Map is unchanged, including its 280px default dock. -->
 <div class="graph">
   <header><h1>Library · Graph</h1><button>Folders</button><button>Map</button><button aria-pressed="true">Graph</button><button>Search boards / cards…</button><button>Filters</button><button>Reveal hidden · 0</button></header>
+  <section class="scene" style="padding:24px;background:#0b1828">
+    <small>LIBRARY GRAPH</small><h1>Relationship groups</h1>
+    <p>Each orb is a board. Hover or tap to preview its links. Click or tap again to explore.</p>
+    <svg viewBox="0 0 500 155" style="width:100%;height:260px" aria-label="One live board network, two clusters">
+      <defs><g id="crystal"><path d="M0 -17 14 -6 12 10 0 16 -13 7 -14 -7Z" fill="#adb9c1" stroke="#627482" stroke-width=".7"/><path d="M0 -17 14 -6 2 -2 -14 -7Z" fill="#eaf2f0"/><path d="M-14 -7 2 -2 0 16 -13 7Z" fill="#a8bbc0"/><path d="M2 -2 14 -6 12 10 0 16Z" fill="#627e88"/></g><g id="crystal-hub"><use href="#crystal"/><path d="M0 -17 2 -2 0 16 M-14 -7 2 -2 14 -6" fill="none" stroke="#f9ffff" opacity=".7" stroke-width=".6"/></g></defs>
+      <path d="M125 70L48 45L152 26L125 70L186 85L48 45 M375 78L312 52L423 36L375 78L430 100" fill="none" stroke="#8ea3bd"/>
+      <path d="M186 85L312 52" stroke="#8ea3bd" stroke-dasharray="4 5" opacity=".35"/>
+      <use href="#crystal-hub" transform="translate(125 70) scale(.77)"/><use href="#crystal" transform="translate(48 45) scale(.43)"/><use href="#crystal" transform="translate(152 26) scale(.43)"/><use href="#crystal" transform="translate(186 85) scale(.43)"/><use href="#crystal-hub" transform="translate(375 78) scale(.77)"/><use href="#crystal" transform="translate(312 52) scale(.43)"/><use href="#crystal" transform="translate(423 36) scale(.43)"/><use href="#crystal" transform="translate(430 100) scale(.43)"/>
+      <text x="125" y="121">Pricing</text><text x="375" y="138">Launch plan</text>
+    </svg>
+  </section>
   <section class="scene">
     <header><h2>Library</h2><span class="counts">5 / 5 boards displayed · 0 filtered · 0 hidden · 1 unconnected · 3 cross-board facts</span></header>
     <svg viewBox="0 0 1440 300" aria-label="Library: neutral counted board-pair bundles, with an unconnected board tray">
@@ -88,7 +99,7 @@ body{margin:0}
   <header class="dock"><strong>Connections · collapsed initially</strong><button>Expand details</button><span>Edge selection → exact qualified endpoints, kind and reason here</span></header>
   <footer>One explorer · Three illustrative snapshots · ○ Board glyph / □ Card glyph inside outlined footprints · Dashed outline = external board</footer>
   <footer>Node click / Enter / Space drills · Edge inspects evidence · Pan / zoom the graph · Illustrative spacing, not a production layout measurement</footer>
-  <footer>Back restores scene + camera + query + filters + selection. Breadcrumb goes up ownership. Open is separate. Dragging moves neighbors; the graph settles after release. Live additions preserve anchors.</footer>
+  <footer>The crystal travels to the board breadcrumb. A card glyph travels to its focused position. Back reverses the move and restores scene + camera + query + filters + selection. Reduced motion skips travel. Open is separate.</footer>
 </div>
 </x-dc>
 </body>

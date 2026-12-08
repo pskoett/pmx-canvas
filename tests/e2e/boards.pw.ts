@@ -3753,157 +3753,228 @@ test('Graph card ego preserves board-qualified duplicate IDs, directed facts and
   expect((await boards(request)).activeBoardId).toBeNull();
 });
 
-test('Graph keeps a dense 12-board, 96-card, 111-link library as boards until explicitly explored', async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(90_000);
-  const library: Array<{ id: string; cards: string[] }> = [];
-  for (let index = 0; index < 12; index++) {
-    const name = `Dense board ${String(index + 1).padStart(2, '0')}`;
-    const { board } = await (
-      await request.post('/api/canvas/boards', {
-        headers: HUMAN,
-        data: { name, folder: index < 6 ? 'Research' : 'Planning' },
-      })
-    ).json();
-    await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: board.id } });
-    const cards: string[] = [];
-    for (let i = 0; i < 8; i++) cards.push(await note(request, `${name} card ${i + 1}`));
-    library.push({ id: board.id, cards });
-    for (let i = 0; i < 7; i++)
-      expect(
-        (
-          await request.post('/api/canvas/edge', {
-            headers: HUMAN,
-            data: { from: cards[i], to: cards[i + 1], type: 'relation', kind: 'supports' },
-          })
-        ).ok(),
-      ).toBe(true);
-  }
-  // 84 internal chains plus 27 independently chosen cross-board facts = 111, not membership.
-  let cross = 0;
-  for (let a = 0; a < 12 && cross < 27; a++) {
-    await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: library[a].id } });
-    for (let b = a + 1; b < 12 && cross < 27; b++, cross++)
-      expect(
-        (
-          await request.post('/api/canvas/edge', {
-            headers: HUMAN,
-            data: {
-              from: library[a].cards[0],
-              to: library[b].cards[0],
-              toBoardId: library[b].id,
-              type: 'relation',
-              kind: 'cites',
-            },
-          })
-        ).ok(),
-      ).toBe(true);
-  }
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto('/workbench');
-  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(12);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
-  await expect(page.locator('.graph-link.is-bundle')).toHaveCount(27);
-  await expect(page.locator('.graph-accounting')).toHaveText(
-    '111 links · 27 between boards · 84 inside boards · 0 missing',
-  );
-  // A fitted node census alone missed paths running through readable names.
-  expect(
-    await page.locator('.graph-links').evaluate((svg) => {
-      const names = [...document.querySelectorAll('.graph-node strong')].map((node) => ({
-        title: node.textContent,
-        rect: node.getBoundingClientRect(),
-      }));
-      return [...svg.querySelectorAll<SVGPathElement>('.graph-link-line')].flatMap((path) => {
-        const matrix = path.getScreenCTM()!;
-        for (let length = 0; length < path.getTotalLength(); length += 4) {
-          const p = path.getPointAtLength(length);
-          const point = new DOMPoint(p.x, p.y).matrixTransform(matrix);
-          const crossed = names.find(
-            ({ rect: r }) => point.x > r.left && point.x < r.right && point.y > r.top && point.y < r.bottom,
-          );
-          if (crossed)
-            return [
-              {
-                from: path.parentElement!.getAttribute('data-from'),
-                to: path.parentElement!.getAttribute('data-to'),
-                title: crossed.title,
-                x: point.x,
-                y: point.y,
+const hybridGraphTest = test.extend({ hasTouch: true });
+hybridGraphTest(
+  'Graph keeps a dense 12-board, 96-card, 111-link library as boards until explicitly explored',
+  async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const library: Array<{ id: string; cards: string[] }> = [];
+    for (let index = 0; index < 12; index++) {
+      const name = `Dense board ${String(index + 1).padStart(2, '0')}`;
+      const { board } = await (
+        await request.post('/api/canvas/boards', {
+          headers: HUMAN,
+          data: { name, folder: index < 6 ? 'Research' : 'Planning' },
+        })
+      ).json();
+      await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: board.id } });
+      const cards: string[] = [];
+      for (let i = 0; i < 8; i++) cards.push(await note(request, `${name} card ${i + 1}`));
+      library.push({ id: board.id, cards });
+      for (let i = 0; i < 7; i++)
+        expect(
+          (
+            await request.post('/api/canvas/edge', {
+              headers: HUMAN,
+              data: { from: cards[i], to: cards[i + 1], type: 'relation', kind: 'supports' },
+            })
+          ).ok(),
+        ).toBe(true);
+    }
+    // 84 internal chains plus 27 independently chosen cross-board facts = 111, not membership.
+    let cross = 0;
+    for (let a = 0; a < 12 && cross < 27; a++) {
+      await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: library[a].id } });
+      for (let b = a + 1; b < 12 && cross < 27; b++, cross++)
+        expect(
+          (
+            await request.post('/api/canvas/edge', {
+              headers: HUMAN,
+              data: {
+                from: library[a].cards[0],
+                to: library[b].cards[0],
+                toBoardId: library[b].id,
+                type: 'relation',
+                kind: 'cites',
               },
-            ];
-        }
-        return [];
+            })
+          ).ok(),
+        ).toBe(true);
+    }
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/workbench');
+    await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
+    await page.getByRole('button', { name: 'Graph', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Relationship groups' })).toBeVisible();
+    await expect(page.locator('.atlas-orb')).toHaveCount(12);
+    const relationFilter = page.getByRole('checkbox', { name: 'Card relations', exact: true });
+    await relationFilter.uncheck();
+    await expect(page.getByText('No relationships match the current filters.')).toBeVisible();
+    await expect(page.locator('.atlas-orb')).toHaveCount(0);
+    await relationFilter.check();
+    const orb = page.getByRole('button', { name: /^Explore Dense board 12 \(/ });
+    const neighborOrb = page.getByRole('button', { name: /^Explore Dense board 01 \(/ });
+    const current = page.locator('.graph-breadcrumb [aria-current="page"]');
+    await neighborOrb.tap();
+    await expect(page.locator('.atlas-orb-caption')).toContainText('Dense board 01 · Research · Tap again');
+    await orb.tap();
+    await expect(current).toHaveText('Library');
+    await expect(page.locator('.atlas-orb-caption')).toContainText('Dense board 12 · Planning · Tap again');
+    await expect(page.locator('.graph-constellation line.lit')).toHaveCount(2);
+    await orb.tap();
+    await expect(current).toHaveText('Dense board 12');
+    await expect(current.locator('svg')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(current).toHaveText('Library');
+    expect(await page.locator('.graph-traveler').evaluate((mark) => mark.getAnimations().length)).toBe(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await orb.focus();
+    await expect(page.locator('.atlas-orb-caption').filter({ hasText: 'Dense board 12 · Planning' })).toBeVisible();
+    await expect(page.locator('.graph-constellation line.lit')).toHaveCount(2);
+    await expect(page.locator('.graph-constellation line')).toHaveCount(27);
+    // Board 01 has an authored link to board 12. The connected board must move too,
+    // without turning the drag into a whole-canvas pan or changing the selection.
+    const initialPeer = (await neighborOrb.boundingBox())!;
+    const origin = (await orb.boundingBox())!;
+    const camera = await page.locator('.graph-constellation svg > g').getAttribute('transform');
+    await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(origin.x + origin.width / 2 + 75, origin.y + origin.height / 2 + 28, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(async () => (await neighborOrb.boundingBox())!.x - initialPeer.x).toBeGreaterThan(1);
+    await expect(page.locator('.graph-constellation svg > g')).toHaveAttribute('transform', camera!);
+    await expect(orb).toBeVisible();
+    const dropped = await orb.getAttribute('transform');
+    await orb.press('Enter');
+    const path = page.getByRole('navigation', { name: 'Graph path' });
+    await expect(path).toContainText('Dense board 12');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(orb).toHaveAttribute('transform', dropped!);
+    await orb.click();
+    await expect(path).toContainText('Dense board 12');
+    await page.getByPlaceholder('Search this graph…').fill('Dense board 12 card 1');
+    await page.getByRole('button', { name: 'Dense board 12 card 1', exact: true }).click();
+    await page.getByRole('button', { name: 'card: Dense board 12 card 1', exact: true }).click();
+    await expect(path).toContainText('Dense board 12 card 1');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(orb).toBeVisible();
+    await page.getByRole('button', { name: 'Show board network' }).click();
+    await expect(page.locator('.graph-node.is-board')).toHaveCount(12);
+    await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
+    await expect(page.locator('.graph-link.is-bundle')).toHaveCount(27);
+    const search = page.getByPlaceholder('Search this graph…');
+    await search.fill('Dense board 12');
+    await page.locator('.graph-search-results button').press('Enter');
+    await expect(page.locator('.graph-node.is-board')).toHaveCount(12);
+    await expect(page.locator('.graph-link.is-highlighted')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Clear traced board' })).toContainText('2 connected');
+    await expect(page.getByRole('button', { name: 'board: Dense board 12', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.graph-search-results button')).toHaveCount(2);
+    const neighbor = page.locator('.graph-search-results button').first();
+    const title = await neighbor.innerText();
+    await neighbor.press('Enter');
+    await expect(page.getByRole('button', { name: `board: ${title}`, exact: true })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Clear traced board' }).click();
+    await search.fill('');
+    await expect(page.locator('.graph-accounting')).toHaveText(
+      '111 links · 27 between boards · 84 inside boards · 0 missing',
+    );
+    // A fitted node census alone missed paths running through readable names.
+    expect(
+      await page.locator('.graph-links').evaluate((svg) => {
+        const names = [...document.querySelectorAll('.graph-node strong')].map((node) => ({
+          title: node.textContent,
+          rect: node.getBoundingClientRect(),
+        }));
+        return [...svg.querySelectorAll<SVGPathElement>('.graph-link-line')].flatMap((path) => {
+          const matrix = path.getScreenCTM()!;
+          for (let length = 0; length < path.getTotalLength(); length += 4) {
+            const p = path.getPointAtLength(length);
+            const point = new DOMPoint(p.x, p.y).matrixTransform(matrix);
+            const crossed = names.find(
+              ({ rect: r }) => point.x > r.left && point.x < r.right && point.y > r.top && point.y < r.bottom,
+            );
+            if (crossed)
+              return [
+                {
+                  from: path.parentElement!.getAttribute('data-from'),
+                  to: path.parentElement!.getAttribute('data-to'),
+                  title: crossed.title,
+                  x: point.x,
+                  y: point.y,
+                },
+              ];
+          }
+          return [];
+        });
+      }),
+    ).toEqual([]);
+    for (const width of [1920, 1280, 1024, 600]) {
+      await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
+      await page.getByRole('button', { name: 'Fit view', exact: true }).click();
+      await expect(page.locator('.home-memory-toolbar')).toContainText('0 partly/outside view');
+      const result = await page.locator('.home-memory-stage').evaluate((stage) => {
+        const clip = stage.getBoundingClientRect();
+        const labels = [...stage.querySelectorAll('.is-board .home-memory-select')].map((label) => ({
+          title: label.querySelector('strong')!.textContent,
+          rect: label.getBoundingClientRect(),
+        }));
+        return {
+          clipped: labels
+            .filter(
+              ({ rect: r }) => r.left < clip.left || r.right > clip.right || r.top < clip.top || r.bottom > clip.bottom,
+            )
+            .map(({ title }) => title),
+          overlaps: labels.flatMap((a, i) =>
+            labels
+              .slice(i + 1)
+              .flatMap((b) =>
+                a.rect.left < b.rect.right &&
+                a.rect.right > b.rect.left &&
+                a.rect.top < b.rect.bottom &&
+                a.rect.bottom > b.rect.top
+                  ? [[a.title, b.title]]
+                  : [],
+              ),
+          ),
+        };
       });
-    }),
-  ).toEqual([]);
-  for (const width of [1920, 1280, 1024, 600]) {
-    await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
-    await page.getByRole('button', { name: 'Fit view', exact: true }).click();
-    await expect(page.locator('.home-memory-toolbar')).toContainText('0 partly/outside view');
-    const result = await page.locator('.home-memory-stage').evaluate((stage) => {
-      const clip = stage.getBoundingClientRect();
-      const labels = [...stage.querySelectorAll('.is-board .home-memory-select')].map((label) => ({
-        title: label.querySelector('strong')!.textContent,
-        rect: label.getBoundingClientRect(),
-      }));
-      return {
-        clipped: labels
-          .filter(
-            ({ rect: r }) => r.left < clip.left || r.right > clip.right || r.top < clip.top || r.bottom > clip.bottom,
-          )
-          .map(({ title }) => title),
-        overlaps: labels.flatMap((a, i) =>
-          labels
-            .slice(i + 1)
-            .flatMap((b) =>
-              a.rect.left < b.rect.right &&
-              a.rect.right > b.rect.left &&
-              a.rect.top < b.rect.bottom &&
-              a.rect.bottom > b.rect.top
-                ? [[a.title, b.title]]
-                : [],
-            ),
-        ),
-      };
+      expect(result, `board labels at ${width}px`).toEqual({ clipped: [], overlaps: [] });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('checkbox', { name: 'Planning', exact: true }).uncheck();
+    await expect(page.locator('.graph-node.is-board')).toHaveCount(6);
+    await expect(page.locator('.graph-accounting')).toHaveText(
+      '111 links · 27 between boards · 84 inside boards · 0 missing',
+    );
+    await page.getByRole('checkbox', { name: 'Planning', exact: true }).check();
+    // Hiding an entire kind removes its drawing, never its library accounting.
+    await page.getByRole('checkbox', { name: 'Card relations', exact: true }).uncheck();
+    await expect(page.locator('.graph-link.is-bundle')).toHaveCount(0);
+    await expect(page.locator('.graph-accounting')).toHaveText(
+      '111 links · 27 between boards · 84 inside boards · 0 missing',
+    );
+    await page.getByRole('checkbox', { name: 'Card relations', exact: true }).check();
+    await page.getByRole('button', { name: 'board: Dense board 01', exact: true }).click();
+    await expect(page.locator('.graph-node.is-card')).toHaveCount(8);
+    await expect(page.locator('.graph-link.is-exact')).toHaveCount(7);
+    await expect(page.locator('.graph-node.is-board.is-external')).toHaveCount(11);
+    await expect(page.getByRole('button', { name: 'board: Dense board 01', exact: true })).toHaveCount(0);
+    // Board entry restores readable scale; reveal a peripheral card before drilling into it.
+    await page.getByPlaceholder('Search this graph…').fill('Dense board 01 card 1');
+    await page.getByRole('button', { name: 'Dense board 01 card 1', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'card: Dense board 01 card 1', exact: true })).toBeInViewport({
+      ratio: 1,
     });
-    expect(result, `board labels at ${width}px`).toEqual({ clipped: [], overlaps: [] });
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole('checkbox', { name: 'Planning', exact: true }).uncheck();
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(6);
-  await expect(page.locator('.graph-accounting')).toHaveText(
-    '111 links · 27 between boards · 84 inside boards · 0 missing',
-  );
-  await page.getByRole('checkbox', { name: 'Planning', exact: true }).check();
-  // Hiding an entire kind removes its drawing, never its library accounting.
-  await page.getByRole('checkbox', { name: 'Card relations', exact: true }).uncheck();
-  await expect(page.locator('.graph-link.is-bundle')).toHaveCount(0);
-  await expect(page.locator('.graph-accounting')).toHaveText(
-    '111 links · 27 between boards · 84 inside boards · 0 missing',
-  );
-  await page.getByRole('checkbox', { name: 'Card relations', exact: true }).check();
-  await page.getByRole('button', { name: 'board: Dense board 01', exact: true }).click();
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(8);
-  await expect(page.locator('.graph-link.is-exact')).toHaveCount(7);
-  await expect(page.locator('.graph-node.is-board.is-external')).toHaveCount(11);
-  await expect(page.getByRole('button', { name: 'board: Dense board 01', exact: true })).toHaveCount(0);
-  // Board entry restores readable scale; reveal a peripheral card before drilling into it.
-  await page.getByPlaceholder('Search this graph…').fill('Dense board 01 card 1');
-  await page.getByRole('button', { name: 'Dense board 01 card 1', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'card: Dense board 01 card 1', exact: true })).toBeInViewport({
-    ratio: 1,
-  });
-  await page.getByRole('button', { name: 'card: Dense board 01 card 1', exact: true }).click();
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(0);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(13);
-  await expect(page.locator('.graph-link.is-exact')).toHaveCount(12);
-  expect((await boards(request)).activeBoardId).toBeNull();
-});
+    await page.getByRole('button', { name: 'card: Dense board 01 card 1', exact: true }).click();
+    await expect(page.locator('.graph-node.is-board')).toHaveCount(0);
+    await expect(page.locator('.graph-node.is-card')).toHaveCount(13);
+    await expect(page.locator('.graph-link.is-exact')).toHaveCount(12);
+    expect((await boards(request)).activeBoardId).toBeNull();
+  },
+);
 
 test('Graph caps a 220-card board and searches beyond the cap without opening content', async ({ page, request }) => {
   test.setTimeout(90_000);

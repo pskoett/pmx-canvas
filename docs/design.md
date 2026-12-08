@@ -555,6 +555,25 @@ Graph is one zoomable, topology-driven **Library > Board > Card** explorer. The 
 target, not a claim that UI implementation or owner verification is complete. Folder paths
 remain metadata and filters; they never determine Graph geometry.
 
+**Library overview.** At twelve connected boards, open on relationship groups rather than the full
+network. Each board belongs to one group. Merge groups only where their shared link weight
+exceeds the expectation from their total degrees. The name is the board with the strongest
+internal links, not an inferred topic. Draw every board on one live surface: solid links within
+clusters, lighter dashed links between them. Dragging a board pulls connected neighbors until they settle.
+Use the Cut crystal silhouette: a pale crown, a satin left facet and a darker right facet. Hubs are larger and have fine ridge highlights; peers use the same three planes without ridges. The material stays still, and carries no status meaning.
+Hover or focus identifies the board and traces its links. On touch, tap to preview the board and its links, then tap that orb again to explore. Clicking with a mouse or pressing Enter or Space opens its board graph immediately. The backdrop pans and the wheel zooms.
+The board network remains an explicit view. Small libraries open directly on that network.
+
+Keep the labeled board and card layouts when drilling in. Carry the chosen crystal into the board breadcrumb, or the card glyph into its focused position, while the new drawing fades in. Back retraces the marker without moving the restored camera. Navigation never waits for motion; reduced motion changes scenes immediately.
+
+**Board network readability.** Keep the illustrated graph, card footprints and filter rail.
+Within new board components, shorten weighted links after collision placement;
+never reorder live or dragged anchors. For dense libraries, enter at no less than 72% around the
+most connected board when the extent won't fit. Below 80%, give the title and folder the space
+normally shared with counts. Reveal bundle labels on hover, focus or selection. Hover previews
+direct links; the existing circle locks that trace, as does picking a search result. Neither
+removes other boards. Title click still drills; Escape or the toolbar clears the trace.
+
 - **Library:** named board nodes connected by neutral, undirected, counted bundles of
   original evidence for each unordered board pair. Combining directions and kinds does not
   invent a board-to-board fact. Internal counts and missing targets are separately qualified.
@@ -576,8 +595,8 @@ separate and opens content, never an implicit consequence of drilling or inspect
 Unconnected boards and cards occupy a **labelled, clickable tray**, not invented links.
 Large connected sets use bounded initial display with search and explicit reveal actions;
 show displayed, total, filtered and hidden counts so omissions are never mistaken for absence.
-Search can reveal a hidden target without shrinking every label. Entry and reveal preserve
-readable scale at 100%; explicit Fit may show a dense extent. The header separately counts
+Search can reveal a hidden target without shrinking every label. Reveal uses at least 100%; dense
+Library entry uses the readable overview scale above. Explicit Fit may show a dense extent. The header separately counts
 drawn nodes outside the usable viewport, filtered nodes and nodes beyond the display limit.
 Card entry centers the focused card; mutual and undirected neighbors start below it, not below
 the deepest side bank. Display bounds do not truncate inspector evidence or change the graph
@@ -602,7 +621,7 @@ Graph nodes use one 220 × 96 px outlined footprint, with glyph, title and metad
 Collision clearance, boundary ports, obstacle-avoiding routes and Fit share those bounds.
 The 64 px node-spacing gap reserves breathing room and a corridor outside each node's 8 px route clearance;
 settling separates rectangles instead of allowing springs to close those corridors. Hover
-emphasizes a node's incident links without fading unrelated connections.
+emphasizes a node's incident links; the Library overview dims unrelated connections.
 External boards use dashed outlines. Count/type labels reserve their own non-overlapping
 rectangles outside node bodies; Fit includes those rectangles. The view permits line crossings,
 not paths through titles. No old slot grid, ring or pair-only navigation remains alongside it.

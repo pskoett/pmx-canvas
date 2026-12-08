@@ -406,7 +406,7 @@ describe('Home memory views', () => {
     fireEvent.click(getByRole('button', { name: 'Relation presets', exact: true }));
     fireEvent.keyDown(getByRole('dialog', { name: 'Workspace relation presets' }), { key: 'Escape' });
     expect(getByRole('button', { name: 'Close details' })).toBeTruthy();
-    fireEvent.keyDown(getByRole('button', { name: 'Library', exact: true }), { key: 'Escape' });
+    fireEvent.keyDown(getByRole('button', { name: 'board: Interviews' }), { key: 'Escape' });
     expect(queryByRole('button', { name: 'Close details' })).toBeNull();
     fireEvent.click(getByRole('button', { name: 'board: Interviews' }));
     fireEvent.click(getByRole('button', { name: 'card: SMB survey' }));

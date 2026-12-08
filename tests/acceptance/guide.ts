@@ -402,10 +402,15 @@ export const GUIDE: GuideRow[] = [
     title: 'Home Graph, focus, filters & camera ownership',
     pass: [
       'A live force graph keeps camera and selection; only deliberate navigation leaves Graph.',
+      'Dense libraries open on relationship groups, with every displayed board represented and the full network reachable.',
+      'Hover or focus traces a board; on touch the first tap previews and a second tap on the same orb explores. A mouse click explores immediately and a drag never drills.',
+      'The board breadcrumb retains the crystal; with reduced motion enabled, Back restores the graph without a traveling marker.',
+      'Finding a board traces its direct links on the existing map without hiding boards or opening content.',
       'No horizontal page scroll at narrow widths.',
     ],
     touches: [
       'src/client/canvas/HomeGraphView.tsx',
+      'src/client/canvas/GraphConstellation.tsx',
       'src/client/canvas/graph-*.ts',
       'src/client/canvas/use-memory-graph.ts',
       'src/server/memory-graph.ts',
@@ -420,7 +425,7 @@ export const GUIDE: GuideRow[] = [
       'Graph caps a 220-card board',
       'narrow library filters remain reachable',
     ],
-    unit: [{ file: 'tests/unit/cli-target-flags.test.ts' }],
+    unit: [{ file: 'tests/unit/cli-target-flags.test.ts' }, { file: 'tests/unit/relationship-groups.test.ts' }],
     ownerChecks: ['Graph labels are crisp inside the authenticated Amp portal pane (reported blurry there before).'],
   },
   {
