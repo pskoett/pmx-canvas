@@ -152,7 +152,10 @@ jobs:
       # The PTY recording test decodes the finalized MP4 with ffprobe.
       # Playwright's browser install does not provide that executable.
       - name: Install recording verification tools
+        timeout-minutes: 8
         run: |
+          # The runner's regional mirror twice exhausted the job timeout fetching ffmpeg.
+          echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffprobe -version
