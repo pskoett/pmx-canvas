@@ -300,6 +300,17 @@
   outline: none;
 }
 
+.md-reader-editable[aria-placeholder]::before {
+  content: attr(aria-placeholder);
+  position: absolute;
+  color: var(--c-dim);
+  pointer-events: none;
+}
+
+.md-reader-editable[aria-placeholder]:has(> p:first-child)::before {
+  margin-top: 0.6em;
+}
+
 .md-reader-editable::selection,
 .md-reader-editable *::selection {
   background: color-mix(in srgb, var(--c-accent) 25%, transparent);

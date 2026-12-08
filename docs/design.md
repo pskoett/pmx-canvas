@@ -667,6 +667,8 @@ cannot consume the document or its actions. Unmodified wheel and navigation keys
 scroll references instead of moving the canvas. No graph data is collapsed or removed.
 Reading expanded Markdown, closing it or following a link without input preserves
 the exact source and revision. Pending real edits still finish before navigation.
+New note and Edit place the caret in the document. An empty body shows “Start writing…”
+in muted text until the first input. Expand keeps keyboard focus outside the body for reading.
 
 **Expanded-editor refusals (2026-10-31).** The existing attention toast, history
 panel and Updates tab render inside the expanded dialog so they remain in its

@@ -713,7 +713,15 @@ test('rail and keyboard creates land in the current viewport, not at the board o
   await page.getByRole('button', { name: 'Group (G)' }).click();
   expect(await inRegion('Group')).toBe(true);
   await page.keyboard.press('m');
+  const editor = page.locator('.md-reader-editable');
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveAttribute('aria-placeholder', 'Start writing…');
+  await page.keyboard.press('m');
+  await expect(editor).toHaveText('m');
+  await expect(editor).not.toHaveAttribute('aria-placeholder');
+  await page.keyboard.press('Escape');
   expect(await inRegion('New note')).toBe(true);
+  await expect(page.locator('.canvas-node').filter({ hasText: 'New note' })).toHaveCount(1);
 });
 
 test('Shift+F / W / I open the in-canvas prompt (window.prompt is a no-op in embedded panes) and create the node', async ({
@@ -1596,6 +1604,8 @@ test('canvas background context menu exposes user-creatable nodes', async ({ pag
   await expect(menu).not.toContainText('response');
 
   await menu.locator('.context-menu-item').filter({ hasText: 'New note' }).click();
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toBeFocused();
+  await page.keyboard.press('Escape');
 
   await expect
     .poll(async () => {
@@ -4382,8 +4392,7 @@ test('inline markdown save updates authoritative canvas node content', async ({ 
   await expect(overlay).toBeVisible();
 
   const editor = overlay.locator('.md-reader-content');
-  await expect(editor).toBeVisible();
-  await editor.click();
+  await expect(editor).toBeFocused();
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('Updated paragraph');
   await expect(editor).toContainText('Updated paragraph');
@@ -4401,6 +4410,10 @@ test('inline markdown save updates authoritative canvas node content', async ({ 
       },
     )
     .toBe('Updated paragraph');
+  await page.keyboard.press('Escape');
+  await note.getByRole('button', { name: 'Expand (focus mode)' }).click();
+  await expect(editor).toHaveText('Updated paragraph');
+  await expect(editor).not.toBeFocused();
 });
 
 test('saves snapshots from the toolbar', async ({ page, request }) => {
@@ -8526,6 +8539,8 @@ test('minimap v2: appears with the first card and disappears with the last', asy
   await expect(minimap).toBeHidden();
 
   await page.getByRole('button', { name: /^Start a note/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(minimap.locator('.minimap-node')).toHaveCount(1);
   await page.locator('.canvas-node .node-titlebar').click();
   await page.keyboard.press('Delete');

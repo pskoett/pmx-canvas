@@ -39,12 +39,14 @@ export function InlineMarkdownEditor({
   markdown,
   initialHtml,
   className,
+  onReady,
   onChange,
   onSave,
 }: {
   markdown: string;
   initialHtml: string;
   className?: string;
+  onReady?: (editor: HTMLElement) => void;
   onChange: (markdown: string) => void;
   onSave?: (markdown: string) => void;
 }) {
@@ -87,6 +89,10 @@ export function InlineMarkdownEditor({
       link.classList.toggle('is-unresolved', replacement.classList.contains('is-unresolved'));
     }
   }, [initialHtml, markdown]);
+
+  useLayoutEffect(() => {
+    if (rootRef.current) onReady?.(rootRef.current);
+  }, [onReady]);
 
   const serialize = useCallback((): string => {
     const el = rootRef.current;
@@ -176,6 +182,10 @@ export function InlineMarkdownEditor({
         ref={rootRef}
         class={className}
         contentEditable
+        role="textbox"
+        aria-label="Note body"
+        aria-multiline="true"
+        aria-placeholder={markdown ? undefined : 'Start writing…'}
         spellcheck={false}
         onInput={handleInput}
         onKeyDown={handleKeyDown}

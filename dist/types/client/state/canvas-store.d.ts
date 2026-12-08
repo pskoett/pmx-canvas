@@ -21,6 +21,7 @@ export declare const canvasTheme: import("@preact/signals-core").Signal<string>;
 export declare const hasInitialServerLayout: import("@preact/signals-core").Signal<boolean>;
 export declare const axSurfaceState: import("@preact/signals-core").Signal<unknown>;
 export declare const expandedNodeId: import("@preact/signals-core").Signal<string | null>;
+export declare const pendingEditorFocusId: import("@preact/signals-core").Signal<string | null>;
 export declare const pendingExpandedNodeCloseId: import("@preact/signals-core").Signal<string | null>;
 export declare const pendingConnection: import("@preact/signals-core").Signal<{
     from: string;
@@ -191,7 +192,7 @@ export declare function focusNode(id: string, options?: {
 }): void;
 export declare function cycleActiveNode(direction?: 1 | -1): void;
 export declare function walkGraph(direction: 'up' | 'down' | 'left' | 'right'): void;
-export declare function expandNode(id: string): void;
+export declare function expandNode(id: string, intent?: 'read' | 'edit'): void;
 export declare function collapseExpandedNode(): void;
 export declare function autoArrange(): void;
 export declare function forceDirectedArrange(): void;

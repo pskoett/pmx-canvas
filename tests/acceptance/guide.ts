@@ -153,6 +153,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Markdown editing & saved checkboxes',
     pass: [
       'Saved text and checkboxes never roll back, including an immediate expand/close after a toggle.',
+      'New note and Edit focus the document for the first keystroke; Expand keeps reading focus.',
       'An unsaved draft stays with its board and card across close/reopen and a board switch.',
       'Returning to Document before a slow preview finishes shows no stale preview.',
       'A delayed file-backed preview cannot replace saved text or its selection after a refused save is retried.',
@@ -170,6 +171,7 @@ export const GUIDE: GuideRow[] = [
       'task checkboxes tick on the CARD and persist',
       'expanded task ticking preserves a peer update',
       'inline markdown save updates authoritative canvas node content',
+      'rail and keyboard creates land in the current viewport',
       'switch acceptance detaches old same-ID cards',
       'relation refreshes preserve an unsaved Source draft',
       'a delayed file-backed draft render cannot overwrite a subsequently saved document or selection',

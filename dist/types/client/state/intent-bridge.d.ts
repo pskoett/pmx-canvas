@@ -110,6 +110,7 @@ export declare function createNodeFromClient(opts: {
 }): Promise<{
     ok: boolean;
     id?: string;
+    node?: CanvasNodeState;
 }>;
 /** Update a canvas node via the server. */
 export declare function updateNodeFromClient(id: string, patch: {

@@ -355,7 +355,7 @@ export async function createNodeFromClient(opts: {
   height?: number;
   boardId?: string;
   expectedBoardId?: string;
-}): Promise<{ ok: boolean; id?: string }> {
+}): Promise<{ ok: boolean; id?: string; node?: CanvasNodeState }> {
   return requestJson(
     'createNodeFromClient',
     '/api/canvas/node',

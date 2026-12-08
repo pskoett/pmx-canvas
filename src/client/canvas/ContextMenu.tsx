@@ -32,6 +32,7 @@ import { canOpenAsSite, openNodeAsSite } from '../nodes/surface-url';
 import { isBoxWorkbench } from '../state/workbench-transport';
 import { canCopyPrimitiveJson, copyPrimitiveJson } from '../nodes/primitive-copy';
 import { askText } from './TextPrompt';
+import { createNodeInView } from './create-in-view';
 import { openBoardMove } from './BoardMoveDialog';
 import { activeBoard, boardIncarnation, setBoardReadme } from '../state/boards-store';
 import { openLifecycle } from '../state/knowledge-store';
@@ -494,7 +495,7 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
         const width = 520;
         const height = 360;
         const position = centeredPosition(canvasX, canvasY, width, height);
-        void createNodeFromClient({
+        void createNodeInView({
           type: 'markdown',
           title: 'New note',
           x: position.x,

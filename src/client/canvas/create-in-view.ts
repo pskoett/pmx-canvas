@@ -1,4 +1,4 @@
-import { focusNode, viewport } from '../state/canvas-store';
+import { addNode, canvasInteractionEpoch, expandNode, focusNode, nodes, viewport } from '../state/canvas-store';
 import { createNodeFromClient } from '../state/intent-bridge';
 import { canvasAreaCenter } from './canvas-area';
 
@@ -28,7 +28,7 @@ export async function createNodeInView(opts: {
   width?: number;
   height?: number;
 }): Promise<{ ok: boolean; id?: string }> {
-  if (opts.x !== undefined && opts.y !== undefined) return createNodeFromClient(opts);
+  const epoch = canvasInteractionEpoch.value;
   const frame = DEFAULT_FRAME[opts.type] ?? { width: 360, height: 200 };
   const width = opts.width ?? frame.width;
   const height = opts.height ?? frame.height;
@@ -38,12 +38,18 @@ export async function createNodeInView(opts: {
     ...opts,
     width,
     height,
-    x: Math.round((centre.x - v.x) / v.scale - width / 2),
-    y: Math.round((centre.y - v.y) / v.scale - height / 2),
+    x: opts.x ?? Math.round((centre.x - v.x) / v.scale - width / 2),
+    y: opts.y ?? Math.round((centre.y - v.y) / v.scale - height / 2),
   });
   // The shared viewport can move between the ask (a prompted dialog) and the
   // create — focus the node so it can never land off-screen (0.5.0 readiness,
   // Codex: Open image… required a palette hunt to find its node).
-  if (result.ok && result.id) focusNode(result.id);
+  if (result.ok && result.id && epoch === canvasInteractionEpoch.value) {
+    if (opts.type === 'markdown') {
+      // The create response can arrive before the layout stream delivers the card.
+      if (result.node && !nodes.value.has(result.id)) addNode(result.node);
+      expandNode(result.id, 'edit');
+    } else if (opts.x === undefined || opts.y === undefined) focusNode(result.id);
+  }
   return result;
 }

@@ -3,7 +3,7 @@ import { Marked } from 'marked';
 import { signal, type Signal } from '@preact/signals';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { IconArrowLeft } from '../icons';
-import { expandNode, nodes, updateNodeData } from '../state/canvas-store';
+import { expandNode, nodes, pendingEditorFocusId, updateNodeData } from '../state/canvas-store';
 import { fetchFile, renderMarkdown, updateNodeFromClient } from '../state/intent-bridge';
 import type { CanvasNodeState } from '../types';
 import { openMemoryTarget, boardList } from '../state/boards-store';
@@ -221,6 +221,14 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
   const [saving, setSaving] = useState(false);
   const dirty = draft.dirty.value;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const focusEditorOnRequest = useCallback(
+    (editor: HTMLElement) => {
+      if (pendingEditorFocusId.peek() !== node.id) return;
+      pendingEditorFocusId.value = null;
+      editor.focus();
+    },
+    [node.id],
+  );
   const persistTimerRef = useMemo<{ current: number | null }>(() => ({ current: null }), [draft]);
   // Always-current md + saver, so the unmount cleanup can flush a pending
   // debounced save without borrowing another board's same-ID card.
@@ -238,7 +246,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
     const preview = renderedMdRef.current;
     const matches = preview?.markdown === latestMdRef.current;
     setRendered(matches ? preview.html : '');
-    setLoaded(matches);
+    setLoaded(matches || (!path && latestMdRef.current === ''));
     return () => {
       draft.owners--;
       if (!draft.owners && !draft.pending.value && !draft.dirty.value && markdownDrafts.get(draftKey) === draft)
@@ -718,6 +726,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
               markdown={content}
               initialHtml={rendered || '<p><br></p>'}
               className="md-reader-content md-reader-editable"
+              onReady={focusEditorOnRequest}
               onChange={handleInlineChange}
               onSave={handleInlineSave}
             />
@@ -778,7 +787,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
       )}
       {!isReadOnlyBoard() && node.data.display !== 'heading' && (
         <div class="md-card-actions">
-          <button type="button" class="md-card-edit" onClick={() => expandNode(node.id)}>
+          <button type="button" class="md-card-edit" onClick={() => expandNode(node.id, 'edit')}>
             Edit
           </button>
         </div>

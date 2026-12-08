@@ -1446,6 +1446,10 @@ for (const entry of ['New board', 'Markdown note'] as const) {
       await prompt.getByRole('textbox').fill(name);
       await prompt.getByRole('button', { name: 'Create', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Board: Untitled board. Switch board' })).toBeVisible();
+      if (entry === 'Markdown note') {
+        await expect(page.getByRole('textbox', { name: 'Note body' })).toBeFocused();
+        await page.keyboard.press('Escape');
+      }
       await expect(page.locator('.canvas-node')).toHaveCount(entry === 'Markdown note' ? 1 : 0);
       if (entry === 'Markdown note') await expect(page.locator('.canvas-node')).toBeInViewport();
       const library = await boards(request);
@@ -1507,6 +1511,8 @@ test('Home rail asks for a new board before adding Markdown and cancellation cha
     await expect(
       page.getByRole('button', { name: `Board: ${existing ? 'New research' : 'First research'}. Switch board` }),
     ).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Note body' })).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(page.locator('.canvas-node')).toHaveCount(1);
     await expect(page.locator('.canvas-node')).toBeInViewport();
     await expect(rail.getByRole('button', { name: 'Webpage (W)', exact: true })).toBeVisible();

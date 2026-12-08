@@ -54,6 +54,7 @@ export const axSurfaceState = signal<unknown>(null);
 // Only one node at a time can be in expanded/focus mode. When expanded, the
 // node renders as a full-viewport overlay for deep editing/reading.
 export const expandedNodeId = signal<string | null>(null);
+export const pendingEditorFocusId = signal<string | null>(null);
 export const pendingExpandedNodeCloseId = signal<string | null>(null);
 let expandedCloseTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingCloseInitialCheckpointAt: unknown;
@@ -166,6 +167,7 @@ export function resetCanvasInteractionState(): void {
     contextPinsPendingWrites = 0;
     activeNodeId.value = null;
     expandedNodeId.value = null;
+    pendingEditorFocusId.value = null;
     pendingExpandedNodeCloseId.value = null;
     pendingCloseInitialCheckpointAt = undefined;
     selectedNodeIds.value = new Set();
@@ -1282,7 +1284,7 @@ export function walkGraph(direction: 'up' | 'down' | 'left' | 'right'): void {
 // ── Expand / Collapse (focus mode) ────────────────────────────
 // Uses a fixed overlay (not world-space resize) so the original node
 // position/size is preserved when the user collapses back.
-export function expandNode(id: string): void {
+export function expandNode(id: string, intent: 'read' | 'edit' = 'read'): void {
   const node = nodes.value.get(id);
   if (!node) return;
   if (expandedCloseTimer !== null) {
@@ -1292,6 +1294,7 @@ export function expandNode(id: string): void {
   pendingExpandedNodeCloseId.value = null;
   pendingCloseInitialCheckpointAt = undefined;
   bringToFront(id);
+  pendingEditorFocusId.value = intent === 'edit' ? id : null;
   expandedNodeId.value = id;
 }
 
