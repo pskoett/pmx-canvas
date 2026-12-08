@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { act, cleanup, fireEvent, render } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { ToolRail } from '../../src/client/canvas/ToolRail.tsx';
 import { axSurfaceState } from '../../src/client/state/canvas-store.ts';
 import { resetPresence } from '../../src/client/state/presence-store.ts';
@@ -40,24 +40,26 @@ afterEach(() => {
 // rail's scroll clip would swallow a CSS-only tooltip — so the rail renders
 // its own, fixed beside the hovered button.
 describe('tool rail tooltips', () => {
-  test('hover shows the label with the shortcut as a key cap; leaving hides it', () => {
+  test('hover shows the label with the shortcut as a key cap; leaving hides it', async () => {
     const { getByRole, queryByTestId } = renderRail();
     expect(queryByTestId('rail-tooltip')).toBeNull();
     const group = getByRole('button', { name: 'Group (G)' });
     expect(group.getAttribute('title')).toBeNull();
 
-    fireEvent.pointerEnter(group);
+    fireEvent.pointerOver(group);
+    expect(queryByTestId('rail-tooltip')).toBeNull();
+    await waitFor(() => expect(queryByTestId('rail-tooltip')).not.toBeNull());
     const tip = queryByTestId('rail-tooltip')!;
     expect(tip.querySelector('.toolbar-tooltip-label')?.textContent).toBe('Group');
     expect(tip.querySelector('kbd')?.textContent).toBe('G');
 
-    fireEvent.pointerLeave(group);
+    fireEvent.pointerOut(group);
     expect(queryByTestId('rail-tooltip')).toBeNull();
   });
 
   test('annotation tools are directly discoverable, with Draw’s shortcut', () => {
     const { getByRole, queryByTestId } = renderRail();
-    fireEvent.pointerEnter(getByRole('button', { name: 'Draw (A)' }));
+    act(() => getByRole('button', { name: 'Draw (A)' }).focus());
     const tip = queryByTestId('rail-tooltip')!;
     expect(tip.querySelector('kbd')?.textContent).toBe('A');
     expect(getByRole('button', { name: 'Text note', exact: true })).toBeTruthy();
@@ -101,17 +103,17 @@ describe('tool rail tooltips', () => {
   test('opening a button’s own menu hides its tooltip instead of stacking on the menu', () => {
     const { getByRole, queryByTestId } = renderRail();
     const settings = getByRole('button', { name: 'Settings', exact: true });
-    fireEvent.pointerEnter(settings);
+    act(() => settings.focus());
     expect(queryByTestId('rail-tooltip')?.textContent).toContain('Settings');
     fireEvent.click(settings);
     expect(getByRole('menu', { name: 'Settings' })).toBeTruthy();
-    fireEvent.pointerEnter(settings);
+    fireEvent.pointerOver(settings);
     expect(queryByTestId('rail-tooltip')).toBeNull();
   });
 
   // docs/design/Chrome.dc.html §7: twelve tools (plus the eraser), then one
   // Settings menu, so a 690 px window never cuts the rail off.
-  test('rarely used tools live in one Settings menu', () => {
+  test('rarely used tools live in one Settings menu', async () => {
     const toggles = { minimap: mock(() => {}), snapshot: mock(() => {}), shortcuts: mock(() => {}) };
     const { getByRole, queryByRole, getByText } = render(
       <ToolRail
@@ -150,9 +152,9 @@ describe('tool rail tooltips', () => {
     expect(queryByRole('tooltip')).toBeNull();
 
     // Returning focus after a menu action stays quiet; a fresh hover still explains the control.
-    fireEvent.pointerEnter(settings);
-    expect(queryByRole('tooltip')?.textContent).toContain('Settings');
-    fireEvent.pointerLeave(settings);
+    fireEvent.pointerOver(settings);
+    await waitFor(() => expect(queryByRole('tooltip')?.textContent).toContain('Settings'));
+    fireEvent.pointerOut(settings);
     expect(queryByRole('tooltip')).toBeNull();
 
     fireEvent.click(settings);

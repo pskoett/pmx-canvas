@@ -3730,7 +3730,7 @@ body,
   min-width: 0;
   opacity: 1;
   transform: translateY(-50%);
-  animation: rail-tooltip-in 0.14s ease both;
+  transition: none;
 }
 .toolbar-tooltip.rail-tooltip::after {
   left: -5px;
@@ -3740,16 +3740,6 @@ body,
   border-bottom: 1px solid color-mix(in srgb, var(--c-line) 78%, var(--c-accent) 22%);
   border-left: 1px solid color-mix(in srgb, var(--c-line) 78%, var(--c-accent) 22%);
   transform: translateY(-50%) rotate(45deg);
-}
-@keyframes rail-tooltip-in {
-  from {
-    opacity: 0;
-    transform: translateY(-50%) translateX(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(-50%) translateX(0);
-  }
 }
 
 .toolbar-tooltip-body {
@@ -7200,7 +7190,6 @@ html.is-node-resizing .ext-app-preview-catcher {
   border-radius: var(--r-overlay);
   box-shadow: var(--e-2);
   overflow: hidden;
-  animation: command-palette-in 0.12s ease-out;
   align-self: flex-start;
 }
 

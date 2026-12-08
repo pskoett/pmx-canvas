@@ -127,11 +127,6 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, true, { initial: inputRef });
 
-  // Autofocus
-  useEffect(() => {
-    setTimeout(() => inputRef.current?.focus(), 30);
-  }, []);
-
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {

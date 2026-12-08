@@ -3084,7 +3084,6 @@ html.is-node-resizing .ext-app-preview-catcher {
   border-radius: var(--r-overlay);
   box-shadow: var(--e-2);
   overflow: hidden;
-  animation: command-palette-in 0.12s ease-out;
   align-self: flex-start;
 }
 

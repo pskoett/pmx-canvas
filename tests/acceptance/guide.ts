@@ -103,6 +103,7 @@ export const GUIDE: GuideRow[] = [
       'Chart tooltip values remain readable at 4.5:1 contrast in all nine themes and reference widths.',
       'The startup screen uses the saved or session theme before the app loads, including the host color scheme override.',
       'The command palette offers all nine themes on Home and boards, and explicit picks replace session overrides and persist.',
+      'The palette opens focused without motion. Rail hints wait 450 ms on first hover, then switch immediately until the pointer leaves the rail.',
     ],
     touches: [
       'src/client/canvas/TopBar.tsx',
@@ -121,6 +122,8 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'narrow screens keep the rail chrome fully usable',
+      'rail tooltips: hover shows the label',
+      'command palette opens ready to type without motion',
       'steering Send delivers by pointer',
       'rail popovers anchor beside their trigger',
       'Settings and the board switcher dismiss on the canvas and on cards',

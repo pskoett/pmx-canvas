@@ -6076,6 +6076,20 @@ test('srcdoc iframe mode renders same-origin surfaces inline (nested-embed fallb
   await expect(jsonNode.frameLocator('iframe').getByText('Srcdoc card')).toBeVisible();
 });
 
+test('command palette opens ready to type without motion', async ({ page }) => {
+  await page.goto('/workbench');
+  await expect(page.locator('.tool-rail')).toBeVisible();
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('theme');
+    await expect(page.locator('.command-palette-input')).toHaveValue('theme');
+    await expect(page.locator('.command-palette')).toHaveCSS('animation-name', 'none');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.command-palette')).toHaveCount(0);
+  }
+});
+
 test('rail tooltips: hover shows the label and shortcut beside the rail, hidden while the button’s menu is open', async ({
   page,
 }) => {
@@ -6084,13 +6098,19 @@ test('rail tooltips: hover shows the label and shortcut beside the rail, hidden 
   await expect(tip).toHaveCount(0);
 
   const webpage = page.getByRole('button', { name: 'Webpage (W)' });
-  await webpage.hover();
+  const note = page.getByRole('button', { name: 'Markdown note (M)' });
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await note.hover({ force: true });
+  await page.clock.runFor(300);
+  await webpage.hover({ force: true });
+  await page.clock.runFor(449);
+  expect(await tip.count()).toBe(0);
+  await page.clock.runFor(1);
   await expect(tip).toBeVisible();
   await expect(tip.locator('.toolbar-tooltip-label')).toHaveText('Webpage');
   await expect(tip.locator('kbd')).toHaveText('W');
-  // Beside the rail, not clipped by it: the tooltip's box starts right of the button
-  // (measured after its 140 ms slide-in settles).
-  await page.waitForTimeout(250);
+  await expect(tip).toHaveCSS('animation-name', 'none');
   const [tipBox, btnBox, rail] = await Promise.all([
     tip.boundingBox(),
     webpage.boundingBox(),
@@ -6100,13 +6120,19 @@ test('rail tooltips: hover shows the label and shortcut beside the rail, hidden 
   expect(tipBox.x).toBeGreaterThan(rail.x + rail.width);
   expect(Math.abs(tipBox.y + tipBox.height / 2 - (btnBox.y + btnBox.height / 2))).toBeLessThan(4);
 
+  await note.hover({ force: true });
+  await expect(tip.locator('.toolbar-tooltip-label')).toHaveText('Markdown note');
   await page.mouse.move(700, 500);
   await expect(tip).toHaveCount(0);
 
   // The Settings button's tooltip yields to its own menu.
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
-  await settings.hover();
+  await settings.hover({ force: true });
+  await page.clock.runFor(449);
+  expect(await tip.count()).toBe(0);
+  await page.clock.runFor(1);
   await expect(tip.locator('.toolbar-tooltip-label')).toHaveText('Settings');
+  await page.clock.resume();
   await settings.click();
   await expect(page.getByRole('menu', { name: 'Settings' })).toBeVisible();
   await expect(tip).toHaveCount(0);

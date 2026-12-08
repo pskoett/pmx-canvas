@@ -711,6 +711,10 @@ At extra-narrow widths with multiple attached sessions, compact spacing tightens
 board name may ellipsize below its usual minimum; the status dot, board pin, context summary,
 agent initials and More remain reachable. The switcher button must shrink with its wrapper,
 not retain its intrinsic text width behind clipped controls.
+
+The command palette opens in place with its input focused, including with reduced motion.
+Rail hints wait for a 450 ms hover on one tool. After that, neighboring tools show their hints
+immediately until the pointer leaves the rail. Keyboard focus shows the hint immediately.
 External writers follow the same compact step, keeping their avatars, activity button and
 accessible identity while giving the context summary room. At narrow widths, retained Updates
 tracks the measured bottom of the Map/Graph toolbar, including wrapped tabs/counts, not a

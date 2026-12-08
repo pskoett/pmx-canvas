@@ -95,52 +95,26 @@ function RailButton({
   btnRef?: { current: HTMLButtonElement | null };
   children: preact.ComponentChildren;
 }) {
-  const [hint, setHint] = useState<{ left: number; top: number } | null>(null);
-  const show = (e: Event) => {
-    // Closing the menu restores focus before it unmounts; that must not reopen the hint.
-    if (menuOpen) return;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setHint({ left: rect.right + 10, top: rect.top + rect.height / 2 });
-  };
-  const hide = () => setHint(null);
   const name = ariaLabel ?? (shortcut ? `${label} (${shortcut})` : detail ? `${label} (${detail})` : label);
   return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        class={`rail-btn${active ? ' active' : ''}`}
-        aria-label={name}
-        aria-pressed={active === undefined ? undefined : active}
-        onClick={(e) => {
-          hide();
-          onClick(e);
-        }}
-        onPointerEnter={show}
-        onPointerLeave={hide}
-        onFocus={show}
-        onBlur={hide}
-      >
-        {children}
-      </button>
-      {hint && !menuOpen && (
-        <span
-          class="toolbar-tooltip rail-tooltip"
-          role="tooltip"
-          data-testid="rail-tooltip"
-          style={{ left: `${hint.left}px`, top: `${hint.top}px` }}
-        >
-          <span class="toolbar-tooltip-label">{label}</span>
-          {(shortcut || detail) && (
-            <span class="toolbar-tooltip-meta">
-              {shortcut && <kbd class="toolbar-tooltip-shortcut">{shortcut}</kbd>}
-              {detail && <span>{detail}</span>}
-            </span>
-          )}
-        </span>
-      )}
-    </>
+    <button
+      ref={btnRef}
+      type="button"
+      class={`rail-btn${active ? ' active' : ''}`}
+      aria-label={name}
+      aria-pressed={active === undefined ? undefined : active}
+      data-rail-hint={menuOpen ? undefined : label}
+      data-shortcut={shortcut}
+      data-detail={detail}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
+}
+
+function railButton(target: EventTarget | null) {
+  return target instanceof Element ? target.closest<HTMLButtonElement>('[data-rail-hint]') : null;
 }
 
 /** Menu descriptions escape its scrolling container and also work with keyboard focus. */
@@ -248,6 +222,25 @@ export function ToolRail({
   onSetAnnotationTool: (tool: AnnotationTool) => void;
 }) {
   const tool = canvasTool.value;
+  const warm = useRef(false);
+  const timer = useRef<number>();
+  const [hint, setHint] = useState<HTMLButtonElement | null>(null);
+  function hideHint() {
+    window.clearTimeout(timer.current);
+    setHint(null);
+  }
+  function hoverHint(button: HTMLButtonElement) {
+    hideHint();
+    if (warm.current) setHint(button);
+    else
+      timer.current = window.setTimeout(() => {
+        if (!button.isConnected || !button.dataset.railHint) return;
+        warm.current = true;
+        setHint(button);
+      }, 450);
+  }
+  useLayoutEffect(() => () => window.clearTimeout(timer.current), []);
+  const rect = hint?.isConnected && hint.dataset.railHint ? hint.getBoundingClientRect() : null;
   const isTraceOn = traceEnabled.value;
   const traceNodeCount = Array.from(nodes.value.values()).filter((n) => n.type === 'trace').length;
   const edgeCount = edges.value.size;
@@ -365,7 +358,30 @@ export function ToolRail({
 
   return (
     <>
-      <div class="tool-rail" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+      <div
+        class="tool-rail"
+        role="toolbar"
+        aria-label="Canvas tools"
+        aria-orientation="vertical"
+        onPointerOver={(e) => {
+          const button = railButton(e.target);
+          if (e.pointerType !== 'touch' && button && button !== railButton(e.relatedTarget)) hoverHint(button);
+        }}
+        onPointerOut={(e) => {
+          if (railButton(e.target) !== railButton(e.relatedTarget)) hideHint();
+        }}
+        onPointerLeave={() => {
+          warm.current = false;
+          hideHint();
+        }}
+        onFocusIn={(e) => {
+          hideHint();
+          setHint(railButton(e.target));
+        }}
+        onFocusOut={hideHint}
+        onClickCapture={hideHint}
+        onScroll={hideHint}
+      >
         <RailButton
           label="Home"
           ariaLabel="PMX Canvas — Home"
@@ -670,6 +686,22 @@ export function ToolRail({
           )}
         </span>
       </div>
+      {hint && rect && (
+        <span
+          class="toolbar-tooltip rail-tooltip"
+          role="tooltip"
+          data-testid="rail-tooltip"
+          style={{ left: `${rect.right + 10}px`, top: `${rect.top + rect.height / 2}px` }}
+        >
+          <span class="toolbar-tooltip-label">{hint.dataset.railHint}</span>
+          {(hint.dataset.shortcut || hint.dataset.detail) && (
+            <span class="toolbar-tooltip-meta">
+              {hint.dataset.shortcut && <kbd class="toolbar-tooltip-shortcut">{hint.dataset.shortcut}</kbd>}
+              {hint.dataset.detail && <span>{hint.dataset.detail}</span>}
+            </span>
+          )}
+        </span>
+      )}
       {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} />}
     </>
   );
