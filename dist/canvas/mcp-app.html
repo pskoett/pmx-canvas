@@ -1067,6 +1067,13 @@ body,
 .rail-btn svg {
   display: block;
 }
+@media (pointer: coarse) {
+  .rail-btn,
+  .top-bar > .board-pin-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
 .rail-btn:hover {
   background: var(--c-surface-hover);
   color: var(--c-text);

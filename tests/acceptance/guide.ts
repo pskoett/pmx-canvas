@@ -96,6 +96,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Hints are styled and legible; no hidden essential controls, horizontal overflow or title-chip collisions.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
+      'On touch, the top-bar board pin and rail tools have distinct 44 px targets at 390 and 600 px.',
       'Settings and the board switcher close when a person clicks a card or empty canvas.',
       'A pointer click on Send queues addressed steering with the Session panel expanded or collapsed, including at 600 px.',
       'Human-facing counts, hints and actions call canvas objects cards, while API node names stay unchanged.',
@@ -122,6 +123,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'narrow screens keep the rail chrome fully usable',
+      'board pin and rail tools accept edge taps without activating neighbors',
       'rail tooltips: hover shows the label',
       'command palette opens ready to type without motion',
       'steering Send delivers by pointer',

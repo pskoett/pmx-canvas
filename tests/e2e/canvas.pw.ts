@@ -6160,6 +6160,61 @@ test('narrow screens keep the rail chrome fully usable with meta collapsed', asy
   await expect(page.locator('.toolbar-menu')).toHaveCount(0);
 });
 
+test.describe('touch chrome', () => {
+  test.use({ hasTouch: true });
+
+  test('board pin and rail tools accept edge taps without activating neighbors', async ({ page, request }) => {
+    await request.post('/api/canvas/node', { data: { type: 'markdown', title: 'Touch target probe' } });
+    await page.goto('/workbench');
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const pin = page.locator('.top-bar > .board-pin-btn');
+    const select = page.getByRole('button', { name: 'Select (V)' });
+    const pan = page.getByRole('button', { name: 'Pan (Space)' });
+    // One CSS pixel inside each edge of the required 44 px square.
+    const edges = [
+      [-21, 0],
+      [0, -21],
+      [21, 0],
+      [0, 21],
+    ] as const;
+    for (const width of [390, 600]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(pin).toBeVisible();
+      const controls = page.locator('.top-bar > .board-pin-btn, .tool-rail .rail-btn');
+      for (const button of await controls.all()) {
+        await button.scrollIntoViewIfNeeded();
+        expect(
+          await button.evaluate((el, offsets) => {
+            const r = el.getBoundingClientRect();
+            const cx = r.x + r.width / 2,
+              cy = r.y + r.height / 2;
+            return (
+              r.width >= 44 &&
+              r.height >= 44 &&
+              offsets.every(([dx, dy]) => el.contains(document.elementFromPoint(cx + dx, cy + dy)))
+            );
+          }, edges),
+          (await button.getAttribute('aria-label')) ?? 'Touch control',
+        ).toBe(true);
+      }
+      const initialPin = await pin.getAttribute('aria-pressed');
+      for (const [dx, dy] of edges) {
+        for (const button of [pan, select, pin]) {
+          await button.scrollIntoViewIfNeeded();
+          const r = (await button.boundingBox())!;
+          const wasPressed = await button.getAttribute('aria-pressed');
+          await page.touchscreen.tap(r.x + r.width / 2 + dx, r.y + r.height / 2 + dy);
+          await expect(button).toHaveAttribute(
+            'aria-pressed',
+            button === pin && wasPressed === 'true' ? 'false' : 'true',
+          );
+        }
+      }
+      await expect(pin).toHaveAttribute('aria-pressed', initialPin!);
+    }
+  });
+});
+
 test('populated multi-agent bars keep view controls reachable after resizing', async ({ page, request }) => {
   await setWorkspaceFeatures(request, { agentSessions: true });
   const pinnedBoard = await (

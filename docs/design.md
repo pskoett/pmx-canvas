@@ -711,6 +711,8 @@ At extra-narrow widths with multiple attached sessions, compact spacing tightens
 board name may ellipsize below its usual minimum; the status dot, board pin, context summary,
 agent initials and More remain reachable. The switcher button must shrink with its wrapper,
 not retain its intrinsic text width behind clipped controls.
+On coarse-pointer devices the top-bar board pin and rail buttons each occupy a separate
+44 × 44 CSS px target in the layout. Their glyphs and fine-pointer dimensions stay unchanged.
 
 The command palette opens in place with its input focused, including with reduced motion.
 Rail hints wait for a 450 ms hover on one tool. After that, neighboring tools show their hints
