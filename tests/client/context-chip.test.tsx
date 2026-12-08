@@ -83,6 +83,23 @@ describe('ContextChip', () => {
     expect(getByText(/Nothing is pinned/)).toBeTruthy();
   });
 
+  test('removing the last card leaves the open board pinned as a map', async () => {
+    nodes.value = new Map([['a', card('a', 0, 'Rollout decision')]]);
+    contextPinnedNodeIds.value = new Set(['a']);
+    boardList.value = [board('open', 'Pricing research', { pinnedBy: human, pinnedAt: '2026-10-07T00:00:00.000Z' })];
+    const { getByTestId, getByRole, getByText } = render(<ContextChip />);
+    const chip = getByTestId('context-chip');
+    expect(chip.textContent).toContain('1 card · this board map');
+    fireEvent.click(chip);
+    await act(async () => {
+      fireEvent.click(getByRole('button', { name: 'Unpin Rollout decision' }));
+    });
+    expect(chip.textContent).toContain('0 cards · this board map');
+    expect(getByText('Cards on this board · 0')).toBeTruthy();
+    expect(getByText('Boards · 1')).toBeTruthy();
+    expect(getByText('Pricing research (this board)').closest('li')?.textContent).toContain('map');
+  });
+
   test('library browsing shows every board pin without exposing the hidden active board card controls', async () => {
     browsingMemory.value = true;
     boardList.value = [board('open', 'Pricing research', { pinnedBy: human, pinnedAt: '2026-10-07T00:00:00.000Z' })];

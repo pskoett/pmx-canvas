@@ -141,6 +141,7 @@ class Component extends DCLogic {
     function state(name, note, o) { return { name: name, note: note, strips: [strip(H, o), strip(D, o)] }; }
     var rest = [
       state('Only cards', 'pins on the open board', { segs: [{ t: '4 cards' }], pct: 28, m: '≈ 1.1k tokens' }),
+      state('Open board pinned', 'the board stays pinned when its last card is unpinned', { segs: [{ t: '0 cards' }, { t: 'this board map' }], m: '≈ 727 tokens' }),
       state('Cards + near', 'near is derived: muted, no pin of its own', { segs: [{ t: '4 cards' }, { t: '3 near', kind: 'near' }], pct: 34, m: '≈ 1.4k tokens' }),
       state('Cards + boards', 'boards travel as maps, so they are cheap', { segs: [{ t: '4 cards' }, { t: '2 boards' }], pct: 45, m: '≈ 1.8k tokens' }),
       state('All three', 'the usual research session', { segs: [{ t: '4 cards' }, { t: '3 near', kind: 'near' }, { t: '2 boards' }], pct: 52, m: '≈ 2.1k tokens' }),

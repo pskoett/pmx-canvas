@@ -369,7 +369,8 @@ Standalone viewers and HTML/artifact viewers retain their existing load path; no
   pin brings the whole board into the agent's working set as a map, from anywhere in the library
   ([vision move 0a](product-vision-2026-09.md#0a-board-pins-a-working-set-across-boards-sm)).
   Both use the outline pin (not in context) and the filled blue badge (in context), and the
-  context chip counts both: "4 cards · 3 boards in context".
+  context chip counts both. When the open board is pinned, the desktop chip keeps its map
+  separate from its card count, including at zero: "0 cards · this board map".
 - **Every mark has a glyph and a word**, so it reads without colour, and explains
   itself on hover.
 - **One font and one scale.** IBM Plex Sans and Mono, bundled with the app (no CDN);

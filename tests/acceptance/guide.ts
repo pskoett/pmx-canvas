@@ -186,6 +186,7 @@ export const GUIDE: GuideRow[] = [
       'Removing one pin keeps the others.',
       'Undo after clearing card pins restores their membership without replacing later pins.',
       'A pinned board travels as a map and never becomes the write target.',
+      'After the last card is unpinned, the chip and panel still identify the open board as a pinned map.',
     ],
     touches: [
       'src/client/canvas/ContextChip.tsx',

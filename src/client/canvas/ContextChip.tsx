@@ -99,7 +99,8 @@ export function ContextChip() {
   // Library curation must not expose controls for the agent's hidden active cards.
   const cardIds = library ? [] : [...activeContextPinnedNodeIds.value];
   const near = library ? [] : [...nearPins.value.entries()];
-  const boards = boardList.value.filter((board) => board.pin && (library || board.id !== boardId));
+  const boards = boardList.value.filter((board) => board.pin);
+  const currentBoardPinned = !library && boards.some((board) => board.id === boardId);
   const empty = cardIds.length === 0 && boards.length === 0;
   const pinners = [
     ...cardIds.map((id) => contextPinMeta.value[id]?.pinnedBy),
@@ -112,9 +113,11 @@ export function ContextChip() {
   const host = activeSession.value;
 
   const segments: Array<{ text: string; kind?: 'near' | 'agent' }> = [];
-  if (cardIds.length) segments.push({ text: plural(cardIds.length, 'card') });
+  if (cardIds.length || currentBoardPinned) segments.push({ text: plural(cardIds.length, 'card') });
   if (near.length) segments.push({ text: `${near.length} near`, kind: 'near' });
-  if (boards.length) segments.push({ text: plural(boards.length, 'board') });
+  if (currentBoardPinned) segments.push({ text: 'this board map' });
+  const otherBoards = boards.length - Number(currentBoardPinned);
+  if (otherBoards) segments.push({ text: plural(otherBoards, currentBoardPinned ? 'other board' : 'board') });
   if (agentOnly) {
     const by = pinners.find((pinner) => pinner?.actor === 'agent');
     segments.push({ text: `by ${by ? writerName(by) : 'agent'}`, kind: 'agent' });
@@ -274,7 +277,10 @@ export function ContextChip() {
                           >
                             <path d="M4 4h16v16H4zM9 9h6v6H9z" />
                           </svg>
-                          <span class="context-panel-name">{board.name}</span>
+                          <span class="context-panel-name">
+                            {board.name}
+                            {!library && board.id === boardId ? ' (this board)' : ''}
+                          </span>
                           <ReadTag state={read ? 'read' : 'not-read'} at={read?.lastReadAt ?? null} />
                           <span class="context-panel-cap-inline">map</span>
                           <button
