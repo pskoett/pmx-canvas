@@ -112,6 +112,22 @@ export function App() {
   const ready = hasInitialServerLayout.value;
   useEffect(() => connectSSE(), []);
   useEffect(() => {
+    // History API entries can share a document. Rebind its requests and event stream
+    // on traversal, including a source document restored from the browser cache.
+    const rebind = () => {
+      if (history.state?.portalFocus || history.state?.portalFrom) location.reload();
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) rebind();
+    };
+    window.addEventListener('popstate', rebind);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      window.removeEventListener('popstate', rebind);
+      window.removeEventListener('pageshow', restored);
+    };
+  }, []);
+  useEffect(() => {
     if (ready) (window as Window & { __pmxCanvasBootstrapReady?: () => void }).__pmxCanvasBootstrapReady?.();
   }, [ready]);
   const card = boxCardTab();

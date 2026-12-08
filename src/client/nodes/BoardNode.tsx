@@ -1,8 +1,8 @@
 import type { CanvasNodeState } from '../types';
-import { isReadOnlyBoard } from '../state/workbench-transport';
-import { useState } from 'preact/hooks';
-import { activeBoardId, boardIncarnation, boardList, openBoard } from '../state/boards-store';
-import { nodes, updateNode } from '../state/canvas-store';
+import { isHostedWorkbench, isReadOnlyBoard } from '../state/workbench-transport';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { activeBoardId, boardIncarnation, boardList, visitPortal } from '../state/boards-store';
+import { activeNodeId, nodes, updateNode } from '../state/canvas-store';
 import { updateNodeFromClient } from '../state/intent-bridge';
 import { IconExternalLink } from '../icons';
 
@@ -13,6 +13,14 @@ export function BoardNode({ node }: { node: CanvasNodeState }) {
   const count = boardId === activeBoardId.value ? nodes.value.size : target?.nodeCount;
   const [relinking, setRelinking] = useState(false);
   const [error, setError] = useState('');
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (window.history?.state?.portalFocus !== node.id || !button.current) return;
+    activeNodeId.value = node.id;
+    button.current.focus({ preventScroll: true });
+    const { portalFocus, portalCamera, ...entry } = history.state;
+    history.replaceState(entry, '');
+  }, [node.id]);
   return (
     <div class="board-node">
       {target ? (
@@ -103,9 +111,14 @@ export function BoardNode({ node }: { node: CanvasNodeState }) {
       </div>
       {(target || !isReadOnlyBoard()) && (
         <button
+          ref={button}
           class="board-node-open"
           type="button"
-          onClick={() => (target ? void openBoard(target.id) : setRelinking(!relinking))}
+          onClick={() => {
+            if (!target) setRelinking(!relinking);
+            else if (isHostedWorkbench()) setError('Open this portal in the browser workbench for a private visit.');
+            else visitPortal(target.id, node.id);
+          }}
         >
           {target ? 'Open board' : 'Link to board…'}
           {target && <IconExternalLink size={14} />}

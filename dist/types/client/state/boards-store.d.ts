@@ -100,6 +100,8 @@ export declare function applyBoards(data: {
 export declare function loadBoards(): Promise<void>;
 /** Reserve navigation before an async save; later navigation cancels the pending jump. */
 export declare function claimNavigation(): () => boolean;
+/** Each history entry owns its return card and camera, including nested visits. */
+export declare function visitPortal(destination: string, cardId: string): void;
 /** Open a board, or Home with null. */
 export declare function openBoard(id: string | null): Promise<void>;
 /** Used by wiki links, graph nodes and qualified library hits; never focus a stale board's same-ID card. */

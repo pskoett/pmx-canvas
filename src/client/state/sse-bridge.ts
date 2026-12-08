@@ -3,7 +3,7 @@ import { refreshKnowledge } from './knowledge-store';
 import { applyWorkspaceSettings } from './workspace-settings';
 import { cameraSchema, tourStopSchema } from '../../shared/tour.js';
 import { applyTourExit, applyTourStep, ownsCamera, playStop, presenting, recordingCamera } from './presentation';
-import { isBoxWorkbench, isHostedWorkbench, observeBoxLayout, workbenchFetch } from './workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, observeBoxLayout, visitBoard, workbenchFetch } from './workbench-transport';
 import { normalizeExtAppToolResult } from '../utils/ext-app-tool-result.js';
 import type { CanvasAnnotation, CanvasEdge, CanvasNodeState, NodeActor } from '../types';
 import {
@@ -100,7 +100,7 @@ let pollGeneration = 0;
 let sseFirstEventWatchdog: ReturnType<typeof setTimeout> | null = null;
 
 export function forcedTransport(): 'poll' | 'sse' | null {
-  if (isHostedWorkbench()) return 'poll';
+  if (isHostedWorkbench() || visitBoard) return 'poll';
   if (typeof location === 'undefined' || typeof window === 'undefined') return null;
   if (document.documentElement.hasAttribute('data-personal-box')) return 'poll';
   const value = new URLSearchParams(location.search).get('transport');
@@ -1092,7 +1092,7 @@ function handleCanvasFocusNode(data: Record<string, unknown>): void {
 }
 
 function handleCanvasViewportUpdate(data: Record<string, unknown>): void {
-  if (isBoxWorkbench()) return;
+  if (isBoxWorkbench() || visitBoard) return;
   // A delayed echo of this tab's earlier commit must not cancel its newer gesture.
   if (ownsCamera() || data.clientId === humanClientId) return;
   const viewport = data.viewport as Record<string, unknown> | undefined;

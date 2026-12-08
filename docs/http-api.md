@@ -20,8 +20,10 @@ Board opening/deletion, backup restore and WebView automation refuse a target be
 shared view/workspace. Catalog operations, board creation/pins, settings and knowledge categories
 retain their workspace scope and existing authority checks. AX timeline, evidence and steering
 are workspace-wide; `delivery/pending` uses the consumer's addressed inbox and the target board's
-`pendingActivity`. This is operation routing, not board-level access control. The SSE/poll stream
-still projects the human's visible board, not an individual caller's target.
+`pendingActivity`. This is operation routing, not board-level access control. The ordinary SSE/poll
+stream follows the shared visible board. A standalone browser portal visit (`?visit=<board-id>`)
+uses `X-PMX-Visit` on its board requests, including polling, to receive that board's catalog identity,
+layout and live changes without changing the shared board. This header grants no additional authority.
 
 ## Operation cancellation and progress (0.10)
 

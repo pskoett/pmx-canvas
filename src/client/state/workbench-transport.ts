@@ -18,6 +18,10 @@ export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }
 
+// Capture at document load: late requests from the departing page still belong to it.
+export const visitBoard =
+  typeof location === 'undefined' || isBoxWorkbench() ? null : new URLSearchParams(location.search).get('visit');
+
 export function boxCardTab(): string | null {
   return isBoxWorkbench() ? new URLSearchParams(location.search).get('card') : null;
 }
@@ -55,6 +59,11 @@ let ownChanges: { board: string; from: number; to: number } | undefined;
 
 export const workbenchFetch: WorkbenchFetch = (input, init) => {
   if (hostFetch) return hostFetch(input, init);
+  if (visitBoard && typeof input === 'string' && input.startsWith('/api/') && input !== '/api/canvas/boards/open') {
+    const headers = new Headers(init?.headers);
+    headers.set('x-pmx-visit', visitBoard);
+    return globalThis.fetch(input, { ...init, headers });
+  }
   if (isBoxWorkbench() && typeof input === 'string' && input.startsWith('/api/')) {
     const headers = new Headers(init?.headers);
     if (!headers.has('x-pmx-board')) headers.set('x-pmx-board', boxBoard() ?? '');

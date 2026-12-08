@@ -1,8 +1,15 @@
 import { batch, effect, signal } from '@preact/signals';
 import { knowledgeLifecycleEnabled } from './workspace-settings';
 import { requestJson } from './intent-bridge';
-import { boxBoard, isBoxWorkbench } from './workbench-transport';
-import { focusNode, hasInitialServerLayout, hiddenByCollapsedGroup, nodes, toggleCollapsed } from './canvas-store';
+import { boxBoard, isBoxWorkbench, visitBoard } from './workbench-transport';
+import {
+  focusNode,
+  hasInitialServerLayout,
+  hiddenByCollapsedGroup,
+  nodes,
+  toggleCollapsed,
+  viewport,
+} from './canvas-store';
 import type { MemoryTarget } from '../../shared/memory-graph.js';
 import type { RelationDefinition } from '../../shared/relations.js';
 
@@ -117,7 +124,7 @@ export function applyBoards(
   if (
     !data ||
     !Array.isArray(data.boards) ||
-    (isBoxWorkbench() && data.activeBoardId !== boxBoard()) ||
+    ((isBoxWorkbench() || visitBoard) && data.activeBoardId !== (isBoxWorkbench() ? boxBoard() : visitBoard)) ||
     data.catalogEpoch !== catalogEpoch ||
     typeof data.catalogRevision !== 'number' ||
     typeof data.reloadRevision !== 'number' ||
@@ -173,6 +180,20 @@ export function claimNavigation(): () => boolean {
   return () => sequence === navigationSequence;
 }
 
+/** Each history entry owns its return card and camera, including nested visits. */
+export function visitPortal(destination: string, cardId: string) {
+  const source = activeBoard();
+  if (!source || source.id === destination) return;
+  const url = new URL(location.href);
+  const param = isBoxWorkbench() ? 'board' : 'visit';
+  url.searchParams.set(param, source.id);
+  url.searchParams.delete('card');
+  history.replaceState({ ...history.state, portalFocus: cardId, portalCamera: viewport.value }, '', url);
+  url.searchParams.set(param, destination);
+  history.pushState({ portalFrom: source.name }, '', url);
+  location.reload();
+}
+
 /** Open a board, or Home with null. */
 export async function openBoard(id: string | null): Promise<void> {
   const sequence = ++openRequestSequence;
@@ -197,7 +218,15 @@ export async function openBoard(id: string | null): Promise<void> {
       history.replaceState(null, '', url);
       window.dispatchEvent(new Event('pmx-board-navigation'));
       catalogRevision = 0;
-    } else payload = await post('openBoard', '/api/canvas/boards/open', 'POST', { id });
+    } else {
+      payload = await post('openBoard', '/api/canvas/boards/open', 'POST', { id });
+      if (visitBoard && payload?.activeBoardId === id && sequence === openRequestSequence) {
+        const url = new URL(location.href);
+        url.searchParams.delete('visit');
+        history.replaceState(null, '', url);
+        location.reload();
+      }
+    }
   });
   openRequestQueue = request.catch(() => undefined);
   await request;

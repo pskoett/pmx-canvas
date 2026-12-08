@@ -1,6 +1,13 @@
 import { canvasArea, canvasFitInsets } from '../canvas/canvas-area';
 import { showToast } from './attention-bridge';
-import { boxBoard, boxLayoutRevision, isBoxWorkbench, isHostedWorkbench, workbenchFetch } from './workbench-transport';
+import {
+  boxBoard,
+  boxLayoutRevision,
+  isBoxWorkbench,
+  isHostedWorkbench,
+  visitBoard,
+  workbenchFetch,
+} from './workbench-transport';
 import { cameraSchema } from '../../shared/tour.js';
 import type { CanvasEdge, CanvasNodeState } from '../types';
 import { addEdge, canvasInteractionEpoch, nodes } from './canvas-store';
@@ -493,8 +500,8 @@ export async function updateViewportFromClient(
   viewport: { x: number; y: number; scale: number },
   options: { recordHistory?: boolean } = {},
 ): Promise<{ ok: boolean }> {
-  if (isBoxWorkbench()) {
-    sessionStorage.setItem(`pmx-camera:${boxBoard()}`, JSON.stringify(viewport));
+  if (isBoxWorkbench() || visitBoard) {
+    sessionStorage.setItem(`pmx-camera:${visitBoard ?? boxBoard()}`, JSON.stringify(viewport));
     return { ok: true };
   }
   return requestJson(
@@ -547,7 +554,7 @@ function clientWindowSize():
  * window size before the human ever pans or zooms.
  */
 export async function reportClientViewportSize(): Promise<void> {
-  if (isBoxWorkbench()) return;
+  if (isBoxWorkbench() || visitBoard) return;
   if (isHostedWorkbench() && !boardsLoaded.value) return;
   const size = clientWindowSize();
   if (!('clientWidth' in size)) return;
@@ -571,9 +578,13 @@ export async function reportClientViewportSize(): Promise<void> {
 }
 
 export function boxViewport() {
-  if (!isBoxWorkbench()) return undefined;
+  if (!isBoxWorkbench() && !visitBoard) return undefined;
   try {
-    return cameraSchema.safeParse(JSON.parse(sessionStorage.getItem(`pmx-camera:${boxBoard()}`) ?? 'null')).data;
+    const returning = cameraSchema.safeParse(window.history?.state?.portalCamera);
+    if (returning.success) return returning.data;
+    return cameraSchema.safeParse(
+      JSON.parse(sessionStorage.getItem(`pmx-camera:${visitBoard ?? boxBoard()}`) ?? 'null'),
+    ).data;
   } catch {
     return undefined;
   }

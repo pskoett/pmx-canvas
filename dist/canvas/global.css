@@ -8128,6 +8128,15 @@ html.is-node-dragging .intent-line-layer {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.portal-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(250px, 32vw);
+  min-width: 0;
+  color: var(--c-text-soft);
+  font: inherit;
+}
 .board-switcher-caret {
   display: inline-flex;
   flex-shrink: 0;

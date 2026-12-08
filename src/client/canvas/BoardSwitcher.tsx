@@ -55,6 +55,12 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
 
   return (
     <span class="board-switcher" ref={rootRef}>
+      {typeof window.history?.state?.portalFrom === 'string' && (
+        <button type="button" class="present-button portal-return" onClick={() => history.back()}>
+          <span aria-hidden="true">←</span>
+          <span class="board-switcher-name">Back to {history.state.portalFrom}</span>
+        </button>
+      )}
       <button
         ref={buttonRef}
         type="button"

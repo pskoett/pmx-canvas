@@ -7,6 +7,10 @@ targets render explicitly as missing, with **Link to board…** to choose a repl
 edge. Static exports lock the card and intentionally do not embed the target
 title or summary, so exporting this board does not disclose another board.
 
+In the browser workbench, **Open board** visits the destination in your tab. You can edit there without
+changing the board another tab is viewing. **Back to [source board]** and browser Back return to the
+portal card at your previous pan and zoom. The standalone board switcher still changes the shared board.
+
 Canvas nodes are typed. Each type has a dedicated renderer, schema, and (for
 structured types) a dedicated MCP tool. This page is the user-facing reference
 for what each type is for and how to create one. For tool/HTTP/SDK signatures,

@@ -18,6 +18,7 @@ import {
 } from './canvas-operations.js';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_NAME_LENGTH } from './document-import.js';
 import { dispatchOperationRoute, setOperationEventEmitter } from './operations/index.js';
+import { boardsPayload } from './operations/ops/boards.js';
 import { intentRegistry } from './intent-registry.js';
 import { agentPresence } from './agent-presence.js';
 import { activeBoardTask, launchLocalAgent } from './agent-launch.js';
@@ -253,7 +254,21 @@ export function startBoxCanvasServer(workspaceRoot: string, port: number, gate: 
 
 type BoxGate = (request: Request, serve: () => Promise<Response>) => Promise<Response>;
 function gated(gate: BoxGate | undefined, serve: (req: Request) => Promise<Response>) {
-  return gate ? (req: Request) => gate(req, () => serve(req)) : serve;
+  if (gate) return (req: Request) => gate(req, () => serve(req));
+  return async (req: Request) => {
+    const board = req.headers.get('x-pmx-visit');
+    if (!board) return serve(req);
+    try {
+      return await canvasState.withBoard(board, () =>
+        req.method === 'GET' && new URL(req.url).pathname === '/api/canvas/boards'
+          ? responseJson({ ok: true, ...boardsPayload(false, true) })
+          : serve(req),
+      );
+    } catch (error) {
+      if (error instanceof OperationError) return responseJson({ ok: false, error: error.message }, error.status);
+      throw error;
+    }
+  };
 }
 
 function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOST): string | null {
@@ -437,7 +452,7 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
           }
 
           if (url.pathname === '/api/workbench/poll' && req.method === 'GET') {
-            return workbench.handleWorkbenchPoll(req, url);
+            return workbench.handleWorkbenchPoll(req, url, !gate && req.headers.has('x-pmx-visit'));
           }
 
           if (url.pathname === '/api/workbench/intent' && req.method === 'POST') {

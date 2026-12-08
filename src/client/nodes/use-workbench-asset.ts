@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
-import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, visitBoard, workbenchFetch } from '../state/workbench-transport';
 
 /**
  * Asset bytes travel through the host, not a localhost URL in the user's browser.
  * `undefined` while a hosted read is in flight, `null` once it failed.
  */
 export function useWorkbenchAsset(path: string): string | null | undefined {
-  const hosted = (isHostedWorkbench() || isBoxWorkbench()) && path.startsWith('/');
+  const hosted = (isHostedWorkbench() || isBoxWorkbench() || !!visitBoard) && path.startsWith('/');
   const [asset, setAsset] = useState<{ path: string; url: string | null } | null>(null);
   useEffect(() => {
     if (!hosted) return;

@@ -2,7 +2,14 @@
  * Many boards in the workbench (plan 012): the top-bar switcher, Home, and the
  * in-place delete confirm — asserted on what the human sees.
  */
-import { expect, test, setWorkspaceFeatures, type APIRequestContext, type Page } from './workspace-fixture.js';
+import {
+  expect,
+  test,
+  renderedCamera,
+  setWorkspaceFeatures,
+  type APIRequestContext,
+  type Page,
+} from './workspace-fixture.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,6 +62,76 @@ async function note(
   });
   return ((await response.json()) as { id: string }).id;
 }
+
+test('a portal round trip restores the view and focus without switching a peer', async ({ page, context, request }) => {
+  const create = async (name: string) =>
+    (await (await request.post('/api/canvas/boards', { data: { name } })).json()).board.id as string;
+  const destination = await create('Customer interviews');
+  await request.post('/api/canvas/boards/open', { data: { id: destination } });
+  const interview = await note(request, 'Returning buyers');
+  const source = await create('Release readiness');
+  await request.post('/api/canvas/boards/open', { data: { id: source } });
+  await note(request, 'Rollback trigger', 550, 140);
+  await note(request, 'Launch decision', 550, 420);
+  const { id } = await (
+    await request.post('/api/canvas/node', {
+      data: {
+        type: 'board',
+        data: { boardId: destination },
+        x: 130,
+        y: 100,
+        width: 320,
+        height: 250,
+      },
+    })
+  ).json();
+  const peer = await context.newPage();
+  await Promise.all([page.goto('/workbench'), peer.goto('/workbench')]);
+  const card = page.locator(`.canvas-node[data-node-id="${id}"]`);
+  await expect(peer.getByText('Rollback trigger body')).toBeVisible();
+  await expect(card).toBeVisible();
+  await page.mouse.move(1050, 600);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(1135, 563, { steps: 6 });
+  await page.mouse.up({ button: 'right' });
+  const camera = await renderedCamera(page);
+  for (const useHistory of [false, true]) {
+    await card.getByRole('button', { name: 'Open board' }).click();
+    await expect(page.getByText(useHistory ? 'Confirmed in interview' : 'Returning buyers body')).toBeVisible();
+    expect((await boards(request)).activeBoardId).toBe(source);
+    await expect(peer.getByText('Rollback trigger body')).toBeVisible();
+    if (!useHistory) {
+      const reader = await context.newPage();
+      await reader.goto(page.url());
+      await expect(reader.getByText('Returning buyers body')).toBeVisible();
+      await expect(reader.getByRole('button', { name: 'Back to Release readiness' })).toHaveCount(0);
+      await page.locator(`[data-node-id="${interview}"]`).getByRole('button', { name: 'Expand (focus mode)' }).click();
+      await page.getByRole('button', { name: '</> Source', exact: true }).click();
+      await page.locator('.md-editor-expanded textarea').fill('Confirmed in interview');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+      await page.getByTestId('expanded-node').getByRole('button', { name: 'Close', exact: true }).click();
+      const saved = await (await request.get(`/api/canvas/node/${interview}?board=${destination}`)).json();
+      expect(saved.data.content).toBe('Confirmed in interview');
+      await expect(reader.getByText('Confirmed in interview')).toBeVisible();
+      await reader.close();
+    } else {
+      await request.post('/api/canvas/viewport', { data: { x: -211, y: 157, scale: 0.77 } });
+      await expect.poll(async () => (await renderedCamera(peer)).scale).toBe(0.77);
+      const third = await create('Other work');
+      await request.post('/api/canvas/boards/open', { data: { id: third } });
+      await expect(peer.locator('.board-switcher-name')).toHaveText('Other work');
+    }
+    const back = page.getByRole('button', { name: 'Back to Release readiness' });
+    await expect(back).toBeVisible();
+    if (useHistory) await page.goBack();
+    else await back.click();
+    await expect(card).toBeInViewport();
+    await expect.poll(() => renderedCamera(page)).toEqual(camera);
+    await expect.poll(() => card.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    if (useHistory) await expect(peer.locator('.board-switcher-name')).toHaveText('Other work');
+  }
+});
 
 test('Settings and the board switcher dismiss on the canvas and on cards', async ({ page, request }) => {
   await note(request, 'Menu dismissal', 550);
@@ -673,7 +750,7 @@ test('missing board cards can retry relinking and open the chosen board', async 
     release();
     await card.getByRole('button', { name: 'Open board', exact: true }).click();
     await expect(page.locator('.board-switcher-button')).toContainText('Recovered destination');
-    expect((await boards(request)).activeBoardId).toBe(target.board.id);
+    expect((await boards(request)).activeBoardId).not.toBe(target.board.id);
   } finally {
     release();
     await page.unrouteAll({ behavior: 'wait' });

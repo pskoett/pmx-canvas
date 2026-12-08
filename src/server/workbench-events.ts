@@ -115,7 +115,13 @@ export function createWorkbenchRuntime(
   const pendingWorkbenchIntents: PrimaryWorkbenchIntent[] = [];
   let nextWorkbenchIntentId = 1;
   let workbenchEventSeq = 0;
-  const workbenchEventRing: Array<{ seq: number; event: string; payload: PrimaryWorkbenchEventPayload }> = [];
+  const workbenchEventRing: Array<{
+    seq: number;
+    event: string;
+    payload: PrimaryWorkbenchEventPayload;
+    background: boolean;
+    generation: number;
+  }> = [];
   const workbenchPollWaiters = new Set<() => void>();
   let remoteEdgesSignature = '';
   const workbenchEventListeners = new Set<(event: string) => void>();
@@ -145,8 +151,21 @@ export function createWorkbenchRuntime(
     };
   }
 
+  function bufferEvent(event: string, payload: PrimaryWorkbenchEventPayload, background: boolean) {
+    workbenchEventRing.push({
+      seq: ++workbenchEventSeq,
+      event,
+      payload,
+      background,
+      generation: canvasState.boardLifetimeGeneration,
+    });
+    if (workbenchEventRing.length > WORKBENCH_EVENT_RING_MAX) workbenchEventRing.shift();
+    for (const wake of workbenchPollWaiters) wake();
+  }
+
   function broadcastWorkbenchEvent(event: string, payload: PrimaryWorkbenchEventPayload): void {
     if (!independentViewers && canvasState.isBackgroundBoard) {
+      bufferEvent(event, { ...payload, boardId: canvasState.activeBoardId }, true);
       if (event === 'canvas-layout-update' || event === 'boards-changed')
         canvasState.withVisibleBoard(() => broadcastWorkbenchEvent('boards-changed', boardsPayload()));
       else if (event === 'ax-state-changed') {
@@ -185,12 +204,7 @@ export function createWorkbenchRuntime(
         boardId: canvasState.activeBoardId,
       };
     }
-    workbenchEventSeq += 1;
-    workbenchEventRing.push({ seq: workbenchEventSeq, event, payload });
-    if (workbenchEventRing.length > WORKBENCH_EVENT_RING_MAX) {
-      workbenchEventRing.splice(0, workbenchEventRing.length - WORKBENCH_EVENT_RING_MAX);
-    }
-    for (const wake of workbenchPollWaiters) wake();
+    bufferEvent(event, payload, false);
     const frame = toSseFrame(event, payload);
     for (const [subscriberId, controller] of workbenchSubscribers.entries()) {
       try {
@@ -360,6 +374,7 @@ export function createWorkbenchRuntime(
    */
   function buildWorkbenchConnectSnapshot(
     requestedSessionId: string,
+    scoped = independentViewers,
   ): Array<{ event: string; payload: Record<string, unknown> }> {
     const { path: primaryWorkbenchPath, contextCards: lastWorkbenchContextCardsEnvelope } = boardReplay.current;
     const continuity =
@@ -391,7 +406,7 @@ export function createWorkbenchRuntime(
     });
     // Establish ownership in this ordered stream before layouts and live tour
     // commands. The separate catalog HTTP response may arrive after either.
-    events.push({ event: 'boards-changed', payload: boardsPayload(false, independentViewers) });
+    events.push({ event: 'boards-changed', payload: boardsPayload(false, scoped) });
     if (primaryWorkbenchPath) {
       events.push({
         event: 'workbench-open',
@@ -485,7 +500,8 @@ export function createWorkbenchRuntime(
    * wait up to one second for an event instead of leaving a gap between reads.
    * Each response closes so buffering proxies flush it. `seq` is the next cursor.
    */
-  async function handleWorkbenchPoll(req: Request, url: URL): Promise<Response> {
+  async function handleWorkbenchPoll(req: Request, url: URL, visiting = false): Promise<Response> {
+    const scoped = independentViewers || visiting;
     const requestedSessionId = url.searchParams.get('session')?.trim() ?? '';
     const sinceRaw = url.searchParams.get('since');
     const since = sinceRaw === null ? Number.NaN : Number(sinceRaw);
@@ -518,16 +534,25 @@ export function createWorkbenchRuntime(
         snapshot: true,
         seq: workbenchEventSeq,
         sessionId: primaryWorkbenchSessionId,
-        events: buildWorkbenchConnectSnapshot(requestedSessionId),
+        events: buildWorkbenchConnectSnapshot(requestedSessionId, scoped),
       });
     }
     const entries = workbenchEventRing.filter((entry) => entry.seq > since);
-    const boardEntries = independentViewers
-      ? entries.filter(
-          (entry) => entry.event !== 'boards-changed' && entry.payload.boardId === canvasState.activeBoardId,
-        )
-      : entries;
-    if (independentViewers && entries.some((entry) => entry.event === 'boards-changed')) {
+    const boardEntries = (
+      scoped
+        ? entries.filter(
+            (entry) => entry.event !== 'boards-changed' && entry.payload.boardId === canvasState.activeBoardId,
+          )
+        : entries.filter((entry) => !entry.background)
+    ).map(({ seq, event, payload, generation }) => ({
+      seq,
+      event,
+      payload:
+        visiting && (event === 'canvas-layout-update' || event === 'context-pins-changed')
+          ? { ...payload, catalogEpoch: boardCatalogEpoch, boardGeneration: generation }
+          : payload,
+    }));
+    if (scoped && entries.some((entry) => entry.event === 'boards-changed')) {
       boardEntries.unshift({ seq: workbenchEventSeq, event: 'boards-changed', payload: boardsPayload(false, true) });
     }
     return responseJson({

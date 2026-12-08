@@ -12,7 +12,7 @@ import { computeAutoArrange } from '../../shared/auto-arrange';
 import { canvasArea, canvasAreaCenter, canvasFitInsets } from '../canvas/canvas-area';
 import { activeBoardId, boardsLoaded } from './boards-store';
 import { pushCanvasUpdate, requestJson, requestOk, updateViewportFromClient } from './intent-bridge';
-import { isBoxWorkbench, isHostedWorkbench } from './workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, visitBoard } from './workbench-transport';
 import { syncAttentionFromSse } from './attention-bridge';
 import { grabbingNodeId } from './human-store';
 
@@ -861,7 +861,7 @@ export function replaceViewport(next: ViewportState): void {
 
 export function commitViewport(next: ViewportState, options: { recordHistory?: boolean } = {}): void {
   viewport.value = next;
-  if (!isBoxWorkbench()) persistLayout(options);
+  if (!isBoxWorkbench() && !visitBoard) persistLayout(options);
   void updateViewportFromClient(next, options);
 }
 
@@ -978,7 +978,7 @@ export function animateViewport(
   const from = { ...viewport.value };
   // The Box camera belongs to this tab. Remember the chosen destination even
   // if navigation interrupts the animation; shared cameras commit on completion.
-  const localCamera = isBoxWorkbench();
+  const localCamera = isBoxWorkbench() || !!visitBoard;
   if (localCamera) void updateViewportFromClient(target, options);
   animateCameraPath(
     (t) => {
@@ -1091,7 +1091,8 @@ export function persistLayout(
       contextPinnedNodeIds: Array.from(contextPinnedNodeIds.value),
     };
     // Opaque MCP App frames have no localStorage; the daemon persists layout.
-    if (!isBoxWorkbench() && !isHostedWorkbench()) localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+    if (!visitBoard && !isBoxWorkbench() && !isHostedWorkbench())
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
     if (isBoxWorkbench() && options.resizedNodeId) {
       const node = nodes.value.get(options.resizedNodeId);
       if (node) void pushCanvasUpdate([{ id: node.id, size: node.size }], options);
@@ -1104,7 +1105,7 @@ export function persistLayout(
 }
 
 export function restoreLayout(): Map<string, Partial<CanvasNodeState>> | null {
-  if (isBoxWorkbench()) return null;
+  if (isBoxWorkbench() || visitBoard) return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
