@@ -663,6 +663,32 @@ export function updateNode(id: string, patch: Partial<CanvasNodeState>): void {
   updateNodeWithOptions(id, patch);
 }
 
+/** Freeze the moving set at grab time, including each selected frame's contents once. */
+export function selectionDragOrigins(grabbed: string): Map<string, CanvasNodeState['position']> | undefined {
+  const selection = selectedNodeIds.value;
+  if (selection.size < 2 || !selection.has(grabbed)) return;
+  const ids = new Set(selection);
+  const origins = new Map<string, CanvasNodeState['position']>();
+  for (const id of ids) {
+    const node = nodes.value.get(id);
+    if (!node) continue;
+    origins.set(id, node.position);
+    if (node.type === 'group' && Array.isArray(node.data.children)) {
+      for (const child of node.data.children) if (typeof child === 'string') ids.add(child);
+    }
+  }
+  return origins;
+}
+
+export function translateSelection(origins: Map<string, CanvasNodeState['position']>, dx: number, dy: number): void {
+  const next = new Map(nodes.value);
+  for (const [id, origin] of origins) {
+    const node = next.get(id);
+    if (node) next.set(id, { ...node, position: { x: origin.x + dx, y: origin.y + dy } });
+  }
+  nodes.value = next;
+}
+
 function updateNodeWithOptions(
   id: string,
   patch: Partial<CanvasNodeState>,
@@ -1020,6 +1046,7 @@ export function persistLayout(
   options: {
     recordHistory?: boolean;
     raisedNodeId?: string;
+    movedIds?: Iterable<string>;
     resizedNodeId?: string;
     expectedBoardRevision?: number;
   } = {},
@@ -1030,15 +1057,15 @@ export function persistLayout(
     const raisedChildren = raised?.type === 'group' && Array.isArray(raised.data.children) ? raised.data.children : [];
     // A queued drag must not send the old geometry of other cards, including a
     // card this tab just deleted. A group translates its children; a fit parent can grow.
-    const affected =
-      raised && isBoxWorkbench()
+    const affected = options.movedIds
+      ? Array.from(options.movedIds, (id) => nodes.value.get(id)).filter((n) => n !== undefined)
+      : raised && isBoxWorkbench()
         ? allNodes.filter((n) => n === raised || raisedChildren.includes(n.id) || n.id === raised.data.parentGroup)
         : allNodes;
     const nodeUpdates = affected.map((n) => ({
       id: n.id,
       position: n.position,
-      size: n.size,
-      collapsed: n.collapsed,
+      ...(!options.movedIds && { size: n.size, collapsed: n.collapsed }),
       ...(n.id === raised?.id || raisedChildren.includes(n.id) ? { zIndex: n.zIndex } : {}),
     }));
     const layout = {

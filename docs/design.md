@@ -257,6 +257,11 @@ existing node and background double-click menus remain available. Right-clicking
 connection line or label opens its menu on release instead of double-click; dragging
 from either still pans without opening a menu. Menu appearance is unchanged.
 
+When several cards are selected, dragging any selected title bar moves the whole
+selection with the pointer. The cards keep their spacing and stay selected after
+release. One Undo restores the whole move. Dragging an unselected card still moves
+only that card.
+
 **Workspace UI opt-ins (owner decision, 2026-10-16).** Main rail **Settings** contains
 **Agent sessions (Beta)** and **Knowledge lifecycle (Beta)**, each with a small switch,
 both **OFF by default**. These preferences persist workspace-wide across reloads and

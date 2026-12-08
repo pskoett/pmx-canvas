@@ -6520,6 +6520,46 @@ test('plain title-bar click selects only that node; shift-click adds; drag moves
   await expect(bar).toHaveCount(0);
 });
 
+test('dragging a selected title moves the selection together and undoes in one step', async ({ page }) => {
+  await withBox(async ({ origin, boards }) => {
+    await page.goto(`${origin}/?board=${boards[0]}`);
+    const cards = ['Research note', 'Review', 'Reference'].map((title) =>
+      page.locator('.canvas-node').filter({ has: page.locator('.node-title', { hasText: new RegExp(`^${title}$`) }) }),
+    );
+    const positions = () =>
+      Promise.all(
+        cards.map((card) =>
+          card.evaluate((el) => {
+            const { x, y } = el.getBoundingClientRect();
+            return { x, y };
+          }),
+        ),
+      );
+    await cards[0]!.locator('.node-title').click();
+    await cards[1]!.locator('.node-title').click({ modifiers: ['Shift'] });
+    const before = await positions();
+    const moved = before.map(({ x, y }, i) => (i === 2 ? { x, y } : { x: x - 64, y: y + 37 }));
+    await cards[1]!.locator('.node-title').hover();
+    const box = (await cards[1]!.locator('.node-title').boundingBox())!;
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 64, y + 37, { steps: 6 });
+    await expect.poll(positions).toEqual(moved);
+    const saved = page.waitForResponse((r) => r.url().includes('/api/canvas/update') && r.ok());
+    await page.mouse.up();
+    await saved;
+    await expect(page.locator('.selection-bar')).toContainText('2 cards selected');
+    await page.reload();
+    await expect.poll(positions).toEqual(moved);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(positions).toEqual(before);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect.poll(positions).toEqual(moved);
+  });
+});
+
 test('a paused title drag survives delayed stacking echoes and persists its final position', async ({
   page,
   request,

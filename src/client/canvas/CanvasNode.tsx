@@ -29,11 +29,13 @@ import {
   resizeNode,
   searchHighlightIds,
   selectedNodeIds,
+  selectionDragOrigins,
   suppressDropForDrag,
   toggleCollapsed,
   toggleContextPin,
   toggleSelected,
   trackDragMembership,
+  translateSelection,
   updateNode,
   updateNodeData,
   viewport,
@@ -156,8 +158,15 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
   const renameRef = useRef<HTMLInputElement>(null);
 
   // ── Drag (with snap alignment + group membership feedback) ──
+  const selectionOrigins = useRef<ReturnType<typeof selectionDragOrigins>>();
   const handleMove = useCallback(
     (id: string, x: number, y: number) => {
+      const origins = selectionOrigins.current;
+      const anchor = origins?.get(id);
+      if (origins && anchor) {
+        translateSelection(origins, x - anchor.x, y - anchor.y);
+        return;
+      }
       const snap = snapToGuides(x, y, node.size.width, node.size.height);
       const current = nodes.value.get(id);
       if (current?.position.x === snap.x && current.position.y === snap.y) {
@@ -185,7 +194,12 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
       document.removeEventListener('keydown', escListener.current);
       escListener.current = null;
     }
-    persistLayout({ raisedNodeId: node.id, expectedBoardRevision: gestureRevision.current });
+    persistLayout({
+      raisedNodeId: node.id,
+      movedIds: selectionOrigins.current?.keys(),
+      expectedBoardRevision: gestureRevision.current,
+    });
+    selectionOrigins.current = undefined;
     // Membership changes ONLY here, and only while the pill was showing.
     const target = dragDropTarget.value;
     endDropTracking();
@@ -281,11 +295,16 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
       reportHumanGrab(node.id);
       noteNearAtGrab(node.id);
       takeOverNode(node.id, typeof node.data.title === 'string' && node.data.title ? node.data.title : node.type);
-      buildSnapCache(
-        node.id,
-        [...nodes.value.values()].filter((candidate) => !groupContents.value || groupContents.value.has(candidate.id)),
-      );
-      if (node.type !== 'group') {
+      selectionOrigins.current = selectionDragOrigins(node.id);
+      if (!selectionOrigins.current) {
+        buildSnapCache(
+          node.id,
+          [...nodes.value.values()].filter(
+            (candidate) => !groupContents.value || groupContents.value.has(candidate.id),
+          ),
+        );
+      }
+      if (!selectionOrigins.current && node.type !== 'group') {
         const onKey = (ev: KeyboardEvent) => {
           if (ev.key === 'Escape') suppressDropForDrag();
         };
