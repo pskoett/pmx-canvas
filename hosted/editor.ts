@@ -93,6 +93,7 @@ export const editorOps = [
   'node.update',
   'node.remove',
   'edge.add',
+  'edge.connect-selection',
   'edge.update',
   'edge.remove',
   'group.create',

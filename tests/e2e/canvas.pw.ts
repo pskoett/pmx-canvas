@@ -6454,6 +6454,66 @@ test('rapid deletes persist in the hosted and standalone workbench', async ({ pa
   await expect(page.locator('.canvas-node .node-title')).toHaveText('Local control');
 });
 
+test('bulk Connect previews missing pairs and undoes only its new links', async ({ page, request }) => {
+  const ids: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const response = await request.post('/api/canvas/node', {
+      data: {
+        type: 'markdown',
+        title: `Review ${i}`,
+        x: 80 + (i % 3) * 400,
+        y: 70 + Math.floor(i / 3) * 220,
+        width: 300,
+        height: 150,
+      },
+    });
+    ids.push((await response.json()).id);
+  }
+  for (const [a, b] of [
+    [1, 0],
+    [0, 1],
+    [5, 6],
+  ]) {
+    expect((await request.post('/api/canvas/edge', { data: { from: ids[a], to: ids[b], type: 'flow' } })).ok()).toBe(
+      true,
+    );
+  }
+  const readEdges = async () => {
+    const state = await (await request.get('/api/canvas/state')).json();
+    return state.edges as Array<{ id: string; from: string; to: string }>;
+  };
+  const original = await readEdges();
+  await page.goto('/workbench');
+  const bar = page.getByRole('toolbar', { name: 'Selection' });
+  const selectSix = async () => {
+    for (let i = 0; i < 6; i++) {
+      await page
+        .locator('.canvas-node')
+        .filter({ hasText: `Review ${i}` })
+        .locator('.node-type-icon')
+        .first()
+        .click({ modifiers: i ? ['Shift'] : [] });
+    }
+  };
+  await selectSix();
+  await bar.getByRole('button', { name: 'Connect · 14 links' }).click();
+  await expect.poll(async () => (await readEdges()).length).toBe(17);
+  const connected = await readEdges();
+  for (let i = 0; i < 6; i++) {
+    for (let j = i + 1; j < 6; j++) {
+      expect(
+        connected.some(({ from, to }) => (from === ids[i] && to === ids[j]) || (from === ids[j] && to === ids[i])),
+      ).toBe(true);
+    }
+  }
+  await page.keyboard.press('Control+z');
+  await expect.poll(readEdges).toEqual(original);
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(async () => (await readEdges()).map((edge) => edge.id)).toEqual(connected.map((edge) => edge.id));
+  await selectSix();
+  await expect(bar.getByRole('button', { name: 'Connect · 0 links' })).toBeDisabled();
+});
+
 test('plain title-bar click selects only that node; shift-click adds; drag moves without selecting', async ({
   page,
   request,

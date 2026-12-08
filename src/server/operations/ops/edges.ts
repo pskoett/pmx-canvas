@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { relationKindSchema, relationReasonSchema } from '../../../shared/relations.js';
-import type { CanvasEdge } from '../../canvas-state.js';
+import { canvasState, type CanvasEdge } from '../../canvas-state.js';
 import { addCanvasEdge, removeCanvasEdge, updateCanvasEdge } from '../../canvas-operations.js';
 import { readJsonValue } from '../http.js';
 import { defineBoardOperation, OperationError, type Operation } from '../types.js';
@@ -298,4 +298,19 @@ const edgeRemoveOperation = defineBoardOperation<z.infer<typeof edgeRemoveSchema
   },
 });
 
-export const edgeOperations: Operation[] = [edgeAddOperation, edgeUpdateOperation, edgeRemoveOperation];
+const connectShape = { nodeIds: z.array(z.string()).min(2), expectedCount: z.number().int().nonnegative() };
+const connectSelection = defineBoardOperation({
+  name: 'edge.connect-selection',
+  mutates: true,
+  input: z.object(connectShape),
+  inputShape: connectShape,
+  http: { method: 'POST', path: '/api/canvas/connect-selection' },
+  handler: ({ nodeIds, expectedCount }) => ({ ok: true, added: canvasState.connectSelection(nodeIds, expectedCount) }),
+});
+
+export const edgeOperations: Operation[] = [
+  edgeAddOperation,
+  edgeUpdateOperation,
+  edgeRemoveOperation,
+  connectSelection,
+];

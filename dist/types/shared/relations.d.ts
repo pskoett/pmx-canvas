@@ -1,4 +1,13 @@
 import { z } from 'zod';
+/** Count each already-linked local pair once, regardless of direction or kind. */
+export declare function selectionLinks(ids: string[], edges: Iterable<{
+    from: string;
+    to: string;
+    toBoardId?: string;
+}>): {
+    missing: number;
+    hasPair: (i: number, j: number) => boolean;
+};
 export declare const relationKindSchema: z.ZodString;
 export declare const relationReasonSchema: z.ZodString;
 export declare const relationDefinitionSchema: z.ZodObject<{

@@ -5599,7 +5599,8 @@ html.is-node-resizing .ext-app-preview-catcher {
   background: color-mix(in srgb, var(--c-text) 6%, transparent);
   color: var(--c-text);
 }
-.selection-bar-icon:disabled {
+.selection-bar-icon:disabled,
+.selection-bar-action:disabled {
   opacity: 0.35;
   cursor: default;
 }

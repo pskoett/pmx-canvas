@@ -25,7 +25,7 @@ import {
   type WorkspaceSettings,
 } from '../shared/workspace-settings.js';
 import { KnowledgeLifecycle, lifecycleSchema, type Lifecycle } from './knowledge-lifecycle.js';
-import { relationSourceEnd } from '../shared/relations.js';
+import { relationSourceEnd, selectionLinks } from '../shared/relations.js';
 import { OperationError } from './operations/types.js';
 import { tourSchema, type Tour } from '../shared/tour.js';
 import { existsSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
@@ -2757,6 +2757,40 @@ class CanvasStateManager {
         return false;
       }
     }
+    this.insertEdge(edge);
+    return true;
+  }
+
+  connectSelection(nodeIds: string[], expectedCount: number): number {
+    const ids = [...new Set(nodeIds)];
+    if (ids.some((id) => !this.nodes.has(id))) throw new OperationError('A selected card no longer exists.', 409);
+    const links = selectionLinks(ids, this.edges.values());
+    if (links.missing !== expectedCount) throw new OperationError('Links changed. Check the new count and retry.', 409);
+    if (!links.missing) return 0;
+    const created: CanvasEdge[] = [];
+    this.withSuppressedRecording(() => {
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          if (!links.hasPair(i, j)) {
+            created.push(this.insertEdge({ id: `edge-${randomUUID()}`, from: ids[i], to: ids[j], type: 'relation' }));
+          }
+        }
+      }
+    });
+    this.recordMutation({
+      operationType: 'batch',
+      description: `Connected ${ids.length} cards with ${created.length} new links`,
+      forward: this.suppressed(() => {
+        for (const edge of created) this.addEdge(edge);
+      }),
+      inverse: this.suppressed(() => {
+        for (const edge of created) this.removeEdge(edge.id);
+      }),
+    });
+    return created.length;
+  }
+
+  private insertEdge(edge: CanvasEdge): CanvasEdge {
     if (!edge.changedBy) edge = { ...edge, sourceRevision: this.relationSourceRevision(edge) };
     const stamp = this.touchRelations(edge);
     // A link that arrives with an author is being restored (undo of a removal, a
@@ -2782,7 +2816,7 @@ class CanvasStateManager {
       forward: this.suppressed(() => this.addEdge(structuredClone(cloned))),
       inverse: this.suppressed(() => this.removeEdge(edge.id)),
     });
-    return true;
+    return cloned;
   }
 
   private relationSourceRevision(edge: CanvasEdge): number | undefined {

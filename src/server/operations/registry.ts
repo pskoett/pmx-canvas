@@ -266,7 +266,7 @@ function heldByHuman(name: string, rawInput: unknown): { nodeId: string; name: s
   const ids = [input.id, input.nodeId, input.groupId, input.from, ...(foreignTarget ? [] : [input.to])].filter(
     isString,
   );
-  if (name === 'canvas.apply-updates' || name === 'node.update') {
+  if (name === 'canvas.apply-updates' || name === 'node.update' || name === 'edge.connect-selection') {
     // Fence and lock targets must agree, including translated children and
     // the automatic parent frames re-fitted by a child write.
     ids.push(...(describeOpTarget(getOperation(name), rawInput).nodeIds ?? []));

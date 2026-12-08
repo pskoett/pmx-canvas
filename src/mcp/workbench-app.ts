@@ -29,6 +29,7 @@ const writes = new Set([
   'knowledge.relation-preset-set',
   'knowledge.relation-preset-remove',
   'edge.add',
+  'edge.connect-selection',
   'edge.update',
   'edge.remove',
   'group.create',

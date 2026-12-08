@@ -202,6 +202,8 @@ export function describeOpTarget(op: Operation, rawInput: unknown): FenceTarget 
     case 'jsonrender.add':
     case 'graph.add':
       return createTarget(input);
+    case 'edge.connect-selection':
+      return { nodeIds: stringList(input.nodeIds) };
     case 'jsonrender.stream':
       // Appends to an existing node by `nodeId`, or creates one at x/y.
       return typeof input.nodeId === 'string' ? { nodeIds: [input.nodeId] } : createTarget(input);

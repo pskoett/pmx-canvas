@@ -65,7 +65,7 @@ describe('SelectionBar', () => {
     expect(getByText(/1 card selected/)).toBeTruthy();
     expect(getByRole('button', { name: 'Pin as context' })).toBeTruthy();
     expect(queryByRole('button', { name: 'Group' })).toBeNull();
-    expect(queryByRole('button', { name: 'Connect' })).toBeNull();
+    expect(queryByRole('button', { name: /Connect/ })).toBeNull();
   });
 
   test('multi selection shows plural count and offers group/connect', () => {
@@ -76,7 +76,7 @@ describe('SelectionBar', () => {
 
     expect(getByText(/3 cards selected/)).toBeTruthy();
     expect(getByRole('button', { name: 'Group' })).toBeTruthy();
-    expect(getByRole('button', { name: 'Connect' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Connect · 3 links' })).toBeTruthy();
   });
 
   test('clear button empties the selection and removes the bar', () => {

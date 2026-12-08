@@ -841,6 +841,11 @@ Search-based edge creation is intentionally strict: `fromSearch` and
 `toSearch` must each resolve to exactly one node. Broad queries that match
 multiple nodes fail; use the full visible title.
 
+The selection toolbar posts `nodeIds`, `expectedCount` and `expectedBoardId` to
+`POST /api/canvas/connect-selection`. It creates one `relation` per selected pair
+without a local link in either direction. If the count changed, the server returns
+409 without adding links. One Undo removes only the links this click created.
+
 ```bash
 # Update an edge in place (label, type, style, animated) — empty label clears it
 curl -X PATCH http://localhost:4313/api/canvas/edge/edge-123 \

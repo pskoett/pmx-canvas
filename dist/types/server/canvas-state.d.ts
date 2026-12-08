@@ -362,6 +362,8 @@ declare class CanvasStateManager {
     private touchWikiRelations;
     private invalidateIncomingRelations;
     addEdge(edge: CanvasEdge): boolean;
+    connectSelection(nodeIds: string[], expectedCount: number): number;
+    private insertEdge;
     private relationSourceRevision;
     updateEdge(id: string, patch: Partial<Pick<CanvasEdge, 'type' | 'kind' | 'reason' | 'label' | 'style' | 'animated'>>): CanvasEdge | null;
     /**

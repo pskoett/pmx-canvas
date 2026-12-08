@@ -1,5 +1,21 @@
 import { z } from 'zod';
 
+/** Count each already-linked local pair once, regardless of direction or kind. */
+export function selectionLinks(ids: string[], edges: Iterable<{ from: string; to: string; toBoardId?: string }>) {
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const linked = new Set<number>();
+  for (const edge of edges) {
+    if (edge.toBoardId) continue;
+    const a = index.get(edge.from);
+    const b = index.get(edge.to);
+    if (a !== undefined && b !== undefined && a !== b) linked.add(Math.min(a, b) * ids.length + Math.max(a, b));
+  }
+  return {
+    missing: (ids.length * (ids.length - 1)) / 2 - linked.size,
+    hasPair: (i: number, j: number) => linked.has(i * ids.length + j),
+  };
+}
+
 export const relationKindSchema = z.string().trim().min(1).max(80);
 export const relationReasonSchema = z.string().trim().max(4000);
 export const relationDefinitionSchema = z.strictObject({

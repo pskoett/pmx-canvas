@@ -1,16 +1,17 @@
 import { useCallback } from 'preact/hooks';
+import { selectionLinks } from '../../shared/relations.js';
+import { activeBoardId } from '../state/boards-store';
 import { IconArrange, IconClose } from '../icons';
 import {
   addContextPins,
   alignSelection,
   arrangeSelection,
   clearSelection,
-  contextPinnedNodeIds,
   distributeSelection,
+  edges,
   selectedNodeIds,
 } from '../state/canvas-store';
-import { createEdgeFromClient, createGroupFromClient, removeNodeFromClient } from '../state/intent-bridge';
-import { sessionActive } from '../state/presence-store';
+import { requestOk, createGroupFromClient, removeNodeFromClient } from '../state/intent-bridge';
 import { BarHint } from './BarHint';
 import { useChromeHeight } from './use-chrome-height';
 import { openBoardMove } from './BoardMoveDialog';
@@ -23,7 +24,9 @@ import { startAmpAgent } from './start-agent';
  * the geometry actions live in the store and persist like a drag does.
  */
 export function SelectionBar() {
-  const count = selectedNodeIds.value.size;
+  const selection = selectedNodeIds.value;
+  const count = selection.size;
+  const missing = count > 1 ? selectionLinks([...selection], edges.value.values()).missing : 0;
   const barRef = useChromeHeight('--selection-bar-height');
 
   const handlePinContext = useCallback(() => {
@@ -40,15 +43,14 @@ export function SelectionBar() {
     clearSelection();
   }, []);
 
-  const handleConnect = useCallback(() => {
-    const ids = Array.from(selectedNodeIds.value);
-    for (let i = 0; i < ids.length; i++) {
-      for (let j = i + 1; j < ids.length; j++) {
-        createEdgeFromClient(ids[i], ids[j], 'relation');
-      }
-    }
-    clearSelection();
-  }, []);
+  async function handleConnect() {
+    const result = await requestOk('connectSelection', '/api/canvas/connect-selection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nodeIds: [...selection], expectedCount: missing, expectedBoardId: activeBoardId.value }),
+    });
+    if (result.ok && selectedNodeIds.value === selection) clearSelection();
+  }
 
   const handleDelete = useCallback(() => {
     const ids = Array.from(selectedNodeIds.value);
@@ -169,9 +171,9 @@ export function SelectionBar() {
               Group
             </button>
           </BarHint>
-          <BarHint label="Connect every pair" side="up">
-            <button type="button" class="selection-bar-action" onClick={handleConnect}>
-              Connect
+          <BarHint label={missing ? 'Connect pairs without a link' : 'Every pair already has a link'} side="up">
+            <button type="button" class="selection-bar-action" disabled={!missing} onClick={handleConnect}>
+              Connect · {missing} {missing === 1 ? 'link' : 'links'}
             </button>
           </BarHint>
         </>
