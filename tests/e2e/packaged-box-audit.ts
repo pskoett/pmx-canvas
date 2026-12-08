@@ -92,6 +92,7 @@ const front = Bun.serve({
       location &&
       [
         'github-app://oauth/callback?',
+        'https://ampcode.com/auth/mcp/callback?',
         'https://vscode.dev/redirect?',
         'https://claude.ai/api/mcp/auth_callback?',
         'https://chatgpt.com/connector_platform_oauth_redirect?',
@@ -532,7 +533,12 @@ try {
   await expect(guest.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
   await expect(guest.locator('html')).toHaveAttribute('data-board-role', 'read');
   const viewer = await connect(guest),
-    amp = await connect(owner);
+    amp = await connect(
+      owner,
+      'https://ampcode.com/oauth/client-metadata.json',
+      'https://ampcode.com/auth/mcp/callback',
+    ),
+    otherAmp = await connect(owner);
   const cardsPage = await owner.context().newPage();
   for (const [i, [operation, args]] of (
     [
@@ -759,10 +765,16 @@ try {
   await expect(guest.locator('article details p')).toHaveText(['Read · Field notes']);
   await button(guest, 'Close sessions').tap();
   console.log('Viewer invite, request, OAuth, private session and exact receipt passed');
+  expect((await otherAmp('canvas_list_boards')).status).toBe(200);
   await node.locator('.node-titlebar .node-type-icon').click();
   await button(owner, 'Start agent').click();
+  const picker = panel.getByLabel('Personal connection');
   await owner.getByLabel('Task', { exact: true }).fill('Review this note privately');
   await capture(owner, 'connected-task');
+  await expect(button(owner, 'Start task in Amp')).toBeEnabled();
+  await expect(picker.locator('option:checked')).toContainText('Amp web');
+  await expect(picker.locator('option')).toHaveCount(2);
+  expect(await picker.evaluate((e) => e.getBoundingClientRect().right <= innerWidth)).toBe(true);
   const sessions = async () =>
     (await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json()).sessions;
   const before = (await sessions()).length;
@@ -782,6 +794,7 @@ try {
   expect(await sessions()).toHaveLength(before + 1);
   expect(await sessions()).toContainEqual(expect.objectContaining({ sessionId, state: 'waiting' }));
   await tab.close();
+  expect((await otherAmp('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
   expect((await amp('canvas_session', { sessionId, action: 'join' })).data).toMatchObject({
     instruction: 'Review this note privately',
     selected: [{ id }],
@@ -881,7 +894,9 @@ try {
     { times: 1 },
   );
   await button(owner, 'New task').click();
+  await picker.selectOption({ label: await picker.locator('option').filter({ hasText: 'Native client' }).innerText() });
   await owner.getByLabel('Task', { exact: true }).fill('Recover this handoff');
+  await expect(picker.locator('option:checked')).toContainText('Native client');
   await button(owner, 'Start task in Amp').click();
   const recover = owner.getByRole('link', { name: 'Open Amp' });
   await expect(recover).toBeVisible();
@@ -897,9 +912,8 @@ try {
   await continuation.waitForURL(original!);
   await continuation.close();
   const recoveredId = /action join and sessionId ([\w-]+)/.exec(new URL(original!).searchParams.get('prompt')!)![1];
-  expect((await amp('canvas_session', { sessionId: recoveredId, action: 'join' })).data.instruction).toBe(
-    'Recover this handoff',
-  );
+  const joined = await otherAmp('canvas_session', { sessionId: recoveredId, action: 'join' });
+  expect(joined.data, joined.error).toMatchObject({ instruction: 'Recover this handoff' });
   expect(await sessions()).toHaveLength(priorCount + 1);
   await button(owner, 'End session').click();
   console.log('Recovered the original task after blocked popup, lost response, reload and client switch');

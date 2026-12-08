@@ -1238,7 +1238,7 @@ export const GUIDE: GuideRow[] = [
       'Across wheel zoom, pinch, zoom buttons and pan, parked cursors stay in the corner and cursors sharing a card keep their screen spacing throughout the gesture.',
       'Agent ink and its cursor advance together between consecutive OAuth updates. Mouse samples paint a local pen preview before the committed annotation arrives.',
       'Five concurrent OAuth or standalone stdio labels clear neighboring cards, each other and the right viewport edge at 390, 1440 and 2560px.',
-      'Home and boards offer personal MCP setup before consent. Connected boards copy the canonical board link or open one private Amp task for the selected cards. The packaged Box audit joins the exact outbound handoff over OAuth MCP.',
+      'Home and boards offer personal MCP setup before consent. Connected boards copy the canonical board link or open one private Amp task for the selected cards. With multiple personal connections the composer preselects Amp web, allows switching, and only the selected OAuth connection can join the handoff.',
       'Hosted avatars and comment authors show signed-in profile labels on desktop and mobile; the local guest nickname cannot change a hosted identity.',
       'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
       'Back after sign-in skips the callback. Reloading a used or expired sign-in link opens Home with a session, or offers a fresh sign-in without one, without exchanging the old code.',

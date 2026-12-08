@@ -20,6 +20,8 @@ The top bar shows who is working on this board: each session's client, owner and
 
 Choose **Copy board link** to work in an existing chat. To send a private task instead, select cards and choose **Start agent**, or choose **New task**. Amp and the GitHub Copilot app open a prefilled composer. Review and send the prompt. For other clients, copy the handoff into the connected client. Only the chosen connection can retrieve the instruction and selected cards.
 
+If you have several active connections for the same client, Canvas preselects the most recently used one, preferring an Amp web connection for the Amp composer. You can change **Personal connection** before starting the task.
+
 On Home or a board, open **Use your agent** and select the surface you use. Each connection uses your Canvas sign-in and current board permissions; model billing and login stay in the client. No client secret is required. The counts below exclude personal sign-in, installer confirmation and OAuth consent.
 
 | Client | From the Connect step |

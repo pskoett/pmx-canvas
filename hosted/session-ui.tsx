@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { clients, copilotId, copilotLauncher } from './oauth/clients.js';
 
@@ -27,6 +27,7 @@ type Access = {
   connections: {
     id: string;
     grantedAt: number;
+    lastUsedAt: number | null;
     clientOrigin: string;
     mine: boolean;
     clientLabel: string;
@@ -161,14 +162,24 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
   const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
   const past = rows.filter(isPast);
-  const connections = access?.connections.filter((c) => c.mine && c.state === 'active') ?? [];
-  const personal = connections.filter((c) => c.clientLabel === client);
+  const personal = (access?.connections ?? [])
+    .filter((c) => c.mine && c.state === 'active' && c.clientLabel === client)
+    .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) || b.grantedAt - a.grantedAt);
   const copilot = client === 'GitHub Copilot';
   const url = access?.mcp.url ?? '';
   const command = copilot
     ? `copilot mcp add --transport http pmx-canvas ${url}`
     : `claude mcp add --transport http pmx-canvas ${url} && claude mcp login pmx-canvas`;
-  const connectionId = personal.length === 1 ? personal[0]?.id : personal.find((c) => c.id === choice)?.id;
+  // Start opens the Amp web composer. Prefer its consent over a separate CLI login.
+  const connectionId = (
+    personal.find((c) => c.id === choice) ??
+    personal.find((c) => c.clientOrigin === 'https://ampcode.com') ??
+    personal[0]
+  )?.id;
+  useLayoutEffect(() => {
+    // Keep the draft bound to its displayed connection while access refreshes.
+    if (newTask && connectionId) choose(connectionId);
+  }, [newTask, connectionId]);
   return (
     <>
       <button
@@ -216,7 +227,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                           ))}
                         </select>
                       </label>
-                      {personal.length ? (
+                      {connectionId ? (
                         <>
                           <div class="task-byline">
                             <span>{client} connected</span>
@@ -381,7 +392,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                       ))}
                     </>
                   )}
-                  {board && allowed && personal.length > 0 && newTask && (
+                  {board && allowed && connectionId && newTask && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -423,16 +434,16 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                         <label>
                           Personal connection
                           <select
-                            value={connectionId ?? ''}
+                            value={connectionId}
                             onChange={(e) => {
                               choose(e.currentTarget.value);
                               startKey.current = crypto.randomUUID();
                             }}
                           >
-                            <option value="">Choose a connection</option>
                             {personal.map((c) => (
                               <option key={c.id} value={c.id}>
-                                {c.clientOrigin} · {new Date(c.grantedAt).toLocaleString()} · {c.id.slice(0, 6)}
+                                {c.clientOrigin === 'https://ampcode.com' ? 'Amp web' : c.clientOrigin} ·{' '}
+                                {c.id.slice(0, 6)} · {new Date(c.grantedAt).toLocaleDateString()}
                               </option>
                             ))}
                           </select>
@@ -451,12 +462,12 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                           }}
                         />
                       </label>
-                      <button class="primary" disabled={busy || !connectionId || !instruction.trim()}>
+                      <button class="primary" disabled={busy || !instruction.trim()}>
                         {`Start task in ${client}`}
                       </button>
                     </form>
                   )}
-                  {board && allowed && personal.length > 0 && !newTask && (
+                  {board && allowed && connectionId && !newTask && (
                     <button
                       onClick={() => {
                         compose(true);
