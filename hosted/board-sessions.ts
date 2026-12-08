@@ -179,6 +179,7 @@ export function boardSessions(
     };
   }
   return {
+    origin,
     receiptTargets(
       s: Session,
       action: BoardActivity,

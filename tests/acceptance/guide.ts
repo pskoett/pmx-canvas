@@ -1228,6 +1228,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Personal Box and remote MCP',
     pass: [
       'The Box OAuth MCP serves only hosted guidance, with verified files and no access after agent disablement or disconnection.',
+      'With ChatGPT’s published OAuth identity, 2025 initialize and 2026 server/discover advertise PMX Canvas, its Box website and logo, and tools/list returns the authorized catalog.',
       'Every card type paints its content from the packaged Box, including graphs, JSON Render and sandboxed MCP app documents.',
       'Open in new tab renders the selected graph, JSON Render, HTML, Mermaid, MCP app or webpage card. The tab requires current access to that board, including after sign-in.',
       'Only the hosted owner can invite one person to a board or all boards. Expired, used and revoked invites cannot grant access. The signed-in sponsor approves an agent before it can use MCP; either the sponsor or owner can revoke its token.',

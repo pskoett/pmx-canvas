@@ -222,6 +222,55 @@ async function connect(p: Page, clientId = 'amp-cli', callbackOverride?: string)
   });
   expect(res.status()).toBe(200);
   const token = (await res.json()).access_token;
+  if (clientId === 'https://chatgpt.com/oauth/client.json') {
+    const clientInfo = { name: 'connector-audit', version: '1' };
+    for (const version of ['2025-11-25', '2026-07-28']) {
+      const modern = version === '2026-07-28';
+      const envelope = {
+        'io.modelcontextprotocol/protocolVersion': version,
+        'io.modelcontextprotocol/clientInfo': clientInfo,
+        'io.modelcontextprotocol/clientCapabilities': {},
+      };
+      const rpc = async (method: string, params: object) => {
+        const response = await p.request.post(resource, {
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: 'application/json, text/event-stream',
+            'mcp-protocol-version': version,
+            ...(modern && { 'mcp-method': method }),
+          },
+          data: { jsonrpc: '2.0', id: 1, method, params: modern ? { ...params, _meta: envelope } : params },
+        });
+        const body = await response.json();
+        expect(body.error).toBeUndefined();
+        expect(response.status()).toBe(200);
+        return body.result;
+      };
+      const discovered = await rpc(
+        modern ? 'server/discover' : 'initialize',
+        modern ? {} : { protocolVersion: version, clientInfo, capabilities: {} },
+      );
+      const info = modern ? discovered._meta['io.modelcontextprotocol/serverInfo'] : discovered.serverInfo;
+      expect(info).toMatchObject({ title: 'PMX Canvas', websiteUrl: origin });
+      const image = await p.request.get(info.icons[1].src, { headers: { cookie: '' } });
+      expect(image.headers()['content-type']).toBe('image/png');
+      expect(info.icons[0].src).toBe(`data:image/png;base64,${(await image.body()).toString('base64')}`);
+      const { tools } = await rpc('tools/list', {});
+      expect(tools).toContainEqual(expect.objectContaining({ name: 'canvas_list_boards' }));
+      // Check the actual advertised schemas in a non-JavaScript regex engine, as remote clients do.
+      const patterns = Bun.spawnSync(
+        [
+          'python3',
+          '-c',
+          'import json,re,sys; json.load(sys.stdin, object_hook=lambda d: re.compile(d["pattern"]) if isinstance(d.get("pattern"), str) else d)',
+        ],
+        { stdin: Buffer.from(JSON.stringify(tools)) },
+      );
+      expect(patterns.stderr.toString()).toBe('');
+      expect(patterns.exitCode).toBe(0);
+      console.log(`ChatGPT CIMD grant: ${version} discovery and ${tools.length} tools`);
+    }
+  }
   return async (name: string, args: object = {}) => {
     const res = await p.request.post(`${origin}/mcp`, {
       headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
@@ -1396,6 +1445,8 @@ try {
   expect((await agent('canvas_upload_file', payload)).data.nodeId).toBe(file.nodeId);
   for (const [fields, reason] of [
     [{ base64: '%%%%' }, 'base64'],
+    [{ name: 'folder/file.txt' }, 'path separators'],
+    [{ name: 'control\u0085name.txt' }, 'control characters'],
     [{ name: 'x.pdf' }, 'matching contents'],
     [{ base64: Buffer.alloc(256 * 1024 + 1).toString('base64') }, '256 KiB'],
   ] as const)

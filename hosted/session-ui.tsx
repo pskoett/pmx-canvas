@@ -299,7 +299,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                             <>
                               <small>
                                 {client === 'ChatGPT'
-                                  ? 'Copy the URL. In Plugins choose + → Add custom MCP server. Name it PMX Canvas, paste the URL, choose OAuth with client metadata (CIMD), acknowledge the warning, then Create as a plugin → Install. Select @PMX Canvas in chat. Writes require Business or Enterprise/Edu and workspace permission.'
+                                  ? 'In Plugins, reconnect the installed plugin for this URL from its Settings. Only if none exists, add PMX Canvas as a custom MCP server with OAuth (CIMD), then Create as a plugin → Install. Approve access with the account you use for this board. Your ChatGPT login can be different. Select the installed name in chat. Writes require Business or Enterprise/Edu and workspace permission.'
                                   : copilot
                                     ? 'Copy the URL. In the app open Customize → MCP, add a custom HTTP server named pmx-canvas, paste the URL and sign in to Canvas. Already configured Copilot CLI? The app uses the same server.'
                                     : 'Review the prefilled connector, keep Claude’s published identity and sign in with this Canvas account. Your Claude desktop app uses the same connection.'}

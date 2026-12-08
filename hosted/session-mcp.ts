@@ -19,21 +19,19 @@ import { withCurrentActor } from '../src/server/attribution.js';
 import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
 import { boardName, commentInput, createHostedBoard, requestId } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
+import { connectorInfo } from './connector-brand.js';
 
 let skills: ReturnType<typeof loadCanvasSkills> | undefined;
 
 export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   const client = store.client(connection);
-  const server = new McpServer(
-      { name: 'pmx-canvas', version: '1' },
-      {
-        instructions:
-          (client.owner
-            ? `To make a new board or subboard, start with canvas_create_board. Use canvas_manage_library for board and folder management. ${deletionInstructions} `
-            : 'Only the Box owner can create boards. ') + boardMarkupInstructions,
-      },
-    ),
+  const server = new McpServer(connectorInfo(store.origin), {
+      instructions:
+        (client.owner
+          ? `To make a new board or subboard, start with canvas_create_board. Use canvas_manage_library for board and folder management. ${deletionInstructions} `
+          : 'Only the Box owner can create boards. ') + boardMarkupInstructions,
+    }),
     sessionId = z.uuid();
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];

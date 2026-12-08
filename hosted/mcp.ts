@@ -333,7 +333,12 @@ export function registerBoardOperations(
             .trim()
             .min(1)
             .max(255)
-            .regex(/^[^/\\\p{Cc}]+$/u, 'Use a filename without path separators or control characters.'),
+            // A Unicode property escape in the advertised JSON Schema breaks some clients' tool discovery.
+            .refine(
+              (name) => !/[/\\\p{Cc}]/u.test(name),
+              'Use a filename without path separators or control characters.',
+            )
+            .describe('Filename without path separators or control characters.'),
           base64: z
             .string()
             .min(4)

@@ -27,6 +27,7 @@ import { writerStore } from './writers.js';
 import { oauthGateway } from './oauth-gateway.js';
 import { boardSessions } from './board-sessions.js';
 import { sessionMcp } from './session-mcp.js';
+import { iconBytes, iconPath } from './connector-brand.js';
 
 const readRoutes = new Set([
   '/',
@@ -139,6 +140,8 @@ export function boxGate(
   return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
     const url = new URL(req.url),
       path = url.pathname;
+    if (path === iconPath && (req.method === 'GET' || req.method === 'HEAD'))
+      return new Response(req.method === 'GET' ? iconBytes : null, { headers: { 'content-type': 'image/png' } });
     if (path === '/health' && req.method === 'GET') {
       const ok = canvasState.persistenceHealth.ok && (!oauth || (await oauth.ready()));
       return Response.json(

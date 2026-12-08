@@ -53,6 +53,8 @@ export function oauthGateway(
       )
         return Response.json({
           resource,
+          resource_name: 'PMX Canvas',
+          resource_documentation: 'https://github.com/pskoett/pmx-canvas/blob/main/docs/personal-box.md',
           authorization_servers: [origin],
           scopes_supported: ['canvas:session'],
           bearer_methods_supported: ['header'],
