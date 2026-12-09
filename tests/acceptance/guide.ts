@@ -1254,7 +1254,7 @@ export const GUIDE: GuideRow[] = [
       'Share opens over the current board, or All boards from Home. The two-click default is view-only for seven days with agents off. Manage connections opens Settings → Access. The owner can change their own agent policy or a collaborator’s across boards. Owners see all OAuth consents and collaborators see only their own. Disconnect changes one consent; a stale confirmation refreshes the list. Local workbenches have neither control. Role changes save on selection, removing a board role preserves All boards access, and stale role changes do not restore access.',
       'Clicking the backdrop dismisses Share and Access, but preserves an active confirmation.',
       'On Home, the owner can pin a board on its card, unpin it in details, copy, rename, file and delete it. Reload preserves pins and filing. Shared-board pins remain personal to each collaborator.',
-      'Agent activity and board reloads leave the hosted session panel closed. All four roles can open it explicitly and expand Past sessions to read receipts.',
+      'Submitting a task, agent activity and board reloads leave the hosted session panel closed. All four roles can open it explicitly and expand Past sessions to read receipts.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
       'All four roles see live board sessions by client, owner and activity in the shared top bar. Five agents fit behind the roster count on a phone; ending a session removes it without disconnecting the client.',
       'A packed Bun host can serve the authenticated workspace without Box settings. Content backups restore cards and original bytes to a fresh workspace without restoring credentials or grants.',
@@ -1309,6 +1309,7 @@ export const GUIDE: GuideRow[] = [
     id: '34',
     title: 'Start a personal agent from the board',
     pass: [
+      'A connected hosted board opens a focused floating composer. The scope picker lists the editor’s personal pinned cards and submitting sends those card IDs. Session history and setup remain accessible without another task form.',
       'Selected cards and a task start Amp, Claude Code or GitHub Copilot locally. The hosted GitHub Copilot task opens in the app and uses one connection across the app, VS Code and CLI. ChatGPT can sign in and return directly to consent.',
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
       'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',

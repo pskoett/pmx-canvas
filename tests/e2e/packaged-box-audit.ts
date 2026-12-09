@@ -697,6 +697,7 @@ try {
   await panel.getByRole('link', { name: 'Field study' }).click();
   await expect(owner.locator('.task-chip')).toHaveAttribute('aria-expanded', 'false');
   await owner.locator('.task-chip').click();
+  await button(owner, 'Sessions & setup').click();
   await expect(button(owner, 'Copy board link')).toBeVisible();
   await button(owner, 'Close sessions').click();
   await expect(guest.getByText('Amp connected', { exact: true })).toBeVisible();
@@ -707,6 +708,7 @@ try {
   await expect(guest.getByRole('heading', { name: 'Connected clients' })).toBeVisible();
   await button(guest, 'Close access').tap();
   await guest.locator('.task-chip').tap();
+  await button(guest, 'Sessions & setup').tap();
   // A brief write by the other Box process must not become a browser 500 or invalidate a client.
   {
     using writer = new Database(`${work}/data/grants.sqlite`);
@@ -788,6 +790,7 @@ try {
   ).toContain('Tool canvas_edit_board not found');
   await expect(node).toHaveAttribute('data-task-focus', 'Amp · Reading');
   await owner.locator('.task-chip').click();
+  await button(owner, 'Sessions & setup').click();
   await expect(owner.getByText(/Started by Member/)).toBeVisible();
   await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
   await guest.getByLabel('Steer the agent').fill('Private guest instruction');
@@ -807,6 +810,7 @@ try {
   ).toBe(403);
   await button(owner, 'Close sessions').click();
   await guest.locator('.task-chip').tap();
+  await button(guest, 'Sessions & setup').tap();
   await expect(guest.getByText(/Started by you/)).toBeVisible();
   await button(guest, 'End session').tap();
   await guest.getByText('Past sessions (1)', { exact: true }).tap();
@@ -817,7 +821,7 @@ try {
   expect((await otherAmp('canvas_list_boards')).status).toBe(200);
   await node.locator('.node-titlebar .node-type-icon').click();
   await button(owner, 'Start agent').click();
-  const picker = panel.getByLabel('Personal connection');
+  const picker = owner.getByRole('dialog').getByLabel('Personal connection');
   await owner.getByLabel('Task', { exact: true }).fill('Review this note privately');
   await capture(owner, 'connected-task');
   await expect(button(owner, 'Start task in Amp')).toBeEnabled();
@@ -853,7 +857,7 @@ try {
   );
   const card = (await amp('canvas_get_layout', { sessionId, id })).data;
   await expect(owner.locator('.top-bar .agent-chip')).toContainText('Reading');
-  await button(owner, 'Close sessions').click();
+  await expect(panel).toHaveCount(0);
   await expect(owner.locator(`.agent-cursor[data-session-id="${sessionId}"]`)).toContainText('Audit Owner');
   const pins = owner.getByTestId('context-chip');
   await expect(pins).toContainText('Nothing in context');
@@ -903,6 +907,7 @@ try {
   expect((await amp('canvas_steering', { sessionId, action: 'mark', id: messageId })).data.acknowledged).toBe(true);
   await owner.setViewportSize({ width: 2560, height: 1000 });
   await owner.locator('.task-chip').click();
+  await button(owner, 'Sessions & setup').click();
   await expect(owner.getByText('Instructions: 0 queued · 1 received')).toBeVisible();
   await expect(panel.getByText('Past sessions (1)', { exact: true })).toBeVisible();
   await expect(panel.getByText('Session receipt', { exact: false })).toBeHidden();
@@ -947,11 +952,13 @@ try {
   await owner.getByLabel('Task', { exact: true }).fill('Recover this handoff');
   await expect(picker.locator('option:checked')).toContainText('Native client');
   await button(owner, 'Start task in Amp').click();
+  await button(owner, 'Sessions & setup').click();
   const recover = owner.getByRole('link', { name: 'Open Amp' });
   await expect(recover).toBeVisible();
   const original = await recover.getAttribute('href');
   await owner.reload();
   await owner.locator('.task-chip').click();
+  await button(owner, 'Sessions & setup').click();
   await owner.getByLabel('Client', { exact: true }).selectOption('Claude Code');
   await expect(recover).toHaveAttribute('href', original!);
   await owner.getByLabel('Client', { exact: true }).selectOption('Amp');
@@ -1001,10 +1008,11 @@ try {
     const taskChip = guest.locator(`[data-task-panel][data-board="${board}"] .task-chip`);
     await guest.bringToFront();
     if ((await taskChip.getAttribute('aria-expanded')) === 'false') await taskChip.tap();
+    await button(guest, 'Sessions & setup').tap();
     await expect(button(guest, 'Copy board link')).toBeVisible();
     await button(guest, 'New task').tap();
     await expect(button(guest, 'Start task in Amp')).toBeVisible();
-    await button(guest, 'Close sessions').tap();
+    await button(guest, 'Close composer').tap();
     await action(guest, 'Comments');
     const panel = guest.getByLabel('Board comments');
     await panel.getByRole('textbox').fill(`${level} role`);
@@ -1166,6 +1174,7 @@ try {
     'Amp · Editing',
   );
   await owner.locator('.task-chip').click();
+  await button(owner, 'Sessions & setup').click();
   const own = owner.locator('article').filter({ has: button(owner, 'End session') });
   const directLabel = await own.locator('.task-byline b').innerText();
   await button(owner, 'End session').click();
@@ -1548,6 +1557,7 @@ try {
     expect(touches).toContainEqual(expect.objectContaining({ kind, title }));
   expect((await agent('canvas_session', { action: 'end' })).data.ok).toBe(true);
   await owner.locator('.task-chip').click();
+  await button(owner, 'Sessions & setup').click();
   await owner.getByText(/^Past sessions \(/).click();
   await owner.locator('article summary').click();
   await expect(owner.locator('article details')).toContainText('Deleted · Review checklist');
@@ -1584,6 +1594,7 @@ try {
     await owner.setViewportSize({ width: 1440, height: 900 });
     await owner.goto(`${origin}/?board=${auditBoard}`);
     await owner.locator('.task-chip').click();
+    await button(owner, 'Sessions & setup').click();
     await panel.getByLabel('Client').selectOption(provider);
     await expect(panel.getByText('Connect MCP')).toBeVisible();
     await capture(owner, `setup-${provider === 'Claude Code' ? 'claude-code' : clientId.split('/')[2]}`);
@@ -1627,10 +1638,10 @@ try {
     ).json();
     await owner.locator(`[data-node-id="${id}"] .node-type-icon`).first().click();
     await button(owner, 'Start agent').click();
-    await panel.getByLabel('Client').selectOption(provider);
-    await expect(panel.getByText(`${provider} connected`)).toBeVisible();
-    await expect(button(owner, 'Manage')).toBeVisible();
-    await panel.getByLabel('Task', { exact: true }).fill('Review the selected card');
+    const composer = owner.getByRole('dialog', { name: 'New task' });
+    await composer.getByLabel('Client').selectOption(provider);
+    await expect(composer.getByRole('button', { name: /Selected cards · 1/ })).toBeVisible();
+    await composer.getByLabel('Task', { exact: true }).fill('Review the selected card');
     if (provider === 'GitHub Copilot')
       await owner
         .context()
@@ -1638,9 +1649,16 @@ try {
           route.fulfill({ body: 'Native launcher fixture' }),
         );
     await button(owner, `Start task in ${provider}`).click();
-    if (provider === 'GitHub Copilot') await owner.bringToFront();
+    if (provider === 'GitHub Copilot') {
+      await owner.bringToFront();
+      await button(owner, 'New task').click();
+      await button(owner, 'Sessions & setup').click();
+    }
     await button(owner, 'Copy handoff').click();
-    await expect(panel.getByText('Handoff copied.')).toBeVisible();
+    if (provider !== 'GitHub Copilot') {
+      await button(owner, 'New task').click();
+      await button(owner, 'Sessions & setup').click();
+    }
     const sessionId = /action join and sessionId ([\w-]+)/.exec(
       await owner.evaluate(() => navigator.clipboard.readText()),
     )![1];
@@ -1760,7 +1778,7 @@ try {
   try {
     const zoom = await five.newPage();
     await zoom.goto(`${origin}/?board=${fiveBoard}`);
-    await expect(zoom.getByRole('button', { name: 'Use your agent' })).toBeVisible();
+    await expect(zoom.locator('.task-chip')).toBeVisible();
     await expect(zoom.locator('.agent-chip')).toHaveCount(0);
     for (const { sessionId, client } of tasks)
       expect((await client('canvas_session', { sessionId, action: 'join' })).error).toBeUndefined();
@@ -1843,7 +1861,7 @@ try {
         await expect(page.getByRole('button', { name: `Show all ${4 - i} agents on this board` })).toBeVisible();
     }
     await expect(page.locator('.top-bar .agent-chip')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Use your agent' })).toBeVisible();
+    await expect(page.locator('.task-chip')).toBeVisible();
     const video = page.video()!;
     await page.close();
     await video.saveAs(`${out}/five-hosted.webm`);

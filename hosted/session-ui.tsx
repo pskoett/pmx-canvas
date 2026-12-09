@@ -58,19 +58,29 @@ async function request<T>(url: string, body?: object): Promise<T> {
     );
   return res.json();
 }
-function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
+type TaskCard = { id: string; title: string; pinned: boolean };
+type TaskSlot = HTMLElement & { readTaskCards?: () => TaskCard[] };
+function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   const agent = new URLSearchParams(location.search).get('agent');
   const [open, show] = useState(false),
     [rows, setRows] = useState<Row[]>([]),
     [access, setAccess] = useState<Access | null>(null),
     [selection, select] = useState<string[]>([]),
-    [client, setClient] = useState<string>(clients.find((c) => c.name === agent)?.name ?? 'Amp'),
+    [replacement, setReplacement] = useState<string[]>([]),
+    [cards, setCards] = useState<TaskCard[]>([]),
+    [scope, setScope] = useState<'board' | 'selected' | 'pinned'>('board'),
+    [inspect, setInspect] = useState(false),
+    [preferred, setClient] = useState<string | undefined>(clients.find((c) => c.name === agent)?.name),
     [choice, choose] = useState(''),
     [instruction, write] = useState(''),
+    [handoff, setHandoff] = useState<Row['handoff']>(),
     [msg, say] = useState(''),
     [busy, lock] = useState(false),
     [newTask, compose] = useState(false);
   const startKey = useRef(crypto.randomUUID());
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const url = new URL(location.href);
     if (board && url.searchParams.has('agent')) {
@@ -123,16 +133,28 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
       window.removeEventListener('focus', load);
     };
   }, [board, open]);
-  const launch = (ids: string[], fresh: boolean) => {
+  const draft = !!instruction.trim();
+  const beginTask = (ids: string[]) => {
     select(ids);
+    setCards(slot.readTaskCards?.() ?? []);
+    setScope(ids.length ? 'selected' : 'board');
+    setInspect(false);
+    startKey.current = crypto.randomUUID();
+  };
+  const launch = (ids: string[], fresh: boolean, fromSelection = false) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!draft) beginTask(ids);
+    setReplacement(draft && fromSelection ? ids : []);
+    setHandoff(undefined);
+    say('');
     compose(fresh);
     show(true);
   };
   useEffect(() => {
-    const onTask = (e: Event) => launch((e as CustomEvent<{ nodeIds: string[] }>).detail.nodeIds, true);
+    const onTask = (e: Event) => launch((e as CustomEvent<{ nodeIds: string[] }>).detail.nodeIds, true, true);
     window.addEventListener('pmx-task-session', onTask);
     return () => window.removeEventListener('pmx-task-session', onTask);
-  }, []);
+  }, [draft]);
   useEffect(() => {
     const agents = rows
       .filter((r) => r.canSteer)
@@ -162,6 +184,11 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
   const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
   const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
   const past = rows.filter(isPast);
+  const client =
+    preferred ??
+    clients.find((c) => access?.connections.some((p) => p.mine && p.state === 'active' && p.clientLabel === c.name))
+      ?.name ??
+    'Amp';
   const personal = (access?.connections ?? [])
     .filter((c) => c.mine && c.state === 'active' && c.clientLabel === client)
     .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) || b.grantedAt - a.grantedAt);
@@ -180,19 +207,286 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
     // Keep the draft bound to its displayed connection while access refreshes.
     if (newTask && connectionId) choose(connectionId);
   }, [newTask, connectionId]);
+  const composing = !!(open && board && allowed && connectionId && newTask);
+  const taskLabel = open
+    ? 'Close panel'
+    : !access
+      ? 'Agent'
+      : !connectionId
+        ? 'Connect agent'
+        : !board || !allowed
+          ? 'Agent setup'
+          : draft
+            ? 'Resume draft'
+            : 'New task';
+  useLayoutEffect(() => {
+    if (!composing || !dialog.current) return;
+    const el = dialog.current;
+    el.showModal();
+    input.current?.focus();
+    return () => {
+      el.close();
+      const target = opener.current;
+      if (target?.isConnected && target !== document.body) target.focus();
+      else slot.querySelector('button')?.focus();
+    };
+  }, [composing]);
+  const scopedCards = (kind: typeof scope) =>
+    cards.filter((c) => kind === 'board' || (kind === 'pinned' ? c.pinned : selection.includes(c.id)));
+  const included = scopedCards(scope);
+  const invalidScope = scope !== 'board' && (!included.length || included.length > 100);
+  const scopeNames = { board: 'Whole board', selected: 'Selected cards', pinned: 'Pinned cards' };
+  const clientPicker = (
+    <select
+      aria-label="Client"
+      disabled={busy}
+      value={client}
+      onChange={(e) => {
+        setClient(e.currentTarget.value);
+        choose('');
+        startKey.current = crypto.randomUUID();
+        say('');
+      }}
+    >
+      {clients.map((c) => (
+        <option key={c.id}>{c.name}</option>
+      ))}
+    </select>
+  );
+  const submit = () => {
+    if (!composing || invalidScope || !instruction.trim() || busy) return;
+    void run(async () => {
+      const tab = client === 'Amp' || copilot ? window.open('about:blank', '_blank') : null;
+      if (tab) tab.opener = null;
+      try {
+        const result = await request<{ handoff: NonNullable<Row['handoff']> }>('/agent/sessions', {
+          boardId: board,
+          requestId: startKey.current,
+          provider: client,
+          connectionId,
+          selectedNodeIds: scope === 'board' ? [] : included.map((c) => c.id),
+          instruction,
+        });
+        if (tab && result.handoff.url) {
+          tab.location.replace(result.handoff.url);
+          show(false);
+          compose(false);
+        } else {
+          tab?.close();
+          setInspect(false);
+          setHandoff(result.handoff);
+        }
+        write('');
+        startKey.current = crypto.randomUUID();
+      } catch (error) {
+        tab?.close();
+        throw error;
+      }
+    });
+  };
   return (
     <>
       <button
         type="button"
         class="present-button task-chip"
         aria-expanded={open}
-        aria-label="Use your agent"
-        onClick={() => (open ? show(false) : launch(JSON.parse(slot.dataset.selection ?? '[]'), false))}
+        aria-label={taskLabel}
+        onClick={() => {
+          if (open) show(false);
+          else launch(JSON.parse(slot.dataset.selection ?? '[]'), !access || !!connectionId);
+        }}
       >
-        <span aria-hidden="true">✦</span>
-        <span>Use your agent</span>
+        <span aria-hidden="true">{open ? '×' : !connectionId ? '✦' : draft ? '✎' : '+'}</span>
+        <span>{taskLabel}</span>
       </button>
+      {composing &&
+        createPortal(
+          <dialog
+            ref={dialog}
+            class="task-composer"
+            aria-labelledby="task-heading"
+            onCancel={(e) => {
+              e.preventDefault();
+              if (!busy) {
+                if (inspect) setInspect(false);
+                else show(false);
+              }
+            }}
+            onClick={(e) => {
+              if (e.target === dialog.current && !busy) show(false);
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          >
+            {handoff ? (
+              <>
+                <header>
+                  <strong id="task-heading">Continue in {client}</strong>
+                  <button type="button" onClick={() => show(false)}>
+                    Close
+                  </button>
+                </header>
+                <p>Paste this handoff into {client} to start the task.</p>
+                <textarea aria-label="Handoff" readOnly value={handoff.prompt} />
+                <footer>
+                  {handoff.url && (
+                    <a href={handoff.url} target="_blank" rel="noreferrer">
+                      Open {client} ↗
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void run(async () => {
+                        await navigator.clipboard.writeText(handoff.prompt);
+                        show(false);
+                      })
+                    }
+                  >
+                    Copy handoff
+                  </button>
+                  {msg && <span role="status">{msg}</span>}
+                </footer>
+              </>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit();
+                }}
+              >
+                <header>
+                  <strong id="task-heading">
+                    <i aria-hidden="true">✦</i> New task
+                  </strong>
+                  <span class="task-board-name">{title}</span>
+                  <button type="button" disabled={busy} onClick={() => compose(false)}>
+                    Sessions & setup
+                  </button>
+                  <button type="button" aria-label="Close composer" disabled={busy} onClick={() => show(false)}>
+                    Esc
+                  </button>
+                </header>
+                {replacement.length > 0 && (
+                  <section class="task-context">
+                    <strong>Your draft still uses its original cards.</strong>
+                    <div class="task-scopes">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          write('');
+                          beginTask(replacement);
+                          setReplacement([]);
+                          input.current?.focus();
+                        }}
+                      >
+                        Discard draft and use selection
+                      </button>
+                    </div>
+                  </section>
+                )}
+                <textarea
+                  ref={input}
+                  aria-label="Task"
+                  placeholder="What should your agent do?"
+                  maxLength={4000}
+                  disabled={busy}
+                  value={instruction}
+                  onInput={(e) => {
+                    write(e.currentTarget.value);
+                    startKey.current = crypto.randomUUID();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!e.repeat) submit();
+                    }
+                  }}
+                />
+                {inspect && (
+                  <section class="task-context" aria-label="Task context">
+                    <strong>Include in this task</strong>
+                    <div class="task-scopes">
+                      {(['selected', 'pinned', 'board'] as const).map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          disabled={busy || (k !== 'board' && !scopedCards(k).length)}
+                          aria-pressed={scope === k}
+                          onClick={() => {
+                            setScope(k);
+                            startKey.current = crypto.randomUUID();
+                          }}
+                        >
+                          {scopeNames[k]} · {scopedCards(k).length}
+                        </button>
+                      ))}
+                    </div>
+                    <ul>
+                      {included.map((c) => (
+                        <li key={c.id}>{c.title}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {invalidScope && <p role="status">Choose between 1 and 100 cards, or use the whole board.</p>}
+                {msg && <p role="status">{msg}</p>}
+                <footer>
+                  {clientPicker}
+                  {personal.length > 1 && (
+                    <select
+                      aria-label="Personal connection"
+                      disabled={busy}
+                      value={connectionId}
+                      onChange={(e) => {
+                        choose(e.currentTarget.value);
+                        startKey.current = crypto.randomUUID();
+                      }}
+                    >
+                      {personal.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.clientOrigin === 'https://ampcode.com' ? 'Amp web' : c.clientOrigin} · {c.id.slice(0, 6)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    class="task-scope"
+                    aria-expanded={inspect}
+                    disabled={busy}
+                    onClick={() => setInspect(!inspect)}
+                  >
+                    {scopeNames[scope]} · {included.length} ▾
+                  </button>
+                  <small>
+                    {client === 'Amp' || copilot
+                      ? `↵ Open ${client === 'Amp' ? 'Amp' : 'Copilot'}`
+                      : '↵ Create handoff'}{' '}
+                    · ⇧↵ New line
+                  </small>
+                  <button
+                    class="task-send"
+                    disabled={busy || invalidScope || !instruction.trim()}
+                    aria-label={`Start task in ${client}`}
+                  >
+                    ↑
+                  </button>
+                </footer>
+              </form>
+            )}
+          </dialog>,
+          document.body,
+        )}
       {open &&
+        !composing &&
         createPortal(
           <aside class="session-panel box-session" aria-label="Session">
             <div class="session-panel-header">
@@ -212,20 +506,7 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                     <>
                       <label class="task-client">
                         Client
-                        <select
-                          aria-label="Client"
-                          disabled={busy}
-                          value={client}
-                          onChange={(e) => {
-                            setClient(e.currentTarget.value);
-                            choose('');
-                            startKey.current = crypto.randomUUID();
-                          }}
-                        >
-                          {clients.map((c) => (
-                            <option key={c.id}>{c.name}</option>
-                          ))}
-                        </select>
+                        {clientPicker}
                       </label>
                       {connectionId ? (
                         <>
@@ -391,81 +672,6 @@ function Panel({ board, slot }: { board: string; slot: HTMLElement }) {
                         </a>
                       ))}
                     </>
-                  )}
-                  {board && allowed && connectionId && newTask && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void run(async () => {
-                          // Open on the click, before the session request consumes browser user activation.
-                          const tab = client === 'Amp' || copilot ? window.open('about:blank', '_blank') : null;
-                          if (tab) tab.opener = null;
-                          try {
-                            const result = await request<{
-                              sessionId: string;
-                              handoff: { prompt: string; url?: string };
-                            }>('/agent/sessions', {
-                              boardId: board,
-                              requestId: startKey.current,
-                              provider: client,
-                              connectionId,
-                              selectedNodeIds: selection,
-                              instruction,
-                            });
-                            write('');
-                            startKey.current = crypto.randomUUID();
-                            compose(false);
-                            if (tab && result.handoff.url) tab.location.replace(result.handoff.url);
-                          } catch (error) {
-                            tab?.close();
-                            throw error;
-                          }
-                        });
-                      }}
-                    >
-                      <h3>Start a task</h3>
-                      <small>
-                        {selection.length
-                          ? `${selection.length} selected ${selection.length === 1 ? 'card' : 'cards'}`
-                          : 'Whole board'}{' '}
-                        · Your {access.board?.role} access
-                      </small>
-                      {personal.length > 1 && (
-                        <label>
-                          Personal connection
-                          <select
-                            value={connectionId}
-                            onChange={(e) => {
-                              choose(e.currentTarget.value);
-                              startKey.current = crypto.randomUUID();
-                            }}
-                          >
-                            {personal.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.clientOrigin === 'https://ampcode.com' ? 'Amp web' : c.clientOrigin} ·{' '}
-                                {c.id.slice(0, 6)} · {new Date(c.grantedAt).toLocaleDateString()}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      <label>
-                        Task
-                        <textarea
-                          required
-                          maxLength={4000}
-                          placeholder="What should your agent do?"
-                          value={instruction}
-                          onInput={(e) => {
-                            write(e.currentTarget.value);
-                            startKey.current = crypto.randomUUID();
-                          }}
-                        />
-                      </label>
-                      <button class="primary" disabled={busy || !instruction.trim()}>
-                        {`Start task in ${client}`}
-                      </button>
-                    </form>
                   )}
                   {board && allowed && connectionId && !newTask && (
                     <button

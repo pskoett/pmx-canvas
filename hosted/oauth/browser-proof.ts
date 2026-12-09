@@ -69,7 +69,7 @@ export async function browserProof(o: {
     const editor = await open('Alex'),
       viewer = await open('Robin', true),
       owner = await open(o.owner);
-    await viewer.getByRole('button', { name: 'Use your agent' }).tap();
+    await viewer.getByRole('button', { name: 'Connect agent' }).tap();
     await viewer.getByRole('button', { name: 'Request agent access' }).tap();
     await expect(viewer.getByText('Access request pending.')).toBeVisible();
     await viewer.screenshot({ path: join(o.out, 'shared-link-request.png'), animations: 'disabled' });
@@ -106,16 +106,16 @@ export async function browserProof(o: {
       { message: 'Read only.' },
     ]);
     await viewer.locator('.task-chip').tap();
+    await viewer.getByRole('button', { name: 'Sessions & setup' }).tap();
     await viewer.getByRole('button', { name: 'End session' }).tap();
     await expect(viewer.getByLabel('Steer the agent')).toHaveCount(0);
     await viewer.getByLabel('Close sessions').tap();
     await editor.bringToFront();
     await editor.mouse.move(560, 40, { steps: 15 });
     await editor.locator('.task-chip').click();
-    await editor.getByRole('button', { name: 'New task' }).click();
     await expect(editor.getByRole('button', { name: 'Start task in Amp' })).toBeDisabled();
-    await editor.getByRole('button', { name: 'Manage' }).hover();
-    await editor.getByRole('button', { name: 'Copy board link' }).hover();
+    await editor.getByRole('button', { name: 'Sessions & setup' }).hover();
+    await editor.getByRole('button', { name: /Whole board/ }).hover();
     await editor.getByLabel('Task', { exact: true }).fill('Review the field notes.');
     await expect(editor.getByRole('button', { name: 'Start task in Amp' })).toBeEnabled();
     await editor.screenshot({ path: join(o.out, 'session-compose.png') });
@@ -153,6 +153,7 @@ export async function browserProof(o: {
       ).status,
     ).toBe(200);
     await viewer.locator('.task-chip').click();
+    await viewer.getByRole('button', { name: 'Sessions & setup' }).click();
     await expect(viewer.getByLabel('Session', { exact: true })).toContainText('Editing');
     await expect(viewer.getByLabel('Session', { exact: true })).not.toContainText('Review the field notes.');
     await expect(viewer.getByLabel('Steer the agent')).toHaveCount(0);
@@ -160,6 +161,8 @@ export async function browserProof(o: {
     await editor.getByLabel('Steer the agent').fill('Check the final paragraph.');
     await editor.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(editor.getByRole('status').filter({ hasText: 'Added to the agent’s queue.' })).toBeVisible();
+    await editor.getByRole('button', { name: 'New task', exact: true }).click();
+    await editor.getByRole('button', { name: 'Sessions & setup' }).click();
     await editor.getByRole('button', { name: 'End session' }).click();
     await viewer.getByText(/^Past sessions \(/).click();
     const receipt = viewer

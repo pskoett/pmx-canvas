@@ -10,19 +10,19 @@ MCP clients that support [Skills over MCP](https://modelcontextprotocol.io/exten
 
 ### Connect from a shared board link
 
-On Home or a shared board, choose **Use your agent**, then **Connect in Amp**. Send the setup prompt and approve the connection with your Canvas account. To set it up manually, choose **Copy MCP URL** and **Open Amp integrations** instead. If agents are disabled, request agent access from the board without changing your board role. Once connected, **Manage** opens your connections in Settings → Access.
+On Home or a shared board, choose **Connect agent**, then **Connect in Amp**. Send the setup prompt and approve the connection with your Canvas account. To set it up manually, choose **Copy MCP URL** and **Open Amp integrations** instead. If agents are disabled, request agent access from the board without changing your board role. Once connected, **Manage** opens your connections in Settings → Access.
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
 Choose **More actions → Open in new tab**, or **Open in tab** in focus mode, to view a graph, JSON Render, HTML, Mermaid, MCP app or webpage card on its own. The link identifies the board and card; it grants no access. It also works for a signed-in reader of that board.
 
-The top bar shows who is working on this board: each session's client, owner and activity. When more than three are active, select the count to see everyone. **Use your agent** opens your own connection and task controls, including **Past sessions** for earlier receipts.
+The top bar shows who is working on this board: each session's client, owner and activity. When more than three are active, select the count to see everyone.
 
-Choose **Copy board link** to work in an existing chat. To send a private task instead, select cards and choose **Start agent**, or choose **New task**. Amp and the GitHub Copilot app open a prefilled composer. Review and send the prompt. For other clients, copy the handoff into the connected client. Only the chosen connection can retrieve the instruction and selected cards.
+On a connected board, **New task** opens the task composer. Dismiss an unfinished prompt and **Resume draft** reopens it with its scope while you stay on the board. Select cards and choose **Start agent** to start with that selection. Click the scope pill to see the card titles or switch to your pinned cards or the whole board. Enter or Cmd/Ctrl+Enter prepares the handoff; Shift+Enter adds a line. Amp and the GitHub Copilot app open a prefilled prompt for you to review and send. For other clients, copy the handoff into the connected client. Only the chosen connection can retrieve the instruction and selected cards. **Sessions & setup** holds past sessions, **Manage**, and **Copy board link** for existing conversations.
 
 If you have several active connections for the same client, Canvas preselects the most recently used one, preferring an Amp web connection for the Amp composer. You can change **Personal connection** before starting the task.
 
-On Home or a board, open **Use your agent** and select the surface you use. Each connection uses your Canvas sign-in and current board permissions; model billing and login stay in the client. No client secret is required. The counts below exclude personal sign-in, installer confirmation and OAuth consent.
+In connection setup, select the surface you use. Each connection uses your Canvas sign-in and current board permissions; model billing and login stay in the client. No client secret is required. The counts below exclude personal sign-in, installer confirmation and OAuth consent.
 
 | Client | From the Connect step |
 | --- | --- |

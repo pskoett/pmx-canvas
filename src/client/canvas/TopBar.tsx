@@ -11,6 +11,7 @@ import { IconFitAll, IconZoomIn, IconZoomOut, IconClose } from '../icons';
 import {
   animateViewport,
   connectionStatus,
+  contextPinnedNodeIds,
   edges,
   fitAll,
   hasInitialServerLayout,
@@ -387,6 +388,17 @@ function StartSessionButton() {
         data-task-panel=""
         data-board={browsingMemory.value ? '' : (activeBoardId.value ?? '')}
         data-selection={JSON.stringify([...selectedNodeIds.value])}
+        ref={(slot) => {
+          if (slot)
+            Object.assign(slot, {
+              readTaskCards: () =>
+                Array.from(nodes.peek().values(), (n) => ({
+                  id: n.id,
+                  title: typeof n.data.title === 'string' && n.data.title ? n.data.title : n.id,
+                  pinned: contextPinnedNodeIds.peek().has(n.id),
+                })),
+            });
+        }}
       />
     );
   if (!agentSessionsEnabled.value || activeSession.value) return null;

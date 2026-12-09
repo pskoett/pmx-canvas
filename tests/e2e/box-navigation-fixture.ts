@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Database } from 'bun:sqlite';
 import { join } from 'node:path';
 import { boardSessions } from '../../hosted/board-sessions.js';
+import { sharedBoard } from '../../hosted/shared-board.js';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
@@ -149,15 +150,26 @@ canvasState.withBoard(boards[0]!, () => {
   });
 });
 if (process.argv[3] === 'sessions') {
+  sharedBoard('Editor', 'owner', grants, boards[0]!).replacePins(['reference-card']);
   const provider = JSON.stringify(['Amp', 'fixture']);
   const sessions = boardSessions(directory, grants, 'owner', provider, origin);
   grants.toggleAgents('Robin', false, grants.policy('Robin').version, 'owner');
   const db = new Database(`${directory}/grants.sqlite`);
   db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'Native client', 'Amp');
+  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('claude-code', 'Native client', 'Claude Code');
   for (const subject of ['owner', 'Editor', 'Alex']) {
     grants.toggleAgents(subject, true, grants.policy(subject).version, 'owner');
     const account = grants.oauthAccount(provider, subject, 'owner');
     if (subject === 'Alex') continue;
+    if (subject === 'Editor')
+      db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
+        'editor-claude',
+        account,
+        'claude-code',
+        Date.now(),
+        'fixture-claude',
+        Date.now() + 86400000,
+      );
     db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
       subject,
       account,

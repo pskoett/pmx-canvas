@@ -187,7 +187,9 @@ for (const width of [1440, 2560, 390])
         await expect(page.locator('.canvas-node[data-task-focus]')).toHaveAttribute('data-node-id', 'reference-card');
         await expect(page.locator('.box-session')).toHaveCount(0);
         await page.reload();
-        await expect(page.locator('.task-chip')).toHaveAccessibleName('Use your agent');
+        await expect(page.locator('.task-chip')).toHaveAccessibleName(
+          role === 'owner' || role === 'editor' ? 'New task' : 'Connect agent',
+        );
         await expect(page.locator('.top-bar .agent-chip')).toContainText('ReadingAmp · River Lin');
         await expect(page.locator('.box-session')).toHaveCount(0);
         await expect(page.locator('.agent-cursor:visible')).toContainText('Amp · River Lin');
@@ -236,6 +238,12 @@ for (const width of [1440, 2560, 390])
         await expect(panel).toHaveCount(0);
         await expect(page).toHaveURL(`${origin}/?board=${board}`);
         await page.locator('.task-chip').click();
+        const composer = page.getByRole('dialog', { name: 'New task' });
+        if (editable) {
+          await expect(composer.getByLabel('Task', { exact: true })).toBeFocused();
+          await expect(composer.getByRole('button', { name: /Whole board · 3/ })).toBeVisible();
+          await composer.getByRole('button', { name: 'Sessions & setup' }).click();
+        }
         const sessions = page.getByRole('complementary', { name: 'Session', exact: true });
         const past = sessions.getByText('Past sessions (1)', { exact: true });
         await expect(past).toBeVisible();
@@ -260,9 +268,37 @@ for (const width of [1440, 2560, 390])
         }
         if (role === 'editor') {
           await sessions.getByRole('button', { name: 'New task' }).click();
-          await sessions.getByPlaceholder('What should your agent do?').fill('Check the sources');
+          await composer.getByRole('button', { name: /Whole board · 3/ }).click();
+          await composer.getByRole('button', { name: 'Pinned cards · 1' }).click();
+          await expect(composer.getByRole('listitem')).toHaveText(['Reference']);
+          await composer.getByPlaceholder('What should your agent do?').fill('Check the sources');
+          await page.keyboard.press('Escape');
+          await expect(composer.getByRole('listitem')).toHaveCount(0);
+          await page.keyboard.press('Escape');
+          if (width === 1440) {
+            await page.getByRole('button', { name: 'Clear pins', exact: true }).click();
+            await expect(page.getByText('Pins cleared', { exact: true })).toBeVisible();
+            await page
+              .locator('.canvas-node')
+              .filter({ has: page.locator('.node-title', { hasText: /^Research note$/ }) })
+              .locator('.node-titlebar .node-type-icon')
+              .click();
+            await page.getByRole('button', { name: 'Start agent', exact: true }).click();
+            await expect(composer.getByRole('button', { name: 'Discard draft and use selection' })).toBeVisible();
+            await expect(composer.getByLabel('Task', { exact: true })).toHaveValue('Check the sources');
+            await page.screenshot({ path: test.info().outputPath('keep-draft.png') });
+            await page.keyboard.press('Escape');
+          }
+          await page.getByRole('button', { name: 'Resume draft', exact: true }).click();
+          await expect(composer.getByLabel('Task', { exact: true })).toHaveValue('Check the sources');
           await context.route('https://ampcode.com/**', (route) => route.fulfill({ body: 'Amp composer boundary' }));
-          await sessions.getByRole('button', { name: 'Start task in Amp' }).click();
+          const started = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/agent/sessions'));
+          await composer.getByLabel('Task', { exact: true }).press('Control+Enter');
+          expect((await started).postDataJSON().selectedNodeIds).toEqual(['reference-card']);
+          await expect(composer).toHaveCount(0);
+          await expect(sessions).toHaveCount(0);
+          await page.getByRole('button', { name: 'New task', exact: true }).click();
+          await composer.getByRole('button', { name: 'Sessions & setup' }).click();
           await expect(sessions.getByText('Continue in Amp')).toBeVisible();
         }
         if (role === 'commenter') await expect(sessions.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
