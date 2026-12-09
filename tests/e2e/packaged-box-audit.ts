@@ -1599,8 +1599,13 @@ try {
     const auditBoard = (await (await post(owner, '/api/canvas/boards', { name: `${provider} task` })).json()).board.id;
     await owner.setViewportSize({ width: 1440, height: 900 });
     await owner.goto(`${origin}/?board=${auditBoard}`);
-    await owner.locator('.task-chip').click();
-    await button(owner, 'Sessions & setup').click();
+    // The owner disconnected Amp above and disconnects Copilot at the end of its case.
+    // Without an active connection the top-bar button opens setup directly.
+    if (provider === 'GitHub Copilot' || provider === 'Claude Code') await button(owner, 'Connect agent').click();
+    else {
+      await button(owner, 'New task').click();
+      await button(owner, 'Sessions & setup').click();
+    }
     await panel.getByLabel('Client').selectOption(provider);
     await expect(panel.getByText('Connect MCP')).toBeVisible();
     await capture(owner, `setup-${provider === 'Claude Code' ? 'claude-code' : clientId.split('/')[2]}`);
