@@ -650,6 +650,8 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
             });
         } else if (
           !(name === 'node.add' && input.type !== 'group') &&
+          // A person's new mark appends to the current board. The add operation rejects ID collisions.
+          !(name === 'annotation.add' && !writer.agent) &&
           // A human pin delta merges into the current set without replacing another tab's pins.
           !(name === 'pin.set' && !writer.agent && (input.mode === 'add' || input.mode === 'remove')) &&
           input.expectedBoardRevision !== canvasState.boardStorageRevision

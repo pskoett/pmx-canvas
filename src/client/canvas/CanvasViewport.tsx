@@ -283,15 +283,15 @@ export function CanvasViewport({
   const [lasso, setLasso] = useState<LassoRect | null>(null);
   const penPath = useRef<SVGPathElement>(null);
   const penPrefix = useRef('');
-  const submittedPen = useRef<string | null>(null);
+  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number }>>([]);
+  const waitingForLayout = (stroke: (typeof pendingInk)[number]) =>
+    stroke.board === boardIncarnation && !annotations.peek().has(stroke.id);
   useLayoutEffect(() => {
-    if (submittedPen.current && annotations.peek().has(submittedPen.current)) {
-      penPath.current?.removeAttribute('d');
-      submittedPen.current = null;
-    }
+    if (pendingInk.some((stroke) => !waitingForLayout(stroke))) setPendingInk((ink) => ink.filter(waitingForLayout));
   });
   const [textDraft, setTextDraftState] = useState<TextAnnotationDraft | null>(null);
   const textDraftRef = useRef<TextAnnotationDraft | null>(null);
+  const focusTextInput = useCallback((input: HTMLInputElement | null) => input?.focus({ preventScroll: true }), []);
   const [dropActive, setDropActive] = useState(false);
   const dropCounter = useRef(0);
   // Ref mirrors lasso state so pointer handlers always read the latest value
@@ -345,6 +345,21 @@ export function CanvasViewport({
     textDraftRef.current = next;
     setTextDraftState(next);
   }, []);
+
+  const commitTextDraft = useCallback(() => {
+    const draft = textDraftRef.current;
+    if (!draft) return;
+    const text = draft.value.trim();
+    setTextDraft(null);
+    if (!text) return;
+    void createAnnotationFromClient({
+      type: 'text',
+      points: [{ x: draft.x, y: draft.y }],
+      color: ANNOTATION_COLOR,
+      width: TEXT_ANNOTATION_WIDTH,
+      text,
+    });
+  }, [setTextDraft]);
 
   const createWebpageNodes = useCallback(async (urls: string[], centerX: number, centerY: number) => {
     if (urls.length === 0) return;
@@ -400,6 +415,10 @@ export function CanvasViewport({
         if (target?.closest('.tool-rail, .top-bar, .snapshot-panel, .context-menu, .command-palette')) return;
         e.preventDefault();
         e.stopPropagation();
+        if (textDraftRef.current) {
+          commitTextDraft();
+          return;
+        }
         activeNodeId.value = null;
         clearSelection();
         const rect = container.getBoundingClientRect();
@@ -427,7 +446,6 @@ export function CanvasViewport({
           y: (e.clientY - rect.top - vp.y) / vp.scale,
         };
         annotationPoints.current = [point];
-        submittedPen.current = null;
         penPrefix.current = annotationPath([point]);
         penPath.current?.setAttribute('d', `${penPrefix.current} l 0 0`);
         container.setPointerCapture(e.pointerId);
@@ -458,7 +476,7 @@ export function CanvasViewport({
       setLasso(initial);
       container.setPointerCapture(e.pointerId);
     },
-    [annotationTool, containerRef],
+    [annotationTool, containerRef, commitTextDraft, setTextDraft],
   );
 
   // Trackpad pans and zooms move the world under a motionless pointer — no
@@ -538,16 +556,24 @@ export function CanvasViewport({
       isAnnotating.current = false;
       const points = annotationPoints.current;
       annotationPoints.current = [];
-      if (points.length >= 2) {
+      const container = containerRef.current;
+      if (container && points.length) {
+        const rect = container.getBoundingClientRect();
+        const vp = viewport.value;
+        const end = { x: (e.clientX - rect.left - vp.x) / vp.scale, y: (e.clientY - rect.top - vp.y) / vp.scale };
+        const last = points.at(-1)!;
+        // Round caps render a zero-length segment as a handwriting dot.
+        if (points.length === 1 || last.x !== end.x || last.y !== end.y) points.push(end);
         const id = crypto.randomUUID();
-        submittedPen.current = id;
+        const stroke = { id, path: annotationPath(points), board: boardIncarnation };
+        setPendingInk((ink) => [...ink, stroke]);
         void createAnnotationFromClient({ id, points, color: ANNOTATION_COLOR, width: ANNOTATION_WIDTH }).then(
           ({ ok }) => {
-            if (!ok && submittedPen.current === id) penPath.current?.removeAttribute('d');
+            if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
           },
         );
-      } else penPath.current?.removeAttribute('d');
-      const container = containerRef.current;
+      }
+      penPath.current?.removeAttribute('d');
       if (container?.hasPointerCapture(e.pointerId)) {
         container.releasePointerCapture(e.pointerId);
       }
@@ -618,22 +644,6 @@ export function CanvasViewport({
     penPath.current?.removeAttribute('d');
     setTextDraft(null);
   }, [annotationMode, setTextDraft, textDraft]);
-
-  const commitTextDraft = useCallback(() => {
-    const draft = textDraftRef.current;
-    if (!draft) return;
-    const text = draft.value.trim();
-    setTextDraft(null);
-    if (!text) return;
-    const point = { x: draft.x, y: draft.y };
-    void createAnnotationFromClient({
-      type: 'text',
-      points: [point],
-      color: ANNOTATION_COLOR,
-      width: TEXT_ANNOTATION_WIDTH,
-      text,
-    });
-  }, [setTextDraft]);
 
   useEffect(() => {
     if (annotationTool !== 'text' && textDraft) setTextDraft(null);
@@ -967,17 +977,21 @@ export function CanvasViewport({
           </div>
         )}
         <AnnotationLayer annotations={Array.from(annotations.value.values())} />
-        {annotationTool === 'pen' && (
-          <svg class="pen-preview" aria-hidden="true">
-            <path
-              ref={penPath}
-              fill="none"
-              stroke="var(--c-annotation)"
-              stroke-width={ANNOTATION_WIDTH}
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              opacity="0.9"
-            />
+        {(annotationTool === 'pen' || pendingInk.length > 0) && (
+          <svg
+            class="pen-preview"
+            aria-hidden="true"
+            fill="none"
+            stroke="var(--c-annotation)"
+            stroke-width={ANNOTATION_WIDTH}
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.9"
+          >
+            <path ref={penPath} />
+            {pendingInk.filter(waitingForLayout).map((s) => (
+              <path key={s.id} d={s.path} />
+            ))}
           </svg>
         )}
         {worldNodes.map((node) => (
@@ -1022,7 +1036,7 @@ export function CanvasViewport({
         <input
           class="annotation-text-input"
           value={textDraft.value}
-          autoFocus
+          ref={focusTextInput}
           style={{
             left: `${textDraft.x * v.scale + v.x}px`,
             top: `${textDraft.y * v.scale + v.y}px`,
@@ -1032,6 +1046,7 @@ export function CanvasViewport({
           onBlur={commitTextDraft}
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
+            e.stopPropagation();
             if (e.key === 'Enter') {
               e.preventDefault();
               commitTextDraft();

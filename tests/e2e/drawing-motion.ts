@@ -1,5 +1,71 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Pen already active. Keep writes in flight while drawing 16 separate marks, including dots. */
+export async function checkHandwriting(page: Page) {
+  const persisted = page.locator('.annotation-layer path');
+  const before = await persisted.count();
+  const gate = Promise.withResolvers<void>();
+  const route = '**/api/canvas/annotation';
+  const statuses: number[] = [];
+  page.on('response', (r) => {
+    if (r.url().endsWith('/api/canvas/annotation')) statuses.push(r.status());
+  });
+  await page.route(route, async (r) => {
+    await gate.promise;
+    await r.continue();
+  });
+  try {
+    // Write USERS. The R's diagonal is its own stroke; the final dot is a tap.
+    // biome-ignore format: each line is one handwritten letter
+    const strokes: [number, number][][] = [
+      [[0, 0], [0, 25]], [[0, 25], [4, 32], [14, 32], [18, 25]], [[18, 25], [18, 0]],
+      [[50, 2], [44, 0], [34, 0], [30, 5], [30, 11]], [[30, 11], [34, 15], [45, 18], [50, 22]], [[50, 22], [50, 28], [46, 32], [30, 32]],
+      [[64, 0], [64, 32]], [[64, 0], [83, 0]], [[64, 15], [79, 15]], [[64, 32], [83, 32]],
+      [[98, 32], [98, 0]], [[98, 0], [110, 0], [116, 5], [116, 11], [111, 16], [98, 16]], [[100, 16], [117, 32]],
+      [[149, 2], [143, 0], [134, 0], [129, 5], [129, 12], [135, 16]], [[135, 16], [145, 18], [149, 22], [149, 28], [143, 32], [129, 32]], [[160, 32]],
+    ];
+    for (const [start, ...rest] of strokes) {
+      await page.mouse.move(320 + start![0], 320 + start![1]);
+      await page.mouse.down();
+      for (const [x, y] of rest) await page.mouse.move(320 + x, 320 + y);
+      await page.mouse.up();
+    }
+    await expect(page.locator('.pen-preview path[d]')).toHaveCount(16);
+  } finally {
+    gate.resolve();
+  }
+  await expect.poll(() => statuses.length).toBe(16);
+  expect(statuses).toEqual(Array(16).fill(200));
+  await page.unroute(route);
+  await expect(persisted).toHaveCount(before + 16);
+  const paths = () =>
+    persisted.evaluateAll((els) =>
+      els.map((el) => [el.getAttribute('data-annotation-id'), el.getAttribute('d')]).sort(),
+    );
+  const ink = await paths();
+  const notes = page.locator('.annotation-layer text', { hasText: 'a users grid' });
+  const noteCount = await notes.count();
+  await page.getByRole('button', { name: 'Text note', exact: true }).click();
+  const input = page.locator('.annotation-text-input');
+  await page.mouse.click(320, 388);
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveCount(0);
+  await page.mouse.click(320, 388);
+  await page.mouse.click(700, 480);
+  await expect(input).toHaveCount(0);
+  await page.mouse.click(320, 388);
+  await page.keyboard.type('a users grid');
+  await expect(input).toHaveValue('a users grid');
+  await page.keyboard.press('Enter');
+  await expect(notes).toHaveCount(noteCount + 1);
+  expect(statuses.length).toBe(17);
+  await page.reload();
+  await expect(persisted).toHaveCount(before + 16);
+  expect(await paths()).toEqual(ink);
+  await expect(notes).toHaveCount(noteCount + 1);
+}
+
 /** Same workload for a packaged baseline and candidate: eight 48-unit extensions at 100 ms intervals. */
 export async function measureDrawing(
   page: Page,
@@ -119,5 +185,7 @@ export async function measureDrawing(
       },
     }),
   );
+  await expect(page.locator('.pen-preview path[d]')).toHaveCount(0);
+  await checkHandwriting(page);
   return agent;
 }

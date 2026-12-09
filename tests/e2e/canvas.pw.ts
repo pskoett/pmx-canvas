@@ -16,6 +16,7 @@ import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import { RELATION_PRESETS } from '../../src/shared/relations.js';
 import { assertCursorLabelsClear, checkCursorLabels, checkCursorZoom, cursorCards } from './cursor-labels';
 import { checkRapidDeletes } from './rapid-deletes';
+import { checkHandwriting } from './drawing-motion';
 import { withBox } from './with-box';
 
 const playwrightPort = Number(process.env.PMX_PLAYWRIGHT_PORT ?? '4517');
@@ -5530,6 +5531,12 @@ test('can start pen and text annotations over nodes', async ({ page, request }) 
       return state.annotations?.map((annotation) => `${annotation.type}:${annotation.text ?? ''}`).sort() ?? [];
     })
     .toEqual(['freehand:', 'text:Intent note']);
+});
+
+test('rapid handwriting and first-click text survive reload', async ({ page }) => {
+  await page.goto('/workbench');
+  await pickAnnotateTool(page, 'Draw (A)');
+  await checkHandwriting(page);
 });
 
 test('annotation toolbar actions preserve the current light theme', async ({ page }) => {
