@@ -2528,7 +2528,7 @@ class CanvasStateManager {
             applied = true;
             // Return the exact transaction's stamps, including on idempotent replay.
             // Reading the current board later could include someone else's edit.
-            if (!writer.agent && ['node.remove', 'node.update', 'canvas.apply-updates'].includes(operation))
+            if (!writer.agent && ['node.remove', 'node.update', 'canvas.apply-updates', 'pin.set'].includes(operation))
               return {
                 ...receipt,
                 beforeRevision: state.storageVersion,

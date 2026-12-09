@@ -446,15 +446,14 @@ try {
     await tab.reload();
     await expect(pin).toHaveAttribute('aria-pressed', 'false');
     await expect(tab.locator('[data-folder="Library audit"]')).toHaveCount(0);
+    await pin.click();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true');
     // Open from Home before the next board poll. Geometry needs the revision of
     // the layout that rendered; pin deltas must also survive an intervening edit.
     await tab.route('**/api/workbench/poll*', (route) => route.abort());
     await card.getByRole('button', { name: 'Field study', exact: true }).click();
     await button(tab, 'Open board').click();
     const note = tab.locator('.canvas-node').filter({ hasText: 'Field notes' });
-    const raised = tab.waitForResponse((r) => r.url().endsWith('/api/canvas/update'));
-    await note.locator('.node-body').click();
-    expect((await raised).status()).toBe(200);
     const peer = owner.locator('.canvas-node').filter({ hasText: 'Untouched control' });
     const toggle = async (page: Page, cardTitle: string) => {
       const saved = page.waitForResponse(
@@ -463,7 +462,12 @@ try {
       await page.locator('.canvas-node').filter({ hasText: cardTitle }).locator('.ctx-pin-btn').click();
       expect((await saved).status()).toBe(200);
     };
+    await toggle(tab, 'Field notes');
+    const raised = tab.waitForResponse((r) => r.url().endsWith('/api/canvas/update'));
+    await note.locator('.node-body').click();
+    expect((await raised).status()).toBe(200);
     await toggle(owner, 'Untouched control');
+    await toggle(tab, 'Field notes');
     await toggle(tab, 'Field notes');
     await tab.unroute('**/api/workbench/poll*');
     await tab.reload();
@@ -471,6 +475,8 @@ try {
     await expect(peer.locator('.ctx-pin-btn')).toHaveAttribute('aria-pressed', 'true');
     await toggle(tab, 'Field notes');
     await toggle(owner, 'Untouched control');
+    await tab.locator('.top-bar').getByTestId('board-pin').click();
+    await expect(tab.locator('.top-bar').getByTestId('board-pin')).toHaveAttribute('aria-pressed', 'false');
     const video = tab.video()!;
     await tab.close();
     await video.saveAs(`${out}/library-actions.webm`);
