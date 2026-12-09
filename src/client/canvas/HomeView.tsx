@@ -21,7 +21,6 @@ import { approxTokens } from '../state/context-chip-store';
 import { BoardCopyDialog } from './BoardCopyDialog';
 import { BoardPinButton } from './BoardPinButton';
 import { HomeMapView } from './HomeMapView';
-import { HomeGraphView } from './HomeGraphView';
 import { HomeReviewView } from './HomeReviewView';
 import { KnowledgeDialog } from './KnowledgeDialog';
 import { RelationPresetsDialog } from './RelationPresetsDialog';
@@ -120,7 +119,9 @@ export function HomeView() {
   const boards = boardList.value;
   const manage = canManageLibrary();
   const enabled = knowledgeLifecycleEnabled.value;
-  const [selectedView, setView] = useState<'Folders' | 'Map' | 'Graph' | 'Review'>('Folders');
+  const [selectedView, setView] = useState<'Folders' | 'Map' | 'Review'>(() =>
+    new URLSearchParams(window.location.search).get('view') === 'map' ? 'Map' : 'Folders',
+  );
   const view = !enabled && selectedView === 'Review' ? 'Folders' : selectedView;
   const [folder, setFolder] = useState<string>(() => {
     const recent = [...boardList.value].sort((a, b) => (b.lastOpenedAt ?? '').localeCompare(a.lastOpenedAt ?? ''))[0];
@@ -528,7 +529,7 @@ export function HomeView() {
       )}
       {relationPresetsOpen && <RelationPresetsDialog onClose={() => setRelationPresetsOpen(false)} />}
       <nav class="home-view-tabs" aria-label="Library view">
-        {(['Folders', 'Map', 'Graph', 'Review'] as const)
+        {(['Folders', 'Map', 'Review'] as const)
           .filter((tab) => enabled || tab !== 'Review')
           .map((tab) => (
             <button
@@ -547,12 +548,8 @@ export function HomeView() {
           </button>
         )}
       </nav>
-      {view === 'Map' || view === 'Graph' ? (
-        view === 'Map' ? (
-          <HomeMapView />
-        ) : (
-          <HomeGraphView />
-        )
+      {view === 'Map' ? (
+        <HomeMapView />
       ) : (
         <div class={`home-view${selected && view === 'Folders' ? ' has-details' : ''}`} data-testid="home-view">
           <aside class={`home-library${pickerOpen ? ' is-open' : ''}`} aria-label="Library">

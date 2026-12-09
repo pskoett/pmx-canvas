@@ -3,6 +3,10 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
+
 ## [0.14.1] - 2026-11-29
 
 ### Fixed

@@ -192,7 +192,7 @@ console.log(await canvas.createBoardFrom({
   sourceBoardId: board.id, name: 'Q1 follow-up', nodeIds: [intro.id], includeReadme: true, preview: true,
 }));
 console.log(await canvas.getContextBrief({ consumer: 'my-adapter:workspace', budget: 16000 }));
-// The same summary-only board/card projection as Home Graph, without switching.
+// The same summary-only board/card projection as Home Map, without switching.
 console.log(await canvas.getMemoryGraph({ focus: 'pins', depth: 2 }));
 console.log(await canvas.getMemoryGraph({ focus: JSON.stringify([board.id, intro.id]), depth: 1 }));
 console.log(await canvas.getMemoryGraph({ projection: 'boards' })); // Compact board-only summaries; default is 'full'

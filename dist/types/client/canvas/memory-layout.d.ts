@@ -16,7 +16,7 @@ export interface MemoryRegion extends Point {
     collapsed: boolean;
 }
 /** Folder membership determines regions; authored Map positions never change membership. */
-export declare function mapLayout(nodes: MemoryGraphNode[], collapsed: Set<string>): {
+export declare function mapLayout(nodes: MemoryGraphNode[], collapsed: Set<string>, cardFocus?: boolean, slots?: Map<string, Map<string, number>>, stackRegions?: boolean): {
     positions: Map<string, Point>;
     regions: MemoryRegion[];
     hidden: Set<string>;

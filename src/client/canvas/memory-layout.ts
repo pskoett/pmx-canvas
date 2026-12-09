@@ -12,13 +12,18 @@ export interface MemoryRegion extends Point {
 }
 
 /** Folder membership determines regions; authored Map positions never change membership. */
-export function mapLayout(nodes: MemoryGraphNode[], collapsed: Set<string>) {
-  const boards = nodes.filter((node) => node.kind === 'board');
+export function mapLayout(
+  nodes: MemoryGraphNode[],
+  collapsed: Set<string>,
+  cardFocus = false,
+  slots?: Map<string, Map<string, number>>,
+  stackRegions = false,
+) {
   const positions = new Map<string, Point>();
   const regions: MemoryRegion[] = [];
   const hidden = new Set<string>();
   const paths = new Set<string>();
-  for (const board of boards) {
+  for (const board of nodes) {
     const parts = (board.folder ?? '').split('/');
     parts.forEach((_, index) => {
       paths.add(parts.slice(0, index + 1).join('/'));
@@ -27,7 +32,7 @@ export function mapLayout(nodes: MemoryGraphNode[], collapsed: Set<string>) {
   const inside = (node: MemoryGraphNode, path: string) =>
     (node.folder ?? '') === path || (!!path && !!node.folder?.startsWith(`${path}/`));
   const measure = (path: string, x: number, y: number, depth: number): { width: number; height: number } => {
-    const members = boards.filter((node) => inside(node, path));
+    const members = nodes.filter((node) => inside(node, path));
     const folded = collapsed.has(path);
     const region: MemoryRegion = {
       path,
@@ -47,16 +52,25 @@ export function mapLayout(nodes: MemoryGraphNode[], collapsed: Set<string>) {
     const direct = members
       .filter((node) => (node.folder ?? '') === path)
       .sort((a, b) => a.title.localeCompare(b.title));
-    const columns = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(direct.length))));
+    const limit = cardFocus && (path === 'Focus' || path === 'Related') ? 1 : 3;
+    const columns = slots ? limit : Math.min(limit, Math.max(1, Math.ceil(Math.sqrt(direct.length))));
+    const regionSlots = slots?.get(path) ?? new Map<string, number>();
+    if (slots) slots.set(path, regionSlots);
+    let extent = 0;
     direct.forEach((node, index) => {
+      if (slots) {
+        if (!regionSlots.has(node.key)) regionSlots.set(node.key, regionSlots.size);
+        index = regionSlots.get(node.key)!;
+      }
+      extent = Math.max(extent, index + 1);
       const topLeft = node.position ?? {
         x: x + 24 + (index % columns) * (MAP_CARD.width + 28),
         y: y + 52 + Math.floor(index / columns) * (MAP_CARD.height + 28),
       };
       positions.set(node.key, { x: topLeft.x + MAP_CARD.width / 2, y: topLeft.y + MAP_CARD.height / 2 });
     });
-    let nextY = y + 52 + Math.ceil(direct.length / columns) * (MAP_CARD.height + 28);
-    let width = direct.length ? columns * (MAP_CARD.width + 28) + 20 : 280;
+    let nextY = y + 52 + Math.ceil(extent / columns) * (MAP_CARD.height + 28);
+    let width = extent ? Math.min(columns, extent) * (MAP_CARD.width + 28) + 20 : 280;
     const children = [...paths]
       .filter((item) => item && item.slice(0, item.lastIndexOf('/')) === path && item.includes('/'))
       .sort();
@@ -92,8 +106,15 @@ export function mapLayout(nodes: MemoryGraphNode[], collapsed: Set<string>) {
   let x = 32,
     y = 32,
     rowHeight = 0;
+  if (cardFocus) {
+    if (paths.has('Incoming')) x += measure('Incoming', x, y, 0).width + 60;
+    const focus = measure('Focus', x, y, 0);
+    const related = paths.has('Related') ? measure('Related', x, y + focus.height + 40, 0) : undefined;
+    if (paths.has('Outgoing')) measure('Outgoing', x + Math.max(focus.width, related?.width ?? 0) + 60, y, 0);
+    return { positions, regions, hidden };
+  }
   for (const path of [...paths].filter((path) => !path.includes('/')).sort()) {
-    if (x > 1100) {
+    if (x > (stackRegions ? 32 : 1100)) {
       x = 32;
       y += rowHeight + 36;
       rowHeight = 0;

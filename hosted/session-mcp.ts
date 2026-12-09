@@ -136,7 +136,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       {
         description:
           libraryDescription +
-          ' Use overview for the Home Map and Graph, search with query for matching cards, and knowledge-list for the review queue, categories, folder properties and shared relation presets. Edit these with category-set/remove, folder-set or relation-preset-set/remove.',
+          ' Use overview for the Home Map, search with query for matching cards, and knowledge-list for the review queue, categories, folder properties and shared relation presets. Edit these with category-set/remove, folder-set or relation-preset-set/remove.',
         inputSchema: libraryInput
           .extend({
             operation: z.enum([

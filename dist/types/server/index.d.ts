@@ -314,7 +314,7 @@ export declare class PmxCanvas extends EventEmitter {
         replayed: boolean;
     })>;
     searchLibrary(query: string, limit?: number): Promise<Record<string, unknown>>;
-    /** Same projection as Home Graph. Discovery summaries never count as full-content reads. */
+    /** Same projection as Home Map. Discovery summaries never count as full-content reads. */
     getMemoryGraph(options?: {
         focus?: string;
         depth?: number;

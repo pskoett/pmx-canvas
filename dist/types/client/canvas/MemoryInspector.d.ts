@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-/** Shared docking only. Map and Graph own their selection and actions. */
+/** The dock owns resizing and collapse; Map owns its selection and actions. */
 export declare function MemoryInspector({ children, initiallyCollapsed, reveal, }: {
     children: ComponentChildren;
     initiallyCollapsed?: boolean;

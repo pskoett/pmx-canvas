@@ -517,12 +517,12 @@ remain inspectable but cannot be restored across the move. Open the returned
 
 ### Connected memory (wave 2)
 
-Home Folders, Map and Graph, wiki links/backlinks, and brief discovery share one
+Home Folders and Map, wiki links/backlinks, and brief discovery share one
 board/card projection. Folders are neutral and independent of links. Map uses
 deterministic folder regions and saved draggable SQLite `mapPosition`; board
-update accepts `{ x, y }` or `null` to reset. Graph uses neutral circular clusters,
-not force simulation; labels are in selection details, filters in the shared
-toolbar, with no synthetic Home board, levels, or simulation sliders.
+update accepts `{ x, y }` or `null` to reset. Explore a board to see local cards
+and connected boards. Explore a card to see its direct neighbors. Drilling down
+never opens the board's canvas; Open board/card does.
 
 Read it with `canvas_query { action: "graph", focus: "pins", depth: 2 }`,
 `canvas://graph{?focus,depth}`, `GET /api/canvas/memory-graph`, SDK
@@ -534,7 +534,7 @@ membership. Explicit 0 is valid; empty depth and bare CLI `--depth` are rejected
 HTTP, SDK and the MCP tool accept `projection: "full" | "boards"` (default `full`);
 CLI uses `--projection full|boards`. The graph resource uses the default full projection.
 Home Map uses compact `boards` summaries, loading depth-2 details on selection.
-Metadata edits and dragging do not refetch relationships; **Refresh** reloads them.
+Board and card drill-downs use the full projection. Live updates preserve the camera.
 Cross-board briefs give incoming and outgoing connections readable board/card titles.
 The result has `nodes`, `edges`, `unresolvedLinks: [{ source, ref }]`,
 `focus`, and `depth`. Nodes include qualified `key`, `boardId`, optional `cardId`,

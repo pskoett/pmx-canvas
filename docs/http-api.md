@@ -318,7 +318,7 @@ are trimmed. Empty segments and `.`/`..` are rejected. `null` or `""` unfiles a
 board. Folders are derived from boards, so empty folders do not persist. Moving
 a board changes its path, not its ID or content.
 
-Home offers Folders, Map, and Graph. Folders are neutral organization, independent
+Home offers Folders and Map. Folders are neutral organization, independent
 of links. `PATCH /api/canvas/boards/<board-id>` accepts
 `mapPosition: { x, y }` (finite numbers) to persist a dragged Map position in
 SQLite, or `mapPosition: null` to return to the generated folder layout.
@@ -385,8 +385,9 @@ connected-memory projection used by Home and discovery in the context brief. Omi
 `depth` is an integer from 0–4, default 2: undirected hops including board/card
 membership. Explicit 0 is valid; empty depth values are rejected. An unknown focus returns 404.
 `projection` is `full` (default) or `boards` (compact board-only summaries).
-Home Map uses `boards` and loads depth-2 details when you select a board.
-Map/Graph coalesce live catalog, layout, pin and reconnect updates. Failed reads preserve
+Home Map uses `boards` in the overview and loads depth-2 details on board selection.
+Board and card drill-downs use the full projection and keep the original qualified facts.
+Map coalesces live catalog, layout, pin and reconnect updates. Failed reads preserve
 the last graph with **Retry**. Neither a refresh nor an agent board switch resets the
 human's library camera or selection; explicit Open board/card leaves the library.
 

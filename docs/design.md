@@ -45,7 +45,7 @@ the current URL theme override, like the rail picker. No new control style.
 
 **Wording decision (2026-11-18).** People see "card" in canvas labels, counts,
 search, hints and accessible names. "Node" remains the API term, including type
-names, fields, MCP tools and routes. Home Map and Graph name boards and cards
+names, fields, MCP tools and routes. Home Map names boards and cards
 explicitly rather than calling both nodes. There are 16 public card types: the
 14 basic `node.add` types plus `json-render` and `graph` on their dedicated routes.
 The demo generator and Types1 reference include both structured viewers.
@@ -59,10 +59,10 @@ Home and the library unchanged. This is the approved
 exception to the navigation-only rail in Home.dc.html. No new styling is introduced.
 Automatic names are Untitled board and Demo board. Duplicate names remain distinct
 boards; this change does not add disambiguation labels. Home hides the top bar's
-session id, board counts and canvas zoom controls. Map and Graph retain their own
+session id, board counts and canvas zoom controls. Map retains its own
 independent zoom controls. Existing board keyboard shortcuts remain inactive on Home,
 except Cmd/Ctrl+K, which opens the same library search as the rail's Search button;
-Escape still clears a Home selection or returns through Graph drill-down.
+Escape still clears a Home selection or returns through Map drill-down.
 
 ## Startup theme
 
@@ -104,7 +104,7 @@ bun run build:plugin
 Drawn on [`TokenSystem.dc.html`](design/TokenSystem.dc.html); per-theme meaning colours on
 [`Themes.dc.html`](design/Themes.dc.html).
 
-**Stylesheet source map (2026-11-12).** `src/client/theme/global.css` now contains only fonts, theme blocks and the reset. Node cards, shell/session chrome, canvas controls, intent ghosts, Home, context chips, Home Map/Graph and lifecycle styles live in the correspondingly named sibling fragments. `scripts/build-canvas-css.ts` lists their cascade order and assembles both the SPA stylesheet and the self-contained MCP app's CSS. Register new fragments there; file discovery is not automatic. The pre-foundation measurements below describe the original monolithic stylesheet, not the current `global.css`.
+**Stylesheet source map (2026-11-12).** `src/client/theme/global.css` now contains only fonts, theme blocks and the reset. Node cards, shell/session chrome, canvas controls, intent ghosts, Home, context chips, Home Map and lifecycle styles live in the correspondingly named sibling fragments. `scripts/build-canvas-css.ts` lists their cascade order and assembles both the SPA stylesheet and the self-contained MCP app's CSS. Register new fragments there; file discovery is not automatic. The pre-foundation measurements below describe the original monolithic stylesheet, not the current `global.css`.
 
 ### Today
 
@@ -213,9 +213,9 @@ the same change.
 | [`SeeChange.dc.html`](design/SeeChange.dc.html) | Built locally (2026-10-10): Before above After (the receipt stays 290 px), changed words marked (removed struck through and muted, added in a violet tint), excerpts cut with “…”, Undo this card and its states (✓ Undone · You edited it since · Open its board to undo), the Edited row’s Undo (Undone · Kept your edits). Long scroll boxes start at the first changed word with context above it; the receipt uses opaque `--c-panel` so underlying marks do not bleed through. At ≤ 760 px the agent's initial has its violet ring and phase dot; clicking opens live counts, the dim-untouched switch and Open session panel (ContextChip600 wins over Pane600). Checked at 600/1024/1920 in all nine themes | 1 |
 | [`AgentContext.dc.html`](design/AgentContext.dc.html) | What the agent did: read, created, edited, suggested, out of date; lens and receipt. Built (2026-10-10) with two placements of our own: the live "Claude · this session" counts sit in the top bar's agent chip ("2 read · 1 edited", press to dim untouched cards; Pane600's wording), because the bottom of the canvas belongs to the command bar; "see change" lives on the receipt's Edited lines, not on the card, which has no meta line — its open view is now built to SeeChange. The drawing's Suggested state is dropped (maintainer, 2026-10-10: the agent changes the canvas directly; asks and suggestions go through the composer) | 1 |
 | [`BoardPins.dc.html`](design/BoardPins.dc.html) | Board pins: where you pin a board, the tiered brief, the context chip across boards; each pinned board carries its category glyph and review state (due count, the brief’s “review due” / “lifecycle unknown” lines) | 1 |
-| [`Home.dc.html`](design/Home.dc.html) | Home — Folders: library tree, pinned boards, README, board details. Folders carry no colour (the 2026-10-07 decision supersedes the drawing's hues); the folder's README line waits until folders have a README. Map and Graph are now available. A card selects the board into details; Open board (or a double-click) opens it | 1, 2 |
+| [`Home.dc.html`](design/Home.dc.html) | Home — Folders: library tree, pinned boards, README, board details. Folders carry no colour (the 2026-10-07 decision supersedes the drawing's hues); the folder's README line waits until folders have a README. Map shows the same boards spatially. A card selects the board into details; Open board (or a double-click) opens it | 1, 2 |
 | [`CategoryEditor.dc.html`](design/CategoryEditor.dc.html), [`Uses.dc.html`](design/Uses.dc.html), [`Home.dc.html`](design/Home.dc.html), [`Lifecycle.dc.html`](design/Lifecycle.dc.html), [`Lifecycle600.dc.html`](design/Lifecycle600.dc.html) | Selected 2026-10-14: C1 compact category inspector; R2 read-only chooser then separate preset editor; H2 individual-card Home Review queue; V2 real card beside a docked review drawer, lower dock at 600 px. Supersedes earlier category full-form and review-modal geometry; retains inheritance, evidence guards and independent clocks | Implemented; owner acceptance pending, no release claim |
-| [`HomeMap.dc.html`](design/HomeMap.dc.html), [`HomeGraph.dc.html`](design/HomeGraph.dc.html) | Home — Map and Graph views of the library; implemented with the wave-2 deviations below | 2 |
+| [`HomeMap.dc.html`](design/HomeMap.dc.html), [`HomeGraph.dc.html`](design/HomeGraph.dc.html) | Home library: Map style and historical Graph drill-down reference; the unified Map decision below supersedes the separate Graph surface | 2 |
 | [`HomeTeam.dc.html`](design/HomeTeam.dc.html) | Home on a team server: workspace and personal libraries, per-user pins, moving a board into the workspace, locked links, folder categories and due counts in both libraries (look ahead) | Later (hosted version, Part 4) |
 | [`Categories.dc.html`](design/Categories.dc.html), [`CategoryEditor.dc.html`](design/CategoryEditor.dc.html), [`Lifecycle.dc.html`](design/Lifecycle.dc.html), [`Lifecycle600.dc.html`](design/Lifecycle600.dc.html) | Knowledge categories as a folder property (glyph + word, no colour; set here vs `↳` inherited; dashed “unknown”), folder settings, the one workspace list with lifecycle defaults and templates (org/team/personal is one option), a solo-research workspace; on cards: lifecycle override (never category), the four clocks, review outcomes with evidence, the board's review list, the brief. Review due is amber **outlined** with ⧗ as the card's bottom line, only while due; changed-since-read stays amber **filled** with △ in the header. 600 px | For review (move 13: local categories and lifecycle are implemented; shared scopes come with the hosted version, Part 4) |
 | [`LifecycleVariants.dc.html`](design/LifecycleVariants.dc.html), [`Restore.dc.html`](design/Restore.dc.html) | Where lifecycle shows: variant A (review due on the card while due) vs B (only in the ⋯ menu, a count on the board), with the shared ⋯ → Lifecycle entry; retiring and restoring a card: dimmed in place, Retired filter, search, Restore in the Lifecycle tab, Undo toast, history with who and when | A chosen 2026-10-07; restore confirmed |
@@ -327,7 +327,7 @@ with rounded corners, rather than drawing a circle around its centre.
 
 **Escape cancels selection (owner decision, 2026-10-14).** Escape returns board
 relation and To review / Retired filters to All, and clears selected cards or
-links. In Home it clears the selected board/card in Folders, Map or Graph
+links. In Home it clears the selected board/card in Folders or Map
 without leaving that view or resetting its camera; the Review queue's search
 and source-warning filter also clear. Open menus/dialogs consume Escape first, and typing in a
 text editor or search field does not silently reset the underlying selection.
@@ -442,8 +442,7 @@ when both halves pass its check. **Current progress, 2026-10-12:** the implement
 Wave 2/3 scope and acceptance fixes are pushed in the
 [combined implementation](https://github.com/pskoett/pmx-canvas/commit/11dc311732d8c12acc86dda12b269539df8fa5b3)
 and [stabilization follow-up](https://github.com/pskoett/pmx-canvas/commit/fd63c3c611e680864d444532ca3ef7bb79cd171e).
-Home Map/Graph now have live updates, counted filters and selection details; Graph
-follows the topology-driven navigation acceptance revision below. Explicit library browsing survives agent
+Home Map has live updates, counted filters and selection details. Explicit library browsing survives agent
 board switches, preserving camera, selection and gestures until the human opens a target.
 Wave 3 implements per-board relation vocabularies, provenance, source-driven review and
 [knowledge categories and context lifecycle](plans/plan-017-knowledge-categories-and-lifecycle.md).
@@ -538,7 +537,7 @@ implementation; packaging, reliability gates and acceptance are in plan 020, Sli
 |---|---|---|---|---|
 | **0. Foundation**: shipped in 0.8.0; remaining foundation gaps ship with plan 019 step 3 | Moves 5, 9, 10 | Bundle Plex; controls inherit the font; type/radius/shadow tokens; meaning tokens per theme; theme renames (`dark` → Harbor, `light` → Daylight, neutral; no aliases); pin style that survives selection and attention; violet header bar replaces amber halos and focus fields | Today / Proposed, Tokens, Themes, Rail and node header, Nodes in context | No control renders in a fallback font; token test passes for all nine themes; reference cases pass at 600, 1024 and 1920 px; demo board regenerated |
 | **1. Context made visible** — its curation evaluation moved to the end of the plan (2026-10-19) | Part 1 bet, moves 0a, 2, 7 | Surface `context_reads` (already recorded since 0.7.0: who read, which nodes were delivered) per node and per board as read / not read / changed since read, using revisions; who pinned; activity lens and session receipt from presence activity and revisions; board pins (`board_pins`, tiered brief, `canvas_board pin/unpin`) and Home's pinned-boards section | What the agent did with context, Nodes in context, Board pins, Home (Folders) | From the board alone, a person can answer "did the agent read what I pinned, and is its copy current?" The evaluation in `docs/evals/` reads the same data |
-| **2. Connected memory views** — implemented, verification gates apply | Moves 0, 14 | One board/card projection for Home, links/backlinks, brief discovery and `canvas://graph{?focus,depth}`; saved wiki ID bindings, direct cross-board card edges, previous-board chains, persisted Map positions | Home Map, Home Graph (deviations below) | Map and Graph are generated from the library; orphans visible; works at 600 px and in a full window |
+| **2. Connected memory views** — implemented, verification gates apply | Moves 0, 14 | One board/card projection for Home, links/backlinks, brief discovery and `canvas://graph{?focus,depth}`; saved wiki ID bindings, direct cross-board card edges, previous-board chains, persisted Map positions | Home Map (drill-down below) | Map is generated from the library; orphans visible; works at 600 px and in a full window |
 | **3. Relations layer** | Moves 0, 1, 13 | Edge `reason` and an open `kind` with a per-board vocabulary; relations carried in the brief's text form; "derived from" with staleness from provenance and recipes; relation queries for the inspector | Relations, Lineage, One relation layer | Hovering a node explains each link; a changed source turns downstream nodes amber; the agent's brief includes relations |
 | **4. Frame host and viewers** | Moves 5, 9 | One frame host passing the full theme tokens; json-render defaults to the canvas theme with an opt-out for design experiments; native proportional canvas at every zoom | Node types 1–3, Zoom | Viewers use the canvas palette and fill their authored space; approaching a viewer mounts it automatically and retains its state when panning away; no alternate grid or lifetime preview cap |
 | **5. Work planning, group navigation and Amp integration** | Moves 3, 0; native Amp plugin | Deliberate work cards and relations; optional live task views; Move to new board with a portal; group drill-in; Amp Portal/context/steering plugin with optional Jev; native Amp sharing plus guest names; no reverse move | Uses (agent flow, dependencies, decisions), Flows (open a group), Relations; move/plugin states to be drawn | Human and agent can plan without Sessions; loops stay inert; drill-in keeps outside stubs; moves preserve identity/audit; native Amp sharing and guest identification pass; shared shell/tokens and plan 020 checks pass |
@@ -546,7 +545,7 @@ implementation; packaging, reliability gates and acceptance are in plan 020, Sli
 
 **Folders and portals (decided 2026-10-06).** Home uses folders as the visible hierarchy (where a
 board lives, one place); portals and links are how boards relate: a many-to-many graph the agent
-navigates through links and backlinks on `canvas://boards`, and that Map and Graph draw. This
+navigates through links and backlinks on `canvas://boards`, and that Map draws. This
 replaces the review's portal-derived levels as the navigation tree. Where a board's folder and its
 links disagree, the Map shows it (folders as regions) rather than forcing them to match.
 
@@ -558,115 +557,14 @@ colours. Matching passages now wrap inside the row rather than widening the grid
 they use the 1.5 line-height of Home's README excerpts. The API bounds the passage
 to 280 characters plus omission markers. No new surface or navigation is introduced.
 
-**Home Map/Graph acceptance revision (2026-10-18, owner-authorized Claude/Oracle agreement).**
-Graph is one zoomable, topology-driven **Library > Board > Card** explorer. The canonical
-`HomeGraph.dc.html` draws all three levels with actual relationships. This is the acceptance
-target, not a claim that UI implementation or owner verification is complete. Folder paths
-remain metadata and filters; they never determine Graph geometry.
-
-**Library overview.** At twelve connected boards, open on relationship groups rather than the full
-network. Each board belongs to one group. Merge groups only where their shared link weight
-exceeds the expectation from their total degrees. The name is the board with the strongest
-internal links, not an inferred topic. Draw every board on one live surface: solid links within
-clusters, lighter dashed links between them. Dragging a board pulls connected neighbors until they settle.
-Use the Cut crystal silhouette: a pale crown, a satin left facet and a darker right facet. Hubs are larger and have fine ridge highlights; peers use the same three planes without ridges. The material stays still, and carries no status meaning.
-Hover or focus identifies the board and traces its links. On touch, tap to preview the board and its links, then tap that orb again to explore. Clicking with a mouse or pressing Enter or Space opens its board graph immediately. The backdrop pans and the wheel zooms.
-The board network remains an explicit view. Small libraries open directly on that network.
-
-Keep the labeled board and card layouts when drilling in. Carry the chosen crystal into the board breadcrumb, or the card glyph into its focused position, while the new drawing fades in. Back retraces the marker without moving the restored camera. Navigation never waits for motion; reduced motion changes scenes immediately.
-
-**Board network readability.** Keep the illustrated graph, card footprints and filter rail.
-Within new board components, shorten weighted links after collision placement;
-never reorder live or dragged anchors. For dense libraries, enter at no less than 72% around the
-most connected board when the extent won't fit. Below 80%, give the title and folder the space
-normally shared with counts. Reveal bundle labels on hover, focus or selection. Hover previews
-direct links; the existing circle locks that trace, as does picking a search result. Neither
-removes other boards. Title click still drills; Escape or the toolbar clears the trace.
-
-- **Library:** named board nodes connected by neutral, undirected, counted bundles of
-  original evidence for each unordered board pair. Combining directions and kinds does not
-  invent a board-to-board fact. Internal counts and missing targets are separately qualified.
-- **Board:** the board's internal card-relation topology, alongside external neighbor boards.
-  Membership alone draws no evidence edge; there is no central ownership hub dictating layout.
-- **Card:** the focused card with exact one-hop qualified neighbors, incoming on the left and
-  outgoing on the right. Keep board identity on every endpoint, original direction and the
-  source-board vocabulary. Undirected `related` has no arrow; `depends-on` points from dependent
-  to prerequisite. Opposite authored directions remain separate facts, including when the same
-  qualified neighbor participates on both sides.
-
-Ordinary node **click, Enter or Space drills** into that board or card's graph, including
-external neighbors. An **edge selects its exact evidence** in the existing bottom inspector;
-a bundle exposes its constituent facts, never a synthetic reason. **Back** restores the prior
-scene, camera, query, filters and selection. The breadcrumb instead goes up the ownership
-hierarchy: Library, owning Board, Card; it is not traversal history. **Open board/card** is
-separate and opens content, never an implicit consequence of drilling or inspecting evidence.
-
-Unconnected boards and cards occupy a **labelled, clickable tray**, not invented links.
-Large connected sets use bounded initial display with search and explicit reveal actions;
-show displayed, total, filtered and hidden counts so omissions are never mistaken for absence.
-Search can reveal a hidden target without shrinking every label. Reveal uses at least 100%; dense
-Library entry uses the readable overview scale above. Explicit Fit may show a dense extent. The header separately counts
-drawn nodes outside the usable viewport, filtered nodes and nodes beyond the display limit.
-Card entry centers the focused card; mutual and undirected neighbors start below it, not below
-the deepest side bank. Display bounds do not truncate inspector evidence or change the graph
-API. No unverified numeric display limit is a design constant.
-
-Initial layout uses a **deterministic bounded force solve** and caches the settled positions.
-Owner interaction follow-up (2026-10-18): **dragging reheats the graph** at every exploration
-level. The held node follows the pointer through occupied space; nearby nodes repel and real
-links pull their neighbors. After release the dropped node stays put while the rest cools and
-settles, then animation stops. Canceling restores the whole pre-drag layout. Card directions
-start in left/right banks; manual rearrangement never changes the authored arrows.
-Dense-graph follow-up: each node shares a gentler weighted pull across its links, rather than
-accumulating full-strength springs with its degree. Keep breathing room instead of packing
-connected nodes against their collision stops. Initial Card banks use the same spacing rule.
-Live updates alone keep existing nodes anchored and preserve camera and selection; place
-additions without globally reshuffling the scene. Graph positions remain view-local, not saved
-board coordinates. Use the existing stack, with no new framework or dependencies. Graph and
-Map retain separate view owners, sharing projection loading and the inspector shell only.
-Server/API `focus` and `depth` contracts remain unchanged; these are not Graph navigation controls.
-
-Graph nodes use one 220 × 96 px outlined footprint, with glyph, title and metadata inside it.
-Collision clearance, boundary ports, obstacle-avoiding routes and Fit share those bounds.
-The 64 px node-spacing gap reserves breathing room and a corridor outside each node's 8 px route clearance;
-settling separates rectangles instead of allowing springs to close those corridors. Hover
-emphasizes a node's incident links; the Library overview dims unrelated connections.
-External boards use dashed outlines. Count/type labels reserve their own non-overlapping
-rectangles outside node bodies; Fit includes those rectangles. The view permits line crossings,
-not paths through titles. No old slot grid, ring or pair-only navigation remains alongside it.
-
-Graph's full-width bottom inspector starts **collapsed and compact**, below the view and legend,
-separate from filters. Selecting evidence exposes it in that dock; expanding/restoring retains
-selection and camera. Map retains its existing behavior and **280 px default dock**, not a
-redesign. In the existing docking shell, drag the separator or use Up/Down and Home/End to
-resize. The upper bound reserves 160 px for the graph when the window has room. Collapse
-retains the selection/action header; restore keeps height, selection and camera.
-The relation list scrolls internally. A reserved dock keeps selecting a card from shifting
-the view, and the same bottom layout remains usable with the narrow filter overlay closed.
-The fixed action header has 8 px bottom spacing and a divider before the scrolling list;
-the empty heading reserves the collapse control's full 36 px height above the help text.
-Owner readability follow-up uses 14 px relation text and controls (36 px minimum height),
-15 px headings and 13 px secondary text. Inspector chrome never scales with canvas zoom.
-Owner follow-up (2026-10-17): Map matches this inspector visually, not functionally. Map
-retains board tiles, persisted positions, Reset position and connection Open actions; it does
-not inherit Graph drill navigation or Back. Both narrow filter toggles say Filters, and a
-selection never opens that overlay just to show relations in the separate bottom dock.
-Map nests and collapses neutral folder regions; dragging persists top-left `mapPosition`
-in SQLite and a refused write rolls back. Both views update from the shared projection
-without resetting the camera or selection. An agent opening a board does not eject a human
-browsing Map/Graph; explicit Open board/card returns to the board. Board-edit shortcuts and
-controls are unavailable while that library view is active. Its context chip lists all
-workspace board pins, including the agent's active board, without hidden-board card controls.
-
-**Remaining drawing deviations.** No synthetic Home board, portal-derived hierarchy, or
-category hues: later folder/meaning-colour decisions override those marks. Map board tiles
-use consistent dimensions rather than count-based sizes, and no unqualified age fading or
-token estimate is shown. Both sidebars contain filters only and overlay the view at 600 px;
-selection details stay in the shared bottom dock. Graph positions/display settings
-are view-local, not saved board coordinates. Folders remain independent of links. Remote card
-connections use the source footer and human More-menu picker, not remote canvas
-lines; auto-arrange remains local and static export retains explicit external
-connection evidence.
+**Unified library Map (approved 2026-12-08).** Use the same Map tiles, folder-style regions,
+pan, zoom and selection dock throughout Library → Board → Card. The library includes
+unconnected boards. A board shows local cards and connected boards; a resolved local portal
+and its destination share one tile without deleting the original link. A card shows only
+its direct neighbors, incoming on the left and outgoing on the right, with shared or
+undirected neighbors grouped under Related. Select a tile to trace its connections.
+Double-click, Enter or Explore connections drills down; Open board/card enters the canvas.
+Back and breadcrumbs restore the earlier camera and selection. Only overview drags save board positions.
 
 **Reference-footer correction (2026-10-18).** Chrome's footer keeps every remote
 connection inside one keyboard-focusable scroll region, capped at 40% of the card
@@ -691,7 +589,7 @@ target without displacing the document. A refused Markdown save keeps the reader
 its draft open instead of navigating away. Hidden connection handles do not receive
 pointer hits; their enlarged grab areas activate with the visible handles on hover,
 selection or keyboard focus. Flow-action hints fit the native card or expanded panel,
-whichever actually contains them. The shared Map/Graph inspector reserves one trailing
+whichever actually contains them. The shared Map inspector reserves one trailing
 pixel so integer scroll extents do not cut the last row's fractional border.
 The guide uses the current Library → Board → Card explorer described above, not the
 removed stationary expansion controls. Dense Fit remains an overview, and unfinished
@@ -730,7 +628,7 @@ Rail hints wait for a 450 ms hover on one tool. After that, neighboring tools sh
 immediately until the pointer leaves the rail. Keyboard focus shows the hint immediately.
 External writers follow the same compact step, keeping their avatars, activity button and
 accessible identity while giving the context summary room. At narrow widths, retained Updates
-tracks the measured bottom of the Map/Graph toolbar, including wrapped tabs/counts, not a
+tracks the measured bottom of the Map toolbar, including wrapped tabs/counts, not a
 fixed offset. It stays clear of Filters in both sidebar states; while filters are
 open it compacts to an icon beside the sidebar rather than covering search.
 The open session drawer sits above retained canvas receipts so its controls remain
@@ -815,7 +713,7 @@ including at 390 px. Check the pane and queue scroll widths, not only the root d
 Refresh retries unavailable observations. Nonretired cards with due or source warnings count
 once, even with both; unknown policy alone is neutral, but explicit warnings still qualify.
 Opening focuses the real card and dock and never validates it.
-Board details prioritize Open board; agent README and link dumps belong in agent reads or Map/Graph,
+Board details prioritize Open board; agent README and link dumps belong in agent reads or Map,
 not the human's opening flow. Categories and folder settings reuse themed ChoiceMenus and compact
 controls; unused category deletion is confirmed inline, assigned categories name blocking folders.
 Presets add only missing starter

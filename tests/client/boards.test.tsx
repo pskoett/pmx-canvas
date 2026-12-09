@@ -4,6 +4,7 @@ import { BoardSwitcher } from '../../src/client/canvas/BoardSwitcher.tsx';
 import { HomeView } from '../../src/client/canvas/HomeView.tsx';
 import { KnowledgeDialog } from '../../src/client/canvas/KnowledgeDialog.tsx';
 import { memoryKey, type MemoryGraph } from '../../src/shared/memory-graph.ts';
+import { wikiLibrary } from '../fixtures/wiki-library.ts';
 import type { LifecycleQualification } from '../../src/shared/lifecycle-status.ts';
 import { knowledge } from '../../src/client/state/knowledge-store.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
@@ -133,6 +134,56 @@ afterEach(() => {
 });
 
 describe('Home memory views', () => {
+  test('Map explores the wiki without duplicating portal destinations or opening the board', async () => {
+    memoryGraph = wikiLibrary();
+    const missing = { boardId: 'social', cardId: 'deleted-page' };
+    const source = { boardId: 'Wiki', cardId: 'p0' };
+    memoryGraph.edges.push({
+      id: 'missing-social-page',
+      kind: 'wiki',
+      source,
+      target: missing,
+      from: memoryKey(source),
+      to: memoryKey(missing),
+      missing: true,
+    });
+    memoryGraph.unresolvedLinks.push({ source: { boardId: 'social', cardId: 'p0' }, ref: 'private to social' });
+    boardList.value = memoryGraph.nodes
+      .filter((n) => n.kind === 'board')
+      .map((n) => board(n.boardId, n.title, n.nodeCount ?? 0, n.folder));
+    const { getByRole, queryByRole, findByRole, getAllByRole } = render(<HomeView />);
+    fireEvent.click(getByRole('button', { name: 'Map', exact: true }));
+    fireEvent.click(await findByRole('button', { name: 'board: Wiki', exact: true }));
+    fireEvent.click(getByRole('button', { name: 'Explore connections' }));
+    const index = await findByRole('button', { name: 'card: Index' });
+    expect(getAllByRole('button', { name: /^card:/ })).toHaveLength(4);
+    expect(getAllByRole('button', { name: /^board:/ })).toHaveLength(12);
+    expect(getAllByRole('button', { name: 'board: social' })).toHaveLength(1);
+    fireEvent.click(getByRole('button', { name: 'board: social' }));
+    const details = getByRole('complementary', { name: 'Selection details' });
+    expect(details.textContent).toContain('← portal');
+    expect(details.textContent).toContain('Missing target: social / deleted-page');
+    expect(details.textContent).not.toContain('private to social');
+    fireEvent.click(index);
+    expect(index.closest('.home-memory-world')?.querySelector('path')).toBeTruthy();
+    fireEvent.keyDown(index, { key: 'Enter' });
+    await findByRole('button', { name: 'card: Index' });
+    expect(getByRole('navigation', { name: 'Map path' }).textContent).toContain('Index');
+    const focus = memoryGraph.nodes.find((n) => n.key === memoryKey(source))!;
+    focus.title = 'Renamed index';
+    boardList.value = [...boardList.value];
+    await waitFor(() => expect(getByRole('navigation', { name: 'Map path' }).textContent).toContain('Renamed index'));
+    memoryGraph.nodes = memoryGraph.nodes.filter((n) => n !== focus);
+    boardList.value = [...boardList.value];
+    await waitFor(() =>
+      expect(getByRole('navigation', { name: 'Map path' }).textContent).not.toContain('Renamed index'),
+    );
+    fireEvent.click(getByRole('button', { name: 'Library map' }));
+    expect((await findByRole('button', { name: 'board: Wiki' })).getAttribute('aria-pressed')).toBe('true');
+    expect(queryByRole('button', { name: 'Graph', exact: true })).toBeNull();
+    expect(calls.some((c) => c.url === '/api/canvas/boards/open')).toBe(false);
+  });
+
   for (const mode of ['Folders', 'Map'] as const) {
     test(`Escape clears ${mode} selection without changing its view or camera; dialogs close first`, async () => {
       const { container, getByRole, getAllByRole, queryByRole } = render(<HomeView />);
@@ -221,212 +272,6 @@ describe('Home memory views', () => {
     await waitFor(() => expect(queryByText('Memory update failed.') === null).toBe(true));
   });
 
-  test('Graph drills from the unlinked tray and keeps an isolated focused card visible without opening it', async () => {
-    const { container, getByRole, getByLabelText, queryByRole } = render(<HomeView />);
-    fireEvent.click(getByRole('button', { name: 'Graph', exact: true }));
-    await waitFor(() => expect(getByRole('button', { name: 'board: Discovery' })).toBeTruthy());
-    expect(getByRole('button', { name: 'board: Discovery' }).closest('.graph-unlinked')).toBeTruthy();
-    expect(container.querySelectorAll('.graph-node')).toHaveLength(0);
-    expect(getByRole('button', { name: 'Expand details' }).getAttribute('aria-expanded')).toBe('false');
-    expect(queryByRole('button', { name: 'card: Evidence' })).toBeNull();
-    fireEvent.click(getByRole('button', { name: 'board: Discovery' }));
-    expect(getByRole('navigation', { name: 'Graph path' }).textContent).toContain('Discovery');
-    expect(getByRole('button', { name: 'card: Evidence' }).closest('.graph-unlinked')).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'card: Evidence' }));
-    expect(getByRole('button', { name: 'card: Evidence' }).closest('.graph-node')).toBeTruthy();
-    expect(getByRole('button', { name: 'card: Evidence' }).getAttribute('aria-pressed')).toBe('true');
-    const request = calls.find((call) => call.url.includes('projection=full'))!;
-    expect(new Headers(request.init?.headers).get('X-PMX-Workbench')).toBe('1');
-    fireEvent.click(getByLabelText('Only in context'));
-    expect(getByRole('button', { name: 'card: Evidence' })).toBeTruthy();
-    fireEvent.click(getByLabelText('Unfiled'));
-    expect(getByRole('button', { name: 'card: Evidence' })).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'Back', exact: true }));
-    expect(getByRole('button', { name: 'card: Evidence' }).closest('.graph-unlinked')).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'Back', exact: true }));
-    expect(queryByRole('button', { name: 'card: Evidence' })).toBeNull();
-    expect(calls.filter((call) => call.init?.method && call.init.method !== 'GET')).toEqual([]);
-    fireEvent.click(getByRole('button', { name: 'board: Discovery' }));
-    fireEvent.click(getByRole('button', { name: 'Expand details' }));
-    fireEvent.click(getByRole('button', { name: 'Open board', exact: true }));
-    await waitFor(() => expect(calls.some((call) => call.url === '/api/canvas/boards/open')).toBe(true));
-    const open = calls.find((call) => call.url === '/api/canvas/boards/open')!;
-    expect(JSON.parse(String(open.init?.body))).toEqual({ id: 'b-disc' });
-    expect(new Headers(open.init?.headers).get('X-PMX-Workbench')).toBe('1');
-  });
-
-  test('Graph topology preserves exact one-hop identities and restores navigation frames', async () => {
-    boardList.value = [board('a', 'Interviews', 3, 'Research'), board('b', 'Pricing', 2, 'Planning')];
-    const target = (boardId: string, cardId?: string) => ({ boardId, ...(cardId ? { cardId } : {}) });
-    memoryGraph = {
-      focus: null,
-      depth: 2,
-      unresolvedLinks: [],
-      nodes: [
-        ...boardList.value.map((entry) => ({
-          key: memoryKey(entry.id === 'a' ? target('a') : target('b')),
-          boardId: entry.id,
-          kind: 'board' as const,
-          title: entry.name,
-          nodeCount: entry.nodeCount,
-          summary: '',
-          folder: entry.folder,
-          inContext: false,
-          summaryOnly: true as const,
-        })),
-        ...[
-          ['a', 'survey', 'SMB survey', 'Research'],
-          ['a', 'quote', 'Quote log', 'Research'],
-          ['a', 'alone', 'Unrelated note', 'Research'],
-          ['b', 'proposal', 'Pro at $24?', 'Planning'],
-          ['b', 'survey', 'Other survey', 'Planning'],
-        ].map(([boardId, cardId, title, folder]) => ({
-          key: memoryKey(target(boardId, cardId)),
-          boardId,
-          cardId,
-          title,
-          folder,
-          kind: 'card' as const,
-          summary: 'Summary only',
-          inContext: false,
-          summaryOnly: true as const,
-        })),
-      ],
-      edges: [
-        ['a', 'survey', 'b', 'proposal', 'contradicts'],
-        ['b', 'proposal', 'a', 'survey', 'cites'],
-        ['a', 'quote', 'a', 'survey', 'related'],
-        ['b', 'proposal', 'a', 'quote', 'depends-on'],
-        ['a', 'quote', 'b', 'survey', 'cites'],
-      ].map(([a, ac, b, bc, kind], index) => ({
-        id: `r${index}`,
-        kind: 'card' as const,
-        source: target(a, ac),
-        target: target(b, bc),
-        from: memoryKey(target(a, ac)),
-        to: memoryKey(target(b, bc)),
-        relationKind: kind,
-        reason: `Evidence ${index}`,
-        missing: false,
-      })),
-    };
-    for (const node of memoryGraph.nodes.filter((entry) => entry.kind === 'card'))
-      memoryGraph.edges.push({
-        id: `m${node.key}`,
-        kind: 'member',
-        source: target(node.boardId),
-        target: node,
-        from: memoryKey(target(node.boardId)),
-        to: node.key,
-        missing: false,
-      });
-    const { getByRole, getAllByRole, getByLabelText, queryByRole, getByText, container } = render(
-      <>
-        <BoardSwitcher fallbackName="repo" />
-        <HomeView />
-      </>,
-    );
-    fireEvent.click(getByRole('button', { name: 'Graph', exact: true }));
-    await waitFor(() => expect(getByRole('button', { name: 'board: Interviews' })).toBeTruthy());
-    expect(container.querySelectorAll('.is-card')).toHaveLength(0);
-    expect(getByText('5 links · 4 between boards · 1 inside boards · 0 missing')).toBeTruthy();
-    expect(container.querySelectorAll('.graph-link.is-bundle')).toHaveLength(1);
-    const bundle = getByRole('button', { name: 'Inspect 4 links between Interviews and Pricing' });
-    expect(bundle.getAttribute('data-count')).toBe('4');
-    expect(bundle.getAttribute('style')).toContain('stroke: var(--c-muted)');
-    expect(bundle.querySelector('.graph-link-line')?.hasAttribute('marker-end')).toBe(false);
-    expect(getByRole('button', { name: 'Expand details' }).getAttribute('aria-expanded')).toBe('false');
-    fireEvent.keyDown(bundle, { key: 'Enter' });
-    expect(getByRole('button', { name: 'Collapse details' }).getAttribute('aria-expanded')).toBe('true');
-    expect(getByText('Original evidence, not a new aggregate relation')).toBeTruthy();
-    fireEvent.click(getByLabelText('Wiki links'));
-    fireEvent.click(getByRole('button', { name: 'Zoom in' }));
-    const libraryCamera = container.querySelector('.home-memory-world')?.getAttribute('style');
-    fireEvent.click(getByRole('button', { name: 'board: Interviews' }));
-    expect(getByRole('navigation', { name: 'Graph path' }).textContent).toBe('Library›Interviews');
-    expect(container.querySelectorAll('.graph-link.is-exact')).toHaveLength(1);
-    expect(container.querySelector('.graph-link.is-exact .graph-link-line')?.hasAttribute('marker-end')).toBe(false);
-    expect(container.querySelectorAll('.graph-link.is-bundle')).toHaveLength(2);
-    expect(getByRole('button', { name: 'board: Pricing' }).closest('.graph-node')).toBeTruthy();
-    expect(getByRole('button', { name: 'card: Unrelated note' }).closest('.graph-unlinked')).toBeTruthy();
-    expect(queryByRole('button', { name: 'card: Pro at $24?' })).toBeNull();
-    const boardEdge = getByRole('button', { name: 'Inspect 1 link between Quote log and SMB survey' });
-    fireEvent.click(boardEdge);
-    fireEvent.click(getByRole('button', { name: 'Zoom in' }));
-    fireEvent.click(getByLabelText('Wiki links'));
-    const boardCamera = container.querySelector('.home-memory-world')?.getAttribute('style');
-    fireEvent.click(getByRole('button', { name: 'card: SMB survey' }));
-    expect(container.querySelectorAll('.graph-link.is-exact')).toHaveLength(3);
-    expect(container.querySelectorAll('.graph-link.is-bundle')).toHaveLength(0);
-    expect(container.querySelectorAll('.graph-link.is-exact .graph-link-line[marker-end]')).toHaveLength(2);
-    expect(getByRole('button', { name: 'card: Quote log' })).toBeTruthy();
-    expect(getByRole('button', { name: 'card: Pro at $24?' })).toBeTruthy();
-    expect(queryByRole('button', { name: 'card: Other survey' })).toBeNull();
-    expect(queryByRole('button', { name: 'card: Unrelated note' })).toBeNull();
-    expect(getByText('← cites (why: Evidence 1)')).toBeTruthy();
-    expect(getByText('→ contradicts (why: Evidence 0)')).toBeTruthy();
-    fireEvent.click(getAllByRole('button', { name: 'Follow Pro at $24?' })[0]!);
-    expect(getByRole('button', { name: 'card: Pro at $24?' }).getAttribute('aria-pressed')).toBe('true');
-    expect(getByText('→ depends-on (why: Evidence 3)')).toBeTruthy();
-    expect(getByRole('button', { name: 'card: SMB survey' })).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'Back', exact: true }));
-    expect(getByRole('button', { name: 'card: SMB survey' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(getByRole('button', { name: 'card: Quote log' }));
-    expect(getByRole('button', { name: 'card: SMB survey' }).textContent).toContain('Interviews');
-    expect(getByRole('button', { name: 'card: Other survey' }).textContent).toContain('Pricing');
-    expect(container.querySelectorAll('.graph-link.is-exact')).toHaveLength(3);
-    expect(
-      getByRole('button', { name: 'Inspect 1 link between Quote log and Other survey' }).getAttribute('data-to'),
-    ).toBe(memoryKey(target('b', 'survey')));
-    fireEvent.click(getByRole('button', { name: 'Back', exact: true }));
-    fireEvent.click(getByRole('button', { name: 'Interviews', exact: true }));
-    expect(getByRole('navigation', { name: 'Graph path' }).textContent).toBe('Library›Interviews');
-    expect(container.querySelector('.home-memory-world')?.getAttribute('style')).toBe(boardCamera);
-    expect((getByLabelText('Wiki links') as HTMLInputElement).checked).toBe(false);
-    expect(
-      getByRole('button', { name: 'Inspect 1 link between Quote log and SMB survey' }).classList.contains(
-        'is-selected',
-      ),
-    ).toBe(true);
-    fireEvent.click(getByRole('button', { name: 'Back', exact: true }));
-    expect(container.querySelector('.home-memory-world')?.getAttribute('style')).toBe(libraryCamera);
-    expect((getByLabelText('Wiki links') as HTMLInputElement).checked).toBe(false);
-    expect(
-      getByRole('button', { name: 'Inspect 4 links between Interviews and Pricing' }).classList.contains('is-selected'),
-    ).toBe(true);
-    expect(queryByRole('button', { name: 'card: SMB survey' })).toBeNull();
-
-    // Escape first clears evidence; editors and menus keep the current scope intact.
-    fireEvent.keyDown(getByRole('searchbox', { name: 'Search graph' }), { key: 'Escape' });
-    expect(getByRole('button', { name: 'Close details' })).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'Board: Home. Switch board' }));
-    fireEvent.keyDown(getByRole('menu', { name: 'Boards' }), { key: 'Escape' });
-    expect(queryByRole('menu', { name: 'Boards' })).toBeNull();
-    expect(getByRole('button', { name: 'Close details' })).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'Relation presets', exact: true }));
-    fireEvent.keyDown(getByRole('dialog', { name: 'Workspace relation presets' }), { key: 'Escape' });
-    expect(getByRole('button', { name: 'Close details' })).toBeTruthy();
-    fireEvent.keyDown(getByRole('button', { name: 'board: Interviews' }), { key: 'Escape' });
-    expect(queryByRole('button', { name: 'Close details' })).toBeNull();
-    fireEvent.click(getByRole('button', { name: 'board: Interviews' }));
-    fireEvent.click(getByRole('button', { name: 'card: SMB survey' }));
-    fireEvent.keyDown(getByRole('searchbox', { name: 'Search graph' }), { key: 'Escape' });
-    expect(getByRole('button', { name: 'card: SMB survey' }).getAttribute('aria-pressed')).toBe('true');
-    const exact = getByRole('button', { name: 'Inspect 1 link between SMB survey and Pro at $24?' });
-    fireEvent.keyDown(exact, { key: ' ' });
-    fireEvent.keyDown(getByRole('button', { name: 'card: SMB survey' }), { key: 'Escape' });
-    expect(queryByRole('button', { name: 'Close details' })).toBeNull();
-    expect(getByRole('button', { name: 'card: SMB survey' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.keyDown(getByRole('button', { name: 'card: SMB survey' }), { key: 'Escape' });
-    expect(getByRole('navigation', { name: 'Graph path' }).textContent).toBe('Library›Interviews');
-    expect(calls.filter((call) => call.init?.method && call.init.method !== 'GET')).toEqual([]);
-    fireEvent.click(getByRole('button', { name: 'Map', exact: true }));
-    await waitFor(() => expect(getByRole('button', { name: 'board: Interviews' })).toBeTruthy());
-    expect(
-      [...container.querySelectorAll<SVGElement>('.memory-edge.edge-card')].map((edge) => edge.style.stroke),
-    ).toContain('var(--c-rel-contradicts)');
-  });
-
   test('Map saves human drag positions and can return a board to generated layout', async () => {
     const { getByRole } = render(<HomeView />);
     fireEvent.click(getByRole('button', { name: 'Map', exact: true }));
@@ -462,13 +307,13 @@ describe('Home memory views', () => {
 });
 
 describe('Home (docs/design/Home.dc.html)', () => {
-  test('lifecycle is hidden until enabled, while folders, boards, map, graph and relation presets remain available', async () => {
+  test('lifecycle is hidden until enabled, while folders, boards, map and relation presets remain available', async () => {
     workspaceSettings.value = null;
     const { getByRole, queryByRole } = render(<HomeView />);
     expect(queryByRole('button', { name: 'Review', exact: true })).toBeNull();
     expect(queryByRole('button', { name: 'Categories' })).toBeNull();
     expect(queryByRole('region', { name: 'Folder review summary' })).toBeNull();
-    for (const name of ['Folders', 'Map', 'Graph', 'Relation presets', 'New board'])
+    for (const name of ['Folders', 'Map', 'Relation presets', 'New board'])
       expect(getByRole('button', { name, exact: true })).toBeTruthy();
     expect(getByRole('button', { name: 'Discovery', exact: true })).toBeTruthy();
     await act(() => {

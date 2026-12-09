@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-/** Shared docking only. Map and Graph own their selection and actions. */
+/** The dock owns resizing and collapse; Map owns its selection and actions. */
 export function MemoryInspector({
   children,
   initiallyCollapsed = false,

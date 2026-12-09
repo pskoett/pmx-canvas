@@ -406,35 +406,11 @@ node or fit the new ids — auto-placement is board-relative, not camera-relativ
 
 `pmx-canvas board library <operation> '[JSON fields]'` manages folders and board placement. See [Library operations](http-api.md#boards) for inputs.
 
-Home has Folders, Map, and Graph views. Folder paths organize boards independently
-of links; dragging a board in Map persists its position in SQLite.
-
-Graph is one zoomable Library > Board > Card
-explorer. Library shows neutral, undirected, counted board-pair evidence bundles;
-Board shows internal card relations and external neighbor boards; Card shows exact
-one-hop qualified neighbors, incoming left and outgoing right. Click, Enter or Space
-on a node drills; an edge selects its exact evidence in the existing bottom inspector.
-Back restores the prior scene, camera, query, filters and selection; breadcrumbs go
-up the ownership hierarchy instead. Open board/card is a separate content action.
-Unconnected boards/cards have labelled clickable trays. Search and reveal actions
-expose large sets with explicit displayed/total/filtered/hidden counts. A deterministic
-bounded force solve supplies initial positions. Dragging a node pushes nearby nodes
-and lets connected neighbors respond, then the graph settles around its drop position.
-Link pull stays gentle even for highly connected nodes, with wider spacing between cards.
-Canceled drags restore all displaced nodes. Positions remain local to Graph; live
-updates alone preserve existing anchors. Graph's dock starts collapsed and compact.
-Libraries with twelve or more connected boards open on **Relationship groups**, one live graph.
-Drag a board to move its neighbors. Solid lines connect boards within a group; dashed lines cross groups.
-Hover a board to trace its links. Click its orb to explore the board, then a card to see its direct relationships. On touch, the first tap previews the board and its links; tap the same orb again to explore. Groups use visible links, not folder names.
-Choose **Show board network** for individual connections. Hover a board to trace its lines. Click its circle or choose a search result to
-keep tracing at reading size. The sidebar lists its connected boards; choose one to follow
-that line even if the destination is offscreen. Other links stay in place but fade. Click the title to explore
-the board; clear the trace in the toolbar or press Escape. Search results distinguish duplicate
-titles by folder. In dense libraries, bundle labels appear when tracing or inspecting a line.
-Entry and search preserve readable size; the header distinguishes off-screen nodes
-from filtered or not-yet-drawn nodes. Fit view shows the whole drawn extent. Home Map
-(including its 280 px default dock), Folders and server graph focus/depth contracts
-are unchanged.
+In Home → Map, select a tile to see its connections. Double-click it, press Enter,
+or choose **Explore connections** to explore its board or card. A board shows local
+cards and connected boards; a card shows its direct neighbors. **Back** restores
+your view. **Open board/card** leaves the library. Dragging a board in the library
+overview saves its position; dragging a tile inside a board or card view does not.
 
 ```bash
 pmx-canvas board list                          # most recently opened first; activeBoardId null = Home

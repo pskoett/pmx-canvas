@@ -608,7 +608,7 @@ Use the visible workbench when the human is actively curating layout:
   menu and shortcuts; HTML surfaces remain available through H and agent tools.
   On viewports ≤1180px the top bar drops its meta text and the session panel becomes a drawer;
   every control stays in the rail at any width — there is no separate mobile menu.
-- On Home, the rail keeps Home, Markdown note, Search & commands and Settings. Markdown note asks for a board name, then creates and opens a new board with one note; Cancel changes nothing. Cmd/Ctrl+K opens library search. Board-editing tools, session id, node counts and canvas zoom are hidden; Map and Graph keep their own zoom controls. Automatically named boards use `Untitled board`, or `Demo board` when seeding a new demo board; names need not be unique.
+- On Home, the rail keeps Home, Markdown note, Search & commands and Settings. Markdown note asks for a board name, then creates and opens a new board with one note; Cancel changes nothing. Cmd/Ctrl+K opens library search. Board-editing tools, session id, node counts and canvas zoom are hidden; Map keeps its own zoom controls. Automatically named boards use `Untitled board`, or `Demo board` when seeding a new demo board; names need not be unique.
 - Keyboard: nodes are focusable — arrow keys move to the nearest node, Enter opens it in focus
   mode (a scrim + inset view with Open in tab), Esc closes the top-most overlay.
 - Embedding hosts can open `/workbench?theme=<name>` (or `?theme=auto` to follow the host's
@@ -707,21 +707,21 @@ Explicit 0 is valid; empty depth values and bare CLI `--depth` are rejected.
 HTTP, SDK and the MCP tool accept `projection: "full" | "boards"` (default `full`);
 CLI uses `--projection full|boards`. The graph resource uses the default full projection.
 Home Map uses compact `boards` summaries and loads depth-2 details on selection.
-Map/Graph coalesce live board, layout, pin and reconnect updates without resetting the
+Map coalesces live board, layout, pin and reconnect updates without resetting the
 human's camera or selection. Failed reads keep the previous view with **Retry**.
-The human can remain in Map/Graph while an agent opens or edits a board; the server's
+The human can remain in Map while an agent opens or edits a board; the server's
 active board controls default writes, not explicit static destination creation.
 Explicit **Open board/card** returns the human to that board. Do not infer the agent's
 active board from the human's visible library.
 Library context controls show workspace board pins, not controls for the hidden active
 board's cards. Create a portal on the source board with `canvas_node { action: "add",
 type: "board", data: { boardId: "<target-board-id>" } }`.
-Graph forces and dragged particles are view-local; only Map positions persist. Filters
+Only board positions in the library overview persist; drill-down positions are local. Filters
 change the display, not the projection's data or context pins. Overview aggregates links;
 selection/details expose individual relations and their direction/reasons.
 The result has `nodes`, `edges`, `unresolvedLinks: [{ source, ref }]`, `focus`,
 and `depth`; nodes have `summaryOnly: true` and summaries at most 280 characters.
-Connected-memory projections power Home Folders/Map/Graph, links/backlinks and brief
+Connected-memory projections power Home Folders/Map, links/backlinks and brief
 discovery. Reads mark links seen only when a node's incident relations are complete;
 focused nodes with `linksComplete: false` do not acknowledge omitted links.
 Brief entries with capped or omitted relations also carry `linksComplete: false`;

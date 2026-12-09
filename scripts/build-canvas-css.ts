@@ -10,7 +10,7 @@ const sources = [
   'intent-ghosts.css',
   'home.css',
   'context-chip.css',
-  'home-map-graph.css',
+  'home-map.css',
   'lifecycle.css',
 ];
 

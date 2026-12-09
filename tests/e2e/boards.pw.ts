@@ -2,14 +2,7 @@
  * Many boards in the workbench (plan 012): the top-bar switcher, Home, and the
  * in-place delete confirm — asserted on what the human sees.
  */
-import {
-  expect,
-  test,
-  renderedCamera,
-  setWorkspaceFeatures,
-  type APIRequestContext,
-  type Page,
-} from './workspace-fixture.js';
+import { expect, test, renderedCamera, setWorkspaceFeatures, type APIRequestContext } from './workspace-fixture.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -285,37 +278,6 @@ test('a current-board Markdown render failure shows Retry and recovers', async (
   await expect(card.getByText('Retry this preview body')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
 });
-
-async function expectReadableGraphLabels(page: Page, count: number) {
-  await expect(page.locator('.graph-link text')).toHaveCount(count);
-  expect(
-    await page.locator('.graph-links').evaluate((svg) => {
-      const labels = [...svg.querySelectorAll('text')].map((text) => {
-        const rect = text.getBoundingClientRect();
-        const halo = Math.hypot(text.getScreenCTM()!.a, text.getScreenCTM()!.b) * 3;
-        return {
-          text: text.textContent,
-          left: rect.left - halo,
-          right: rect.right + halo,
-          top: rect.top - halo,
-          bottom: rect.bottom + halo,
-        };
-      });
-      const nodes = [...document.querySelectorAll('.graph-node')].map((node) => node.getBoundingClientRect());
-      return labels.flatMap((label, index) =>
-        [...nodes, ...labels.slice(index + 1)]
-          .filter(
-            (other) =>
-              label.left < other.right &&
-              label.right > other.left &&
-              label.top < other.bottom &&
-              label.bottom > other.top,
-          )
-          .map(() => label.text),
-      );
-    }),
-  ).toEqual([]);
-}
 
 test('bound board writes stay off the human view and appear when that board is opened', async ({ page, request }) => {
   const createBoard = async (name: string) =>
@@ -1602,10 +1564,10 @@ test('Home rail asks for a new board before adding Markdown and cancellation cha
   // Default names may repeat; ids and independent board contents do not.
   expect((await boards(request)).boards.filter((board) => board.name === 'Untitled board')).toHaveLength(2);
   await setWorkspaceFeatures(request, { knowledgeLifecycle: true });
-  for (const tab of ['Folders', 'Map', 'Graph', 'Review']) {
+  for (const tab of ['Folders', 'Map', 'Review']) {
     await page.getByRole('button', { name: tab, exact: true }).click();
     await expect(page.locator('.top-bar-meta, .top-bar-actions, .top-bar-more')).toHaveCount(0);
-    if (tab === 'Map' || tab === 'Graph') {
+    if (tab === 'Map') {
       const zoom = page.locator('.home-memory-zoom');
       const before = await zoom.locator('span').innerText();
       await zoom.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -2604,7 +2566,7 @@ test('narrow library filters remain reachable alongside retained Updates', async
     await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
     // Home intentionally clears board attention. A refused write while browsing
     // the library supplies a real retained notice, rather than injecting UI state.
-    await page.getByRole('button', { name: 'Graph', exact: true }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.route('**/api/canvas/boards', async (route) => {
       if (route.request().method() !== 'POST') return route.continue();
       await route.fulfill({ status: 409, json: { ok: false, error: 'Library is temporarily read-only.' } });
@@ -2622,7 +2584,7 @@ test('narrow library filters remain reachable alongside retained Updates', async
     expect(a.y >= b.y + b.height || b.y >= a.y + a.height || a.x >= b.x + b.width || b.x >= a.x + a.width).toBe(true);
     await filters.click();
     await expect(filters).toHaveAttribute('aria-expanded', 'true');
-    const search = page.getByRole('searchbox', { name: 'Search graph', exact: true });
+    const search = page.getByRole('searchbox', { name: 'Find boards and cards', exact: true });
     for (const width of [390, 600, 760, 390]) {
       await page.setViewportSize({ width, height: 900 });
       // The toolbar can wrap on resize. Observe the painted layout after its
@@ -2876,7 +2838,7 @@ test('a delayed file-backed draft render cannot overwrite a subsequently saved d
   }
 });
 
-test('whole-library Graph updates card context on board pin and unpin without clearing card pins', async ({
+test('whole-library Map updates card context on board pin and unpin without clearing card pins', async ({
   page,
   request,
 }) => {
@@ -2889,18 +2851,17 @@ test('whole-library Graph updates card context on board pin and unpin without cl
   );
   await page.goto('/workbench');
   await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await page.getByRole('button', { name: 'board: Context filter', exact: true }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.getByRole('button', { name: 'board: Context filter', exact: true }).dblclick();
   await page.getByRole('checkbox', { name: 'Only in context', exact: true }).check();
   const ordinary = page.getByRole('button', { name: 'card: Ordinary context card', exact: true });
   const individual = page.getByRole('button', { name: 'card: Individually pinned card', exact: true });
   await expect(ordinary).toHaveCount(0);
   await expect(individual).toBeVisible();
-  const details = page.getByRole('complementary', { name: 'Selection details' });
-  await details.getByRole('button', { name: "Pin board to the agent's context", exact: true }).click();
+  expect((await request.post(`/api/canvas/boards/${board.id}/pin`, { headers: HUMAN })).ok()).toBe(true);
   await expect(ordinary).toBeVisible();
   await expect(individual).toBeVisible();
-  await details.getByRole('button', { name: "Unpin board from the agent's context", exact: true }).click();
+  expect((await request.post(`/api/canvas/boards/${board.id}/unpin`, { headers: HUMAN })).ok()).toBe(true);
   await expect(ordinary).toHaveCount(0);
   await expect(individual).toBeVisible();
   const graph = await (await request.get('/api/canvas/memory-graph')).json();
@@ -2965,7 +2926,7 @@ test('Escape deselects in Home Folders and Map after closing menus first', async
   }
 });
 
-test('Graph stays live through agent board switches without losing camera, selection or anchors', async ({
+test('Map stays live through agent board switches without losing camera, selection or anchors', async ({
   page,
   request,
 }) => {
@@ -2977,15 +2938,15 @@ test('Graph stays live through agent board switches without losing camera, selec
   const target = await note(request, 'Live conclusion', 520);
   await page.goto('/workbench');
   await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.getByRole('button', { name: 'board: Live library', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'board: Live library', exact: true }).click();
+  await page.getByRole('button', { name: 'board: Live library', exact: true }).dblclick();
   const sourceNode = page.getByRole('button', { name: 'card: Live source', exact: true });
   await sourceNode.click();
   await page.getByRole('button', { name: 'Expand details', exact: true }).click();
   await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
   const anchors = () =>
-    page.locator('.graph-node').evaluateAll((nodes) =>
+    page.locator('.home-memory-node').evaluateAll((nodes) =>
       nodes.map((node) => ({
         key: node.getAttribute('data-key'),
         left: (node as HTMLElement).style.left,
@@ -2999,15 +2960,17 @@ test('Graph stays live through agent board switches without losing camera, selec
   expect(
     (
       await request.patch(`/api/canvas/node/${source}`, {
-        data: { title: 'Live source updated', content: 'New source facts' },
+        data: { title: 'A revised source', content: 'New source facts' },
       })
     ).ok(),
   ).toBe(true);
-  const updated = page.getByRole('button', { name: 'card: Live source updated', exact: true });
+  const updated = page.getByRole('button', { name: 'card: A revised source', exact: true });
   await expect(updated).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Board: Home. Switch board', exact: true })).toBeVisible();
   await expect(page.locator('.home-memory-world')).toHaveAttribute('style', camera!);
-  expect(await anchors()).toEqual(originalAnchors);
+  expect(await anchors()).toEqual(expect.arrayContaining(originalAnchors));
+  await note(request, 'A newly arrived page');
+  await expect(page.getByRole('button', { name: 'card: A newly arrived page' })).toBeVisible();
   expect(
     (
       await request.post('/api/canvas/edge', {
@@ -3020,7 +2983,7 @@ test('Graph stays live through agent board switches without losing camera, selec
   await expect(page.getByRole('button', { name: 'card: Live conclusion', exact: true })).toBeVisible();
   // Only the new neighbor gets an anchor; the existing focus must not move.
   const withNeighbor = await anchors();
-  expect(withNeighbor).toHaveLength(2);
+  expect(withNeighbor).toHaveLength(3);
   expect(withNeighbor).toEqual(expect.arrayContaining(originalAnchors));
   expect((await request.post('/api/canvas/context-pins', { headers: HUMAN, data: { nodeIds: [source] } })).ok()).toBe(
     true,
@@ -3037,19 +3000,15 @@ test('Graph stays live through agent board switches without losing camera, selec
   await expect(page.locator('.shortcut-overlay')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.shortcut-overlay')).toHaveCount(0);
-  expect((await (await request.get('/api/canvas/state')).json()).nodes).toHaveLength(2);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(2);
+  expect((await (await request.get('/api/canvas/state')).json()).nodes).toHaveLength(3);
+  await expect(page.locator('.home-memory-node.is-card')).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'board: Live library', exact: true })).toHaveCount(0);
-  // The focused endpoint survives filters; only its neighbors are filtered out.
-  const folder = page.getByRole('checkbox', { name: 'Research', exact: true });
+  const folder = page.getByRole('checkbox', { name: 'Cards', exact: true });
   await expect(folder).toBeChecked();
   await folder.uncheck();
-  await expect(updated).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'card: Live conclusion', exact: true })).toHaveCount(0);
   await folder.check();
-  await expect(updated).toBeVisible();
-  await request.patch(`/api/canvas/boards/${board.id}`, { data: { folder: 'Research/Pricing/Archive' } });
-  await expect(details).toContainText('Research/Pricing/Archive');
+  await expect(updated).toHaveAttribute('aria-pressed', 'true');
   expect(await anchors()).toEqual(withNeighbor);
   await page.getByRole('button', { name: 'Fit view', exact: true }).click();
   await expect(updated).toBeInViewport();
@@ -3060,10 +3019,10 @@ test('Graph stays live through agent board switches without losing camera, selec
   await page.locator('.canvas-viewport').click({ position: { x: 10, y: 10 } });
   await page.keyboard.press('ControlOrMeta+v');
   await expect(page.locator('.canvas-node[data-node-type="webpage"]')).toBeInViewport();
-  expect((await (await request.get('/api/canvas/state')).json()).nodes).toHaveLength(3);
+  expect((await (await request.get('/api/canvas/state')).json()).nodes).toHaveLength(4);
 });
 
-test('Home Map persists human positions and Graph explores without opening a board', async ({ page, request }) => {
+test('Home Map persists human positions and explores without opening a board', async ({ page, request }) => {
   const source = (
     await (await request.post('/api/canvas/boards', { data: { name: 'Planning map', folder: 'Work/Projects' } })).json()
   ).board;
@@ -3107,17 +3066,18 @@ test('Home Map persists human positions and Graph explores without opening a boa
   const discovery = await discoveryResponse;
   expect(new URL(discovery.url()).searchParams.get('projection')).toBe('boards');
   expect((await discovery.json()).nodes.every((node: { kind: string }) => node.kind === 'board')).toBe(true);
+  await page.getByRole('button', { name: 'Expand details' }).click();
   const help = (await page.locator('.home-memory-empty-details .home-memory-help').boundingBox())!;
   const collapse = (await page.getByRole('button', { name: 'Collapse details', exact: true }).boundingBox())!;
   expect(help.y).toBeGreaterThan(collapse.y + collapse.height);
   const tile = page.getByRole('button', { name: 'board: Planning map', exact: true });
   await expect(tile).toBeVisible();
   await expect(page.getByRole('button', { name: 'board: Unlinked scratchpad', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /▾ Work 1 boards/ }).click();
+  await page.getByRole('button', { name: /▾ Work 1 board/ }).click();
   await expect(tile).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'board: Unlinked scratchpad', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /▸ Work 1 boards/ }).click();
-  await expect(page.getByRole('button', { name: /▾ Projects 1 boards/ })).toBeVisible();
+  await page.getByRole('button', { name: /▸ Work 1 board/ }).click();
+  await expect(page.getByRole('button', { name: /▾ Projects 1 board/ })).toBeVisible();
   await page.getByRole('button', { name: 'Fit view', exact: true }).click();
   const mapOrigin = () =>
     tile.evaluate((button) => {
@@ -3154,6 +3114,7 @@ test('Home Map persists human positions and Graph explores without opening a boa
   await expect(tile).toBeVisible();
   await expect.poll(mapOrigin).toEqual(saved);
   await tile.click();
+  await page.getByRole('button', { name: 'Expand details' }).click();
   const inspector = page.locator('.home-memory-inspector');
   const details = page.getByRole('complementary', { name: 'Selection details' });
   const resize = page.getByRole('separator', { name: 'Resize relation details' });
@@ -3246,18 +3207,23 @@ test('Home Map persists human positions and Graph explores without opening a boa
   await page.getByRole('button', { name: "Pin board to the agent's context", exact: true }).last().click();
   await expect(page.getByRole('button', { name: 'Remote Map evidence', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remote Map evidence', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Map path' })).toContainText('Remote Map evidence');
+  await page.getByRole('button', { name: '← Back' }).press('Enter');
+  await expect(tile).toBeFocused();
+  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Expand details' }).click();
+  await page.getByRole('button', { name: 'Remote Map evidence', exact: true }).click();
+  await page.getByRole('button', { name: 'card: Remote Map evidence' }).click();
+  await page.getByRole('button', { name: 'Open card', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Board: Remote research/ })).toBeVisible();
   await expect(page.locator(`[data-node-id="${evidence}"]`)).toBeInViewport();
   await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(2);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.locator('.home-memory-node.is-board')).toHaveCount(3);
+  await expect(page.locator('.home-memory-node.is-card')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'board: Unlinked scratchpad', exact: true })).toBeVisible();
-  await expect(
-    page.locator('.graph-unlinked .graph-tray-node').filter({ hasText: 'Unlinked scratchpad' }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'board: Planning map', exact: true }).click();
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(1);
+  await page.getByRole('button', { name: 'board: Planning map', exact: true }).dblclick();
+  await expect(page.locator('.home-memory-node.is-board')).toHaveCount(1);
   expect((await boards(request)).activeBoardId).toBeNull();
   await expect(page.getByRole('button', { name: 'card: A decision to explore', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'card: A decision to explore', exact: true }).click();
@@ -3265,450 +3231,7 @@ test('Home Map persists human positions and Graph explores without opening a boa
   await expect(page.locator('.canvas-node').filter({ hasText: 'A decision to explore' })).toBeInViewport();
 });
 
-test('Graph dragging moves through neighbors and settles locally at every exploration level', async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(90_000);
-  const library: Array<{ id: string; card: string }> = [];
-  for (const name of ['Dynamic graph', 'Neighbor one', 'Neighbor two']) {
-    const { board } = await (await request.post('/api/canvas/boards', { headers: HUMAN, data: { name } })).json();
-    await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: board.id } });
-    library.push({ id: board.id, card: await note(request, `${name} evidence`) });
-  }
-  await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: library[0].id } });
-  const second = await note(request, 'Local neighbor', 520);
-  const third = await note(request, 'Local chain', 960);
-  for (const target of [
-    { card: second, id: library[0].id },
-    { card: third, id: library[0].id },
-    library[1],
-    library[2],
-  ])
-    await request.post('/api/canvas/edge', {
-      headers: HUMAN,
-      data: { from: library[0].card, to: target.card, toBoardId: target.id, type: 'references', kind: 'supports' },
-    });
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto('/workbench');
-  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await expect(page.locator('.graph-node')).toHaveCount(3);
-  const writes: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() !== 'GET' && /\/api\/canvas\/(boards|node|edge|context-pins|memory)/.test(request.url()))
-      writes.push(request.url());
-  });
-  const boxes = () =>
-    page.locator('.graph-node').evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const r = node.getBoundingClientRect();
-        return { key: node.getAttribute('data-key'), x: r.x, y: r.y, width: r.width, height: r.height };
-      }),
-    );
-  const retained: Array<Awaited<ReturnType<typeof boxes>>> = [];
-  for (const name of ['board: Dynamic graph', 'card: Dynamic graph evidence', 'card: Dynamic graph evidence']) {
-    await page.getByRole('button', { name: 'Fit view', exact: true }).click();
-    await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
-    const dragged = page.getByRole('button', { name, exact: true });
-    const before = await boxes();
-    const key = await dragged.locator('..').getAttribute('data-key');
-    const origin = before.find((node) => node.key === key)!;
-    const peer = before.find((node) => node.key !== key)!;
-    const destination = { x: peer.x + peer.width / 2, y: peer.y + peer.height / 2 };
-    const camera = await page.locator('.home-memory-world').getAttribute('style');
-    const path = await page.getByRole('navigation', { name: 'Graph path' }).textContent();
-    await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(destination.x, destination.y, { steps: 12 });
-    await expect
-      .poll(async () => {
-        const r = (await dragged.boundingBox())!;
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-      })
-      .toEqual({ x: expect.closeTo(destination.x, 0), y: expect.closeTo(destination.y, 0) });
-    await expect.poll(async () => (await boxes()).find((node) => node.key === peer.key)).not.toEqual(peer);
-    // Dispatch cancellation to check rollback of every displaced neighbor, not just the held node.
-    await dragged.dispatchEvent('pointercancel', { pointerId: 1 });
-    await page.mouse.up();
-    await expect.poll(boxes).toEqual(before);
-    await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText(path!);
-    await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(destination.x, destination.y, { steps: 12 });
-    await page.mouse.up();
-    await expect(async () => {
-      const settled = await boxes();
-      await page.waitForTimeout(600);
-      expect(await boxes()).toEqual(settled);
-    }).toPass({ timeout: 15_000 });
-    const after = await boxes();
-    const held = after.find((node) => node.key === key)!;
-    expect(held.x + held.width / 2).toBeCloseTo(destination.x, 0);
-    expect(held.y + held.height / 2).toBeCloseTo(destination.y, 0);
-    expect(after.find((node) => node.key === peer.key)).not.toEqual(peer);
-    for (const [index, a] of after.entries())
-      for (const b of after.slice(index + 1))
-        expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(
-          true,
-        );
-    await expect(page.locator('.home-memory-world')).toHaveAttribute('style', camera!);
-    await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText(path!);
-    retained.push(after);
-    await dragged.click();
-  }
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect.poll(boxes).toEqual(retained[1]);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect.poll(boxes).toEqual(retained[0]);
-  expect(writes).toEqual([]);
-  expect((await boards(request)).activeBoardId).toBeNull();
-});
-
-test('Graph keeps dense connection routes drawn and readable while dragging and hovering', async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(90_000);
-  const { board } = await (
-    await request.post('/api/canvas/boards', { headers: HUMAN, data: { name: 'Routing' } })
-  ).json();
-  await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: board.id } });
-  const cards: string[] = [];
-  for (let i = 0; i < 32; i++) cards.push(await note(request, `Routing card ${i + 1}`));
-  const links = cards.map((from, i) => ({ from, to: cards[(i + 1) % cards.length] }));
-  for (let i = 2; i < 18; i++) links.push({ from: cards[0], to: cards[i] });
-  for (const link of links)
-    expect(
-      (
-        await request.post('/api/canvas/edge', {
-          headers: HUMAN,
-          data: { ...link, type: 'references', kind: 'supports' },
-        })
-      ).ok(),
-    ).toBe(true);
-  await page.goto('/workbench');
-  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await page.getByRole('button', { name: 'board: Routing', exact: true }).click();
-  await expect(page.locator('.graph-node')).toHaveCount(32);
-  await expect(page.locator('.graph-link')).toHaveCount(48);
-  await page.getByRole('button', { name: 'Fit view', exact: true }).click();
-  const first = page.getByRole('button', { name: 'card: Routing card 1', exact: true });
-  const second = page.getByRole('button', { name: 'card: Routing card 2', exact: true });
-  const origin = (await first.boundingBox())!,
-    target = (await second.boundingBox())!;
-  await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
-  const frames = page.evaluate(
-    () =>
-      new Promise<number[]>((resolve) => {
-        const counts: number[] = [];
-        const sample = () => {
-          counts.push(document.querySelectorAll('.graph-link').length);
-          if (counts.length < 240) requestAnimationFrame(sample);
-          else resolve(counts);
-        };
-        requestAnimationFrame(sample);
-      }),
-  );
-  await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
-  await page.mouse.up();
-  expect(await frames).toEqual(Array(240).fill(48));
-  await expect(page.locator('.graph-link')).toHaveCount(48);
-  // Most auto-settled cards need breathing room, not just a collision-free border.
-  const gaps = await page.locator('.graph-node').evaluateAll((nodes) => {
-    const boxes = nodes.map((node) => node.getBoundingClientRect());
-    return boxes
-      .map((box, index) =>
-        Math.min(
-          ...boxes.flatMap((peer, other) =>
-            index === other
-              ? []
-              : [
-                  Math.hypot(
-                    Math.max(0, peer.left - box.right, box.left - peer.right),
-                    Math.max(0, peer.top - box.bottom, box.top - peer.bottom),
-                  ) / box.height,
-                ],
-          ),
-        ),
-      )
-      .sort((a, b) => a - b);
-  });
-  expect(gaps[Math.floor(gaps.length / 2)]).toBeGreaterThanOrEqual(0.5);
-  // Counting paths alone would accept a straight-line fallback hidden under node bodies.
-  expect(
-    await page.locator('.graph-links').evaluate((svg) => {
-      const bodies = [...document.querySelectorAll('.graph-node')].map((node) => ({
-        title: node.querySelector('strong')!.textContent,
-        rect: node.getBoundingClientRect(),
-      }));
-      return [...svg.querySelectorAll<SVGPathElement>('.graph-link-line')].flatMap((path) => {
-        const matrix = path.getScreenCTM()!;
-        for (let length = 2; length < path.getTotalLength(); length += 3) {
-          const p = path.getPointAtLength(length);
-          const point = new DOMPoint(p.x, p.y).matrixTransform(matrix);
-          // Exclude the painted border, where a route is supposed to meet its endpoint.
-          const covered = bodies.find(
-            ({ rect: r }) =>
-              point.x > r.left + 1 && point.x < r.right - 1 && point.y > r.top + 1 && point.y < r.bottom - 1,
-          );
-          if (covered) return [{ link: path.parentElement!.getAttribute('aria-label'), hiddenBy: covered.title }];
-        }
-        return [];
-      });
-    }),
-  ).toEqual([]);
-  await first.hover();
-  expect(
-    await page
-      .locator('.graph-link')
-      .evaluateAll((links) => links.every((link) => Number(getComputedStyle(link).opacity) >= 0.65)),
-  ).toBe(true);
-  expect((await boards(request)).activeBoardId).toBeNull();
-});
-
-test('Graph drills Library, Board and one-hop Card scenes without opening or pinning', async ({ page, request }) => {
-  test.setTimeout(90_000);
-  const library: Array<{ id: string; name: string; cards: string[] }> = [];
-  const titles = [
-    ['Interviews', 'SMB survey', 'Enterprise', 'Quote log', 'Signup poll'],
-    ['Billing', 'Revenue', 'Churn', 'Retention', 'ARPA'],
-    ['Competitors', 'Price sheet', 'Tier matrix', 'Teardown', 'Free tier'],
-    ['Pricing', 'Pro at $24?', 'Margin model', 'Alt: usage', 'Assumptions'],
-    ['Legal', 'Consent', 'Terms', 'Privacy', 'Review'],
-    ['Delivery', 'Rollout', 'Owner', 'Capacity', 'Checklist'],
-    ['Roadmap', 'Q4 launch', 'Milestone', 'Scope', 'Experiment'],
-    ['Unlinked', 'Idea', 'Question', 'Scratch', 'Later'],
-  ];
-  for (const [index, [name, ...cards]] of titles.entries()) {
-    const { board } = await (
-      await request.post('/api/canvas/boards', {
-        headers: HUMAN,
-        data: { name, folder: index < 4 ? 'Research' : index < 7 ? 'Planning' : 'Scratch' },
-      })
-    ).json();
-    await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: board.id } });
-    const ids: string[] = [];
-    for (const title of cards) ids.push(await note(request, title));
-    library.push({ id: board.id, name, cards: ids });
-  }
-  const relations: Array<{ a: number; ac: number; b: number; bc: number; kind: string }> = [];
-  for (const [a, b, count] of [
-    [0, 1, 2],
-    [0, 2, 1],
-    [0, 3, 7],
-    [1, 3, 7],
-    [2, 3, 5],
-    [3, 4, 3],
-    [3, 5, 5],
-    [3, 6, 4],
-    [4, 5, 2],
-    [5, 6, 2],
-  ]) {
-    for (let i = 0; i < count; i++) {
-      const pricing = a === 3 || b === 3;
-      const pc = i < 2 ? 0 : 1 + ((i - 2) % 3);
-      const rc = i < 2 ? i : 2 + (Math.floor((i - 2) / 3) % 2);
-      let ac = pricing && a === 3 ? pc : pricing ? rc : i % 4;
-      let bc = pricing && b === 3 ? pc : pricing ? rc : (i + 1) % 4;
-      let from = a,
-        to = b;
-      if (a === 0 && b === 3 && i === 1) {
-        from = b;
-        to = a;
-        ac = 0;
-        bc = 0;
-      }
-      relations.push({
-        a: from,
-        ac,
-        b: to,
-        bc,
-        kind:
-          a === 0 && b === 3 && i < 2
-            ? i === 0
-              ? 'contradicts'
-              : 'cites'
-            : ['supports', 'depends-on', 'related'][i % 3],
-      });
-    }
-  }
-  for (let a = 0; a < 8; a++)
-    for (let i = 0; i < (a === 3 ? 3 : 1); i++)
-      relations.push({ a, ac: a === 3 ? 1 + i : 1, b: a, bc: a === 3 ? 1 + ((i + 1) % 3) : 2, kind: 'related' });
-  for (const relation of relations) {
-    await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: library[relation.a].id } });
-    expect(
-      (
-        await request.post('/api/canvas/edge', {
-          headers: HUMAN,
-          data: {
-            from: library[relation.a].cards[relation.ac],
-            to: library[relation.b].cards[relation.bc],
-            ...(relation.a !== relation.b ? { toBoardId: library[relation.b].id } : {}),
-            type: 'relation',
-            kind: relation.kind,
-            reason: `${relation.kind}: independently authored evidence`,
-          },
-        })
-      ).ok(),
-    ).toBe(true);
-  }
-  await page.goto('/workbench');
-  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  const hub = (name: string) => page.getByRole('button', { name: `board: ${name}`, exact: true });
-  const card = (name: string) => page.getByRole('button', { name: `card: ${name}`, exact: true });
-  const world = page.locator('.home-memory-world');
-  const details = page.getByRole('complementary', { name: 'Selection details' });
-  // Entry stays at 100%; generated IDs can place Pricing outside the initial viewport.
-  await expect(hub('Pricing')).toHaveCount(1);
-  await expect(page.locator('.graph-accounting')).toHaveText(
-    '48 links · 38 between boards · 10 inside boards · 0 missing',
-  );
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
-  await expect(page.locator('.home-memory-inspector')).toHaveClass(/is-collapsed/);
-  await expect(page.locator('.graph-link.is-bundle')).toHaveCount(10);
-  expect(
-    await page
-      .locator('.graph-link.is-bundle')
-      .evaluateAll((edges) => edges.map((edge) => Number(edge.getAttribute('data-count'))).sort((a, b) => a - b)),
-  ).toEqual([1, 2, 2, 2, 3, 4, 5, 5, 7, 7]);
-  await expect(page.locator('.graph-link.is-bundle .graph-link-line[marker-end]')).toHaveCount(0);
-  await expectReadableGraphLabels(page, 9);
-  expect(
-    await page
-      .locator('.graph-link.is-bundle')
-      .evaluateAll((links) => links.every((link) => (link as SVGElement).style.stroke === 'var(--c-muted)')),
-  ).toBe(true);
-  await expect(page.locator('.graph-link.is-exact')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Explore board|Compare with/ })).toHaveCount(0);
-  const mutations: string[] = [];
-  page.on('request', (request) => {
-    if (
-      /\/api\/canvas\/(boards|node|edge|context-pins|knowledge|memory)/.test(request.url()) &&
-      request.method() !== 'GET'
-    )
-      mutations.push(request.url());
-  });
-  await page.getByPlaceholder('Search this graph…').fill('Pricing');
-  await page.getByRole('button', { name: 'Pricing', exact: true }).click();
-  await expect(hub('Pricing')).toBeInViewport({ ratio: 1 });
-  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
-  const overviewCamera = await world.getAttribute('style');
-  const pricingBox = (await hub('Pricing').boundingBox())!;
-  const pricingAnchor = await hub('Pricing').locator('..').getAttribute('style');
-  const x = pricingBox.x + pricingBox.width / 2;
-  const y = pricingBox.y + pricingBox.height / 2;
-  expect(
-    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'), {
-      x,
-      y,
-    }),
-  ).toBe('board: Pricing');
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  // A late unpressed move must not turn a click into a drag or move its node.
-  const input = await page.context().newCDPSession(page);
-  await input.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 24, y: y + 9, buttons: 0 });
-  await page.mouse.up();
-  await input.detach();
-  await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText('Library›Pricing');
-  await expect(hub('Pricing')).toHaveCount(0);
-  await expect(page.locator('.graph-node.is-board.is-external')).toHaveCount(6);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(4);
-  await expect(card('SMB survey')).toHaveCount(0);
-  await expect(page.locator('.graph-link[data-count="0"]')).toHaveCount(0);
-  await expect(page.locator('.graph-membership')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Expand details', exact: true }).click();
-  const inspected = page.locator('.graph-link.is-exact').first();
-  await inspected.focus();
-  await expect(inspected).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(inspected).toHaveClass(/is-selected/);
-  const inspectionId = await inspected.getAttribute('data-link-id');
-  await page.getByPlaceholder('Search this graph…').fill('Pricing');
-  // Filtering preserves the camera; use the search result to reach a peripheral card.
-  await page.getByRole('button', { name: 'Pro at $24?', exact: true }).click();
-  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
-  const boardCamera = await world.getAttribute('style');
-  await card('Pro at $24?').click();
-  await expect(card('Pro at $24?')).toHaveAttribute('aria-pressed', 'true');
-  await expect(details.locator('li')).toHaveCount(12);
-  await expect(details).toContainText('← contradicts');
-  await expect(details).toContainText('→ cites');
-  await expect(details).toContainText('why: contradicts: independently authored evidence');
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(0);
-  // Exactly the focused card's authored one-hop facts, never neighbors' other edges.
-  const expected = relations
-    .filter((edge) => (edge.a === 3 && edge.ac === 0) || (edge.b === 3 && edge.bc === 0))
-    .map((edge) => ({
-      from: JSON.stringify([library[edge.a].id, library[edge.a].cards[edge.ac]]),
-      to: JSON.stringify([library[edge.b].id, library[edge.b].cards[edge.bc]]),
-    }));
-  expect(
-    await page
-      .locator('.graph-link.is-exact')
-      .evaluateAll((edges) =>
-        edges.map((edge) => ({ from: edge.getAttribute('data-from'), to: edge.getAttribute('data-to') })),
-      ),
-  ).toEqual(expect.arrayContaining(expected));
-  await expect(page.locator('.graph-link.is-exact')).toHaveCount(expected.length);
-  await expectReadableGraphLabels(page, expected.length);
-  expect(
-    await page
-      .locator('.graph-node.is-card')
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-key')).sort()),
-  ).toEqual([...new Set(expected.flatMap((edge) => [edge.from, edge.to]))].sort());
-  // Directed neighbors sit on their authored side; bidirectional neighbors sit below.
-  const positions = await page.locator('.graph-node').evaluateAll((nodes) =>
-    nodes.map((node) => {
-      const rect = node.getBoundingClientRect();
-      return { key: node.getAttribute('data-key')!, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    }),
-  );
-  const focus = JSON.stringify([library[3].id, library[3].cards[0]]);
-  const center = positions.find((node) => node.key === focus)!;
-  for (const peer of positions.filter((node) => node.key !== focus)) {
-    const incoming = expected.some((edge) => edge.from === peer.key && edge.to === focus);
-    const outgoing = expected.some((edge) => edge.from === focus && edge.to === peer.key);
-    if (incoming && outgoing) expect(peer.y).toBeGreaterThan(center.y);
-    else if (incoming) expect(peer.x).toBeLessThan(center.x);
-    else expect(peer.x).toBeGreaterThan(center.x);
-  }
-  await page.getByPlaceholder('Search this graph…').fill('Pro at');
-  await page.getByRole('checkbox', { name: 'Card relations', exact: true }).uncheck();
-  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
-  const cardCamera = await world.getAttribute('style');
-  await expect(page.getByRole('button', { name: 'Collapse details', exact: true })).toBeVisible();
-  await details.getByRole('button', { name: 'Follow Q4 launch', exact: true }).click();
-  await expect(card('Q4 launch')).toHaveAttribute('aria-pressed', 'true');
-  await expect(card('Q4 launch')).toBeInViewport();
-  await expect(hub('Roadmap')).toHaveCount(0);
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(card('Pro at $24?')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByPlaceholder('Search this graph…')).toHaveValue('Pro at');
-  await expect(page.getByRole('checkbox', { name: 'Card relations', exact: true })).not.toBeChecked();
-  await expect(world).toHaveAttribute('style', cardCamera!);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText('Library›Pricing');
-  await expect(page.getByPlaceholder('Search this graph…')).toHaveValue('Pricing');
-  await expect(world).toHaveAttribute('style', boardCamera!);
-  await expect(page.locator('.graph-link.is-selected')).toHaveAttribute('data-link-id', inspectionId!);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText('Library');
-  await expect(page.getByPlaceholder('Search this graph…')).toHaveValue('Pricing');
-  await expect(world).toHaveAttribute('style', overviewCamera!);
-  await expect(hub('Pricing').locator('..')).toHaveAttribute('style', pricingAnchor!);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
-  expect(mutations).toEqual([]);
-  expect((await boards(request)).activeBoardId).toBeNull();
-});
-
-test('Graph card ego preserves board-qualified duplicate IDs, directed facts and Escape hierarchy', async ({
+test('Map card drill-down preserves board-qualified duplicate IDs, directed facts and Escape hierarchy', async ({
   page,
   request,
 }) => {
@@ -3755,311 +3278,64 @@ test('Graph card ego preserves board-qualified duplicate IDs, directed facts and
   }
   await page.goto('/workbench');
   await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await expect(page.locator('.graph-link.is-bundle')).toHaveCount(1);
-  await expect(page.locator('.graph-link.is-bundle')).toHaveAttribute('data-count', '2');
-  await page.getByRole('button', { name: 'board: Qualified Alpha', exact: true }).click();
-  await expect(page.locator('.graph-node.is-board.is-external')).toHaveCount(1);
-  await expect(page.locator('.graph-unlinked .graph-tray-node')).toHaveText(/Qualified Alpha unrelated card/);
-  await page.getByRole('button', { name: 'card: Qualified Alpha evidence', exact: true }).click();
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(2);
-  await expect(page.locator('.graph-link.is-exact')).toHaveCount(2);
-  const alpha = JSON.stringify([library[0].id, shared]);
-  const beta = JSON.stringify([library[1].id, shared]);
-  expect(
-    await page
-      .locator('.graph-node.is-card')
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-key')).sort()),
-  ).toEqual([alpha, beta].sort());
-  expect(
-    await page
-      .locator('.graph-link.is-exact')
-      .evaluateAll((edges) =>
-        edges.map((edge) => [edge.getAttribute('data-from'), edge.getAttribute('data-to')]).sort(),
-      ),
-  ).toEqual(
-    [
-      [alpha, beta],
-      [beta, alpha],
-    ].sort(),
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  const alpha = page.getByRole('button', { name: 'card: Qualified Alpha evidence' });
+  const beta = page.getByRole('button', { name: 'card: Qualified Beta evidence' });
+  await page.getByRole('button', { name: 'board: Qualified Alpha' }).dblclick();
+  await alpha.press('Enter');
+  await expect(page.locator('.home-memory-node')).toHaveCount(2);
+  await beta.click();
+  await page.getByRole('button', { name: 'Expand details' }).click();
+  const facts = page.locator('.home-memory-connections li');
+  await expect(facts).toHaveCount(2);
+  await expect(facts.filter({ hasText: 'cites original direction' })).toContainText(
+    'Qualified Beta evidence → Qualified Alpha evidence',
   );
-  await expect(page.locator('.graph-link.is-exact > .graph-link-line[marker-end]')).toHaveCount(2);
-  const details = page.getByRole('complementary', { name: 'Selection details' });
-  await expect(details.locator('li').first()).toBeHidden();
-  // Click the actual rendered curve, not an SVG group's empty bounding-box center.
-  await page.getByRole('button', { name: 'Fit view', exact: true }).click();
-  const point = await page
-    .locator('.graph-link.is-exact .graph-link-line')
-    .first()
-    .evaluate((element) => {
-      const path = element as SVGPathElement;
-      const p = path.getPointAtLength(path.getTotalLength() / 2);
-      const screen = new DOMPoint(p.x, p.y).matrixTransform(path.getScreenCTM()!);
-      return { x: screen.x, y: screen.y };
-    });
-  await page.mouse.click(point.x, point.y);
-  await expect(page.getByRole('button', { name: 'Collapse details', exact: true })).toBeVisible();
-  await expect(details.locator('li')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(facts.filter({ hasText: 'contradicts original direction' })).toContainText('contradicts');
+  await beta.press('Escape');
+  await expect(beta).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu', { name: 'Settings' })).toHaveCount(0);
-  await expect(page.locator('.graph-link.is-selected')).toHaveCount(1);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.graph-link.is-selected')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'card: Qualified Alpha evidence', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(details.locator('li')).toHaveCount(2);
-  await expect(details).toContainText('→ contradicts');
-  await expect(details).toContainText('← cites');
-  await expect(details).toContainText('Qualified Alpha evidence → Qualified Beta evidence');
-  await expect(details).toContainText('Qualified Beta evidence → Qualified Alpha evidence');
-  const camera = await page.locator('.home-memory-world').getAttribute('style');
-  await details.getByRole('button', { name: 'Follow Qualified Beta evidence', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: 'card: Qualified Beta evidence', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(page.getByRole('button', { name: 'card: Qualified Beta evidence', exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'card: Qualified Alpha evidence', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'card: Qualified Alpha evidence', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(page.locator('.home-memory-world')).toHaveAttribute('style', camera!);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText('Library›Qualified Alpha');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('navigation', { name: 'Graph path' })).toHaveText('Library');
+  await expect(alpha).toHaveAttribute('aria-pressed', 'true');
   expect((await boards(request)).activeBoardId).toBeNull();
 });
 
-const hybridGraphTest = test.extend({ hasTouch: true });
-hybridGraphTest(
-  'Graph keeps a dense 12-board, 96-card, 111-link library as boards until explicitly explored',
-  async ({ page, request }) => {
-    test.setTimeout(90_000);
-    const library: Array<{ id: string; cards: string[] }> = [];
-    for (let index = 0; index < 12; index++) {
-      const name = `Dense board ${String(index + 1).padStart(2, '0')}`;
-      const { board } = await (
-        await request.post('/api/canvas/boards', {
-          headers: HUMAN,
-          data: { name, folder: index < 6 ? 'Research' : 'Planning' },
-        })
-      ).json();
-      await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: board.id } });
-      const cards: string[] = [];
-      for (let i = 0; i < 8; i++) cards.push(await note(request, `${name} card ${i + 1}`));
-      library.push({ id: board.id, cards });
-      for (let i = 0; i < 7; i++)
-        expect(
-          (
-            await request.post('/api/canvas/edge', {
-              headers: HUMAN,
-              data: { from: cards[i], to: cards[i + 1], type: 'relation', kind: 'supports' },
-            })
-          ).ok(),
-        ).toBe(true);
-    }
-    // 84 internal chains plus 27 independently chosen cross-board facts = 111, not membership.
-    let cross = 0;
-    for (let a = 0; a < 12 && cross < 27; a++) {
-      await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: library[a].id } });
-      for (let b = a + 1; b < 12 && cross < 27; b++, cross++)
-        expect(
-          (
-            await request.post('/api/canvas/edge', {
-              headers: HUMAN,
-              data: {
-                from: library[a].cards[0],
-                to: library[b].cards[0],
-                toBoardId: library[b].id,
-                type: 'relation',
-                kind: 'cites',
-              },
-            })
-          ).ok(),
-        ).toBe(true);
-    }
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.goto('/workbench');
-    await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-    await page.getByRole('button', { name: 'Graph', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Relationship groups' })).toBeVisible();
-    await expect(page.locator('.atlas-orb')).toHaveCount(12);
-    const relationFilter = page.getByRole('checkbox', { name: 'Card relations', exact: true });
-    await relationFilter.uncheck();
-    await expect(page.getByText('No relationships match the current filters.')).toBeVisible();
-    await expect(page.locator('.atlas-orb')).toHaveCount(0);
-    await relationFilter.check();
-    const orb = page.getByRole('button', { name: /^Explore Dense board 12 \(/ });
-    const neighborOrb = page.getByRole('button', { name: /^Explore Dense board 01 \(/ });
-    const current = page.locator('.graph-breadcrumb [aria-current="page"]');
-    await neighborOrb.tap();
-    await expect(page.locator('.atlas-orb-caption')).toContainText('Dense board 01 · Research · Tap again');
-    await orb.tap();
-    await expect(current).toHaveText('Library');
-    await expect(page.locator('.atlas-orb-caption')).toContainText('Dense board 12 · Planning · Tap again');
-    await expect(page.locator('.graph-constellation line.lit')).toHaveCount(2);
-    await orb.tap();
-    await expect(current).toHaveText('Dense board 12');
-    await expect(current.locator('svg')).toBeVisible();
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.getByRole('button', { name: 'Back', exact: true }).tap();
-    await expect(current).toHaveText('Library');
-    expect(await page.locator('.graph-traveler').evaluate((mark) => mark.getAnimations().length)).toBe(0);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await orb.focus();
-    await expect(page.locator('.atlas-orb-caption').filter({ hasText: 'Dense board 12 · Planning' })).toBeVisible();
-    await expect(page.locator('.graph-constellation line.lit')).toHaveCount(2);
-    await expect(page.locator('.graph-constellation line')).toHaveCount(27);
-    // Board 01 has an authored link to board 12. The connected board must move too,
-    // without turning the drag into a whole-canvas pan or changing the selection.
-    const initialPeer = (await neighborOrb.boundingBox())!;
-    const origin = (await orb.boundingBox())!;
-    const camera = await page.locator('.graph-constellation svg > g').getAttribute('transform');
-    await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(origin.x + origin.width / 2 + 75, origin.y + origin.height / 2 + 28, { steps: 12 });
-    await page.mouse.up();
-    await expect.poll(async () => (await neighborOrb.boundingBox())!.x - initialPeer.x).toBeGreaterThan(1);
-    await expect(page.locator('.graph-constellation svg > g')).toHaveAttribute('transform', camera!);
-    await expect(orb).toBeVisible();
-    const dropped = await orb.getAttribute('transform');
-    await orb.press('Enter');
-    const path = page.getByRole('navigation', { name: 'Graph path' });
-    await expect(path).toContainText('Dense board 12');
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(orb).toHaveAttribute('transform', dropped!);
-    await orb.click();
-    await expect(path).toContainText('Dense board 12');
-    await page.getByPlaceholder('Search this graph…').fill('Dense board 12 card 1');
-    await page.getByRole('button', { name: 'Dense board 12 card 1', exact: true }).click();
-    await page.getByRole('button', { name: 'card: Dense board 12 card 1', exact: true }).click();
-    await expect(path).toContainText('Dense board 12 card 1');
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(orb).toBeVisible();
-    await page.getByRole('button', { name: 'Show board network' }).click();
-    await expect(page.locator('.graph-node.is-board')).toHaveCount(12);
-    await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
-    await expect(page.locator('.graph-link.is-bundle')).toHaveCount(27);
-    const search = page.getByPlaceholder('Search this graph…');
-    await search.fill('Dense board 12');
-    await page.locator('.graph-search-results button').press('Enter');
-    await expect(page.locator('.graph-node.is-board')).toHaveCount(12);
-    await expect(page.locator('.graph-link.is-highlighted')).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Clear traced board' })).toContainText('2 connected');
-    await expect(page.getByRole('button', { name: 'board: Dense board 12', exact: true })).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('.graph-search-results button')).toHaveCount(2);
-    const neighbor = page.locator('.graph-search-results button').first();
-    const title = await neighbor.innerText();
-    await neighbor.press('Enter');
-    await expect(page.getByRole('button', { name: `board: ${title}`, exact: true })).toBeInViewport({ ratio: 1 });
-    await page.getByRole('button', { name: 'Clear traced board' }).click();
-    await search.fill('');
-    await expect(page.locator('.graph-accounting')).toHaveText(
-      '111 links · 27 between boards · 84 inside boards · 0 missing',
-    );
-    // A fitted node census alone missed paths running through readable names.
+test('Map explores the wiki hub without duplicating its twelve portal destinations', async ({ page, request }) => {
+  const hub = (await (await request.post('/api/canvas/boards', { data: { name: 'Wiki', folder: 'Wiki' } })).json())
+    .board.id;
+  await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: hub } });
+  for (const title of ['Index', 'Wiki System', 'Tasks', 'Knowledge Log']) await note(request, title);
+  for (let i = 0; i < 12; i++) {
+    const name = `Topic ${i + 1}`;
+    const peer = (await (await request.post('/api/canvas/boards', { data: { name, folder: `Wiki/${name}` } })).json())
+      .board.id;
     expect(
-      await page.locator('.graph-links').evaluate((svg) => {
-        const names = [...document.querySelectorAll('.graph-node strong')].map((node) => ({
-          title: node.textContent,
-          rect: node.getBoundingClientRect(),
-        }));
-        return [...svg.querySelectorAll<SVGPathElement>('.graph-link-line')].flatMap((path) => {
-          const matrix = path.getScreenCTM()!;
-          for (let length = 0; length < path.getTotalLength(); length += 4) {
-            const p = path.getPointAtLength(length);
-            const point = new DOMPoint(p.x, p.y).matrixTransform(matrix);
-            const crossed = names.find(
-              ({ rect: r }) => point.x > r.left && point.x < r.right && point.y > r.top && point.y < r.bottom,
-            );
-            if (crossed)
-              return [
-                {
-                  from: path.parentElement!.getAttribute('data-from'),
-                  to: path.parentElement!.getAttribute('data-to'),
-                  title: crossed.title,
-                  x: point.x,
-                  y: point.y,
-                },
-              ];
-          }
-          return [];
-        });
-      }),
-    ).toEqual([]);
-    for (const width of [1920, 1280, 1024, 600]) {
-      await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
-      await page.getByRole('button', { name: 'Fit view', exact: true }).click();
-      await expect(page.locator('.home-memory-toolbar')).toContainText('0 partly/outside view');
-      const result = await page.locator('.home-memory-stage').evaluate((stage) => {
-        const clip = stage.getBoundingClientRect();
-        const labels = [...stage.querySelectorAll('.is-board .home-memory-select')].map((label) => ({
-          title: label.querySelector('strong')!.textContent,
-          rect: label.getBoundingClientRect(),
-        }));
-        return {
-          clipped: labels
-            .filter(
-              ({ rect: r }) => r.left < clip.left || r.right > clip.right || r.top < clip.top || r.bottom > clip.bottom,
-            )
-            .map(({ title }) => title),
-          overlaps: labels.flatMap((a, i) =>
-            labels
-              .slice(i + 1)
-              .flatMap((b) =>
-                a.rect.left < b.rect.right &&
-                a.rect.right > b.rect.left &&
-                a.rect.top < b.rect.bottom &&
-                a.rect.bottom > b.rect.top
-                  ? [[a.title, b.title]]
-                  : [],
-              ),
-          ),
-        };
-      });
-      expect(result, `board labels at ${width}px`).toEqual({ clipped: [], overlaps: [] });
-    }
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole('checkbox', { name: 'Planning', exact: true }).uncheck();
-    await expect(page.locator('.graph-node.is-board')).toHaveCount(6);
-    await expect(page.locator('.graph-accounting')).toHaveText(
-      '111 links · 27 between boards · 84 inside boards · 0 missing',
-    );
-    await page.getByRole('checkbox', { name: 'Planning', exact: true }).check();
-    // Hiding an entire kind removes its drawing, never its library accounting.
-    await page.getByRole('checkbox', { name: 'Card relations', exact: true }).uncheck();
-    await expect(page.locator('.graph-link.is-bundle')).toHaveCount(0);
-    await expect(page.locator('.graph-accounting')).toHaveText(
-      '111 links · 27 between boards · 84 inside boards · 0 missing',
-    );
-    await page.getByRole('checkbox', { name: 'Card relations', exact: true }).check();
-    await page.getByRole('button', { name: 'board: Dense board 01', exact: true }).click();
-    await expect(page.locator('.graph-node.is-card')).toHaveCount(8);
-    await expect(page.locator('.graph-link.is-exact')).toHaveCount(7);
-    await expect(page.locator('.graph-node.is-board.is-external')).toHaveCount(11);
-    await expect(page.getByRole('button', { name: 'board: Dense board 01', exact: true })).toHaveCount(0);
-    // Board entry restores readable scale; reveal a peripheral card before drilling into it.
-    await page.getByPlaceholder('Search this graph…').fill('Dense board 01 card 1');
-    await page.getByRole('button', { name: 'Dense board 01 card 1', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'card: Dense board 01 card 1', exact: true })).toBeInViewport({
-      ratio: 1,
-    });
-    await page.getByRole('button', { name: 'card: Dense board 01 card 1', exact: true }).click();
-    await expect(page.locator('.graph-node.is-board')).toHaveCount(0);
-    await expect(page.locator('.graph-node.is-card')).toHaveCount(13);
-    await expect(page.locator('.graph-link.is-exact')).toHaveCount(12);
-    expect((await boards(request)).activeBoardId).toBeNull();
-  },
-);
+      (
+        await request.post('/api/canvas/node', {
+          data: { type: 'board', title: name, data: { boardId: peer } },
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  await page.goto('/workbench');
+  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  const hubTile = page.getByRole('button', { name: 'board: Wiki', exact: true });
+  await expect(hubTile).toBeInViewport();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await hubTile.click();
+  const world = page.locator('.home-memory-world');
+  const camera = await world.getAttribute('style');
+  await page.getByRole('button', { name: 'Explore connections' }).click();
+  await expect(page.locator('.home-memory-node.is-card')).toHaveCount(4);
+  await expect(page.locator('.home-memory-node.is-board')).toHaveCount(12);
+  await expect(page.getByRole('button', { name: 'board: Topic 1', exact: true })).toBeInViewport();
+  await page.getByRole('button', { name: '← Back' }).click();
+  await expect(hubTile).toHaveAttribute('aria-pressed', 'true');
+  await expect(world).toHaveAttribute('style', camera!);
+  expect((await boards(request)).activeBoardId).toBeNull();
+});
 
-test('Graph caps a 220-card board and searches beyond the cap without opening content', async ({ page, request }) => {
+test('Map searches a 220-card board without opening content', async ({ page, request }) => {
   test.setTimeout(90_000);
   const dense: Array<{ id: string; title: string }> = [];
   for (const [name, folder, count] of [
@@ -4089,43 +3365,26 @@ test('Graph caps a 220-card board and searches beyond the cap without opening co
   }
   await page.goto('/workbench');
   await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
-  await page.getByRole('button', { name: 'Graph', exact: true }).click();
-  await expect(page.locator('.graph-node.is-board')).toHaveCount(0);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(0);
-  await expect(page.locator('.graph-unlinked .graph-tray-node')).toHaveCount(3);
-  await page.getByPlaceholder('Search this graph…').fill('Delivery');
-  await expect(page.locator('.graph-unlinked .graph-tray-node')).toHaveCount(1);
-  await page.getByRole('button', { name: 'board: Delivery', exact: true }).click();
-  await expect(page.locator('.graph-unlinked .graph-tray-node')).toHaveCount(1);
-  await page.getByRole('button', { name: 'card: Delivery card 001', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'card: Delivery card 001', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByPlaceholder('Search this graph…').fill('');
-  await page.getByRole('button', { name: 'board: Dense research', exact: true }).click();
-  await expect(page.locator('.home-memory-toolbar')).toContainText('80 of 220 connected drawn');
-  await expect(page.locator('.home-memory-toolbar')).toContainText('0 filtered · 140 hidden · 0 without links');
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(80);
-  await expect(page.getByRole('button', { name: 'card: Dense research card 001', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Show more connections', exact: true }).click();
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(160);
-  await expect(page.locator('.home-memory-toolbar')).toContainText('160 of 220 connected');
-  const shown = await page.locator('.graph-node strong').allTextContents();
-  const beyondCap = dense.find((card) => !shown.includes(card.title))!;
-  await expect(page.getByRole('button', { name: `card: ${beyondCap.title}`, exact: true })).toHaveCount(0);
-  await page.getByPlaceholder('Search this graph…').fill(beyondCap.title);
-  await expect(page.locator('.graph-node.is-card')).toHaveCount(1);
-  await expect(page.locator('.home-memory-toolbar')).toContainText('1 of 220 connected');
-  await page.locator('.graph-search-results').getByRole('button', { name: beyondCap.title, exact: true }).click();
-  const found = page.getByRole('button', { name: `card: ${beyondCap.title}`, exact: true });
-  await expect(found).toBeInViewport();
-  await expect(found).toHaveAttribute('aria-pressed', 'false');
-  await found.click();
-  await expect(found).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Board: Home. Switch board', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.locator('.home-memory-node.is-board')).toHaveCount(3);
+  await page.getByRole('button', { name: 'board: Dense research' }).dblclick();
+  await expect(page.locator('.home-memory-node.is-card')).toHaveCount(220);
+  const last = dense.at(-1)!;
+  const stage = (await page.locator('.home-memory-stage').boundingBox())!;
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(stage.x + 4, stage.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + stage.width - 4, stage.y + 4, { steps: 4 });
+    await page.mouse.up();
+  }
+  const match = page.getByRole('button', { name: `card: ${last.title}` });
+  await expect(match).not.toBeInViewport();
+  await page.getByRole('searchbox', { name: 'Find boards and cards' }).fill(last.title);
+  await expect(page.locator('.home-memory-node')).toHaveCount(1);
+  await expect(match).toBeInViewport();
+  await match.dblclick();
+  await expect(page.locator('.home-memory-node')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: `card: ${dense[0].title}` })).toBeVisible();
   expect((await boards(request)).activeBoardId).toBeNull();
 });
 

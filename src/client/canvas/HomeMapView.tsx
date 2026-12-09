@@ -13,32 +13,111 @@ import { requestJson } from '../state/intent-bridge';
 import { isSelectionEscape } from '../utils/keyboard';
 import { BoardPinButton } from './BoardPinButton';
 import { MemoryInspector } from './MemoryInspector';
+import { mapScene } from './map-scene';
 import { MAP_CARD, mapLayout, type Point } from './memory-layout';
 import { useMemoryGraph } from './use-memory-graph';
 
 const linkNames = { portal: 'Portals', wiki: 'Wiki links', card: 'Card relations', previous: 'Previous boards' };
 type LinkKind = keyof typeof linkNames;
 
+type MapFrame = {
+  scope?: MemoryGraphNode;
+  saved?: {
+    selectedKey: string | null;
+    offset: Point;
+    zoom: number;
+    collapsed: Set<string>;
+    query: string;
+    moved: Record<string, Point>;
+    slots: Map<string, Map<string, number>>;
+    stackRegions: boolean;
+    hiddenFolders: Set<string>;
+    hiddenLinks: Set<LinkKind>;
+    context: boolean;
+    unfiled: boolean;
+    showBoards: boolean;
+  };
+};
+
 export function HomeMapView() {
+  const [path, setPath] = useState<MapFrame[]>([{}]);
+  const frame = path.at(-1)!;
+  return (
+    <MapProjection
+      key={frame.scope ? 'full' : 'boards'}
+      path={path}
+      back={(i) => setPath(path.slice(0, i + 1))}
+      enter={(scope, saved) => {
+        if (scope.key !== frame.scope?.key) setPath([...path.slice(0, -1), { ...frame, saved }, { scope }]);
+      }}
+    />
+  );
+}
+
+type MapNavigation = {
+  path: MapFrame[];
+  back: (index: number) => void;
+  enter: (node: MemoryGraphNode, saved: NonNullable<MapFrame['saved']>) => void;
+};
+
+function MapProjection(props: MapNavigation) {
+  const scope = props.path.at(-1)?.scope;
+  const memory = useMemoryGraph(scope ? 'full' : 'boards');
+  return <MapLevel key={scope?.key ?? 'library'} {...props} {...memory} />;
+}
+
+function MapLevel({
+  path,
+  back,
+  enter,
+  graph,
+  loading,
+  error,
+  retry,
+}: MapNavigation & ReturnType<typeof useMemoryGraph>) {
+  const { scope, saved } = path.at(-1)!;
   const boards = boardList.value;
   const liveRevision = memoryGraphRevision.value;
-  const { graph, loading, error, retry } = useMemoryGraph('boards');
-  const [query, setQuery] = useState('');
-  const [showBoards, setShowBoards] = useState(true);
-  const [context, setContext] = useState(false);
-  const [unfiled, setUnfiled] = useState(true);
-  const [hiddenFolders, setHiddenFolders] = useState(new Set<string>());
-  const [hiddenLinks, setHiddenLinks] = useState(new Set<LinkKind>());
-  const [collapsed, setCollapsed] = useState(new Set<string>());
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!scope || !graph || loading || error) return;
+    const missing = path.findIndex((f) => f.scope && !graph.nodes.some((n) => n.key === f.scope!.key));
+    if (missing > 0) back(missing - 1);
+  }, [graph, loading, error]);
+  const [query, setQuery] = useState(saved?.query ?? '');
+  const [showBoards, setShowBoards] = useState(saved?.showBoards ?? true);
+  const [context, setContext] = useState(saved?.context ?? false);
+  const [unfiled, setUnfiled] = useState(saved?.unfiled ?? true);
+  const [hiddenFolders, setHiddenFolders] = useState(saved?.hiddenFolders ?? new Set<string>());
+  const [hiddenLinks, setHiddenLinks] = useState(saved?.hiddenLinks ?? new Set<LinkKind>());
+  const [collapsed, setCollapsed] = useState(saved?.collapsed ?? new Set<string>());
+  const [selectedKey, setSelectedKey] = useState<string | null>(saved?.selectedKey ?? null);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [details, setDetails] = useState<{ key: string; graph: MemoryGraph | null } | null>(null);
-  const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [moved, setMoved] = useState<Record<string, Point>>({});
+  const [offset, setOffset] = useState<Point>(saved?.offset ?? { x: 0, y: 0 });
+  const [zoom, setZoom] = useState(saved?.zoom ?? 1);
+  const [moved, setMoved] = useState<Record<string, Point>>(saved?.moved ?? {});
+  const slots = useRef(saved?.slots ?? new Map<string, Map<string, number>>());
+  const explore = (node: MemoryGraphNode, origin = node.key) =>
+    enter(node, {
+      selectedKey: origin,
+      offset,
+      zoom,
+      moved,
+      slots: slots.current,
+      stackRegions,
+      query,
+      collapsed,
+      hiddenFolders,
+      hiddenLinks,
+      context,
+      unfiled,
+      showBoards,
+    });
   const [sidebar, setSidebar] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
-  const fitPending = useRef(true);
+  const fitPending = useRef(!saved);
+  const restoreFocus = useRef(saved?.selectedKey);
+  const restoring = useRef(false);
   const suppressClick = useRef(false);
   const gesture = useRef<{
     id: number;
@@ -53,18 +132,19 @@ export function HomeMapView() {
     browsingMemory.value = true;
   }, []);
   useLayoutEffect(() => {
-    if (!selectedKey) return;
+    if (!selectedKey && !scope) return;
     const onKey = (event: KeyboardEvent) => {
       if (isSelectionEscape(event)) {
         event.preventDefault();
-        setSelectedKey(null);
+        if (selectedKey) setSelectedKey(null);
+        else back(path.length - 2);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedKey]);
+  }, [selectedKey, path]);
   useEffect(() => {
-    if (!selectedKey) return;
+    if (!selectedKey || scope) return;
     let cancelled = false;
     setDetails(null);
     const epoch = catalogEpoch;
@@ -81,26 +161,23 @@ export function HomeMapView() {
       cancelled = true;
     };
   }, [selectedKey, graph, liveRevision]);
-  const nodes = useMemo(
-    () =>
-      (graph?.nodes ?? [])
-        .filter((node) => node.kind === 'board')
-        .map((node) => {
-          const board = boards.find((entry) => entry.id === node.boardId);
-          return board
-            ? {
-                ...node,
-                title: board.name,
-                folder: board.folder,
-                inContext: !!board.pin,
-                nodeCount: board.nodeCount,
-                position: board.mapPosition ?? undefined,
-              }
-            : node;
-        }),
-    [graph, boards],
+  const { nodes, edges, keyFor } = useMemo(() => mapScene(graph, scope, boards), [graph, scope, boards]);
+  // Keep a visited scene's orientation when resizing or returning through history.
+  const [stackRegions] = useState(saved?.stackRegions ?? (scope?.kind === 'board' && window.innerWidth <= 700));
+  const generated = useMemo(
+    () => mapLayout(nodes, collapsed, scope?.kind === 'card', scope ? slots.current : undefined, stackRegions),
+    [nodes, collapsed, scope, stackRegions],
   );
-  const generated = useMemo(() => mapLayout(nodes, collapsed), [nodes, collapsed]);
+  useLayoutEffect(() => {
+    if (!graph || !restoreFocus.current) return;
+    const tile = [...(viewport.current?.querySelectorAll<HTMLElement>('[data-key]') ?? [])].find(
+      (el) => el.dataset.key === restoreFocus.current,
+    );
+    restoring.current = true;
+    tile?.querySelector('button')?.focus({ preventScroll: true });
+    restoring.current = false;
+    restoreFocus.current = null;
+  }, [graph]);
   const folderCounts = new Map<string, number>();
   for (const node of nodes) {
     const folder = node.folder?.split('/')[0] ?? '';
@@ -122,10 +199,10 @@ export function HomeMapView() {
   const selected = nodes.find((node) => node.key === selectedKey);
   const emphasized = nodes.find((node) => node.key === (hoverKey ?? selectedKey));
   const bundles = new Map<string, { from: string; to: string; edges: MemoryGraphEdge[] }>();
-  for (const edge of graph?.edges ?? []) {
+  for (const edge of edges) {
     if (edge.kind === 'member' || hiddenLinks.has(edge.kind)) continue;
-    const from = memoryKey({ boardId: edge.source.boardId }),
-      to = memoryKey({ boardId: edge.target.boardId });
+    const from = keyFor(edge.source),
+      to = keyFor(edge.target);
     if (!keys.has(from) || (!edge.missing && (!keys.has(to) || from === to))) continue;
     const key = JSON.stringify([from, to, edge.kind, edge.relationKind, edge.missing]);
     const old = bundles.get(key);
@@ -161,7 +238,7 @@ export function HomeMapView() {
         : [];
     });
     for (const region of generated.regions) {
-      if (hiddenFolders.has(region.path.split('/')[0] ?? '') || (!unfiled && !region.path)) continue;
+      if (query.trim() || hiddenFolders.has(region.path.split('/')[0] ?? '') || (!unfiled && !region.path)) continue;
       bounds.push({ x: region.x, y: region.y }, { x: region.x + region.width, y: region.y + region.height });
     }
     if (!bounds.length) return;
@@ -183,14 +260,16 @@ export function HomeMapView() {
     });
   };
   useEffect(() => {
-    fitPending.current = true;
-  }, [collapsed]);
-  useEffect(() => {
     if (fitPending.current && graph && (visible.length || generated.regions.length) && !gesture.current) {
       fitPending.current = false;
       fitView();
     }
   }, [graph, collapsed]);
+  const previousQuery = useRef(query);
+  useLayoutEffect(() => {
+    if (query !== previousQuery.current && query.trim() && visible.length === 1) fitView();
+    previousQuery.current = query;
+  }, [query]);
   const zoomAt = (next: number, center?: Point) => {
     const stage = viewport.current;
     if (!stage) return;
@@ -224,16 +303,17 @@ export function HomeMapView() {
       void updateBoard(drag.boardId, {
         mapPosition: { x: p.x - MAP_CARD.width / 2, y: p.y - MAP_CARD.height / 2 },
       }).finally(clear);
-    } else clear();
+    } else if (cancelled && scope) setMoved((old) => ({ ...old, [key]: drag.origin }));
+    else if (!scope) clear();
   };
-  const detailGraph = details?.key === selectedKey ? details.graph : null;
-  const selectedConnections = (detailGraph?.edges ?? []).filter(
+  const detailGraph = scope ? graph : details?.key === selectedKey ? details.graph : null;
+  const selectedConnections = (scope ? edges : (detailGraph?.edges ?? [])).filter(
     (edge) =>
       selected &&
       edge.kind !== 'member' &&
-      (edge.source.boardId === selected.boardId || edge.target.boardId === selected.boardId),
+      (keyFor(edge.source) === selected.key || keyFor(edge.target) === selected.key),
   );
-  const selectedBoard = boards.find((board) => board.id === selected?.boardId);
+  const selectedBoard = selected?.kind === 'board' ? boards.find((board) => board.id === selected.boardId) : undefined;
   const filter = (label: string, count: number, checked: boolean, change: () => void) => (
     <label class="home-memory-check">
       <input type="checkbox" aria-label={label} checked={checked} onChange={change} />
@@ -242,11 +322,36 @@ export function HomeMapView() {
     </label>
   );
   return (
-    <main class={`home-memory is-map${sidebar ? ' sidebar-open' : ''}`} aria-label="Library Map">
+    <main
+      class={`home-memory is-map${zoom < 0.8 ? ' map-compact' : ''}${sidebar ? ' sidebar-open' : ''}`}
+      aria-label="Library Map"
+    >
       <div class="home-memory-toolbar">
+        {scope && (
+          <nav class="map-breadcrumb" aria-label="Map path">
+            <button class="home-button" onClick={() => back(path.length - 2)}>
+              ← Back
+            </button>
+            {path.map((f, i) =>
+              i === path.length - 1 ? (
+                <strong key={i} aria-current="page">
+                  {graph?.nodes.find((n) => n.key === scope.key)?.title ?? scope.title}
+                </strong>
+              ) : (
+                <span key={i}>
+                  <button class="home-button" onClick={() => back(i)}>
+                    {graph?.nodes.find((n) => n.key === f.scope?.key)?.title ?? f.scope?.title ?? 'Library map'}
+                  </button>{' '}
+                  ›{' '}
+                </span>
+              ),
+            )}
+          </nav>
+        )}
         <span>
-          {nodes.length} boards · {boards.reduce((sum, board) => sum + board.nodeCount, 0)} cards ·{' '}
-          {graph?.edges.filter((edge) => edge.kind !== 'member').length ?? 0} links
+          {scope
+            ? `${nodes.length} tiles · ${edges.length} ${scope.kind === 'board' ? 'connections' : 'direct connections'}`
+            : `${nodes.length} boards · ${boards.reduce((sum, board) => sum + board.nodeCount, 0)} cards · ${edges.length} links between boards`}
         </span>
         <span class={`home-memory-live${error ? ' is-error' : ''}`} role="status">
           {error ? 'Update failed' : loading ? 'Updating…' : 'Live'}
@@ -313,6 +418,7 @@ export function HomeMapView() {
                     aria-expanded={!region.collapsed}
                     onClick={() =>
                       setCollapsed((old) => {
+                        fitPending.current = true;
                         const next = new Set(old);
                         if (next.has(region.path)) next.delete(region.path);
                         else next.add(region.path);
@@ -321,11 +427,39 @@ export function HomeMapView() {
                     }
                   >
                     {region.collapsed ? '▸' : '▾'} {region.path.split('/').at(-1) || 'Unfiled'}{' '}
-                    <small>{region.count} boards</small>
+                    <small>
+                      {region.count}
+                      {scope ? '' : region.count === 1 ? ' board' : ' boards'}
+                    </small>
                   </button>
                 </div>
               ))}
             <svg class="home-memory-links" aria-hidden="true">
+              {scope?.kind === 'card' &&
+                keys.has(scope.key) &&
+                !emphasized &&
+                generated.regions.map((region) => {
+                  if (
+                    region.path === 'Focus' ||
+                    !visible.some(
+                      (n) =>
+                        n.folder === region.path &&
+                        [...bundles.values()].some((b) => b.from === n.key || b.to === n.key),
+                    )
+                  )
+                    return null;
+                  const focus = position(scope.key)!;
+                  const x =
+                    region.path === 'Incoming'
+                      ? region.x + region.width
+                      : region.path === 'Outgoing'
+                        ? region.x
+                        : focus.x;
+                  const y = region.path === 'Related' ? region.y : focus.y;
+                  return (
+                    <path class="map-region-connection" key={region.path} d={`M ${focus.x} ${focus.y} L ${x} ${y}`} />
+                  );
+                })}
               {[...bundles].map(([key, { from, to, edges }]) => {
                 const edge = edges[0],
                   a = position(from),
@@ -334,9 +468,10 @@ export function HomeMapView() {
                 const end = b ?? { x: a.x + 100, y: a.y - 70 },
                   startY = a.y + (end.y > a.y ? 46 : -46),
                   endY = b ? end.y + (end.y > a.y ? -46 : 46) : end.y;
-                const hi =
-                  emphasized &&
-                  (edge.source.boardId === emphasized.boardId || edge.target.boardId === emphasized.boardId);
+                const hi = emphasized && (from === emphasized.key || to === emphasized.key);
+                if (scope && !hi && !edge.missing) return null;
+                const side = end.x > a.x ? 1 : -1;
+                const across = Math.abs(a.x - end.x) > Math.abs(a.y - end.y);
                 const definition = relationDefinition(
                   { kind: edge.relationKind, type: edge.type },
                   boards.find((board) => board.id === edge.source.boardId)?.relationVocabulary,
@@ -356,9 +491,13 @@ export function HomeMapView() {
                     class={`memory-edge edge-${edge.kind}${edge.missing ? ' is-missing' : ''}${hi ? ' is-emphasized' : emphasized ? ' is-dimmed' : ''}`}
                   >
                     <path
-                      d={`M ${a.x} ${startY} C ${a.x} ${(startY + endY) / 2}, ${end.x} ${(startY + endY) / 2}, ${end.x} ${endY}`}
+                      d={
+                        across && b
+                          ? `M ${a.x + side * 110} ${a.y} C ${(a.x + end.x) / 2} ${a.y}, ${(a.x + end.x) / 2} ${end.y}, ${end.x - side * 110} ${end.y}`
+                          : `M ${a.x} ${startY} C ${a.x} ${(startY + endY) / 2}, ${end.x} ${(startY + endY) / 2}, ${end.x} ${endY}`
+                      }
                     />
-                    {edges.length > 1 && (
+                    {!scope && hi && edges.length > 1 && zoom >= 0.8 && (
                       <text x={(a.x + end.x) / 2} y={(a.y + end.y) / 2 - 6}>
                         {edges.length} links
                       </text>
@@ -380,7 +519,7 @@ export function HomeMapView() {
                 <article
                   key={node.key}
                   data-key={node.key}
-                  class={`home-memory-node is-board${node.inContext ? ' in-context' : ''}${selectedKey === node.key ? ' is-selected' : ''}${neighbors.has(node.key) ? ' is-emphasized' : emphasized ? ' is-dimmed' : ''}`}
+                  class={`home-memory-node is-${node.kind}${node.inContext ? ' in-context' : ''}${selectedKey === node.key ? ' is-selected' : ''}${neighbors.has(node.key) ? ' is-emphasized' : emphasized ? ' is-dimmed' : ''}`}
                   style={{ left: p.x, top: p.y }}
                   onPointerEnter={() => {
                     if (!gesture.current) setHoverKey(node.key);
@@ -390,16 +529,17 @@ export function HomeMapView() {
                   <button
                     type="button"
                     class="home-memory-select"
-                    aria-label={`board: ${node.title}`}
+                    aria-label={`${node.kind}: ${node.title}`}
                     aria-pressed={selectedKey === node.key}
                     onFocus={(event) => {
-                      if (!gesture.current && event.currentTarget.matches(':focus-visible')) select(node, true);
+                      if (!restoring.current && !gesture.current && event.currentTarget.matches(':focus-visible'))
+                        select(node, true);
                     }}
                     onClick={() => {
                       if (!suppressClick.current) select(node);
                       suppressClick.current = false;
                     }}
-                    onDblClick={() => void openMemoryTarget(node)}
+                    onDblClick={() => explore(node)}
                     onPointerDown={(event) => {
                       if (event.button !== 0) return;
                       event.stopPropagation();
@@ -409,7 +549,7 @@ export function HomeMapView() {
                         start: { x: event.clientX, y: event.clientY },
                         origin: p,
                         key: node.key,
-                        boardId: node.boardId,
+                        boardId: scope ? undefined : node.boardId,
                         moved: false,
                       };
                       event.currentTarget.setPointerCapture(event.pointerId);
@@ -417,7 +557,7 @@ export function HomeMapView() {
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault();
-                        void openMemoryTarget(node);
+                        explore(node);
                       }
                       if (event.key.startsWith('Arrow')) {
                         event.preventDefault();
@@ -436,12 +576,14 @@ export function HomeMapView() {
                   >
                     <strong>{node.title}</strong>
                     <span>
-                      {node.nodeCount ?? 0} cards · {connectionCount(node)} connected boards
+                      {node.kind === 'card'
+                        ? `${board?.name ?? node.boardId} · ${node.type ?? 'Card'}`
+                        : `${node.nodeCount ?? 0} cards · ${connectionCount(node)} connected boards`}
                     </span>
                     <span class="home-memory-summary">{node.summary || 'No summary yet'}</span>
                     {node.inContext && <span class="home-memory-context">⌖ In context</span>}
                   </button>
-                  {board && <BoardPinButton board={board} />}
+                  {node.kind === 'board' && board && <BoardPinButton board={board} />}
                 </article>
               );
             })}
@@ -471,6 +613,8 @@ export function HomeMapView() {
                 'Loading memory…'
               ) : generated.hidden.size ? (
                 'Folders collapsed. Expand a folder to see its boards.'
+              ) : scope ? (
+                'No matching tiles.'
               ) : (
                 'No matching boards.'
               )}
@@ -489,16 +633,17 @@ export function HomeMapView() {
                 onInput={(event) => setQuery(event.currentTarget.value)}
               />
             </label>
-            {filter('Boards', nodes.length, showBoards, () => setShowBoards(!showBoards))}
+            {filter(scope ? 'Tiles' : 'Boards', nodes.length, showBoards, () => setShowBoards(!showBoards))}
             {filter('Only in context', nodes.filter((node) => node.inContext).length, context, () =>
               setContext(!context),
             )}
-            {filter('Include unfiled', nodes.filter((node) => !node.folder).length, unfiled, () =>
-              setUnfiled(!unfiled),
-            )}
+            {!scope &&
+              filter('Include unfiled', nodes.filter((node) => !node.folder).length, unfiled, () =>
+                setUnfiled(!unfiled),
+              )}
           </section>
           <section>
-            <h2>Groups · by folder</h2>
+            <h2>{scope ? 'Map regions' : 'Groups · by folder'}</h2>
             {[...folderCounts]
               .sort(([a], [b]) => a.localeCompare(b))
               .map(([folder, count]) => (
@@ -520,7 +665,7 @@ export function HomeMapView() {
               <div key={kind} class={`memory-legend-${kind}`}>
                 {filter(
                   linkNames[kind],
-                  graph?.edges.filter((edge) => edge.kind === kind).length ?? 0,
+                  edges.filter((edge) => edge.kind === kind).length,
                   !hiddenLinks.has(kind),
                   () =>
                     setHiddenLinks((old) => {
@@ -541,9 +686,9 @@ export function HomeMapView() {
         <span class="memory-legend-portal">━ Portal</span>
         <span class="memory-legend-wiki">┄ Wiki</span>
         <span class="memory-legend-card">━ Relation</span>
-        <span>Drag boards to save positions · drag background to pan · scroll to zoom</span>
+        <span>Double-click to explore · drag background to pan · scroll to zoom</span>
       </div>
-      <MemoryInspector>
+      <MemoryInspector initiallyCollapsed>
         {selected ? (
           <section class="home-memory-details" role="complementary" aria-label="Selection details">
             <button
@@ -559,25 +704,39 @@ export function HomeMapView() {
                 <h3>
                   {selected.title} · {selectedConnections.length} connections
                 </h3>
-                <p>{selected.folder || 'Unfiled'} · board</p>
+                <p>
+                  {selected.folder || 'Unfiled'} · {selected.kind}
+                </p>
               </div>
               <div class="home-memory-actions">
-                <button type="button" class="home-button is-primary" onClick={() => void openMemoryTarget(selected)}>
-                  Open board
-                </button>
-                {selectedBoard && <BoardPinButton board={selectedBoard} />}
                 <button
                   type="button"
-                  class="home-button"
-                  onClick={() => void updateBoard(selected.boardId, { mapPosition: null })}
+                  class="home-button is-primary"
+                  disabled={selected.key === scope?.key}
+                  onClick={() => explore(selected)}
                 >
-                  Reset position
+                  Explore connections
                 </button>
+                <button type="button" class="home-button" onClick={() => void openMemoryTarget(selected)}>
+                  Open {selected.kind}
+                </button>
+                {selectedBoard && <BoardPinButton board={selectedBoard} />}
+                {!scope && (
+                  <button
+                    type="button"
+                    class="home-button"
+                    onClick={() => void updateBoard(selected.boardId, { mapPosition: null })}
+                  >
+                    Reset position
+                  </button>
+                )}
               </div>
             </div>
             <div class="home-memory-detail-body">
               <p>
-                {selected.nodeCount ?? 0} cards · {connectionCount(selected)} connected boards
+                {selected.kind === 'card'
+                  ? selected.type
+                  : `${selected.nodeCount ?? 0} cards · ${connectionCount(selected)} connected boards`}
               </p>
               <p>{selected.summary || 'No summary yet.'}</p>
               <p class={selected.inContext ? 'memory-context-legend' : ''}>
@@ -592,24 +751,49 @@ export function HomeMapView() {
                 )}
                 <ul>
                   {selectedConnections.map((edge) => {
-                    const outgoing = edge.source.boardId === selected.boardId,
+                    const outgoing =
+                        edge.from === selected.key ||
+                        (edge.to !== selected.key && keyFor(edge.source) === selected.key),
                       target = outgoing ? edge.target : edge.source;
                     const other = detailGraph?.nodes.find((node) => node.key === memoryKey(target));
+                    const directed =
+                      edge.kind !== 'card' ||
+                      relationDefinition(
+                        { kind: edge.relationKind, type: edge.type },
+                        boards.find((b) => b.id === edge.source.boardId)?.relationVocabulary,
+                      ).directed;
                     return (
                       <li key={edge.id}>
                         <span>
-                          {outgoing ? '→' : '←'}{' '}
+                          {directed ? (outgoing ? '→' : '←') : '↔'}{' '}
                           {edge.kind === 'card'
                             ? relationText({ ...edge, kind: edge.relationKind })
                             : `${edge.kind}${edge.label ? ` · ${edge.label}` : ''}`}
                         </span>
+                        {scope && (
+                          <small>
+                            {[edge.source, edge.target]
+                              .map(
+                                (t) =>
+                                  detailGraph?.nodes.find((n) => n.key === memoryKey(t))?.title ??
+                                  t.cardId ??
+                                  t.boardId,
+                              )
+                              .join(directed ? ' → ' : ' ↔ ')}
+                          </small>
+                        )}
                         {edge.missing ? (
                           <span class="home-memory-missing">
-                            ⚠ Missing target: {target.boardId}
-                            {target.cardId ? ` / ${target.cardId}` : ''}
+                            ⚠ Missing target: {edge.target.boardId}
+                            {edge.target.cardId ? ` / ${edge.target.cardId}` : ''}
                           </span>
                         ) : (
-                          <button type="button" class="home-button" onClick={() => void openMemoryTarget(target)}>
+                          <button
+                            type="button"
+                            class="home-button"
+                            disabled={!other}
+                            onClick={() => other && explore(other, selected.key)}
+                          >
                             {other?.title ?? target.boardId}
                           </button>
                         )}
@@ -617,7 +801,14 @@ export function HomeMapView() {
                     );
                   })}
                   {(detailGraph?.unresolvedLinks ?? [])
-                    .filter((link) => link.source.boardId === selected.boardId)
+                    .filter(
+                      (link) =>
+                        (!scope ||
+                          (scope.kind === 'board'
+                            ? link.source.boardId === scope.boardId
+                            : memoryKey(link.source) === scope.key)) &&
+                        keyFor(link.source) === selected.key,
+                    )
                     .map((link) => (
                       <li key={`${memoryKey(link.source)}:${link.ref}`} class="home-memory-missing">
                         ⚠ Unresolved wiki: [[{link.ref}]]
@@ -629,10 +820,8 @@ export function HomeMapView() {
           </section>
         ) : (
           <div class="home-memory-empty-details">
-            <h3>Relations</h3>
-            <p class="home-memory-help">
-              Overview groups links between boards. Select a board to inspect connections. Double-click to open.
-            </p>
+            <h3>{scope ? 'Select a tile to trace its connections' : 'Select a board to explore or open it'}</h3>
+            <p class="home-memory-help">Double-click a tile or press Enter to explore. Use Open to go to its canvas.</p>
           </div>
         )}
       </MemoryInspector>

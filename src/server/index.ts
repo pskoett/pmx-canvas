@@ -975,7 +975,7 @@ export class PmxCanvas extends EventEmitter {
     >;
   }
 
-  /** Same projection as Home Graph. Discovery summaries never count as full-content reads. */
+  /** Same projection as Home Map. Discovery summaries never count as full-content reads. */
   async getMemoryGraph(
     options: { focus?: string; depth?: number; projection?: 'full' | 'boards' } = {},
   ): Promise<MemoryGraph> {
