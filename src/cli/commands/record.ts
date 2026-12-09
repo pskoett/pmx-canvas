@@ -285,12 +285,9 @@ cmd(
                 (('code' in error &&
                   error.code === 'ERR_INVALID_STATE' &&
                   error.message === 'Invalid state: WebView.cdp: view is closed') ||
-                  // Chrome can detach while the final stop call is in flight,
-                  // before WebView marks the view closed. Bun gives this
-                  // rejection no code. Do not ignore it during capture.
-                  (method === 'Page.stopScreencast' &&
-                    !('code' in error) &&
-                    error.message === 'page detached (crashed or closed)'))
+                  // Chrome can detach during an ACK or connection check too,
+                  // before WebView marks the view closed.
+                  (!('code' in error) && error.message === 'page detached (crashed or closed)'))
               )
                 return;
               captureError ??= error;
@@ -323,6 +320,7 @@ cmd(
             nextConnectionCheck = performance.now() + 1000;
           }
           if (captureError) throw captureError;
+          if (stopping) break;
           if (latest === written) duplicated++;
           written = latest;
           await Bun.write(frameName(count++), latest);

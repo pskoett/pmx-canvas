@@ -646,6 +646,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Tours frame readably with no blank jump; camera moves add no Undo; reduced motion jumps.',
       'Drags and right-drag pans create no accidental cards; the recording shows concurrent edits and finalizes.',
+      'Terminal Ctrl+C finalizes all written frames even during a connection check. Unexpected browser loss fails without an MP4.',
       'A layout delivered during a held drag preserves the rendered drop and its saved position in hosted polling and SSE.',
       'Stalled animation frames abort recording within five seconds at startup or a camera step, without finalizing.',
       'Wheel zoom commits survive intervening renders and reload into the same visible camera.',
@@ -665,6 +666,7 @@ export const GUIDE: GuideRow[] = [
       'tour framing, keyboard exit, painted frames and CLI recording',
       'an agent drives the tour and eases the camera without undo entries',
       'realtime recording sees concurrent edits and finalizes',
+      'foreground PTY recording handles',
       'recording refuses stalled animation frames',
       'presentation right-drag interrupts the tour',
       'right-drag pans over blank canvas and node content',

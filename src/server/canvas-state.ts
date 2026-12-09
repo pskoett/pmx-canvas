@@ -1033,10 +1033,18 @@ class CanvasStateManager {
     const board = getBoardFromDB(this._db, this._activeBoardId);
     return board ? { ...board, nodeCount: this.nodes.size } : null;
   }
-  readonly getHomeBoardContext = this.catalog.getHomeBoardContext.bind(this.catalog);
-  readonly createStoredNode = this.catalog.createStoredNode.bind(this.catalog);
-  readonly createStoredGroup = this.catalog.createStoredGroup.bind(this.catalog);
-  readonly createStoredEdge = this.catalog.createStoredEdge.bind(this.catalog);
+  getHomeBoardContext() {
+    return this.catalog.getHomeBoardContext();
+  }
+  createStoredNode(...args: Parameters<BoardCatalog['createStoredNode']>) {
+    return this.catalog.createStoredNode(...args);
+  }
+  createStoredGroup(...args: Parameters<BoardCatalog['createStoredGroup']>) {
+    return this.catalog.createStoredGroup(...args);
+  }
+  createStoredEdge(...args: Parameters<BoardCatalog['createStoredEdge']>) {
+    return this.catalog.createStoredEdge(...args);
+  }
 
   /** Stored creations share one durable receipt/commit boundary, never a temporary board switch. */
   private createStoredCreation<T extends CanvasNodeState | CanvasEdge>(
@@ -1263,14 +1271,30 @@ class CanvasStateManager {
       },
     };
   }
-  readonly listBoards = this.catalog.listBoards.bind(this.catalog);
-  readonly storeAttachment = this.catalog.storeAttachment.bind(this.catalog);
-  readonly getAttachment = this.catalog.getAttachment.bind(this.catalog);
-  readonly readAttachmentBytes = this.catalog.readAttachmentBytes.bind(this.catalog);
-  readonly createDocumentImport = this.catalog.createDocumentImport.bind(this.catalog);
-  readonly getDocumentImport = this.catalog.getDocumentImport.bind(this.catalog);
-  readonly listDocumentImports = this.catalog.listDocumentImports.bind(this.catalog);
-  readonly updateDocumentImport = this.catalog.updateDocumentImport.bind(this.catalog);
+  listBoards() {
+    return this.catalog.listBoards();
+  }
+  storeAttachment(...args: Parameters<BoardCatalog['storeAttachment']>) {
+    return this.catalog.storeAttachment(...args);
+  }
+  getAttachment(id: string) {
+    return this.catalog.getAttachment(id);
+  }
+  readAttachmentBytes(id: string) {
+    return this.catalog.readAttachmentBytes(id);
+  }
+  createDocumentImport(attachmentId: string, position: { x: number; y: number }) {
+    return this.catalog.createDocumentImport(attachmentId, position);
+  }
+  getDocumentImport(id: string) {
+    return this.catalog.getDocumentImport(id);
+  }
+  listDocumentImports(boardId?: string) {
+    return this.catalog.listDocumentImports(boardId);
+  }
+  updateDocumentImport(...args: Parameters<BoardCatalog['updateDocumentImport']>) {
+    return this.catalog.updateDocumentImport(...args);
+  }
   requestDocumentImport(id: string): DocumentImport | null {
     const writer = this.writer.getStore();
     if (writer?.agent) throw new OperationError('Only a human can request an import.', 403);
@@ -1304,9 +1328,15 @@ class CanvasStateManager {
     this._storageVersion = storageVersion;
     return result;
   }
-  readonly getContextBriefCursor = this.catalog.getContextBriefCursor.bind(this.catalog);
-  readonly advanceContextBriefCursor = this.catalog.advanceContextBriefCursor.bind(this.catalog);
-  readonly createBoard = this.catalog.createBoard.bind(this.catalog);
+  getContextBriefCursor(boardId: string, consumer: string) {
+    return this.catalog.getContextBriefCursor(boardId, consumer);
+  }
+  advanceContextBriefCursor(boardId: string, consumer: string, revision: number) {
+    this.catalog.advanceContextBriefCursor(boardId, consumer, revision);
+  }
+  createBoard(name: string, folder: string | null = null) {
+    return this.catalog.createBoard(name, folder);
+  }
 
   createJournaledBoard(
     subject: string,
@@ -1383,11 +1413,21 @@ class CanvasStateManager {
     this.notifyChange('ax');
     this.reconcileStoredBoards(affected);
   }
-  readonly updateBoard = this.catalog.updateBoard.bind(this.catalog);
-  readonly setBoardReadme = this.catalog.setBoardReadme.bind(this.catalog);
-  readonly pinBoard = this.catalog.pinBoard.bind(this.catalog);
-  readonly unpinBoard = this.catalog.unpinBoard.bind(this.catalog);
-  readonly createBoardFromBoard = this.catalog.createBoardFromBoard.bind(this.catalog);
+  updateBoard(...args: Parameters<BoardCatalog['updateBoard']>) {
+    return this.catalog.updateBoard(...args);
+  }
+  setBoardReadme(id: string, nodeId: string | null) {
+    return this.catalog.setBoardReadme(id, nodeId);
+  }
+  pinBoard(id: string, reason?: string) {
+    return this.catalog.pinBoard(id, reason);
+  }
+  unpinBoard(id: string) {
+    return this.catalog.unpinBoard(id);
+  }
+  createBoardFromBoard(...args: Parameters<BoardCatalog['createBoardFromBoard']>) {
+    return this.catalog.createBoardFromBoard(...args);
+  }
 
   /** Deletes a board and its snapshots; deleting the open board returns to Home first. */
   deleteBoard(id: string): boolean {

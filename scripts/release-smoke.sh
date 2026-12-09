@@ -44,6 +44,13 @@ JSON
 (
   cd "${CONSUMER_DIR}"
   "${BUN_BIN}" add "${TARBALL_PATH}" >/dev/null
+  cat > sdk-consumer.ts <<'TS'
+import { canvasState } from 'pmx-canvas';
+const listBoards = canvasState.listBoards;
+canvasState.listBoards = () => listBoards.call(canvasState);
+TS
+  "${ROOT_DIR}/node_modules/.bin/tsc" --noEmit --target esnext --module preserve --skipLibCheck sdk-consumer.ts
+  test -f node_modules/pmx-canvas/docs/personal-box.md
   if [[ -n "$(find node_modules -name oidc-provider -print -quit)" || -e node_modules/pmx-canvas/hosted/oauth ]] || grep -RqF 'oidc-provider' node_modules/pmx-canvas/dist/hosted; then
     echo 'Packed standalone install includes the Box OAuth issuer' >&2
     exit 1

@@ -46,7 +46,7 @@ done
   return wrapper;
 }
 
-for (const interruption of ['ctrl-c', 'browser-loss'] as const) {
+for (const interruption of ['ctrl-c', 'ctrl-c-during-probe', 'browser-loss'] as const) {
   test(`foreground PTY recording handles ${interruption} without hiding capture failure`, async ({
     request,
   }, testInfo) => {
@@ -56,9 +56,27 @@ for (const interruption of ['ctrl-c', 'browser-loss'] as const) {
     expect((await request.post('/api/canvas/clear', { headers })).ok()).toBe(true);
     expect((await request.post('/api/canvas/tour', { headers, data: { tour: { stops: [] } } })).ok()).toBe(true);
     const video = testInfo.outputPath('terminal.mp4');
+    // Hold the second connection check inside Chrome. A real terminal interrupt
+    // now detaches a pending capture call, not just the final stopScreencast.
+    const preload = testInfo.outputPath('pending-probe.mjs');
+    if (interruption === 'ctrl-c-during-probe') {
+      await writeFile(
+        preload,
+        `const cdp = Bun.WebView.prototype.cdp;
+let checks = 0;
+Bun.WebView.prototype.cdp = function(method, params) {
+  if (method === 'Runtime.evaluate' && ++checks === 2) {
+    console.log('PENDING_PROBE');
+    return cdp.call(this, method, { expression: 'new Promise(() => {})', awaitPromise: true });
+  }
+  return cdp.call(this, method, params);
+};`,
+      );
+    }
     const args = [
       'bun',
       'run',
+      ...(interruption === 'ctrl-c-during-probe' ? ['--preload', preload] : []),
       'src/cli/index.ts',
       'record',
       '--port',
@@ -91,12 +109,12 @@ log=bytearray(); sent=False; status=None; deadline=time.monotonic()+45
 try:
  while time.monotonic()<deadline:
   frames=list(pathlib.Path(str(target)+'.frames').glob('frame-*.png'))
-  if len(frames)>=3 and not sent:
+  if len(frames)>=3 and not sent and (mode!='ctrl-c-during-probe' or b'PENDING_PROBE' in log):
    assert os.tcgetpgrp(fd)==pid
    rows=subprocess.check_output(['ps','-o','pid,ppid,pgid,args','-g',str(pid)],text=True)
    rows='\n'.join(rows.splitlines()[1:])
    log.extend(rows.encode())
-   if mode=='ctrl-c': os.write(fd,b'\x03')
+   if mode.startswith('ctrl-c'): os.write(fd,b'\x03')
    else:
     browsers=[int(row.split()[0]) for row in rows.splitlines() if int(row.split()[1])==pid and 'chrome' in row]
     assert browsers, 'No recorder-owned Chrome child'

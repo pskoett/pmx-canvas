@@ -7,6 +7,13 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
 
+### Breaking
+
+- SDK hosts must replace `canvasState.setContextReadListener` and `setWorkItemsChangedListener` with `onContextRead` and `onWorkItemsChanged`. Keep the returned functions to unsubscribe.
+- `canvasState.onMutation` adds a listener. To replace one, unsubscribe the previous listener first. See [SDK migration](docs/sdk.md#listener-migration-from-0141).
+- Agents with permission can now permanently delete a board through the Library after explicit human confirmation. The direct workbench delete route remains human-only.
+- MCP clients that expand the skill file template now pass the skill name and file path together as `path` in `skill://{+path}`. Existing concrete file URIs are unchanged.
+
 ## [0.14.1] - 2026-11-29
 
 ### Fixed

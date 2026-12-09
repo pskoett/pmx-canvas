@@ -87,6 +87,18 @@ function dataOf(result: CallToolResult): Record<string, unknown> {
 }
 
 describe('registry MCP output contracts', () => {
+  test('canvas_view advertises annotation coordinates, kinds and text fields', async () => {
+    const { tools } = await session();
+    const schema = tools.find((tool) => tool.name === 'canvas_view')!.inputSchema;
+    expect(schema.properties).toMatchObject({
+      type: { type: 'string', enum: ['freehand', 'text'] },
+      points: { type: 'array', minItems: 1, items: { properties: { x: { type: 'number' }, y: { type: 'number' } } } },
+      color: { type: 'string' },
+      label: { type: 'string' },
+      text: { type: 'string' },
+    });
+  });
+
   test('all 21 tools advertise validating schemas and audited worst-case annotations', async () => {
     const { tools } = await session();
     expect(tools).toHaveLength(21);

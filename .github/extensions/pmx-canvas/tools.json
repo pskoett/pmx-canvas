@@ -5678,19 +5678,39 @@
             }
           },
           "type": {
-            "description": "Annotation type: 'freehand' (default) or 'text'"
+            "type": "string",
+            "enum": [
+              "freehand",
+              "text"
+            ]
           },
           "points": {
-            "description": "Annotation points: [{ x, y }, …]"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
           },
           "color": {
-            "description": "'currentColor' or a #rrggbb hex color"
+            "type": "string"
           },
           "label": {
-            "description": "Short annotation label"
+            "type": "string"
           },
           "text": {
-            "description": "Text annotation content"
+            "type": "string"
           },
           "targetBoardId": {
             "description": "Execute on this board without changing the shared workbench view. Nested operations retain this target.",

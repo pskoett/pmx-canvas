@@ -12,6 +12,24 @@ including the last opened board's id and name, or `null`. `getContextBrief()` re
 `{boardContext}` on Home instead of rejecting. `getLayout({board: id})` still reads
 that board without opening it. Existing write behavior is unchanged.
 
+## Listener migration from 0.14.1
+
+Hosts that use the exported `canvasState` now own their subscriptions. Replace
+`setContextReadListener(handler)` with `onContextRead(handler)` and
+`setWorkItemsChangedListener(handler)` with `onWorkItemsChanged(handler)`.
+`onMutation(handler)` also subscribes independently. Calling it again keeps the
+first handler active. To replace a handler, call its unsubscribe function first.
+
+```ts
+const stopReads = canvasState.onContextRead(handleRead);
+const stopWorkItems = canvasState.onWorkItemsChanged(handleWorkItems);
+const stopMutations = canvasState.onMutation(handleMutation);
+// When this host stops:
+stopReads();
+stopWorkItems();
+stopMutations();
+```
+
 ## Knowledge lifecycle data
 
 `await canvas.knowledge({action: "list"})` reads the workspace category list and folder
@@ -62,6 +80,12 @@ See [annotation defaults and retries](http-api.md#annotations).
 ## Library folders
 
 `canvas.manageLibrary({ operation: 'list' })` returns folder paths, board locations and pin states. Use the [Library operations](http-api.md#boards) to change them without opening a board.
+
+An authorized agent can now delete a board through the Library. Show the
+person the board ID and current name and wait for explicit confirmation before
+calling `canvas.manageLibrary({ operation: 'delete-board', boardId, confirmName })`.
+The server rejects a name that no longer matches. Trusted in-process hosts keep
+their existing deletion authority.
 
 ## Board tours
 
@@ -179,7 +203,7 @@ canvas.setAxFocus([n1], { source: 'sdk' });
 console.log(canvas.getAxState());
 console.log(canvas.getAxContext());
 
-// Boards — agents may open boards; deletion is reserved for trusted embedding hosts.
+// Agents may delete through the Library after confirmation of the board name and ID.
 // Open the intended board before writing: this also switches the shared workbench.
 const board = await canvas.createBoard('Q4 planning', 'Planning'); // optional folder
 await canvas.updateBoard(board.id, { folder: 'Planning/Quarterly' }); // nested folders; null unfiles it

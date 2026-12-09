@@ -113,11 +113,22 @@ const annotationAddShape = {
 
 const annotationAddSchema = z.looseObject(annotationAddShape);
 
+// Both annotation actions advertise the same fields. HTTP retains its existing
+// normalization in writeAnnotation, independently of MCP discovery.
+const annotationToolShape = {
+  ...annotationAddShape,
+  type: z.enum(['freehand', 'text']).optional(),
+  points: z.array(z.object({ x: z.number(), y: z.number() })).min(1),
+  color: z.string().optional(),
+  label: z.string().optional(),
+  text: z.string().optional(),
+};
+
 const annotationAddOperation = defineBoardOperation<z.infer<typeof annotationAddSchema>, Record<string, unknown>>({
   name: 'annotation.add',
   mutates: true,
   input: annotationAddSchema,
-  inputShape: annotationAddShape,
+  inputShape: annotationToolShape,
   http: {
     method: 'POST',
     path: '/api/canvas/annotation',
@@ -127,12 +138,7 @@ const annotationAddOperation = defineBoardOperation<z.infer<typeof annotationAdd
     description:
       'Draw through ordered world-coordinate points, one stroke per pen lift, or write a text note. A drawn arrow between cards adds emphasis without creating a relation. Use edge.add for a structural link.',
     extraShape: {
-      type: z.enum(['freehand', 'text']).optional(),
-      points: z.array(z.object({ x: z.number(), y: z.number() })).min(1),
       width: z.number().optional(),
-      color: z.string().optional(),
-      label: z.string().optional(),
-      text: z.string().optional(),
       id: z.string().optional(),
     },
   },
@@ -200,7 +206,7 @@ const annotationUpdateOperation = defineBoardOperation<z.infer<typeof updateSche
   name: 'annotation.update',
   mutates: true,
   input: updateSchema,
-  inputShape: updateShape,
+  inputShape: { ...annotationToolShape, id: updateShape.id },
   http: { method: 'PATCH', path: '/api/canvas/annotation/:id' },
   handler: (input) => {
     const existing = canvasState.getAnnotations().find((a) => a.id === input.id);

@@ -11,6 +11,7 @@
  * `.pmx-canvas-snapshots/`, loose blob files) are no longer imported as of 0.4.0 —
  * the one-shot boot migration into SQLite was retired.
  */
+import { BoardCatalog } from './board-catalog.js';
 import type { BoardMoveInput } from './board-move.js';
 import { type WorkspaceSettings } from '../shared/workspace-settings.js';
 import { KnowledgeLifecycle, type Lifecycle } from './knowledge-lifecycle.js';
@@ -172,10 +173,17 @@ declare class CanvasStateManager {
     /** The execution board, or the open board outside a scoped operation. */
     get activeBoardId(): string | null;
     getActiveBoard(): CanvasBoard | null;
-    readonly getHomeBoardContext: () => CanvasLayout["boardContext"];
-    readonly createStoredNode: (boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasNodeState) => CanvasNodeState;
-    readonly createStoredGroup: (boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasNodeState, childLayout?: "grid" | "column" | "flow") => CanvasNodeState;
-    readonly createStoredEdge: (boardId: string, requestId: string | undefined, fingerprint: string, build: (nodes: CanvasNodeState[]) => CanvasEdge) => CanvasEdge;
+    getHomeBoardContext(): {
+        status: "no-board-open";
+        message: "No board open.";
+        lastBoard: {
+            id: string;
+            name: string;
+        } | null;
+    } | undefined;
+    createStoredNode(...args: Parameters<BoardCatalog['createStoredNode']>): CanvasNodeState;
+    createStoredGroup(...args: Parameters<BoardCatalog['createStoredGroup']>): CanvasNodeState;
+    createStoredEdge(...args: Parameters<BoardCatalog['createStoredEdge']>): CanvasEdge;
     /** Stored creations share one durable receipt/commit boundary, never a temporary board switch. */
     private createStoredCreation;
     /** Called inside a transaction: publish no storage clocks until it commits. */
@@ -188,32 +196,17 @@ declare class CanvasStateManager {
         state: PersistedCanvasState;
         layout: CanvasLayout;
     } | null;
-    readonly listBoards: () => CanvasBoard[];
-    readonly storeAttachment: (input: {
-        boardId: string;
-        name: string;
-        mime: string;
-        bytes: Uint8Array;
-        boardLimit?: {
-            bytes: number;
-            files: number;
-        };
-    }) => import("./document-import.js").Attachment | null;
-    readonly getAttachment: (id: string) => import("./document-import.js").Attachment | null;
-    readonly readAttachmentBytes: (id: string) => Uint8Array | null;
-    readonly createDocumentImport: (attachmentId: string, position: {
+    listBoards(): CanvasBoard[];
+    storeAttachment(...args: Parameters<BoardCatalog['storeAttachment']>): import("./document-import.js").Attachment | null;
+    getAttachment(id: string): import("./document-import.js").Attachment | null;
+    readAttachmentBytes(id: string): Uint8Array<ArrayBufferLike> | null;
+    createDocumentImport(attachmentId: string, position: {
         x: number;
         y: number;
-    }) => DocumentImport | null;
-    readonly getDocumentImport: (id: string) => DocumentImport | null;
-    readonly listDocumentImports: (boardId?: string) => DocumentImport[];
-    readonly updateDocumentImport: (id: string, status: import("./document-import.js").DocumentImportStatus, fields?: {
-        sections?: import("./document-import.js").ImportSection[];
-        warnings?: string[];
-        agentDescription?: string;
-        reason?: string;
-        committedNodeIds?: string[];
-    }) => DocumentImport | null;
+    }): DocumentImport | null;
+    getDocumentImport(id: string): DocumentImport | null;
+    listDocumentImports(boardId?: string): DocumentImport[];
+    updateDocumentImport(...args: Parameters<BoardCatalog['updateDocumentImport']>): DocumentImport | null;
     requestDocumentImport(id: string): DocumentImport | null;
     hasAttachmentCard(id: string): boolean;
     sponsoredImportRequests(): {
@@ -222,9 +215,9 @@ declare class CanvasStateManager {
         attachmentId: string;
     }[];
     commitDocumentImport(id: string, nodeIds: string[]): DocumentImport | null;
-    readonly getContextBriefCursor: (boardId: string, consumer: string) => number | null;
-    readonly advanceContextBriefCursor: (boardId: string, consumer: string, revision: number) => void;
-    readonly createBoard: (name: string, folder?: string | null) => CanvasBoard | null;
+    getContextBriefCursor(boardId: string, consumer: string): number | null;
+    advanceContextBriefCursor(boardId: string, consumer: string, revision: number): void;
+    createBoard(name: string, folder?: string | null): CanvasBoard | null;
     createJournaledBoard(subject: string, requestId: string, name: string, folder: string | null, onCreated: () => void, agent?: string | null): CanvasBoard;
     /** The host supplies runtime ownership, not another copy of board state. */
     setMoveRuntimeBlockers(read: () => ReadonlyMap<string, string>): void;
@@ -235,19 +228,11 @@ declare class CanvasStateManager {
         replayed: boolean;
     };
     private applyBoardMove;
-    readonly updateBoard: (id: string, patch: Pick<Parameters<typeof import("./canvas-db.js").updateBoardInDB>[2], "name" | "folder" | "mapPosition" | "relationVocabulary">) => boolean;
-    readonly setBoardReadme: (id: string, nodeId: string | null) => boolean;
-    readonly pinBoard: (id: string, reason?: string) => boolean;
-    readonly unpinBoard: (id: string) => boolean;
-    readonly createBoardFromBoard: (input: {
-        sourceBoardId: string;
-        name: string;
-        folder?: string | null;
-        nodeIds?: string[];
-        includeReadme?: boolean;
-        includeStructure?: boolean;
-        requestId?: string;
-    }) => CanvasBoard | null;
+    updateBoard(...args: Parameters<BoardCatalog['updateBoard']>): boolean;
+    setBoardReadme(id: string, nodeId: string | null): boolean;
+    pinBoard(id: string, reason?: string): boolean;
+    unpinBoard(id: string): boolean;
+    createBoardFromBoard(...args: Parameters<BoardCatalog['createBoardFromBoard']>): CanvasBoard | null;
     /** Deletes a board and its snapshots; deleting the open board returns to Home first. */
     deleteBoard(id: string): boolean;
     /**

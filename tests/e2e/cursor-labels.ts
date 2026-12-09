@@ -110,6 +110,9 @@ export async function checkCursorLabels(page: Page, ids: string[], capture: (wid
   const selector = ids.map((id) => `.agent-cursor[data-session-id="${id}"]`).join(', ');
   const cursors = page.locator(selector);
   await expect(cursors).toHaveCount(5);
+  // Chromium's synthetic wheel takes device pixels; DOM bounds use CSS pixels.
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const pan = (x: number, y: number) => page.mouse.wheel(Math.round(x * dpr), Math.round(y * dpr));
   for (const width of [390, 1440, 2560]) {
     await page.setViewportSize({ width, height: 844 });
     await page.keyboard.press('f');
@@ -119,7 +122,7 @@ export async function checkCursorLabels(page: Page, ids: string[], capture: (wid
     const area = (await page.locator('.canvas-viewport').boundingBox())!;
     const right = area.x + area.width - 12;
     await page.mouse.move(area.x + 24, area.y + area.height / 2);
-    await page.mouse.wheel(Math.round((await edge()) - right), 0);
+    await pan((await edge()) - right, 0);
     await expect.poll(async () => Math.abs((await edge()) - right)).toBeLessThan(2);
     await capture(width);
     await assertCursorLabelsClear(cursors);
@@ -135,7 +138,7 @@ export async function checkCursorLabels(page: Page, ids: string[], capture: (wid
       [right, area.y + area.height - 6],
     ]) {
       const tip = (await glyph.boundingBox())!;
-      await page.mouse.wheel(Math.round(tip.x - x!), Math.round(tip.y - y!));
+      await pan(tip.x - x!, tip.y - y!);
       await expect
         .poll(async () => {
           const box = (await glyph.boundingBox())!;
