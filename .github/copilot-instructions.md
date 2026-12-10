@@ -21,8 +21,10 @@ for review on any change to behavior or UI:
 
 1. Run the tests that own the risk (see `skills/pmx-canvas-testing/SKILL.md`): at least
    `bun run lint`, `bun run typecheck` and `bun run test`; for anything under `src/client/` or a
-   user-visible flow, also `bun run test:web-canvas` (it rebuilds the bundle first). The setup
-   steps already installed Bun, Node, dependencies, ffmpeg and Playwright Chromium.
+   user-visible flow, also `bun run test:web-canvas` (it rebuilds the bundle first). On GitHub
+   Actions the setup steps already installed Bun, Node, dependencies, ffmpeg and Playwright
+   Chromium. In a cloud sandbox session they did not run: if `bun --version` is not 1.4.4 or
+   Chromium is missing, run `bash scripts/agent-setup.sh` first.
 2. Add or extend a Playwright test under `tests/e2e/` that drives the changed behavior through the
    real UI and fails without your change. Tag it as proof and attach a screenshot of each state a
    reviewer should judge:
@@ -35,7 +37,7 @@ for review on any change to behavior or UI:
    ```
 
    Proof tests record video automatically. Keep each one short and focused on the change.
-3. Run it the way CI will: `bun run test:proof --only-changed=origin/main`, then
+3. Run your proof tests by file, for example `bun run test:proof tests/e2e/canvas.pw.ts`, then
    `bun scripts/pr-proof.ts collect`. Open the PNGs in `test-results/proof/media/` and check that
    they show what you claim; fix the change or the test if they do not. `test-results/` is
    gitignored: never commit screenshots or videos.
@@ -43,7 +45,8 @@ for review on any change to behavior or UI:
    what each screenshot should show. Do not write a Proof section yourself: the `PR proof`
    workflow records the `@proof` tests your pull request changed and adds screenshots, an animated
    recording and the full WebM to the description between `<!-- pr-proof:start -->` markers.
-   Leave those markers alone.
+   Leave those markers alone. In a session that does not open a pull request, show the user the
+   screenshots and the `.webm` recordings from `test-results/proof/media/` instead.
 5. If a check could not run or failed for reasons you could not fix, say so plainly in the
    description. A missing check is not a pass.
 

@@ -23,6 +23,11 @@ jobs:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      # Optional classic PAT (public_repo scope). GitHub plays only uploaded videos inline, and
+      # `gh --attach` cannot upload with GITHUB_TOKEN; without the secret the description keeps
+      # its GIF preview and WebM link.
+      HAS_VIDEO_TOKEN: ${{ secrets.PR_PROOF_TOKEN != '' }}
 
     steps:
       - uses: actions/checkout@v5
@@ -110,3 +115,31 @@ jobs:
           gh pr view "$NUMBER" -R "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/body.md"
           bun scripts/pr-proof.ts body "$manifest" "$base" "$RUN_URL" < "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/new-body.md"
           gh pr edit "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/new-body.md"
+
+      - name: Post the recordings as playable video
+        if: steps.pr.outputs.number != '' && env.HAS_VIDEO_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PR_PROOF_TOKEN }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          gh --version | head -1   # --attach needs gh 2.99.0 or later
+          body="$RUNNER_TEMP/video-comment.md"
+          printf 'Recordings from [the PR proof run](%s) at %s:\n' "$RUN_URL" "${HEAD_SHA:0:8}" > "$body"
+          attach=()
+          for file in "$ARTIFACT"/*.webm; do
+            name=$(basename "$file")
+            # Same untrusted-artifact rules as the media branch; 10 MB is the Free plan video limit.
+            if [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-z0-9-]+\.webm$ ]] \
+              && [ "$(stat -c %s "$file")" -le 10000000 ]; then
+              printf '\n![](%s)\n' "$file" >> "$body"
+              attach+=(--attach "$file")
+            fi
+          done
+          if ((${#attach[@]})); then
+            gh pr comment "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$body" "${attach[@]}"
+          else
+            echo 'No recordings to post.'
+          fi
