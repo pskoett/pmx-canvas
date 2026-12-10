@@ -1,0 +1,51 @@
+name: PR proof
+
+# Records the `@proof` e2e tests a pull request adds or changes (video plus screenshots) and uploads
+# them as the `pr-proof` artifact. This job runs the PR's code, so it gets a read-only token;
+# pr-proof-publish.yml runs trusted code from the default branch to put the media in the PR description.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    # Playwright 1.58.2 does not support Ubuntu 26.04 dependencies (same as the e2e job).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # --only-changed compares against the base branch.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-e2e
+
+      - name: Run @proof tests changed in this pull request
+        id: proof
+        continue-on-error: true
+        run: bun run test:proof --only-changed="origin/$BASE_REF" --pass-with-no-tests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
+      - name: Collect screenshots and recordings
+        run: bun scripts/pr-proof.ts collect
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pr-proof
+          path: test-results/proof/media/
+          retention-days: 14
+
+      - name: Fail when a proof test failed
+        if: steps.proof.outcome == 'failure'
+        run: |
+          echo "::error::A @proof test failed. Its screenshots and recording are in the pr-proof artifact."
+          exit 1

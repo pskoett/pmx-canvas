@@ -1,0 +1,32 @@
+name: Copilot Setup Steps
+
+# Prepares the Copilot cloud agent's GitHub Actions environment before it starts work, so it can run
+# the unit, e2e and proof suites at once. Assigned issues and @copilot mentions run on Actions; cloud
+# sandbox sessions skip this file. Runs on its own when changed, and by hand from the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+      - .github/actions/setup-e2e/action.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+      - .github/actions/setup-e2e/action.yml
+
+jobs:
+  # Copilot only picks up a job with exactly this name.
+  copilot-setup-steps:
+    # Playwright 1.58.2 does not support Ubuntu 26.04 dependencies (same as the e2e job).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-e2e
+
+      - name: Check that Chromium launches
+        run: node -e "require('@playwright/test').chromium.launch().then((browser) => browser.close())"
