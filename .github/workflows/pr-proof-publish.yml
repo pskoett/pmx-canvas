@@ -1,0 +1,112 @@
+name: PR proof publish
+
+# Puts the `pr-proof` artifact's screenshots and recording into the pull request description.
+# Runs from the default branch with a write token and never checks out or executes PR code: the
+# artifact is untrusted data, so only files named like `01-02-name.png|gif|webm` are published and
+# the manifest's text is escaped by scripts/pr-proof.ts. Media lives on the `pr-proof-media` branch,
+# one folder per PR head commit, so the description's images keep rendering after the artifact expires.
+on:
+  workflow_run:
+    workflows: [PR proof]
+    types: [completed]
+
+concurrency:
+  group: pr-proof-publish-${{ github.event.workflow_run.head_sha }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  publish:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          number=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --head "$HEAD_BRANCH" \
+            --json number,headRefOid --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number" | head -1)
+          if [ -z "$number" ]; then
+            echo "No open pull request at $HEAD_SHA (a newer push will publish its own proof)."
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Download the proof artifact
+        if: steps.pr.outputs.number != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: pr-proof
+          path: ${{ runner.temp }}/pr-proof-artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Publish media to the pr-proof-media branch
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
+          MEDIA: ${{ runner.temp }}/pr-proof-media
+        run: |
+          git init -q "$MEDIA"
+          cd "$MEDIA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 "$remote" pr-proof-media; then
+            git checkout -q FETCH_HEAD
+          else
+            git checkout -q --orphan pr-proof-media
+          fi
+          dir="pr-$NUMBER/$HEAD_SHA"
+          mkdir -p "$dir"
+          count=0
+          for file in "$ARTIFACT"/*; do
+            name=$(basename "$file")
+            # Untrusted artifact: plain files with expected names under GitHub's 10 MB render limit.
+            if [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-z0-9-]+\.(png|gif|webm)$ ]] \
+              && [ "$(stat -c %s "$file")" -le 10000000 ]; then
+              cp "$file" "$dir/$name"
+              count=$((count + 1))
+            fi
+          done
+          echo "Publishing $count media file(s) to $dir"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -q -m "Proof media for #$NUMBER at ${HEAD_SHA:0:8}"
+            git push -q "$remote" HEAD:pr-proof-media
+          fi
+
+      - name: Update the Proof section of the description
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pr-proof-media/pr-${NUMBER}/${HEAD_SHA}/"
+          manifest="$ARTIFACT/manifest.json"
+          [ -f "$manifest" ] || echo '{"tests":[]}' > "$manifest"
+          gh pr view "$NUMBER" -R "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/body.md"
+          bun scripts/pr-proof.ts body "$manifest" "$base" "$RUN_URL" < "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/new-body.md"
+          gh pr edit "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/new-body.md"

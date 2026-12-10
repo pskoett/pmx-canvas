@@ -1,0 +1,44 @@
+name: Set up PMX Canvas e2e
+description: Bun, Node, locked dependencies, ffmpeg and Playwright Chromium, matching the e2e job in test.yml.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.4
+
+    - name: Setup Node
+      uses: actions/setup-node@v5
+      with:
+        node-version: '24.22.1'
+
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile
+
+    # ffprobe for the PTY recording test, ffmpeg for the PR proof GIFs.
+    - name: Install ffmpeg
+      shell: bash
+      run: |
+        # The runner's regional mirror has exhausted job timeouts fetching ffmpeg (see test.yml).
+        echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ffmpeg
+        ffprobe -version | head -1
+
+    - name: Resolve @playwright/test version
+      id: playwright-version
+      shell: bash
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+    - name: Install Playwright browser
+      shell: bash
+      run: npx playwright install --with-deps chromium

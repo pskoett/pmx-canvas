@@ -14,6 +14,42 @@ review or request the same approval again. Report unverified coverage honestly a
 authorization for publishing, production and destructive actions separate, as described in
 `docs/RELEASE.md`.
 
+## Verify before asking for review
+
+Reviewers should see the change working, not take the description's word for it. Before you ask
+for review on any change to behavior or UI:
+
+1. Run the tests that own the risk (see `skills/pmx-canvas-testing/SKILL.md`): at least
+   `bun run lint`, `bun run typecheck` and `bun run test`; for anything under `src/client/` or a
+   user-visible flow, also `bun run test:web-canvas` (it rebuilds the bundle first). The setup
+   steps already installed Bun, Node, dependencies, ffmpeg and Playwright Chromium.
+2. Add or extend a Playwright test under `tests/e2e/` that drives the changed behavior through the
+   real UI and fails without your change. Tag it as proof and attach a screenshot of each state a
+   reviewer should judge:
+
+   ```ts
+   test('Pinned cards show a blue rim', { tag: '@proof' }, async ({ page }) => {
+     // ... drive the feature ...
+     await test.info().attach('Card pinned', { body: await page.screenshot(), contentType: 'image/png' });
+   });
+   ```
+
+   Proof tests record video automatically. Keep each one short and focused on the change.
+3. Run it the way CI will: `bun run test:proof --only-changed=origin/main`, then
+   `bun scripts/pr-proof.ts collect`. Open the PNGs in `test-results/proof/media/` and check that
+   they show what you claim; fix the change or the test if they do not. `test-results/` is
+   gitignored: never commit screenshots or videos.
+4. In the pull request description, list the commands you ran with their pass/fail result and say
+   what each screenshot should show. Do not write a Proof section yourself: the `PR proof`
+   workflow records the `@proof` tests your pull request changed and adds screenshots, an animated
+   recording and the full WebM to the description between `<!-- pr-proof:start -->` markers.
+   Leave those markers alone.
+5. If a check could not run or failed for reasons you could not fix, say so plainly in the
+   description. A missing check is not a pass.
+
+You can also check the UI yourself with the Playwright MCP browser against a server you start
+with `PMX_CANVAS_DISABLE_BROWSER_OPEN=1 bun run src/cli/index.ts --no-open --port=4313`.
+
 ## Agent Skill Pipeline
 
 This repo ships an agent-facing skill pipeline under `.agents/skills/`, `.claude/skills/`, and `.opencode/skills/`.
