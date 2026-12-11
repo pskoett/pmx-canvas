@@ -18,7 +18,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const ROOT = 'test-results/proof';
 const START = '<!-- pr-proof:start -->';
@@ -122,7 +122,13 @@ type StructureRule = { projection: string; rule: string; description: string; pa
 type Structure = { base: string; projections: StructureProjection[]; rules: StructureRule[] };
 
 // Projections whose diff a reviewer reads first; the comment draws at most two.
-const DIAGRAM_ORDER = ['architecture', 'canvas-controls', 'typescript-public-api-pmx-canvas', 'workspace-dependencies'];
+const DIAGRAM_ORDER = [
+  'canvas-control-flow',
+  'architecture',
+  'canvas-controls',
+  'typescript-public-api-pmx-canvas',
+  'workspace-dependencies',
+];
 const MAX_DIAGRAMS = 2;
 
 function projections(args: string[], enforcement = false): string {
@@ -132,6 +138,41 @@ function projections(args: string[], enforcement = false): string {
   if (run.status !== 0 && !(enforcement && run.status === 1))
     throw new Error(`projections ${args[0]} failed (${run.status})`);
   return run.stdout;
+}
+
+function animateControlFlow(compare: string[], id: string, output: string): void {
+  const framesDir = join(ROOT, 'control-flow-frames');
+  rmSync(framesDir, { recursive: true, force: true });
+  projections([...compare, '-p', id, '--focus', 'changes', '--width', '720', '--fps', '8', '--frames', framesDir]);
+  const { frames } = JSON.parse(readFileSync(join(framesDir, 'frames.json'), 'utf8')) as {
+    frames: Array<{ file: string; durationMs: number }>;
+  };
+  // Projections samples the viewer's forward and reverse playback. Keep the holds at both ends.
+  const playlist = frames.map((f) => `file ${f.file}\nduration ${f.durationMs / 1000}`).join('\n');
+  writeFileSync(join(framesDir, 'playback.txt'), `${playlist}\nfile ${frames.at(-1)!.file}\n`);
+  const encoded = spawnSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'concat',
+      '-safe',
+      '1',
+      '-i',
+      'playback.txt',
+      '-vf',
+      'split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer',
+      '-fps_mode',
+      'vfr',
+      '-loop',
+      '0',
+      resolve(output),
+    ],
+    { cwd: framesDir, stdio: 'inherit' },
+  );
+  if (encoded.status !== 0) throw new Error('Could not encode the control flow animation');
 }
 
 function structure(baseRef: string): void {
@@ -158,6 +199,11 @@ function structure(baseRef: string): void {
     .sort((a, b) => rank(a.id) - rank(b.id))
     .slice(0, MAX_DIAGRAMS);
   for (const projection of changed) {
+    if (projection.id === 'canvas-control-flow') {
+      projection.image = `structure-${projection.id}.gif`;
+      animateControlFlow(compare, projection.id, join(media, projection.image));
+      continue;
+    }
     const file = `structure-${projection.id}.png`;
     rmSync(join(media, file), { force: true });
     projections([
@@ -233,7 +279,7 @@ function structureLines(structure: Structure | undefined, media: (file?: string)
     }
     lines.push('');
   }
-  const changed = structure.projections.filter((p) => p.changes > 0);
+  const changed = structure.projections.filter((p) => p.changes > 0).sort((a, b) => rank(a.id) - rank(b.id));
   lines.push(
     changed.length
       ? `Changed: ${changed.map((p) => `${escape(p.title)} (${p.changes} changes)`).join(', ')}. Unchanged: ${
