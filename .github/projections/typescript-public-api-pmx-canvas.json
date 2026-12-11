@@ -1,0 +1,11 @@
+{
+  "id": "typescript-public-api-pmx-canvas",
+  "title": "Public SDK API",
+  "extractor": "typescript-public-api",
+  "renderer": "api",
+  "inputs": {
+    "entrypoints": { ".": "src/server/index.ts" },
+    "tsconfig": "tsconfig.types.json"
+  },
+  "relevance": ["tsconfig.types.json", "**/*.ts", "**/*.tsx", "**/package.json", "**/tsconfig*.json"]
+}

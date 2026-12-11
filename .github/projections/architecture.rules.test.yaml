@@ -1,0 +1,66 @@
+format: projections.rule-tests
+version: 0
+
+cases:
+  - name: clean layered architecture passes all rules
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - { id: subsystem:client-canvas, kind: subsystem, label: Client canvas, data: { layer: client } }
+        - { id: subsystem:server-ops, kind: subsystem, label: Operations ops, data: { layer: operations } }
+        - { id: subsystem:server-http, kind: subsystem, label: HTTP server, data: { layer: server-entry } }
+        - { id: subsystem:server-sdk, kind: subsystem, label: SDK facade, data: { layer: server-entry } }
+        - { id: subsystem:mcp, kind: subsystem, label: MCP server, data: { layer: transport } }
+        - { id: subsystem:cli, kind: subsystem, label: CLI, data: { layer: transport } }
+        - { id: subsystem:shared, kind: subsystem, label: Shared contracts, data: { layer: shared } }
+      relationships:
+        - { id: imports:client-shared, kind: imports, from: subsystem:client-canvas, to: subsystem:shared }
+        - { id: imports:ops-shared, kind: imports, from: subsystem:server-ops, to: subsystem:shared }
+        - { id: imports:mcp-sdk, kind: imports, from: subsystem:mcp, to: subsystem:server-sdk }
+        - { id: imports:cli-sdk, kind: imports, from: subsystem:cli, to: subsystem:server-sdk }
+    expect:
+      ops-never-import-server-entries: { outcome: pass }
+      mcp-never-imports-client: { outcome: pass }
+      cli-never-imports-client: { outcome: pass }
+      shared-never-imports-client: { outcome: pass }
+      client-never-imports-transports: { outcome: pass }
+
+  - name: boundary violations are caught
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - { id: subsystem:client-canvas, kind: subsystem, label: Client canvas, data: { layer: client } }
+        - { id: subsystem:server-ops, kind: subsystem, label: Operations ops, data: { layer: operations } }
+        - { id: subsystem:server-http, kind: subsystem, label: HTTP server, data: { layer: server-entry } }
+        - { id: subsystem:mcp, kind: subsystem, label: MCP server, data: { layer: transport } }
+        - { id: subsystem:cli, kind: subsystem, label: CLI, data: { layer: transport } }
+        - { id: subsystem:shared, kind: subsystem, label: Shared contracts, data: { layer: shared } }
+      relationships:
+        - { id: imports:ops-http, kind: imports, from: subsystem:server-ops, to: subsystem:server-http }
+        - { id: imports:mcp-client, kind: imports, from: subsystem:mcp, to: subsystem:client-canvas }
+        - { id: imports:cli-client, kind: imports, from: subsystem:cli, to: subsystem:client-canvas }
+        - { id: imports:shared-client, kind: imports, from: subsystem:shared, to: subsystem:client-canvas }
+        - { id: imports:client-cli, kind: imports, from: subsystem:client-canvas, to: subsystem:cli }
+    expect:
+      ops-never-import-server-entries:
+        outcome: violation
+        violations:
+          - { from: subsystem:server-ops, to: subsystem:server-http }
+      mcp-never-imports-client:
+        outcome: violation
+        violations:
+          - { from: subsystem:mcp, to: subsystem:client-canvas }
+      cli-never-imports-client:
+        outcome: violation
+        violations:
+          - { from: subsystem:cli, to: subsystem:client-canvas }
+      shared-never-imports-client:
+        outcome: violation
+        violations:
+          - { from: subsystem:shared, to: subsystem:client-canvas }
+      client-never-imports-transports:
+        outcome: violation
+        violations:
+          - { from: subsystem:client-canvas, to: subsystem:cli }

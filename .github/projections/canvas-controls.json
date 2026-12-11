@@ -1,0 +1,10 @@
+{
+  "id": "canvas-controls",
+  "title": "Canvas control contracts",
+  "extractor": "typescript-public-api",
+  "renderer": "api",
+  "inputs": {
+    "entrypoints": { "rail": "src/client/canvas/ToolRail.tsx", "viewport": "src/client/canvas/CanvasViewport.tsx" },
+    "tsconfig": "tsconfig.json"
+  }
+}

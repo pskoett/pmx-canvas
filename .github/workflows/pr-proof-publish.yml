@@ -62,6 +62,17 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
+      # A timed-out comparison may leave only the completed Playwright artifact.
+      - name: Download structural proof when available
+        if: steps.pr.outputs.number != ''
+        uses: actions/download-artifact@v5
+        with:
+          pattern: pr-proof-structure
+          merge-multiple: true
+          path: ${{ runner.temp }}/pr-proof-artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
       - name: Publish media to the pr-proof-media branch
         if: steps.pr.outputs.number != ''
         env:

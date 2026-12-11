@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://schemas.projections.githubnext.com/rules/v0.json
+format: projections.rules
+version: 0
+
+selectors:
+  entities:
+    ops:
+      description: Operation handler modules under src/server/operations/ops/.
+      id: subsystem:server-ops
+    server-entries:
+      description: The HTTP server entrypoint and SDK facade.
+      id: [subsystem:server-http, subsystem:server-sdk]
+    mcp:
+      description: The MCP server transport layer.
+      id: subsystem:mcp
+    cli:
+      description: The CLI transport layer.
+      id: subsystem:cli
+    client:
+      description: Browser UI subsystems under src/client/ and src/json-render/.
+      data: { layer: client }
+    shared:
+      description: Shared contract modules under src/shared/.
+      id: subsystem:shared
+    transports:
+      description: Transport entrypoints (MCP and CLI).
+      data: { layer: transport }
+  relationships:
+    runtime:
+      description: Runtime value imports (excluding type-only imports).
+      kind: imports
+
+rules:
+  - id: ops-never-import-server-entries
+    description: Operation handlers do not import the HTTP entrypoint or SDK facade.
+    enforcement: required
+    never:
+      select: { from: ops, to: server-entries, via: runtime }
+      reach: direct
+
+  - id: mcp-never-imports-client
+    description: The MCP server never imports browser client code.
+    enforcement: required
+    never:
+      select: { from: mcp, to: client, via: runtime }
+      reach: direct
+
+  - id: cli-never-imports-client
+    description: The CLI never imports browser client code.
+    enforcement: required
+    never:
+      select: { from: cli, to: client, via: runtime }
+      reach: direct
+
+  - id: shared-never-imports-client
+    description: Shared contracts never runtime-import client UI.
+    enforcement: required
+    never:
+      select: { from: shared, to: client, via: runtime }
+      reach: direct
+
+  - id: client-never-imports-transports
+    description: Browser client code never imports CLI or MCP transports.
+    enforcement: required
+    never:
+      select: { from: client, to: transports, via: runtime }
+      reach: direct

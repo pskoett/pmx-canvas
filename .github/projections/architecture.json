@@ -1,0 +1,15 @@
+{
+  "id": "architecture",
+  "title": "PMX Canvas architecture",
+  "extractor": {
+    "command": ["bun", ".github/projections/architecture/extract.mjs"],
+    "access": "files",
+    "sources": [".github/projections/architecture/extract.mjs"]
+  },
+  "renderer": "architecture",
+  "execution": {
+    "determinism": "pure",
+    "scope": ["src", ".github/projections/architecture/extract.mjs"]
+  },
+  "relevance": ["src/**/*.ts", "src/**/*.tsx"]
+}

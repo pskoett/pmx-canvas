@@ -25,15 +25,14 @@ jobs:
         with:
           # --only-changed compares against the base branch.
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-e2e
 
       - name: Run @proof tests changed in this pull request
         id: proof
         continue-on-error: true
-        run: bun run test:proof --only-changed="origin/$BASE_REF" --pass-with-no-tests
-        env:
-          BASE_REF: ${{ github.base_ref }}
+        run: bun run test:proof --only-changed=HEAD^1 --pass-with-no-tests
 
       - name: Collect screenshots and recordings
         run: bun scripts/pr-proof.ts collect
@@ -44,8 +43,44 @@ jobs:
           path: test-results/proof/media/
           retention-days: 14
 
+      # Projections (githubnext/projections) draws how the PR changes the architecture, public SDK API
+      # and dependencies, and checks the structural rules in .github/projections. The custom
+      # architecture extractor is PR code, which this read-only job already runs.
+      - name: Install the Projections CLI
+        id: install
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: v0.4.0
+        run: |
+          dir="$RUNNER_TEMP/projections"
+          mkdir -p "$dir"
+          gh release download "$VERSION" -R githubnext/projections -p gh-projections-linux-amd64 -D "$dir"
+          echo "328d70361bf13367f77cb3648076d1244d6d60a5a9f15bf6b5e376d31247927b  $dir/gh-projections-linux-amd64" | sha256sum --check
+          install -m 755 "$dir/gh-projections-linux-amd64" "$dir/projections"
+          echo "$dir" >> "$GITHUB_PATH"
+          echo "PROJECTIONS_BROWSER=$(find ~/.cache/ms-playwright -path '*chrome-linux*/chrome' -type f | head -1)" >> "$GITHUB_ENV"
+
+      - name: Compare structure and check structural rules
+        id: structure
+        continue-on-error: true
+        if: steps.install.outcome == 'success'
+        run: bun scripts/pr-proof.ts structure HEAD^1
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pr-proof-structure
+          path: test-results/proof/media/structure*
+          retention-days: 14
+
       - name: Fail when a proof test failed
         if: steps.proof.outcome == 'failure'
         run: |
           echo "::error::A @proof test failed. Its screenshots and recording are in the pr-proof artifact."
+          exit 1
+
+      - name: Fail when a structural rule failed
+        if: steps.install.outcome == 'failure' || steps.structure.outcome == 'failure'
+        run: |
+          echo "::error::Projections could not verify the change. See the step log and any pr-proof-structure artifact."
           exit 1
