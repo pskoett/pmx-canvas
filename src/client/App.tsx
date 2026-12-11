@@ -143,6 +143,7 @@ function Workbench() {
   const [boardLinkSource, setBoardLinkSource] = useState<{ sourceNodeId?: string; wikiRef?: string }>({});
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [annotationTool, setAnnotationTool] = useState<AnnotationTool>(null);
+  const [annotationColor, setAnnotationColor] = useState('currentColor');
   const snapshotBtnRef = useRef<HTMLButtonElement>(null);
   const canvasRegionRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState(canvasArea);
@@ -487,6 +488,8 @@ function Workbench() {
         onOpenShortcuts={() => setShortcutsOpen((v) => !v)}
         annotationTool={annotationTool}
         onSetAnnotationTool={handleSetAnnotationTool}
+        annotationColor={annotationColor}
+        onSetAnnotationColor={setAnnotationColor}
       />
       <div class="app-main">
         <TopBar />
@@ -500,6 +503,7 @@ function Workbench() {
                 onEdgeContextMenu={isReadOnlyBoard() ? undefined : openEdgeMenu}
                 annotationMode={annotationTool !== null}
                 annotationTool={annotationTool}
+                annotationColor={annotationColor}
               />
             )}
             {(onHome || !expandedNodeId.value) && <AttentionToast />}

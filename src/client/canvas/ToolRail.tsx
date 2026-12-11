@@ -117,6 +117,91 @@ function railButton(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('[data-rail-hint]') : null;
 }
 
+const ANNOTATION_COLORS = [
+  { label: 'Theme ink', value: 'currentColor' },
+  { label: 'Red', value: '#c83e4d' },
+  { label: 'Green', value: '#26805a' },
+  { label: 'Teal', value: '#007f80' },
+  { label: 'Rose', value: '#ad4570' },
+  { label: 'Slate', value: '#66727e' },
+];
+
+function AnnotationColorPicker({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const root = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setAnchor(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setAnchor(null);
+      trigger.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [anchor]);
+  return (
+    <span class="toolbar-menu-anchor" ref={root}>
+      <RailButton
+        label="Annotation color"
+        menuOpen={anchor !== null}
+        btnRef={trigger}
+        onClick={(event) => setAnchor(anchor ? null : (event.currentTarget as HTMLElement).getBoundingClientRect())}
+      >
+        <span
+          class="context-menu-color-dot"
+          style={{ '--swatch-color': color === 'currentColor' ? 'var(--c-annotation)' : color }}
+        />
+      </RailButton>
+      {anchor && (
+        <div
+          class="toolbar-menu"
+          role="menu"
+          aria-label="Annotation color"
+          style={{
+            position: 'fixed',
+            left: `${anchor.right + 8}px`,
+            bottom: `${Math.max(10, window.innerHeight - anchor.bottom)}px`,
+            top: 'auto',
+            right: 'auto',
+          }}
+        >
+          <div class="toolbar-menu-heading">Annotation color</div>
+          <div class="context-menu-color-grid">
+            {ANNOTATION_COLORS.map((choice) => (
+              <button
+                key={choice.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={color === choice.value}
+                class={`context-menu-color-swatch${color === choice.value ? ' active' : ''}`}
+                style={{ '--swatch-color': choice.value === 'currentColor' ? 'var(--c-annotation)' : choice.value }}
+                onClick={() => {
+                  onChange(choice.value);
+                  setAnchor(null);
+                  trigger.current?.focus({ preventScroll: true });
+                }}
+              >
+                <span class="context-menu-color-dot" />
+                <span>{choice.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}
+
 /** Menu descriptions escape its scrolling container and also work with keyboard focus. */
 function SettingsItem({
   label,
@@ -210,6 +295,8 @@ export function ToolRail({
   onOpenShortcuts,
   annotationTool,
   onSetAnnotationTool,
+  annotationColor,
+  onSetAnnotationColor,
 }: {
   minimapVisible: boolean;
   onToggleMinimap: () => void;
@@ -220,6 +307,8 @@ export function ToolRail({
   onOpenShortcuts: () => void;
   annotationTool: AnnotationTool;
   onSetAnnotationTool: (tool: AnnotationTool) => void;
+  annotationColor: string;
+  onSetAnnotationColor: (color: string) => void;
 }) {
   const tool = canvasTool.value;
   const warm = useRef(false);
@@ -495,6 +584,9 @@ export function ToolRail({
                 >
                   <IconPen />
                 </RailButton>
+                {annotationTool === 'pen' && (
+                  <AnnotationColorPicker color={annotationColor} onChange={onSetAnnotationColor} />
+                )}
                 <RailButton
                   label="Text note"
                   active={annotationTool === 'text'}
@@ -502,6 +594,9 @@ export function ToolRail({
                 >
                   <IconTextAnnotation />
                 </RailButton>
+                {annotationTool === 'text' && (
+                  <AnnotationColorPicker color={annotationColor} onChange={onSetAnnotationColor} />
+                )}
                 <RailButton
                   label="Eraser"
                   active={annotationTool === 'eraser'}

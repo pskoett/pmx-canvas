@@ -46,6 +46,8 @@ test('hosted controls explain unavailable history and omit local trace capture',
       onOpenShortcuts={() => {}}
       annotationTool={null}
       onSetAnnotationTool={() => {}}
+      annotationColor="currentColor"
+      onSetAnnotationColor={() => {}}
     />,
   );
   expect(rail.queryByRole('button', { name: 'Enable trace' }) === null).toBe(true);

@@ -30,6 +30,12 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
+**Annotation ink.** When Draw or Text note is active, the rail shows a shared
+colour control immediately after that tool. Its side menu uses the existing rail
+menu and group swatches: theme ink plus red, green, teal, rose and slate. Blue,
+violet and amber remain reserved for their meanings. The choice lasts for the
+open workbench and does not change existing marks.
+
 The hosted workbench follows [Option 1, modal + Settings](https://ampcode.com/artifacts/visuals/workbench-sharing-0c82418d-9333-4475-92d2-f7b8381534f6). **Share** beside Present opens over the current board. Home opens the same dialog labeled **All boards**. **Copy invite link** defaults to view, seven days and no agent access. **Settings → Access** holds workspace administration. Roles save on selection. Removing access asks for confirmation. Collaborators request access and connect their own agents from their board. Local workbenches have neither Share nor Access.
 
 Click a card or empty canvas to dismiss Settings. For Share and Access, the backdrop takes that click so the board underneath does not act on it. It leaves the dialog open while a save is pending or a confirmation needs an answer. **Manage connections** opens Settings → Access over the same workbench. **People** controls who may use agents across boards. **Connections** lists individual OAuth consents and offers the MCP server URL for copying.

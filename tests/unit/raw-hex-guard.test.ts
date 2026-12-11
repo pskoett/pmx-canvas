@@ -15,6 +15,8 @@ const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 const ALLOWED: Record<string, string[]> = {
   // Group frame colours a person picks from the menu; stored on the node.
   'src/client/canvas/ContextMenu.tsx': ['#4bbcFF', '#3b82f6', '#22c55e', '#eab308', '#ef4444', '#6b7280', '#a855f7'],
+  // Annotation inks a person picks from the rail; stored on the annotation.
+  'src/client/canvas/ToolRail.tsx': ['#c83e4d', '#26805a', '#007f80', '#ad4570', '#66727e'],
   // Default stroke for a freehand annotation; stored on the annotation.
   'src/client/state/sse-bridge.ts': ['#f97316'],
   // A webpage preview draws on the page's own white, as a browser would.
