@@ -181,7 +181,6 @@ interface TextAnnotationDraft {
   value: string;
 }
 
-const ANNOTATION_COLOR = 'currentColor';
 const ANNOTATION_WIDTH = 4;
 const TEXT_ANNOTATION_WIDTH = 24;
 const ERASER_HIT_RADIUS = 14;
@@ -192,6 +191,7 @@ interface CanvasViewportProps {
   onCanvasContextMenu?: (e: MouseEvent, canvasX: number, canvasY: number) => void;
   annotationMode?: boolean;
   annotationTool?: AnnotationTool;
+  annotationColor?: string;
 }
 
 const WEBPAGE_NODE_SIZE = { width: 520, height: 420 };
@@ -274,6 +274,7 @@ export function CanvasViewport({
   onCanvasContextMenu,
   annotationMode = false,
   annotationTool = null,
+  annotationColor = 'currentColor',
 }: CanvasViewportProps) {
   const v = viewport.value;
   const isLassoing = useRef(false);
@@ -283,7 +284,7 @@ export function CanvasViewport({
   const [lasso, setLasso] = useState<LassoRect | null>(null);
   const penPath = useRef<SVGPathElement>(null);
   const penPrefix = useRef('');
-  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number }>>([]);
+  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number; color: string }>>([]);
   const waitingForLayout = (stroke: (typeof pendingInk)[number]) =>
     stroke.board === boardIncarnation && !annotations.peek().has(stroke.id);
   useLayoutEffect(() => {
@@ -355,11 +356,11 @@ export function CanvasViewport({
     void createAnnotationFromClient({
       type: 'text',
       points: [{ x: draft.x, y: draft.y }],
-      color: ANNOTATION_COLOR,
+      color: annotationColor,
       width: TEXT_ANNOTATION_WIDTH,
       text,
     });
-  }, [setTextDraft]);
+  }, [annotationColor, setTextDraft]);
 
   const createWebpageNodes = useCallback(async (urls: string[], centerX: number, centerY: number) => {
     if (urls.length === 0) return;
@@ -551,78 +552,86 @@ export function CanvasViewport({
     [containerRef],
   );
 
-  const handlePointerUp = useCallback((e: PointerEvent) => {
-    if (isAnnotating.current) {
-      isAnnotating.current = false;
-      const points = annotationPoints.current;
-      annotationPoints.current = [];
-      const container = containerRef.current;
-      if (container && points.length) {
-        const rect = container.getBoundingClientRect();
+  const handlePointerUp = useCallback(
+    (e: PointerEvent) => {
+      if (isAnnotating.current) {
+        isAnnotating.current = false;
+        const points = annotationPoints.current;
+        annotationPoints.current = [];
+        const container = containerRef.current;
+        if (container && points.length) {
+          const rect = container.getBoundingClientRect();
+          const vp = viewport.value;
+          const end = { x: (e.clientX - rect.left - vp.x) / vp.scale, y: (e.clientY - rect.top - vp.y) / vp.scale };
+          const last = points.at(-1)!;
+          // Round caps render a zero-length segment as a handwriting dot.
+          if (points.length === 1 || last.x !== end.x || last.y !== end.y) points.push(end);
+          const id = crypto.randomUUID();
+          const stroke = { id, path: annotationPath(points), board: boardIncarnation, color: annotationColor };
+          setPendingInk((ink) => [...ink, stroke]);
+          void createAnnotationFromClient({ id, points, color: annotationColor, width: ANNOTATION_WIDTH }).then(
+            ({ ok }) => {
+              if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
+            },
+          );
+        }
+        penPath.current?.removeAttribute('d');
+        if (container?.hasPointerCapture(e.pointerId)) {
+          container.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
+
+      const current = lassoRef.current;
+      if (!isLassoing.current || !current) return;
+      isLassoing.current = false;
+      lassoRef.current = null;
+
+      // Compute lasso rectangle in screen space
+      const minX = Math.min(current.startX, current.currentX);
+      const maxX = Math.max(current.startX, current.currentX);
+      const minY = Math.min(current.startY, current.currentY);
+      const maxY = Math.max(current.startY, current.currentY);
+
+      // A sub-threshold lasso is a background CLICK: clear the selection —
+      // pre-rail chrome this was the plain-pointerdown path.
+      if (maxX - minX <= 5 && maxY - minY <= 5) {
+        activeNodeId.value = null;
+        clearSelection();
+      }
+      // Only commit if the lasso was dragged at least a few pixels
+      if (maxX - minX > 5 || maxY - minY > 5) {
+        // Convert screen lasso rect to world-space
         const vp = viewport.value;
-        const end = { x: (e.clientX - rect.left - vp.x) / vp.scale, y: (e.clientY - rect.top - vp.y) / vp.scale };
-        const last = points.at(-1)!;
-        // Round caps render a zero-length segment as a handwriting dot.
-        if (points.length === 1 || last.x !== end.x || last.y !== end.y) points.push(end);
-        const id = crypto.randomUUID();
-        const stroke = { id, path: annotationPath(points), board: boardIncarnation };
-        setPendingInk((ink) => [...ink, stroke]);
-        void createAnnotationFromClient({ id, points, color: ANNOTATION_COLOR, width: ANNOTATION_WIDTH }).then(
-          ({ ok }) => {
-            if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
-          },
-        );
-      }
-      penPath.current?.removeAttribute('d');
-      if (container?.hasPointerCapture(e.pointerId)) {
-        container.releasePointerCapture(e.pointerId);
-      }
-      return;
-    }
+        const worldMinX = (minX - vp.x) / vp.scale;
+        const worldMaxX = (maxX - vp.x) / vp.scale;
+        const worldMinY = (minY - vp.y) / vp.scale;
+        const worldMaxY = (maxY - vp.y) / vp.scale;
 
-    const current = lassoRef.current;
-    if (!isLassoing.current || !current) return;
-    isLassoing.current = false;
-    lassoRef.current = null;
-
-    // Compute lasso rectangle in screen space
-    const minX = Math.min(current.startX, current.currentX);
-    const maxX = Math.max(current.startX, current.currentX);
-    const minY = Math.min(current.startY, current.currentY);
-    const maxY = Math.max(current.startY, current.currentY);
-
-    // A sub-threshold lasso is a background CLICK: clear the selection —
-    // pre-rail chrome this was the plain-pointerdown path.
-    if (maxX - minX <= 5 && maxY - minY <= 5) {
-      activeNodeId.value = null;
-      clearSelection();
-    }
-    // Only commit if the lasso was dragged at least a few pixels
-    if (maxX - minX > 5 || maxY - minY > 5) {
-      // Convert screen lasso rect to world-space
-      const vp = viewport.value;
-      const worldMinX = (minX - vp.x) / vp.scale;
-      const worldMaxX = (maxX - vp.x) / vp.scale;
-      const worldMinY = (minY - vp.y) / vp.scale;
-      const worldMaxY = (maxY - vp.y) / vp.scale;
-
-      // Find intersecting nodes (AABB intersection)
-      const hits: string[] = [];
-      for (const node of nodes.value.values()) {
-        if (groupContents.value && !groupContents.value.has(node.id)) continue;
-        const nx = node.position.x;
-        const ny = node.position.y;
-        if (nx + node.size.width > worldMinX && nx < worldMaxX && ny + node.size.height > worldMinY && ny < worldMaxY) {
-          hits.push(node.id);
+        // Find intersecting nodes (AABB intersection)
+        const hits: string[] = [];
+        for (const node of nodes.value.values()) {
+          if (groupContents.value && !groupContents.value.has(node.id)) continue;
+          const nx = node.position.x;
+          const ny = node.position.y;
+          if (
+            nx + node.size.width > worldMinX &&
+            nx < worldMaxX &&
+            ny + node.size.height > worldMinY &&
+            ny < worldMaxY
+          ) {
+            hits.push(node.id);
+          }
+        }
+        if (hits.length > 0) {
+          selectNodes(hits);
         }
       }
-      if (hits.length > 0) {
-        selectNodes(hits);
-      }
-    }
 
-    setLasso(null);
-  }, []);
+      setLasso(null);
+    },
+    [annotationColor],
+  );
 
   // A cancelled pointer (OS gesture, lost capture) abandons the stroke or lasso
   // without committing it; otherwise the flags stay set and block pan and wheel.
@@ -982,7 +991,7 @@ export function CanvasViewport({
             class="pen-preview"
             aria-hidden="true"
             fill="none"
-            stroke="var(--c-annotation)"
+            stroke={annotationColor === 'currentColor' ? 'var(--c-annotation)' : annotationColor}
             stroke-width={ANNOTATION_WIDTH}
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -990,7 +999,7 @@ export function CanvasViewport({
           >
             <path ref={penPath} />
             {pendingInk.filter(waitingForLayout).map((s) => (
-              <path key={s.id} d={s.path} />
+              <path key={s.id} d={s.path} stroke={s.color === 'currentColor' ? 'var(--c-annotation)' : s.color} />
             ))}
           </svg>
         )}
@@ -1041,6 +1050,7 @@ export function CanvasViewport({
             left: `${textDraft.x * v.scale + v.x}px`,
             top: `${textDraft.y * v.scale + v.y}px`,
             fontSize: `${TEXT_ANNOTATION_WIDTH * v.scale}px`,
+            color: annotationColor === 'currentColor' ? 'var(--c-annotation)' : annotationColor,
           }}
           onInput={(e) => setTextDraft({ ...textDraft, value: (e.target as HTMLInputElement).value })}
           onBlur={commitTextDraft}

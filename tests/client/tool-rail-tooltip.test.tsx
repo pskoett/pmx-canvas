@@ -18,6 +18,8 @@ function renderRail(annotationTool: 'pen' | 'text' | 'eraser' | null = null, onS
       onOpenShortcuts={() => {}}
       annotationTool={annotationTool}
       onSetAnnotationTool={onSetAnnotationTool}
+      annotationColor="currentColor"
+      onSetAnnotationColor={() => {}}
     />,
   );
 }
@@ -126,6 +128,8 @@ describe('tool rail tooltips', () => {
         onOpenShortcuts={toggles.shortcuts}
         annotationTool={null}
         onSetAnnotationTool={() => {}}
+        annotationColor="currentColor"
+        onSetAnnotationColor={() => {}}
       />,
     );
     for (const gone of ['Bug and feedback', 'Snapshots', 'Choose theme', 'Shortcuts (?)', 'Show minimap']) {

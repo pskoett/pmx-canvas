@@ -1,5 +1,10 @@
 # Design: the system and when it gets built
 
+**Annotation colours (2026-12-11).** Draw and Text note share a rail colour control,
+shown beside the active tool. It reuses the rail menu and labelled group-colour swatches:
+theme ink plus red, green, pink, teal and brown, without the blue, violet or amber
+meaning inks. The choice applies to new marks for the open workbench only.
+
 *Updated 2026-10-12. Companion to [the vision](product-vision-2026-09.md): the vision
 says what the product does and in what order; this file says how it looks and which
 design work ships with which part of that order. Design never ships ahead of the
