@@ -59,7 +59,9 @@ jobs:
           echo "328d70361bf13367f77cb3648076d1244d6d60a5a9f15bf6b5e376d31247927b  $dir/gh-projections-linux-amd64" | sha256sum --check
           install -m 755 "$dir/gh-projections-linux-amd64" "$dir/projections"
           echo "$dir" >> "$GITHUB_PATH"
-          echo "PROJECTIONS_BROWSER=$(find ~/.cache/ms-playwright -path '*chrome-linux*/chrome' -type f | head -1)" >> "$GITHUB_ENV"
+          # Ubuntu's AppArmor profile permits the installed Chrome to start its sandbox.
+          browser=$(command -v google-chrome)
+          echo "PROJECTIONS_BROWSER=$browser" >> "$GITHUB_ENV"
 
       - name: Compare structure and check structural rules
         id: structure
