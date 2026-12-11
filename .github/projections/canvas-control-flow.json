@@ -1,0 +1,7 @@
+{
+  "id": "canvas-control-flow",
+  "title": "Canvas control flow",
+  "extractor": { "command": ["bun", ".github/projections/canvas-control-flow/extract.mjs"], "sources": [".github/projections/canvas-control-flow/extract.mjs"] },
+  "renderer": "graph",
+  "relevance": ["src/client/App.tsx", "src/client/canvas/ToolRail.tsx", "src/client/canvas/CanvasViewport.tsx", "src/client/state/canvas-store.ts"]
+}
