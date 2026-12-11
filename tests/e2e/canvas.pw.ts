@@ -5490,6 +5490,70 @@ test('annotations use theme contrast colors and can be erased', async ({ page, r
     .toBe(0);
 });
 
+test('annotation colour picker applies to pen and text', { tag: '@proof' }, async ({ page }) => {
+  await page.goto('/workbench');
+  await pickAnnotateTool(page, 'Draw (A)');
+  await page.mouse.move(240, 180);
+  await page.mouse.down();
+  await page.mouse.move(350, 190, { steps: 5 });
+  await page.mouse.up();
+  const strokes = page.locator('.annotation-layer path');
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveCSS('stroke', 'rgb(244, 239, 230)');
+
+  const colorButton = page.getByRole('button', { name: 'Annotation colour' });
+  await expect(colorButton).toHaveAttribute('aria-expanded', 'false');
+  await colorButton.click();
+  await expect(colorButton).toHaveAttribute('aria-expanded', 'true');
+  const picker = page.getByRole('group', { name: 'Annotation colour' });
+  await expect(colorButton).toHaveAttribute('aria-controls', (await picker.getAttribute('id'))!);
+  await expect(picker.getByRole('button', { name: 'Theme ink' })).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: 'Red', exact: true }).focus();
+  await page.keyboard.press('a');
+  await expect(picker).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Draw (A)' })).toHaveAttribute('aria-pressed', 'true');
+  await test.info().attach('Annotation colour picker', { body: await page.screenshot(), contentType: 'image/png' });
+  await picker.getByRole('button', { name: 'Red', exact: true }).click();
+  await page.mouse.move(240, 230);
+  await page.mouse.down();
+  await page.mouse.move(350, 240, { steps: 5 });
+  await expect(page.locator('.pen-preview path').first()).toHaveCSS('stroke', 'rgb(214, 75, 87)');
+  await page.mouse.up();
+  await expect(strokes).toHaveCount(2);
+  await expect(strokes.last()).toHaveCSS('stroke', 'rgb(214, 75, 87)');
+  await expect(strokes.first()).toHaveCSS('stroke', 'rgb(244, 239, 230)');
+
+  await pickAnnotateTool(page, 'Text note');
+  await page.getByRole('button', { name: 'Annotation colour' }).click();
+  await expect(picker.getByRole('button', { name: 'Red', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await page.mouse.click(240, 300);
+  await page.locator('.annotation-text-input').fill('Red annotation');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.annotation-layer text')).toHaveCSS('fill', 'rgb(214, 75, 87)');
+  await test.info().attach('Coloured stroke and text', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.reload();
+  await expect(strokes.last()).toHaveCSS('stroke', 'rgb(214, 75, 87)');
+  await expect(page.locator('.annotation-layer text')).toHaveCSS('fill', 'rgb(214, 75, 87)');
+});
+
+test('annotation colour picker fits the reference widths and themes', { tag: '@proof' }, async ({ page }) => {
+  await page.goto('/workbench');
+  for (const theme of ['harbor', 'daylight']) {
+    await page.evaluate((name) => document.documentElement.setAttribute('data-theme', name), theme);
+    for (const width of [600, 1024, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await pickAnnotateTool(page, 'Draw (A)');
+      await page.getByRole('button', { name: 'Annotation colour' }).click();
+      const picker = page.getByRole('group', { name: 'Annotation colour' });
+      await expect(picker).toBeInViewport();
+      await test.info().attach(`${theme} ${width} picker`, { body: await page.screenshot(), contentType: 'image/png' });
+      await page.keyboard.press('Escape');
+      await pickAnnotateTool(page, 'Draw (A)');
+    }
+  }
+});
+
 test('can start pen and text annotations over nodes', async ({ page, request }) => {
   await request.post('/api/canvas/node', {
     data: {

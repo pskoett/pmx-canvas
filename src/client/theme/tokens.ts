@@ -1,5 +1,14 @@
 /** Canvas design tokens — reads from CSS custom properties for theme support. */
 
+export const ANNOTATION_COLORS = [
+  { label: 'Theme ink', value: 'currentColor' },
+  { label: 'Red', value: '#d64b57' },
+  { label: 'Green', value: '#28865b' },
+  { label: 'Pink', value: '#c84f78' },
+  { label: 'Teal', value: '#168482' },
+  { label: 'Brown', value: '#a7684d' },
+];
+
 export interface CanvasTokens {
   bg: string;
   panel: string;

@@ -6,7 +6,7 @@ export declare function promptedCreate(kind: 'image' | 'file' | 'webpage'): void
  * node palette → utilities. Every button shows a hover/focus tooltip with its
  * shortcut (`RailButton`) — the rail is the shortcut discovery surface.
  */
-export declare function ToolRail({ minimapVisible, onToggleMinimap, snapshotOpen, onToggleSnapshot, snapshotBtnRef, onOpenPalette, onOpenShortcuts, annotationTool, onSetAnnotationTool, }: {
+export declare function ToolRail({ minimapVisible, onToggleMinimap, snapshotOpen, onToggleSnapshot, snapshotBtnRef, onOpenPalette, onOpenShortcuts, annotationTool, onSetAnnotationTool, annotationColor, onSetAnnotationColor, }: {
     minimapVisible: boolean;
     onToggleMinimap: () => void;
     snapshotOpen: boolean;
@@ -18,4 +18,6 @@ export declare function ToolRail({ minimapVisible, onToggleMinimap, snapshotOpen
     onOpenShortcuts: () => void;
     annotationTool: AnnotationTool;
     onSetAnnotationTool: (tool: AnnotationTool) => void;
+    annotationColor: string;
+    onSetAnnotationColor: (color: string) => void;
 }): import("preact/src").JSX.Element;

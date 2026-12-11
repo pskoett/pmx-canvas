@@ -2901,6 +2901,15 @@
   background: var(--c-panel);
 }
 
+.toolbar-menu.annotation-color-menu {
+  min-width: 190px;
+}
+
+.annotation-color-indicator {
+  width: 14px;
+  height: 14px;
+}
+
 /* A floating hint would clip inside the scrolling menu. Keep its explanation in flow. */
 .top-bar-more-menu .toolbar-tooltip-anchor {
   display: flex;

@@ -866,6 +866,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Annotations',
     pass: [
       'Pen and text annotations start over nodes, follow theme contrast and can be erased.',
+      'Draw and Text note share a colour picker; new marks use the selected colour without changing existing marks.',
       'Rapid pen strokes and dots stay visible while saving and survive reload. New text notes accept typing immediately; cancelling an empty note leaves no mark.',
       'Agents create ink and text through the shared API; humans and agents can read replies and erase each other’s marks without Sessions.',
       'An agent can revise a mark in place only when its old and new points are inside its scope.',
@@ -881,6 +882,7 @@ export const GUIDE: GuideRow[] = [
       'can start pen and text annotations over nodes',
       'rapid handwriting and first-click text survive reload',
       'annotation toolbar actions preserve the current light theme',
+      'annotation colour picker applies to pen and text',
     ],
     unit: [
       { file: 'tests/unit/operation-parity.test.ts', name: 'annotations:' },
