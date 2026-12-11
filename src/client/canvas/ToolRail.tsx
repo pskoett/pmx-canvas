@@ -37,7 +37,7 @@ import { createNodeInView } from './create-in-view';
 import { askText } from './TextPrompt';
 import { FeedbackDialog } from './FeedbackDialog';
 import { clearThemeOverride } from '../state/theme-override';
-import { invalidateTokenCache } from '../theme/tokens';
+import { ANNOTATION_COLORS, invalidateTokenCache } from '../theme/tokens';
 import type { AnnotationTool } from '../types';
 import { modChord } from '../utils/platform';
 import {
@@ -50,15 +50,6 @@ import {
 function logRailError(action: string, error: unknown): void {
   console.error(`[tool-rail] ${action} failed`, error);
 }
-
-const ANNOTATION_COLORS = [
-  { label: 'Theme ink', value: 'currentColor' },
-  { label: 'Red', value: '#d64b57' },
-  { label: 'Green', value: '#28865b' },
-  { label: 'Pink', value: '#c84f78' },
-  { label: 'Teal', value: '#168482' },
-  { label: 'Brown', value: '#a7684d' },
-];
 
 /** Prompt-driven creates for node kinds that need a source (url / path). */
 export function promptedCreate(kind: 'image' | 'file' | 'webpage'): void {
@@ -87,6 +78,8 @@ function RailButton({
   shortcut,
   detail,
   ariaLabel,
+  ariaExpanded,
+  ariaControls,
   active,
   menuOpen,
   onClick,
@@ -97,6 +90,8 @@ function RailButton({
   shortcut?: string;
   detail?: string;
   ariaLabel?: string;
+  ariaExpanded?: boolean;
+  ariaControls?: string;
   active?: boolean;
   /** The button's own popover is open — its tooltip would sit on top of it. */
   menuOpen?: boolean;
@@ -111,6 +106,8 @@ function RailButton({
       type="button"
       class={`rail-btn${active ? ' active' : ''}`}
       aria-label={name}
+      aria-expanded={ariaExpanded}
+      aria-controls={ariaControls}
       aria-pressed={active === undefined ? undefined : active}
       data-rail-hint={menuOpen ? undefined : label}
       data-shortcut={shortcut}
@@ -288,6 +285,7 @@ export function ToolRail({
   const fileInput = useRef<HTMLInputElement>(null);
   const colorAnchor = useRef<HTMLSpanElement>(null);
   const colorButton = useRef<HTMLButtonElement>(null);
+  const colorMenuId = useId();
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
   const [colorMenuAnchor, setColorMenuAnchor] = useState<{ right: number; bottom: number } | null>(null);
   const onHome = activeBoardId.value === null || browsingMemory.value;
@@ -320,6 +318,8 @@ export function ToolRail({
     <span class="toolbar-menu-anchor" ref={colorAnchor}>
       <RailButton
         label="Annotation colour"
+        ariaExpanded={colorMenuOpen}
+        ariaControls={colorMenuOpen ? colorMenuId : undefined}
         menuOpen={colorMenuOpen}
         btnRef={colorButton}
         onClick={(event) => {
@@ -336,8 +336,10 @@ export function ToolRail({
       {colorMenuOpen && colorMenuAnchor && (
         <div
           class="toolbar-menu annotation-color-menu"
+          id={colorMenuId}
           role="group"
           aria-label="Annotation colour"
+          onKeyDown={(event) => event.stopPropagation()}
           style={{
             position: 'fixed',
             left: `${colorMenuAnchor.right + 8}px`,
