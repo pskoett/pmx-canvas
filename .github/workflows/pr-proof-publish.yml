@@ -1,10 +1,10 @@
 name: PR proof publish
 
-# Puts the `pr-proof` artifact's screenshots and recording into the pull request description.
+# Puts the `pr-proof` artifact's screenshots and recording into a Proof comment on the pull request.
 # Runs from the default branch with a write token and never checks out or executes PR code: the
 # artifact is untrusted data, so only files named like `01-02-name.png|gif|webm` are published and
 # the manifest's text is escaped by scripts/pr-proof.ts. Media lives on the `pr-proof-media` branch,
-# one folder per PR head commit, so the description's images keep rendering after the artifact expires.
+# one folder per PR head commit, so the comment's images keep rendering after the artifact expires.
 on:
   workflow_run:
     workflows: [PR proof]
@@ -100,7 +100,9 @@ jobs:
             git push -q "$remote" HEAD:pr-proof-media
           fi
 
-      - name: Update the Proof section of the description
+      # A comment, not the description: Copilot rewrites the whole description when its session
+      # ends, which wiped the section on its first real PR. One bot comment is edited in place.
+      - name: Update the Proof comment
         if: steps.pr.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -112,9 +114,14 @@ jobs:
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pr-proof-media/pr-${NUMBER}/${HEAD_SHA}/"
           manifest="$ARTIFACT/manifest.json"
           [ -f "$manifest" ] || echo '{"tests":[]}' > "$manifest"
-          gh pr view "$NUMBER" -R "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/body.md"
-          bun scripts/pr-proof.ts body "$manifest" "$base" "$RUN_URL" < "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/new-body.md"
-          gh pr edit "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/new-body.md"
+          bun scripts/pr-proof.ts body "$manifest" "$base" "$RUN_URL" < /dev/null > "$RUNNER_TEMP/proof.md"
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- pr-proof:start -->"))) | .id' | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$RUNNER_TEMP/proof.md" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/proof.md" > /dev/null
+          fi
 
       - name: Post the recordings as playable video
         if: steps.pr.outputs.number != '' && env.HAS_VIDEO_TOKEN == 'true'

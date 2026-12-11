@@ -40,12 +40,12 @@ for review on any change to behavior or UI:
 3. Run your proof tests by file, for example `bun run test:proof tests/e2e/canvas.pw.ts`, then
    `bun scripts/pr-proof.ts collect`. Open the PNGs in `test-results/proof/media/` and check that
    they show what you claim; fix the change or the test if they do not. `test-results/` is
-   gitignored: never commit screenshots or videos.
+   gitignored: never commit screenshots or videos. If you changed exported types, run
+   `bun run build:types` and commit `dist/types`; CI fails on a stale copy.
 4. In the pull request description, list the commands you ran with their pass/fail result and say
    what each screenshot should show. Do not write a Proof section yourself: the `PR proof`
-   workflow records the `@proof` tests your pull request changed and adds screenshots, an animated
-   recording and the full WebM to the description between `<!-- pr-proof:start -->` markers.
-   Leave those markers alone. In a session that does not open a pull request, show the user the
+   workflow records the `@proof` tests your pull request changed and posts screenshots, an animated
+   recording and the full WebM as a Proof comment on the pull request. In a session that does not open a pull request, show the user the
    screenshots and the `.webm` recordings from `test-results/proof/media/` instead.
 5. If a check could not run or failed for reasons you could not fix, say so plainly in the
    description. A missing check is not a pass.

@@ -2,7 +2,7 @@ name: PR proof
 
 # Records the `@proof` e2e tests a pull request adds or changes (video plus screenshots) and uploads
 # them as the `pr-proof` artifact. This job runs the PR's code, so it gets a read-only token;
-# pr-proof-publish.yml runs trusted code from the default branch to put the media in the PR description.
+# pr-proof-publish.yml runs trusted code from the default branch to post the media as the PR's Proof comment.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

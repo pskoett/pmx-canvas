@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Pull request proof: turns the `@proof` Playwright run into media and the PR description's Proof section.
+// Pull request proof: turns the `@proof` Playwright run into media and the PR's Proof comment.
 //
 //   bun scripts/pr-proof.ts collect
 //     Reads test-results/proof/report.json (from `bun run test:proof`) and writes
@@ -7,7 +7,8 @@
 //     media/manifest.json, and test-results/proof/proof.md for a local look.
 //
 //   bun scripts/pr-proof.ts body <manifest.json> <media-base-url> <run-url> < body.md > new-body.md
-//     Replaces (or appends) the marked Proof section of a PR description. The publish workflow runs
+//     Replaces (or appends) the marked Proof section of a Markdown body; the publish workflow passes an
+//     empty body and posts the result as the PR's Proof comment. It runs
 //     this from the default branch and treats the manifest as untrusted data.
 
 import { spawnSync } from 'node:child_process';
@@ -80,7 +81,7 @@ function collect(): void {
           } else if (attachment.name === 'video' && attachment.path && existsSync(attachment.path)) {
             test.video = `${prefix}-recording.webm`;
             writeFileSync(join(media, test.video), readFileSync(attachment.path));
-            // GitHub plays only uploaded videos inline, so the description shows an animated GIF.
+            // GitHub plays only uploaded videos inline, so the comment shows an animated GIF.
             const gif = `${prefix}-recording.gif`;
             const ffmpeg = spawnSync('ffmpeg', [
               '-loglevel',
