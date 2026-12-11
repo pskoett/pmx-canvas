@@ -25,7 +25,8 @@ echo '[agent-setup] Installing Playwright Chromium'
 if ! "${sudo_cmd[@]}" env "PATH=$PATH" node node_modules/@playwright/test/cli.js install-deps chromium; then
   echo '[agent-setup] Could not install Chromium system libraries; trying the browser anyway' >&2
 fi
-node node_modules/@playwright/test/cli.js install chromium
+# Run the browser installer under Bun: Playwright 1.58.2's zip extraction stalls under Node 26.
+bun node_modules/@playwright/test/cli.js install chromium
 node -e "require('@playwright/test').chromium.launch().then((browser) => browser.close())"
 
 # Only scripts/pr-proof.ts needs ffmpeg (for the GIF preview); the tests run without it.
