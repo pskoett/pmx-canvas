@@ -1,4 +1,8 @@
 /** Canvas design tokens — reads from CSS custom properties for theme support. */
+export declare const ANNOTATION_COLORS: {
+    label: string;
+    value: string;
+}[];
 export interface CanvasTokens {
     bg: string;
     panel: string;
