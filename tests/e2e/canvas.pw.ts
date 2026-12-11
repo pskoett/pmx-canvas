@@ -5490,6 +5490,65 @@ test('annotations use theme contrast colors and can be erased', async ({ page, r
     .toBe(0);
 });
 
+test('annotation colour picker shares ink between drawing and text', { tag: '@proof' }, async ({ page }) => {
+  await page.goto('/workbench');
+  await pickAnnotateTool(page, 'Draw (A)');
+  await page.mouse.move(220, 180);
+  await page.mouse.down();
+  await page.mouse.move(320, 190, { steps: 4 });
+  await page.mouse.up();
+  const strokes = page.locator('.annotation-layer path');
+  await expect(strokes).toHaveCount(1);
+  await expect(strokes.first()).toHaveCSS('stroke', 'rgb(244, 239, 230)');
+
+  await page.getByRole('button', { name: 'Annotation color' }).click();
+  await test.info().attach('Annotation colour picker', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.getByRole('menuitemradio', { name: 'Green' }).click();
+  await page.mouse.move(220, 230);
+  await page.mouse.down();
+  await page.mouse.move(320, 240, { steps: 4 });
+  await expect(page.locator('.pen-preview path').first()).toHaveCSS('stroke', 'rgb(38, 128, 90)');
+  await page.mouse.up();
+  await expect(strokes).toHaveCount(2);
+  await expect(strokes.nth(1)).toHaveCSS('stroke', 'rgb(38, 128, 90)');
+
+  await pickAnnotateTool(page, 'Text note');
+  await page.mouse.click(220, 300);
+  await page.locator('.annotation-text-input').fill('Green note');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.annotation-layer text')).toHaveCSS('fill', 'rgb(38, 128, 90)');
+  await expect(strokes.first()).toHaveCSS('stroke', 'rgb(244, 239, 230)');
+  await test.info().attach('Default and coloured annotations', {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  });
+  await page.reload();
+  await expect(strokes.nth(1)).toHaveCSS('stroke', 'rgb(38, 128, 90)');
+  await expect(page.locator('.annotation-layer text')).toHaveText('Green note');
+});
+
+test('annotation colour picker fits the rail in Harbor and Daylight', { tag: '@proof' }, async ({ page }) => {
+  await page.goto('/workbench');
+  for (const theme of ['Harbor', 'Daylight']) {
+    await selectTheme(page, theme);
+    for (const width of [600, 1024, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await pickAnnotateTool(page, 'Draw (A)');
+      await page.getByRole('button', { name: 'Annotation color' }).click();
+      const menu = page.getByRole('menu', { name: 'Annotation color' });
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      await expect(menu.getByRole('menuitemradio', { name: 'Theme ink' })).toHaveAttribute('aria-checked', 'true');
+      await test.info().attach(`${theme} ${width} annotation picker`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await pickAnnotateTool(page, 'Draw (A)');
+    }
+  }
+});
+
 test('can start pen and text annotations over nodes', async ({ page, request }) => {
   await request.post('/api/canvas/node', {
     data: {
