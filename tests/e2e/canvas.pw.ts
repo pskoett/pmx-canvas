@@ -5533,6 +5533,112 @@ test('can start pen and text annotations over nodes', async ({ page, request }) 
     .toEqual(['freehand:', 'text:Intent note']);
 });
 
+for (const theme of ['harbor', 'daylight'] as const) {
+  for (const width of [600, 1024, 1920]) {
+    test(`annotation ink is shared by drawing and text (${theme}, ${width}px)`, { tag: '@proof' }, async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await request.post('/api/canvas/node', {
+        data: {
+          type: 'markdown',
+          title: 'Annotation inks',
+          content: 'Theme ink follows the board palette. Red ink stays red.',
+          x: 80,
+          y: 50,
+          width: 370,
+          height: 130,
+        },
+      });
+      await page.goto(`/workbench?theme=${theme}`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const themeInk = theme === 'harbor' ? 'rgb(244, 239, 230)' : 'rgb(11, 23, 38)';
+      const red = 'rgb(196, 82, 82)';
+      const strokes = page.locator('.annotation-layer path');
+      const text = page.locator('.annotation-layer text');
+      const picker = page.getByRole('button', { name: 'Annotation ink', exact: true });
+
+      await pickAnnotateTool(page, 'Draw (A)');
+      await page.mouse.move(180, 300);
+      await page.mouse.down();
+      await page.mouse.move(450, 300, { steps: 4 });
+      await expect(page.locator('.pen-preview path').first()).toHaveCSS('stroke', themeInk);
+      await page.mouse.up();
+      await expect(strokes).toHaveCount(1);
+      await expect(strokes.first()).toHaveCSS('stroke', themeInk);
+
+      await picker.focus();
+      await page.keyboard.press('Space');
+      const menu = page.getByRole('group', { name: 'Annotation ink' });
+      await expect(menu.getByRole('button')).toHaveCount(6);
+      await expect(menu.getByRole('button', { name: 'Theme ink' })).toHaveAttribute('aria-pressed', 'true');
+      const bounds = await menu.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      expect(bounds!.y).toBeGreaterThanOrEqual(0);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(900);
+      await test.info().attach('Annotation ink picker open', {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+      await page.keyboard.press('Tab');
+      await expect(menu.getByRole('button', { name: 'Theme ink' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(menu.getByRole('button', { name: 'Red', exact: true })).toBeFocused();
+      await page.keyboard.press('a');
+      await expect(page.getByRole('button', { name: 'Draw (A)' })).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Space');
+      await expect(menu).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Draw (A)' })).toHaveAttribute('aria-pressed', 'false');
+      await pickAnnotateTool(page, 'Draw (A)');
+      await page.mouse.move(180, 365);
+      await page.mouse.down();
+      await page.mouse.move(310, 410, { steps: 4 });
+      await page.mouse.move(450, 355, { steps: 4 });
+      await expect(page.locator('.pen-preview path').first()).toHaveCSS('stroke', red);
+      await page.mouse.up();
+      await expect(strokes).toHaveCount(2);
+      await expect(strokes.nth(1)).toHaveCSS('stroke', red);
+      await expect(strokes.first()).toHaveCSS('stroke', themeInk);
+
+      await pickAnnotateTool(page, 'Text note');
+      await picker.click();
+      await expect(menu.getByRole('button', { name: 'Red', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(picker).toBeFocused();
+      await page.mouse.click(180, 480);
+      await page.keyboard.type('Shared red ink');
+      await expect(page.locator('.annotation-text-input')).toHaveCSS('color', red);
+      await page.keyboard.press('Enter');
+      await expect(text).toHaveText('Shared red ink');
+      await expect(text).toHaveCSS('fill', red);
+
+      await picker.click();
+      await menu.getByRole('button', { name: 'Theme ink' }).click();
+      await page.mouse.click(180, 545);
+      await page.keyboard.type('Theme ink');
+      await page.keyboard.press('Enter');
+      await expect(text.nth(1)).toHaveCSS('fill', themeInk);
+      await expect(text.first()).toHaveCSS('fill', red);
+      await expect(strokes.nth(1)).toHaveCSS('stroke', red);
+      await pickAnnotateTool(page, 'Text note');
+      await page.mouse.move(550, 650);
+      await test.info().attach('Theme ink and shared red stroke and text', {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+
+      await page.reload();
+      await expect(strokes).toHaveCount(2);
+      await expect(strokes.nth(1)).toHaveCSS('stroke', red);
+      await expect(text.first()).toHaveCSS('fill', red);
+    });
+  }
+}
+
 test('rapid handwriting and first-click text survive reload', async ({ page }) => {
   await page.goto('/workbench');
   await pickAnnotateTool(page, 'Draw (A)');

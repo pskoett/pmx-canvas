@@ -861,6 +861,10 @@ Retyping an edge onto a from/to/type triple that already exists is refused
 
 ## Annotations
 
+In the workbench, activate Draw or Text note and open the adjacent Annotation ink
+swatch to choose Theme ink or a fixed colour. Both tools share that choice until
+reload; existing marks keep their ink. Theme ink follows the active theme.
+
 ```bash
 # Add a freehand annotation. The default/currentColor stroke follows the active theme.
 curl -X POST http://localhost:4313/api/canvas/annotation \
