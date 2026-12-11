@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { ToolRail } from '../../src/client/canvas/ToolRail.tsx';
-import { axSurfaceState } from '../../src/client/state/canvas-store.ts';
+import { annotationColor, axSurfaceState } from '../../src/client/state/canvas-store.ts';
 import { resetPresence } from '../../src/client/state/presence-store.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
 import { activeBoardId, browsingMemory } from '../../src/client/state/boards-store.ts';
@@ -27,6 +27,7 @@ beforeEach(() => {
   activeBoardId.value = 'rail-test-board';
   browsingMemory.value = false;
   axSurfaceState.value = null;
+  annotationColor.value = 'currentColor';
   workspaceSettings.value = null;
 });
 
@@ -84,6 +85,36 @@ describe('tool rail tooltips', () => {
       expect(change).toHaveBeenLastCalledWith(null);
       cleanup();
     }
+  });
+
+  test('ink picker is only offered for pen and text and shares the selected ink', () => {
+    for (const tool of [null, 'eraser'] as const) {
+      const rail = renderRail(tool);
+      expect(rail.queryByRole('button', { name: 'Annotation ink' })).toBeNull();
+      cleanup();
+    }
+    const pen = renderRail('pen');
+    fireEvent.click(pen.getByRole('button', { name: 'Annotation ink' }));
+    expect(pen.getByRole('button', { name: 'Theme ink' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(pen.getByRole('button', { name: 'Red', exact: true }));
+    expect(annotationColor.value).toBe('#c45252');
+    expect(pen.queryByRole('group', { name: 'Annotation ink' })).toBeNull();
+    cleanup();
+
+    const text = renderRail('text');
+    const trigger = text.getByRole('button', { name: 'Annotation ink' });
+    expect(trigger.getAttribute('title')).toBeNull();
+    fireEvent.click(trigger);
+    expect(text.getByRole('button', { name: 'Red', exact: true }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(text.queryByRole('group', { name: 'Annotation ink' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(text.queryByRole('group', { name: 'Annotation ink' })).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.click(text.getByRole('button', { name: 'Theme ink' }));
+    expect(annotationColor.value).toBe('currentColor');
   });
 
   test('keyboard focus shows it too; a detail (not a shortcut) renders as plain text', () => {

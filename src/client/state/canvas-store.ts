@@ -94,6 +94,7 @@ export const contextPinnedNodeIds = signal<Set<string>>(new Set());
 /** `connect` (rail-chrome-v2 item 15): drag from anywhere on a node to draw an edge. */
 export type CanvasTool = 'select' | 'pan' | 'connect';
 export const canvasTool = signal<CanvasTool>('select');
+export const annotationColor = signal('currentColor');
 /** Held-Space temporary pan — same semantics as the pan tool while held. */
 export const spacePanHeld = signal<boolean>(false);
 export function isPanModeActive(): boolean {

@@ -45,6 +45,7 @@ export declare const contextPinnedNodeIds: import("@preact/signals-core").Signal
 /** `connect` (rail-chrome-v2 item 15): drag from anywhere on a node to draw an edge. */
 export type CanvasTool = 'select' | 'pan' | 'connect';
 export declare const canvasTool: import("@preact/signals-core").Signal<CanvasTool>;
+export declare const annotationColor: import("@preact/signals-core").Signal<string>;
 /** Held-Space temporary pan — same semantics as the pan tool while held. */
 export declare const spacePanHeld: import("@preact/signals-core").Signal<boolean>;
 export declare function isPanModeActive(): boolean;

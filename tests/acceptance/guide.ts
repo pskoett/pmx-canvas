@@ -866,12 +866,16 @@ export const GUIDE: GuideRow[] = [
     title: 'Annotations',
     pass: [
       'Pen and text annotations start over nodes, follow theme contrast and can be erased.',
+      'Draw and Text note share an ink choice; previews and saved marks use it without recolouring existing annotations.',
       'Rapid pen strokes and dots stay visible while saving and survive reload. New text notes accept typing immediately; cancelling an empty note leaves no mark.',
       'Agents create ink and text through the shared API; humans and agents can read replies and erase each other’s marks without Sessions.',
       'An agent can revise a mark in place only when its old and new points are inside its scope.',
     ],
     touches: [
       'src/client/canvas/AnnotationLayer.tsx',
+      'src/client/canvas/CanvasViewport.tsx',
+      'src/client/canvas/ToolRail.tsx',
+      'src/client/state/canvas-store.ts',
       'src/shared/annotation-stroke.ts',
       'src/server/operations/ops/annotation.ts',
     ],
@@ -881,6 +885,7 @@ export const GUIDE: GuideRow[] = [
       'can start pen and text annotations over nodes',
       'rapid handwriting and first-click text survive reload',
       'annotation toolbar actions preserve the current light theme',
+      'annotation ink is shared by drawing and text',
     ],
     unit: [
       { file: 'tests/unit/operation-parity.test.ts', name: 'annotations:' },
