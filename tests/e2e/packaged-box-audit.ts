@@ -1774,6 +1774,7 @@ try {
         provider,
         connectionId: connection.id,
         instruction: `Private handoff: ${card.title}`,
+        scope: i < 3 ? 'selected' : 'board',
         selectedNodeIds: i < 3 ? [id] : [],
         requestId: crypto.randomUUID(),
       })

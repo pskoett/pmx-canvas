@@ -54,6 +54,28 @@ function at(id: string, x: number, content = `${id} body`, revision = 1): Canvas
   return { ...node(id, content, revision), position: { x, y: 0 } };
 }
 
+test('a tight brief keeps the pin reason and spends the Markdown excerpt on evidence, not a repeated title', () => {
+  const heading = 'Pricing decision';
+  const card = node(heading, `# ${heading}\r\n\r\n${'a'.repeat(258)} ceiling $25. More context follows.`, 1);
+  const data = input({
+    nodes: [card],
+    pinnedNodeIds: [card.id],
+    pinReasons: { [card.id]: 'Current price' },
+    contentRevision: 1,
+  });
+  const full = compileContextBrief(data).document!;
+  expect(full.entries[0].title).toBe(heading);
+  expect(full.entries[0].text).toContain('ceiling $25');
+  const tight = compileContextBrief({ ...data, budget: JSON.stringify(full).length - 140 }).document!;
+  expect(tight.entries[0].truncated).toBe(true);
+  expect(tight.entries[0].text).toContain('Pinned because: Current price');
+  expect(tight.cursor.next).toBe(0);
+  const other = node('Different title', '# Pricing decision\nKeep this heading', 1);
+  expect(compileContextBrief(input({ nodes: [other], contentRevision: 1 })).document!.entries[0].text).toContain(
+    '# Pricing decision',
+  );
+});
+
 test('a large lifecycle snapshot cannot starve the brief or falsely clear cached retirement', () => {
   const status: LifecycleQualification = {
     retired: false,

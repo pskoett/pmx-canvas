@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
+import { z } from 'zod';
 import { createCanvas, canvasState, type CanvasLayout, type CanvasNodeState, type PmxCanvas } from '../server/index.js';
 import type { ContextReadInput } from '../server/context-reads.js';
 import { HttpOperationInvoker, LocalOperationInvoker, type OperationInvoker } from '../server/operations/index.js';
@@ -36,6 +37,17 @@ type AutomationScreenshotOptions = Parameters<PmxCanvas['screenshotAutomationWeb
 interface HealthResponse {
   ok?: boolean;
   workspace?: string;
+}
+
+const readTargetSchema = z.object({ boardId: z.string().nullable(), pinnedNodeIds: z.array(z.string()) });
+
+async function readTarget(invoker: OperationInvoker, board?: string) {
+  const result = readTargetSchema.safeParse(
+    await invoker.invoke('pinned-context.get', { board, projection: 'read-target' }),
+  );
+  if (!result.success)
+    throw new Error('Incompatible context response. Restart the PMX Canvas daemon with the same version as MCP.');
+  return result.data;
 }
 
 export interface CanvasAccess {
@@ -146,16 +158,12 @@ class LocalCanvasAccess implements CanvasAccess {
   }
 
   async getPinnedNodeIds(board?: string): Promise<string[]> {
-    if (board) {
-      const result = (await this.operationInvoker.invoke('pinned-context.get', { board })) as { nodeIds?: string[] };
-      return result.nodeIds ?? [];
-    }
+    if (board) return (await this.prepareContextRead(board)).pinnedNodeIds;
     return Array.from(canvasState.contextPinnedNodeIds);
   }
 
-  async prepareContextRead(board?: string): Promise<{ boardId: string | null; pinnedNodeIds: string[] }> {
-    const boardId = board ?? canvasState.activeBoardId;
-    return { boardId, pinnedNodeIds: boardId ? await this.getPinnedNodeIds(boardId) : [] };
+  prepareContextRead(board?: string) {
+    return readTarget(this.operationInvoker, board);
   }
 
   async recordContextRead(read: ContextReadInput): Promise<void> {
@@ -331,18 +339,11 @@ class RemoteCanvasAccess implements CanvasAccess {
   }
 
   async getPinnedNodeIds(board?: string): Promise<string[]> {
-    const qs = board ? `?board=${encodeURIComponent(board)}` : '';
-    const response = await this.requestJson<{ nodeIds?: string[] }>('GET', `/api/canvas/pinned-context${qs}`);
-    return Array.isArray(response.nodeIds) ? response.nodeIds : [];
+    return (await this.prepareContextRead(board)).pinnedNodeIds;
   }
 
-  async prepareContextRead(board?: string): Promise<{ boardId: string | null; pinnedNodeIds: string[] }> {
-    let boardId = board;
-    if (!boardId) {
-      const boards = await this.requestJson<{ activeBoardId?: string | null }>('GET', '/api/canvas/boards');
-      boardId = boards.activeBoardId ?? undefined;
-    }
-    return { boardId: boardId ?? null, pinnedNodeIds: boardId ? await this.getPinnedNodeIds(boardId) : [] };
+  prepareContextRead(board?: string) {
+    return readTarget(this.operationInvoker, board);
   }
 
   async recordContextRead(read: ContextReadInput): Promise<void> {

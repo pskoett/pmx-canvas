@@ -9,10 +9,13 @@ import {
   type MemoryTarget,
 } from '../shared/memory-graph.js';
 
+/** One request's compact board reads can serve both the graph and lifecycle checks. */
+export function readLibrary() {
+  return canvasState.listBoards().map((board) => ({ board, read: canvasState.readBoard(board.id, false) }));
+}
+
 /** One library projection for Home, backlinks, brief discovery and agent exploration. No writes. */
-export function memoryGraph(projection: 'full' | 'boards' = 'full'): MemoryGraph {
-  const boards = canvasState.listBoards();
-  const reads = boards.map((board) => ({ board, read: canvasState.readBoard(board.id, false) }));
+export function memoryGraph(projection: 'full' | 'boards' = 'full', reads = readLibrary()): MemoryGraph {
   const keys = new Set<string>();
   const nodes: MemoryGraphNode[] = [];
   const edges: MemoryGraphEdge[] = [];

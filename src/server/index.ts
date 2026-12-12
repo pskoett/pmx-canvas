@@ -18,6 +18,7 @@ import { agentPresence } from './agent-presence.js';
 import { checkFenceTarget, type FenceTarget } from './scope-fence.js';
 import type { AgentPhase, AgentPresence, AgentPresenceSnapshot } from '../shared/agent-presence.js';
 import { canvasState } from './canvas-state.js';
+import { beginLayoutUpdate } from './canvas-layout-events.js';
 import type { CanvasAnnotation, CanvasNodeState, CanvasEdge, CanvasLayout } from './canvas-state.js';
 import { buildCanvasAxContext } from './ax-context.js';
 import { applyAxInteraction, type AxInteractionInput, type AxInteractionPublicResult } from './ax-interaction.js';
@@ -200,10 +201,10 @@ export class PmxCanvas extends EventEmitter {
     mutate: () => T,
     settledNodeId: (result: T) => string | undefined,
   ): T {
-    if (intentId === undefined) return mutate();
+    if (intentId === undefined) return canvasState.withLocalSaves(mutate);
     intentRegistry.beginCommit(intentId, allowedKinds);
     try {
-      const result = mutate();
+      const result = canvasState.withLocalSaves(mutate);
       intentRegistry.completeCommit(intentId, settledNodeId(result));
       return result;
     } catch (error) {
@@ -394,13 +395,15 @@ export class PmxCanvas extends EventEmitter {
         ...(result.ok ? {} : { error: result.error }),
       };
     };
-    if (input.intentId === undefined) return await mutate();
-    return await intentRegistry.runCommit(input.intentId, ['create'], mutate, (result) => result.id);
+    const save = () => canvasState.withLocalSaves(mutate);
+    if (input.intentId === undefined) return await save();
+    return await intentRegistry.runCommit(input.intentId, ['create'], save, (result) => result.id);
   }
 
   async refreshWebpageNode(id: string, url?: string): Promise<{ ok: boolean; id: string; error?: string }> {
-    const result = await refreshCanvasWebpageNode(id, { ...(url ? { url } : {}) });
-    emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+    const publish = beginLayoutUpdate(emitPrimaryWorkbenchEvent, id);
+    const result = await canvasState.withLocalSaves(() => refreshCanvasWebpageNode(id, { ...(url ? { url } : {}) }));
+    publish();
     return result;
   }
 
@@ -420,9 +423,10 @@ export class PmxCanvas extends EventEmitter {
         // the same superset semantics as HTTP/MCP (webpage titleSource/url, html
         // top-level fields, axCapabilities merge, group children).
         const { patch: resolvedPatch, groupChildIds } = buildNodePatch(existing, patch);
+        const publish = beginLayoutUpdate(emitPrimaryWorkbenchEvent, id);
         canvasState.updateNode(id, resolvedPatch);
         if (groupChildIds !== undefined) setGroupChildrenFromApi(id, groupChildIds);
-        emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+        publish();
       },
       () => id,
     );
@@ -529,7 +533,7 @@ export class PmxCanvas extends EventEmitter {
     const edge = canvasState.getEdges().find((entry) => entry.id === id);
     if (edge)
       assertInsideFence('edge.remove', { nodeIds: edge.toBoardId !== undefined ? [edge.from] : [edge.from, edge.to] });
-    removeCanvasEdge(id);
+    canvasState.withLocalSaves(() => removeCanvasEdge(id));
     emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
   }
 
@@ -627,7 +631,7 @@ export class PmxCanvas extends EventEmitter {
 
   setTour(tour: Tour | null): void {
     assertInsideFence('tour.set', { boardWide: true });
-    canvasState.setTour(tour);
+    canvasState.withLocalSaves(() => canvasState.setTour(tour));
     emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
   }
 
@@ -667,7 +671,7 @@ export class PmxCanvas extends EventEmitter {
       const sessionId = typeof node.data.appSessionId === 'string' ? node.data.appSessionId : '';
       if (sessionId) closeMcpAppSession(sessionId);
     }
-    clearCanvas();
+    canvasState.withLocalSaves(clearCanvas);
     emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
   }
 
@@ -1476,7 +1480,7 @@ export class PmxCanvas extends EventEmitter {
     mode: 'set' | 'add' | 'remove' = 'set',
     reason?: string,
   ): { count: number; nodeIds: string[] } {
-    const result = setCanvasContextPins(nodeIds, mode, reason);
+    const result = canvasState.withLocalSaves(() => setCanvasContextPins(nodeIds, mode, reason));
     emitPrimaryWorkbenchEvent('context-pins-changed', { count: result.count, nodeIds: result.nodeIds });
     return result;
   }
@@ -1658,8 +1662,9 @@ export class PmxCanvas extends EventEmitter {
       input.intentId,
       input.nodeId ? ['edit'] : ['create'],
       () => {
+        const publish = beginLayoutUpdate(emitPrimaryWorkbenchEvent, input.nodeId);
         const result = streamJsonRenderCore(input);
-        emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+        publish();
         return {
           id: result.id,
           url: result.url,

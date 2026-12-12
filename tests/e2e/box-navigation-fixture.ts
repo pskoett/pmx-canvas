@@ -185,6 +185,7 @@ if (process.argv[3] === 'sessions') {
     connectionId: 'owner',
     requestId: crypto.randomUUID(),
     instruction: 'Private fixture instruction',
+    scope: 'selected',
     selectedNodeIds: ['reference-card'],
   };
   const completed = sessions.start('owner', {

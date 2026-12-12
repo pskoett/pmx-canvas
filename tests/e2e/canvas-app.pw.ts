@@ -127,6 +127,8 @@ for (const transport of ['hosted', 'sse']) {
       const neighbor = app.locator(`.canvas-node[data-node-id="${neighborId}"]`);
       await expect(card.getByText('Full PMX workbench, shared with ChatGPT.')).toBeVisible();
       await expect(neighbor.getByText('Full PMX workbench, shared with ChatGPT.')).toBeVisible();
+      // A text-only edit sends just its card; touching the frame sends the full layout.
+      const layoutWrite = { content: 'Layout delivered', pinned: true };
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
         release = resolve;
@@ -150,12 +152,12 @@ for (const transport of ['hosted', 'sse']) {
         // A poll already in flight still belongs to mount's route. Let it finish
         // before producing the layout this interceptor must hold.
         await expect.poll(() => interceptedPoll).toBe(true);
-        await request.patch(`/api/canvas/node/${neighborId}`, { data: { content: 'Layout delivered' } });
+        await request.patch(`/api/canvas/node/${neighborId}`, { data: layoutWrite });
         await expect.poll(() => captured).toBe(true);
       }
       const deliver = async () => {
         if (transport === 'hosted') release();
-        else await request.patch(`/api/canvas/node/${neighborId}`, { data: { content: 'Layout delivered' } });
+        else await request.patch(`/api/canvas/node/${neighborId}`, { data: layoutWrite });
         await expect(neighbor.getByText('Layout delivered')).toBeVisible();
         await card.evaluate(
           () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),

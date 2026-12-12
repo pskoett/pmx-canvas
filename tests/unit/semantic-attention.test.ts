@@ -102,6 +102,20 @@ describe('SemanticWatchReducer message routing', () => {
     expect(event.edges.find((edge) => edge.id === 'local')?.toTitle).toBe('Wrong local target');
   });
 
+  test('a node frame renames its card in later summaries without raising an event', () => {
+    const reducer = new SemanticWatchReducer();
+    reducer.handleMessage(layoutMessage(makeLayout([{ id: 'a', title: 'Old' }]), { boardId: 'board' }));
+    const renamed = makeNode({ id: 'a', title: 'New' });
+    expect(reducer.handleMessage({ event: 'canvas-node-update', data: { node: renamed, boardId: 'other' } })).toEqual(
+      [],
+    );
+    expect(reducer.handleMessage({ event: 'canvas-node-update', data: { node: renamed, boardId: 'board' } })).toEqual(
+      [],
+    );
+    const removed = single(reducer.handleMessage(layoutMessage(makeLayout([]), { boardId: 'board' })), 'remove');
+    expect(removed.nodes.map((node) => node.title)).toEqual(['New']);
+  });
+
   test('ignores SSE events it does not understand', () => {
     const reducer = new SemanticWatchReducer();
 

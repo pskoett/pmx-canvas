@@ -5,6 +5,7 @@ import { canvasState, type CanvasNodeState } from './canvas-state.js';
 import type { Lifecycle, ReviewCardSummary, ReviewRecord } from './knowledge-lifecycle.js';
 import { normalizeCanvasNodeData, type CanvasNodeProvenance } from './canvas-provenance.js';
 import { agentPresence } from './agent-presence.js';
+import type { readLibrary } from './memory-graph.js';
 
 const processStartedAt = Date.now();
 
@@ -22,8 +23,9 @@ interface Source {
 export function lifecycleQualifications(
   now = Date.now(),
   atUse: MemoryTarget[] = [],
+  library?: ReturnType<typeof readLibrary>,
 ): Record<string, LifecycleQualification> {
-  return lifecycleSnapshot(now, atUse).cards;
+  return lifecycleSnapshot(now, atUse, undefined, library).cards;
 }
 
 /** A card being inspected is in use, including its transitive sources and portal contents. */
@@ -89,7 +91,12 @@ function dependencyClosure(target: MemoryTarget) {
 }
 
 /** Compact queue metadata and qualifications come from the same authoritative read. */
-export function lifecycleSnapshot(now = Date.now(), atUse: MemoryTarget[] = [], only?: MemoryTarget) {
+export function lifecycleSnapshot(
+  now = Date.now(),
+  atUse: MemoryTarget[] = [],
+  only?: MemoryTarget,
+  library?: ReturnType<typeof readLibrary>,
+) {
   const result: Record<string, LifecycleQualification> = {};
   const cards = new Map<string, CanvasNodeState>();
   const validations = new Map<string, ReviewRecord | null>();
@@ -97,14 +104,16 @@ export function lifecycleSnapshot(now = Date.now(), atUse: MemoryTarget[] = [], 
   const portals = new Map<string, string>();
   const policies = new Map<string, Lifecycle | null>();
   const used = new Set<string>();
-  const boards = canvasState.listBoards();
+  const boards = library?.map(({ board }) => board) ?? canvasState.listBoards();
   const closure = only ? dependencyClosure(only) : null;
-  const reads = boards
-    .filter((board) => !closure || closure.reads.has(board.id))
-    .map((board) => ({
-      board,
-      read: closure ? closure.reads.get(board.id) : canvasState.readBoard(board.id, false),
-    }));
+  const reads =
+    library ??
+    boards
+      .filter((board) => !closure || closure.reads.has(board.id))
+      .map((board) => ({
+        board,
+        read: closure ? closure.reads.get(board.id) : canvasState.readBoard(board.id, false),
+      }));
   const targets = reads
     .flatMap(({ board, read }) => (read?.layout.nodes ?? []).map((node) => ({ boardId: board.id, cardId: node.id })))
     .filter((target) => !closure || closure.selected.has(memoryKey(target)));

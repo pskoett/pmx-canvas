@@ -201,6 +201,21 @@ function nodeTitle(node: CanvasNodeState): string {
   return typeof node.data.title === 'string' && node.data.title ? node.data.title : node.id;
 }
 
+function briefSummary(node: CanvasNodeState): string {
+  // The entry already carries the title. Reclaim that space before truncation.
+  const { content, title } = node.data;
+  if (node.type === 'markdown' && typeof content === 'string') {
+    const heading = /^# (.+)\r?\n/.exec(content);
+    if (heading && heading[1] === title && content.slice(heading[0].length).trim()) {
+      node = { ...node, data: { ...node.data, content: content.slice(heading[0].length) } };
+    }
+  }
+  return summarizeNodeForAgentContext(node, {
+    defaultTextLength: BRIEF_SUMMARY_LENGTH,
+    webpageTextLength: BRIEF_SUMMARY_LENGTH,
+  });
+}
+
 /** A card as the brief sends it: title + short summary + why pinned + its relations, pullable by id. */
 function compileNode(
   node: CanvasNodeState,
@@ -210,10 +225,6 @@ function compileNode(
   pinReason?: string,
   changes?: Array<'text' | 'links'>,
 ): Candidate {
-  const summary = summarizeNodeForAgentContext(node, {
-    defaultTextLength: BRIEF_SUMMARY_LENGTH,
-    webpageTextLength: BRIEF_SUMMARY_LENGTH,
-  });
   const capped = relations.length > MAX_RELATIONS;
   const relationLines = capped
     ? [...relations.slice(0, MAX_RELATIONS), `… ${relations.length - MAX_RELATIONS} more relations`]
@@ -224,7 +235,9 @@ function compileNode(
       nodeId: node.id,
       reason,
       title: nodeTitle(node),
-      text: [summary, pinReason ? `Pinned because: ${pinReason}` : '', ...relationLines].filter(Boolean).join('\n'),
+      text: [pinReason ? `Pinned because: ${pinReason}` : '', briefSummary(node), ...relationLines]
+        .filter(Boolean)
+        .join('\n'),
       summaryOnly: true,
       linksRevision: node.linksRevision ?? 0,
       ...(capped ? { linksComplete: false as const } : {}),
@@ -360,11 +373,8 @@ export function compileContextBrief(input: ContextBriefInput): ContextBriefResul
           sourceBoardId: input.activeBoard.boardId,
           nodeId: node.id,
           reason: 'near',
-          title: typeof node.data.title === 'string' && node.data.title ? node.data.title : node.id,
-          text: summarizeNodeForAgentContext(node, {
-            defaultTextLength: BRIEF_SUMMARY_LENGTH,
-            webpageTextLength: BRIEF_SUMMARY_LENGTH,
-          }),
+          title: nodeTitle(node),
+          text: briefSummary(node),
           near: { pinNodeId: neighborhood.pinnedNodeId, pinTitle },
           summaryOnly: true,
           linksComplete: false,

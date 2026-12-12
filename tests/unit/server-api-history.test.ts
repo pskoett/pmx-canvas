@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
@@ -446,6 +447,59 @@ describe('canvas server HTTP API: history', () => {
       await update(data);
       expect((await diff()).diff.modifiedNodes).toHaveLength(1);
     }
+  });
+
+  test('snapshot reuse preserves drawings, pin reasons, edge edits and focus independently', async () => {
+    const post = <T>(path: string, data: object) =>
+      jsonRequest<T>(`/api/canvas/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+    const save = (name: string) => post<{ id: string; reused?: boolean }>('snapshots', { name });
+    const a = await post<{ id: string }>('node', { type: 'markdown', title: 'A' });
+    const b = await post<{ id: string }>('node', { type: 'markdown', title: 'B' });
+    const edge = await post<{ id: string }>('edge', { from: a.id, to: b.id, type: 'references' });
+    const base = await save('Base');
+    await post('annotation', {
+      points: [
+        { x: 10, y: 20 },
+        { x: 30, y: 40 },
+      ],
+      color: 'currentColor',
+      width: 4,
+    });
+    const drawing = await save('Drawing');
+    expect(drawing.id).not.toBe(base.id);
+    canvasState.setContextPins([a.id], { reason: 'Check this' });
+    const pin = await save('Pin');
+    expect(pin.id).not.toBe(drawing.id);
+    canvasState.updateEdge(edge.id, { label: 'Reviewed' });
+    const link = await save('Link');
+    expect(link.id).not.toBe(pin.id);
+    canvasState.setAxFocus([b.id]);
+    const focus = await save('Focus');
+    expect(focus.id).not.toBe(link.id);
+    // Several saves can land in the same millisecond. Reuse the last inserted one.
+    using db = new Database(canvasState.databasePath!);
+    db.run('UPDATE snapshots SET created_at = (SELECT created_at FROM snapshots WHERE id = ?) WHERE id = ?', [
+      focus.id,
+      link.id,
+    ]);
+    expect(await save('Unchanged')).toMatchObject({ reused: true, id: focus.id });
+    await post(`snapshots/${base.id}`, {});
+    expect(canvasState.getAnnotations()).toHaveLength(0);
+    await post(`snapshots/${focus.id}`, {});
+    expect(canvasState.getAnnotations()[0].points).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+    ]);
+    expect(canvasState.getContextPinMeta()[a.id].reason).toBe('Check this');
+    expect(canvasState.getEdges()[0].label).toBe('Reviewed');
+    expect(canvasState.getAxFocus().nodeIds).toEqual([b.id]);
+    canvasState.updateNode(a.id, { data: { content: 'Temporary edit' } });
+    await post(`snapshots/${focus.id}`, {});
+    expect(await save('Restamped')).toMatchObject({ reused: true, id: focus.id });
   });
 
   test('saving a snapshot of an unchanged board reuses the newest one instead of duplicating it', async () => {

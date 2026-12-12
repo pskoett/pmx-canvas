@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { canvasState } from '../../src/server/canvas-state.ts';
+import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
 import { startBoardRuntime } from '../../src/server/canvas-operations.ts';
+import { seedDemoCanvas } from '../../src/server/demo.ts';
 import {
   consumePrimaryWorkbenchIntents,
   emitPrimaryWorkbenchEvent,
@@ -271,6 +272,126 @@ describe('canvas server HTTP API', () => {
     expect(fromFuture.snapshot).toBe(true);
     const garbage = await jsonRequest<{ snapshot: boolean }>('/api/workbench/poll?since=banana');
     expect(garbage.snapshot).toBe(true);
+  });
+
+  test('a Markdown text edit sends its card; any other effect still sends the layout', async () => {
+    type PollEntry = { event: string; payload: Record<string, unknown> };
+    const create = (title: string, x: number) =>
+      jsonRequest<{ id: string }>('/api/canvas/node', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'markdown', title, content: 'start', x, y: 40 }),
+      });
+    const note = await create('Draft note', 40);
+    const other = await create('Other note', 600);
+    let cursor = (await jsonRequest<{ seq: number }>('/api/workbench/poll')).seq;
+    const patchAndPoll = async (id: string, body: Record<string, unknown>, headers: Record<string, string> = {}) => {
+      await jsonRequest(`/api/canvas/node/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      });
+      const batch = await jsonRequest<{ seq: number; events: PollEntry[] }>(`/api/workbench/poll?since=${cursor}`);
+      cursor = batch.seq;
+      return batch.events.filter((e) => e.event === 'canvas-layout-update' || e.event === 'canvas-node-update');
+    };
+
+    // The human's autosave shape and an agent's plain content PATCH both send one card.
+    const revision = canvasState.getNode(note.id)!.contentRevision;
+    const human = await patchAndPoll(
+      note.id,
+      { content: 'typed', data: { rendered: '<p>typed</p>' }, expectedContentRevision: revision },
+      { 'x-pmx-workbench': '1' },
+    );
+    expect(human.map((e) => e.event)).toEqual(['canvas-node-update']);
+    const frame = human[0]!.payload;
+    expect(frame.node).toEqual(canvasState.getLayout().nodes.find((n) => n.id === note.id));
+    expect(frame).toMatchObject({ boardId: canvasState.activeBoardId, catalogEpoch: expect.any(String) });
+    expect(typeof frame.boardGeneration).toBe('number');
+    const agent = await patchAndPoll(note.id, { title: 'Renamed by agent' });
+    expect(agent.map((e) => e.event)).toEqual(['canvas-node-update']);
+    expect((agent[0]!.payload.node as { data: { title: string } }).data.title).toBe('Renamed by agent');
+
+    // A card frame cannot carry geometry or pin changes.
+    expect((await patchAndPoll(note.id, { content: 'moved', x: 90 })).map((e) => e.event)).toEqual([
+      'canvas-layout-update',
+    ]);
+    expect((await patchAndPoll(note.id, { content: 'pinned', pinned: true })).map((e) => e.event)).toEqual([
+      'canvas-layout-update',
+    ]);
+    // A link that changes only this card travels with it, link clock included.
+    const linked = await patchAndPoll(note.id, { content: `See [[${other.id}]]` });
+    expect(linked.map((e) => e.event)).toEqual(['canvas-node-update']);
+    expect(linked[0]!.payload.node).toEqual(canvasState.getLayout().nodes.find((n) => n.id === note.id));
+    // Resolving a card reference advances the target's link clock as well.
+    const targetClock = canvasState.getNode(other.id)!.linksRevision;
+    const connected = await patchAndPoll(note.id, { content: `See [[${canvasState.activeBoardId}#${other.id}]]` });
+    expect(canvasState.getNode(other.id)!.linksRevision).not.toBe(targetClock);
+    expect(connected.map((e) => e.event)).toEqual(['canvas-layout-update']);
+    expect(connected[0]!.payload.layout).toEqual(canvasState.getLayout());
+  });
+
+  test('isolated edits of every node type reproduce the full layout with one card', async () => {
+    seedDemoCanvas();
+    for (const type of ['prompt', 'response'] as const) {
+      canvasState.addNode({
+        id: type,
+        type,
+        data: { content: 'Before' },
+        position: { x: 0, y: 0 },
+        size: { width: 320, height: 200 },
+        zIndex: 1,
+        collapsed: false,
+        pinned: false,
+      });
+    }
+    const edits: Record<CanvasNodeState['type'], object> = {
+      markdown: { content: 'Saved' },
+      board: { title: 'Research' },
+      prompt: { content: 'Question' },
+      response: { content: 'Answer' },
+      status: { data: { detail: 'Finished' } },
+      trace: { resultSummary: 'Read four files' },
+      context: { data: { currentTokens: 251 } },
+      ledger: { content: 'Done' },
+      file: { data: { fileContent: 'const n = 3;' } },
+      diff: { content: '-two\n+three' },
+      image: { data: { caption: 'Figure 2' } },
+      webpage: { data: { excerpt: 'New excerpt' } },
+      mermaid: { content: 'graph LR; A-->B;' },
+      html: { html: '<p>Updated</p>' },
+      'mcp-app': { data: { html: '<p>New output</p>' } },
+      graph: { data: [{ week: 'W30', ms: 92 }], xKey: 'week', yKey: 'ms' },
+      'json-render': { spec: { root: 'a', elements: { a: { type: 'Text', props: { text: 'Edited' } } } } },
+      group: { title: 'Completed' },
+    };
+    const poll = (since: string) =>
+      jsonRequest<{
+        seq: number;
+        events: Array<{ event: string; payload: { node?: CanvasNodeState; layout?: unknown } }>;
+      }>(`/api/workbench/poll${since}`);
+    let cursor = (await poll('')).seq;
+    for (const [type, edit] of Object.entries(edits)) {
+      const before = canvasState.getLayout();
+      const card = before.nodes.find((node) => node.type === type)!;
+      await jsonRequest(`/api/canvas/node/${card.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(edit),
+      });
+      const batch = await poll(`?since=${cursor}`);
+      cursor = batch.seq;
+      const frames = batch.events.filter(({ payload }) => payload.node || payload.layout);
+      expect(
+        frames.map(({ event }) => event),
+        type,
+      ).toEqual(['canvas-node-update']);
+      const updated = frames[0]!.payload.node!;
+      expect(updated.id).toBe(card.id);
+      expect(updated.data, type).not.toEqual(card.data);
+      before.nodes[before.nodes.indexOf(card)] = updated;
+      expect(before, type).toEqual(canvasState.getLayout());
+    }
   });
 
   test('workbench long polls wake for human movement and bound idle waits', async () => {

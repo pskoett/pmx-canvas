@@ -7,8 +7,20 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
 
+### Fixed
+
+- Local card edits survive an immediate restart after a successful save.
+- Saving a snapshot now keeps changes to drawings, pins, links and focus even when no card text changed.
+- Undo on a linked board can no longer point a moved card back to its old board.
+- Short agent briefs show why you pinned a card before its excerpt and skip a repeated Markdown title.
+- Hosted agents see your own pins and can tell which cards you chose for a task.
+- Dragging several cards keeps them together when someone else edits the board.
+- Editing one card now sends only that card to open canvases when the rest of the board stays the same.
+- Agents read context faster across large libraries, and individual edits save and appear faster on heavily linked boards.
+
 ### Breaking
 
+- Custom live clients must handle [`canvas-node-update`](docs/http-api.md) alongside `canvas-layout-update` to receive single-card edits.
 - SDK hosts must replace `canvasState.setContextReadListener` and `setWorkItemsChangedListener` with `onContextRead` and `onWorkItemsChanged`. Keep the returned functions to unsubscribe.
 - `canvasState.onMutation` adds a listener. To replace one, unsubscribe the previous listener first. See [SDK migration](docs/sdk.md#listener-migration-from-0141).
 - Agents with permission can now permanently delete a board through the Library after explicit human confirmation. The direct workbench delete route remains human-only.

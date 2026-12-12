@@ -81,6 +81,45 @@ afterEach(() => {
 });
 
 describe('link marks', () => {
+  test('after a body edit, links follow moved and collapsed endpoints and hints use the latest titles', async () => {
+    const edge: CanvasEdge = { id: 'link', from: 'a', to: 'b', type: 'relation', label: 'supports' };
+    storeEdges.value = new Map([[edge.id, edge]]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    render(
+      <>
+        <EdgeLayer nodes={storeNodes} edges={storeEdges} />
+        <EdgeHint />
+      </>,
+      host,
+    );
+    const path = () => host.querySelector('.edge-line')!.getAttribute('d');
+    const before = path();
+    const update = async (node: CanvasNodeState) => {
+      storeNodes.value = new Map(storeNodes.value).set(node.id, node);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    try {
+      await update({ ...card('a', 0), data: { title: 'a', content: 'Revised' } });
+      expect(path()).toBe(before);
+      await update(card('a', 100));
+      const moved = path();
+      expect(moved).not.toBe(before);
+      await update({ ...card('b', 800), data: { title: 'Renamed' } });
+      const hit = host.querySelector('[data-testid="edge-pill-hit"]')!;
+      fireEvent.pointerEnter(hit);
+      expect(host.textContent).toContain('a → Renamed');
+      fireEvent.pointerLeave(hit);
+      await update({ ...card('c', 1600), type: 'group', collapsed: true, data: { title: 'Group', children: ['b'] } });
+      expect(path()).not.toBe(moved);
+      await update({ ...storeNodes.value.get('c')!, collapsed: false });
+      expect(path()).toBe(moved);
+    } finally {
+      render(null, host);
+      host.remove();
+    }
+  });
+
   test('an agent-drawn link has no star, preserves its author hint across reads and is never "not seen"', () => {
     const agentLink: CanvasEdge = {
       id: 'e1',

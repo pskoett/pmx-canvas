@@ -173,23 +173,25 @@ try {
   const withoutAlias = { ...serialized, nodes: serialized.nodes.map(({ content: _content, ...node }) => node) };
   assert.ok(serialized.nodes.every((node) => node.content === node.data.content));
 
-  // Read the actual SSE wire, first the connect layout, then the edit's layout.
+  // Read the actual SSE wire, first the connect layout, then the edit's board frame
+  // (an isolated edit sends its one card as canvas-node-update).
   const stream = await fetch(`${base}/api/workbench/events`, { signal: AbortSignal.timeout(10_000) });
   const reader = stream.body!.getReader();
   let pending = '';
   const decoder = new TextDecoder();
-  async function layoutFrame() {
+  async function layoutFrame(events = ['canvas-layout-update']) {
     for (;;) {
       const end = pending.indexOf('\n\n');
       if (end >= 0) {
         const frame = pending.slice(0, end + 2);
         pending = pending.slice(end + 2);
-        if (frame.includes('event: canvas-layout-update\n')) {
+        const event = events.find((name) => frame.includes(`event: ${name}\n`));
+        if (event) {
           const data = frame
             .split('\n')
             .find((line) => line.startsWith('data: '))!
             .slice(6);
-          return { frameBytes: bytes(frame), dataBytes: bytes(data), payload: JSON.parse(data) };
+          return { event, frameBytes: bytes(frame), dataBytes: bytes(data), payload: JSON.parse(data) };
         }
       } else {
         const chunk = await reader.read();
@@ -207,13 +209,12 @@ try {
   });
   assert.equal(edit.status, 200);
   await edit.text();
-  const frame = await layoutFrame();
+  const frame = await layoutFrame(['canvas-layout-update', 'canvas-node-update']);
   await reader.cancel();
-  assert.equal(frame.payload.layout.nodes.length, docs.length);
-  assert.equal(
-    frame.payload.layout.nodes.find((node: { id: string }) => node.id === docs[11].id).data.content,
-    docs[11].markdown + '!',
-  );
+  const frameNodes: Array<{ id: string; data: { content: string } }> = frame.payload.layout?.nodes ?? [
+    frame.payload.node,
+  ];
+  assert.equal(frameNodes.find((node) => node.id === docs[11].id)?.data.content, docs[11].markdown + '!');
   // Restore the identical board before browser measurements (outside timing).
   canvasState.updateNode(
     docs[11].id,
@@ -296,14 +297,14 @@ try {
         },
         editSse: {
           changedSourceBytes: 1,
-          layoutEventsObserved: 1,
-          nodesInLayout: frame.payload.layout.nodes.length,
+          event: frame.event,
+          nodesInFrame: frameNodes.length,
           frameBytes: frame.frameBytes,
           payloadBytes: frame.dataBytes,
         },
         browserRuns,
         limits:
-          'Local warm-process sequential HTTP; no end-to-end load latency claim. Reference lexer instrumented separately. Serialized alias removal is a byte-only counterfactual, not a contract change. Browser geometry uses viewport intersection; browser run waits for all wiki links and decoded images. SSE reports the first full-layout frame for one edit, not all event traffic.',
+          'Local warm-process sequential HTTP; no end-to-end load latency claim. Reference lexer instrumented separately. Serialized alias removal is a byte-only counterfactual, not a contract change. Browser geometry uses viewport intersection; browser run waits for all wiki links and decoded images. SSE reports the first board frame for one edit, not all event traffic.',
       },
       null,
       2,

@@ -12,6 +12,7 @@ import { realpathSync, statSync, writeFileSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { canvasState, type CanvasAnnotation, type CanvasLayout, type CanvasNodeState } from '../../canvas-state.js';
+import { beginLayoutUpdate } from '../../canvas-layout-events.js';
 import {
   addCanvasNode,
   createCanvasGroup,
@@ -1580,10 +1581,10 @@ const nodeRefreshOperation = defineOperation<z.infer<typeof nodeRefreshSchema>, 
         throw new OperationError(error instanceof Error ? error.message : 'Invalid webpage URL.');
       }
     }
-    // Legacy wire: the layout update fires after every completed refresh
-    // attempt, success or failure (the node may have partial refresh state).
+    // Even a failed refresh can update the card's status.
+    const publish = beginLayoutUpdate(ctx.emit, nodeId);
     const result = await refreshCanvasWebpageNode(nodeId, { ...(url ? { url } : {}), signal: ctx.signal });
-    ctx.emit('canvas-layout-update', { layout: canvasState.getLayout() });
+    publish();
     return result as unknown as Record<string, unknown>;
   },
 });

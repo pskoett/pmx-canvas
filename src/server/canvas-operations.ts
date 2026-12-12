@@ -8,7 +8,6 @@ import { agentPresence } from './agent-presence.js';
 import { withCurrentActor } from './attribution.js';
 import { createBoardLocal } from './board-local.js';
 import { recomputeCodeGraph } from './code-graph.js';
-import { diffLayouts } from './mutation-history.js';
 import { canvasState } from './canvas-state.js';
 import {
   defaultBoardName,
@@ -1499,20 +1498,7 @@ export function listCanvasSnapshots(options?: Parameters<typeof canvasState.list
  */
 export function saveCanvasSnapshotWithReuse(name: string): { snapshot: CanvasSnapshot | null; reused: boolean } {
   const newest = canvasState.listSnapshots({ limit: 1 })[0];
-  if (newest) {
-    const newestData = canvasState.getSnapshotData(newest.id);
-    if (newestData) {
-      const diff = diffLayouts(newestData.name, newestData, canvasState.getLayout());
-      const identical =
-        diff.addedNodes.length === 0 &&
-        diff.removedNodes.length === 0 &&
-        diff.modifiedNodes.length === 0 &&
-        diff.addedEdges.length === 0 &&
-        diff.removedEdges.length === 0 &&
-        JSON.stringify(newestData.tour) === JSON.stringify(canvasState.getTour());
-      if (identical) return { snapshot: newest, reused: true };
-    }
-  }
+  if (newest && canvasState.matchesSnapshot(newest.id)) return { snapshot: newest, reused: true };
   return { snapshot: saveCanvasSnapshot(name), reused: false };
 }
 

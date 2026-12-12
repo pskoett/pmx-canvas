@@ -6,7 +6,8 @@
  * - Client syncs bidirectionally (SSE for server→client, POST for client→server)
  *
  * Persistence: canvas state auto-saves to `.pmx-canvas/canvas.db` (SQLite WAL mode)
- * in the workspace root on every mutation (debounced). Auto-loads on `loadFromDisk()`.
+ * in the workspace root. Local content operations commit before acknowledgement;
+ * camera and drag updates coalesce. Auto-loads on `loadFromDisk()`.
  * Legacy pre-0.2 formats (`.pmx-canvas/state.json`, `.pmx-canvas.json`,
  * `.pmx-canvas-snapshots/`, loose blob files) are no longer imported as of 0.4.0 —
  * the one-shot boot migration into SQLite was retired.
@@ -48,6 +49,7 @@ declare class CanvasStateManager {
         historyFloor?: () => number;
     } | undefined;
     private readonly liveBoards;
+    private readonly localSaves;
     private nextGeneration;
     private navigationGeneration;
     private readonly hostState;
@@ -143,6 +145,7 @@ declare class CanvasStateManager {
     private nodeForRead;
     private reflowAllGroups;
     private translateGroupChildren;
+    /** True if any frame in the ancestor chain changed and must be saved too. */
     private recomputeParentGroupBounds;
     private compactGroupChildren;
     private get _db();
@@ -249,6 +252,10 @@ declare class CanvasStateManager {
     /** Debounced save — coalesces rapid mutations into a single write. */
     private scheduleSave;
     private saveToDisk;
+    /** A batch and its nested calls share one save set, independent of concurrent requests. */
+    withLocalSaves<T>(edit: () => Promise<T>): Promise<T>;
+    withLocalSaves<T>(edit: () => T): T;
+    private commitLocalSaves;
     flushToDisk(): void;
     private persistedState;
     get persistenceHealth(): {
@@ -267,6 +274,7 @@ declare class CanvasStateManager {
         snapshot: CanvasSnapshot;
         state: PersistedCanvasState;
     } | null;
+    matchesSnapshot(id: string): boolean;
     /** Save current canvas state as a named snapshot. */
     saveSnapshot(name: string): CanvasSnapshot | null;
     /** List saved snapshots, newest first. */
@@ -364,7 +372,10 @@ declare class CanvasStateManager {
     removeAnnotation(id: string): boolean;
     getAnnotations(): CanvasAnnotation[];
     private removeEdgesForNode;
+    private layoutSnapshot;
     getLayout(): CanvasLayout;
+    /** Return the edited card only if replacing it reproduces the entire next layout. */
+    captureNodeEdit(id: string): () => CanvasNodeState | undefined;
     getLayoutForPersistence(): CanvasLayout;
     getTour(): Tour | undefined;
     setTour(tour: Tour | null): void;

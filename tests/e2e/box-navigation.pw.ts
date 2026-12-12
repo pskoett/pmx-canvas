@@ -293,8 +293,22 @@ for (const width of [1440, 2560, 390])
           await expect(composer.getByLabel('Task', { exact: true })).toHaveValue('Check the sources');
           await context.route('https://ampcode.com/**', (route) => route.fulfill({ body: 'Amp composer boundary' }));
           const started = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/agent/sessions'));
+          if (width === 1440) {
+            // The cleared pins reach the resumed draft instead of sending a stale pinned set.
+            await expect(composer.getByRole('button', { name: /Pinned cards · 0/ })).toBeVisible();
+            await expect(composer.getByRole('status')).toHaveText(
+              'Choose between 1 and 100 cards, or use the whole board.',
+            );
+            await page.screenshot({ path: test.info().outputPath('resumed-pins-cleared.png') });
+            await composer.getByRole('button', { name: /Pinned cards · 0/ }).click();
+            await composer.getByRole('button', { name: /Whole board · 3/ }).click();
+          }
           await composer.getByLabel('Task', { exact: true }).press('Control+Enter');
-          expect((await started).postDataJSON().selectedNodeIds).toEqual(['reference-card']);
+          expect((await started).postDataJSON()).toMatchObject(
+            width === 1440
+              ? { scope: 'board', selectedNodeIds: [] }
+              : { scope: 'pinned', selectedNodeIds: ['reference-card'] },
+          );
           await expect(composer).toHaveCount(0);
           await expect(sessions).toHaveCount(0);
           await page.getByRole('button', { name: 'New task', exact: true }).click();

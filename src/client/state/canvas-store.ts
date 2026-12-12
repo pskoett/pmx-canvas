@@ -307,9 +307,13 @@ interface GroupVisit {
 
 /** Human navigation only. The canonical node/edge maps and agent reads remain whole-board. */
 export const groupPath = signal<GroupVisit[]>([]);
+let previousGroupContents: Set<string> | null = null;
 export const groupContents = computed(() => {
   const id = groupPath.value.at(-1)?.id;
-  if (!id) return null;
+  if (!id) {
+    previousGroupContents = null;
+    return null;
+  }
   const ids = new Set<string>();
   const pending = [id];
   const visited = new Set<string>();
@@ -324,6 +328,8 @@ export const groupContents = computed(() => {
       pending.push(child);
     }
   }
+  if (previousGroupContents && sameSetValues(previousGroupContents, ids)) return previousGroupContents;
+  previousGroupContents = ids;
   return ids;
 });
 
@@ -868,7 +874,9 @@ export function applyServerCanvasLayout(
 ): void {
   const nextNodes = new Map<string, CanvasNodeState>();
   const grabbed = grabbingNodeId.value ? nodes.value.get(grabbingNodeId.value) : undefined;
-  const heldIds = new Set(grabbed ? [grabbed.id] : []);
+  // A multi-selection drag moves every selected card (and selected frames' contents)
+  // with the pointer. Hold that whole set, or a layout landing mid-drag splits it.
+  const heldIds = new Set(grabbed ? (selectionDragOrigins(grabbed.id)?.keys() ?? [grabbed.id]) : []);
   if (grabbed?.type === 'group' && Array.isArray(grabbed.data.children)) {
     for (const id of grabbed.data.children) heldIds.add(id);
   }

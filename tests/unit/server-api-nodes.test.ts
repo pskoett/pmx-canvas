@@ -1,6 +1,8 @@
+import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadStateFromDB } from '../../src/server/canvas-db.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { MARKDOWN_NODE_DEFAULT_SIZE, MCP_APP_NODE_DEFAULT_SIZE } from '../../src/server/canvas-operations.ts';
 import { createFakeWebArtifactScripts } from './helpers.ts';
@@ -152,6 +154,86 @@ describe('canvas server HTTP API: nodes', () => {
       canvasState.switchBoard(original);
       canvasState.deleteBoard(board.id);
     }
+  });
+
+  test('isolated edits skip unrelated rows but commit pending edits and their revision together', async () => {
+    const create = (content: string) =>
+      jsonRequest<{ id: string }>('/api/canvas/node', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'markdown', content }),
+      });
+    const a = await create('First');
+    const b = await create('Second');
+    const board = canvasState.activeBoardId!;
+    using db = new Database(canvasState.databasePath!);
+    db.exec(`CREATE TABLE attempted_nodes(id TEXT);
+      CREATE TRIGGER count_nodes BEFORE INSERT ON nodes BEGIN INSERT INTO attempted_nodes VALUES (NEW.id); END`);
+    try {
+      const edit = (content: string) =>
+        jsonRequest(`/api/canvas/node/${a.id}`, { method: 'PATCH', body: JSON.stringify({ content }) });
+      await edit('Isolated');
+      expect(db.query('SELECT id FROM attempted_nodes').all()).toEqual([{ id: a.id }]);
+      canvasState.updateNode(b.id, { position: { x: 87, y: 143 } });
+      await edit('Saved together');
+      const stored = loadStateFromDB(db, board)!;
+      expect(stored.nodes.find((node) => node.id === b.id)?.position).toEqual({ x: 87, y: 143 });
+      expect(stored.nodes.find((node) => node.id === a.id)?.data.content).toBe('Saved together');
+      expect(stored.revisionState?.revision).toBe(canvasState.getContentRevision().revision);
+      canvasState.loadFromDisk({ clearExisting: true });
+      db.exec('DELETE FROM attempted_nodes');
+      await edit('Reconcile normalized cards after load');
+      expect(db.query('SELECT id FROM attempted_nodes WHERE id = ?').get(b.id)).toEqual({ id: b.id });
+      const group = await jsonRequest<{ id: string }>('/api/canvas/group', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'Frame', childIds: [a.id, b.id] }),
+      });
+      db.exec('DELETE FROM attempted_nodes');
+      await edit('Same bounds');
+      expect(db.query('SELECT id FROM attempted_nodes').all()).toEqual([{ id: a.id }]);
+      const width = canvasState.getNode(group.id)!.size.width;
+      canvasState.withLocalSaves(() => canvasState.updateNode(a.id, { position: { x: width + 2000, y: 80 } }));
+      const frame = loadStateFromDB(db, board)!.nodes.find((node) => node.id === group.id)!;
+      expect(frame.size.width).toBeGreaterThan(width);
+      expect(frame.size).toEqual(canvasState.getNode(group.id)!.size);
+    } finally {
+      db.exec('DROP TRIGGER count_nodes; DROP TABLE attempted_nodes');
+    }
+  });
+
+  test('local content is committed before acknowledgement and a failed save cannot report success', async () => {
+    const headers = { 'Content-Type': 'application/json' };
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ type: 'markdown', content: 'Before' }),
+    });
+    const board = canvasState.activeBoardId!;
+    using db = new Database(canvasState.databasePath!);
+    const stored = () => loadStateFromDB(db, board)?.nodes.find((node) => node.id === id)?.data.content;
+    const edit = (content: string, expectedContentRevision?: number) =>
+      fetch(`${baseUrl}/api/canvas/node/${id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ content, expectedBoardId: board, expectedContentRevision }),
+      });
+    expect(stored()).toBe('Before');
+    expect((await edit('After')).ok).toBe(true);
+    expect(stored()).toBe('After');
+    const revision = canvasState.getNode(id)!.contentRevision;
+    db.exec("CREATE TRIGGER refuse_save BEFORE INSERT ON nodes BEGIN SELECT RAISE(FAIL, 'save rejected'); END");
+    try {
+      expect((await edit('Retry', revision)).status).toBe(503);
+      expect(stored()).toBe('After');
+      expect(canvasState.getNode(id)?.data.content).toBe('Retry');
+      expect(canvasState.persistenceHealth.ok).toBe(false);
+    } finally {
+      db.exec('DROP TRIGGER refuse_save');
+    }
+    // Retry persistence, not the edit. Repeating the stale PATCH must still refuse.
+    canvasState.flushToDisk();
+    expect((await edit('Retry', revision)).status).toBe(409);
+    expect(stored()).toBe('Retry');
+    expect(canvasState.persistenceHealth.ok).toBe(true);
   });
 
   test('supports node CRUD, markdown rendering, and search', async () => {
@@ -1557,12 +1639,19 @@ describe('canvas server HTTP API: nodes', () => {
     );
     expect(search.results.map((result) => result.id)).toContain(created.id);
 
+    const { seq } = await jsonRequest<{ seq: number }>('/api/workbench/poll');
     const refreshed = await jsonRequest<{ ok: boolean; id: string }>(`/api/canvas/node/${created.id}/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: `${webpageOrigin}/article?v=2` }),
     });
     expect(refreshed.ok).toBe(true);
+    const { events } = await jsonRequest<{ events: Array<{ event: string }> }>(`/api/workbench/poll?since=${seq}`);
+    expect(
+      events.filter(({ event }) => event === 'canvas-layout-update' || event === 'canvas-node-update'),
+    ).toMatchObject([
+      { event: 'canvas-node-update', payload: { node: { id: created.id, data: { pageTitle: 'Canvas Webpage v2' } } } },
+    ]);
 
     const updated = await jsonRequest<{ data: Record<string, unknown> }>(`/api/canvas/node/${created.id}`);
     expect(updated.data.url).toBe(`${webpageOrigin}/article?v=2`);

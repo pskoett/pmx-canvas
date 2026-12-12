@@ -172,7 +172,24 @@ const pinnedContextOperation = defineOperation<z.infer<typeof pinnedContextSchem
     method: 'GET',
     path: '/api/canvas/pinned-context',
   },
-  handler: ({ board }) => {
+  handler: ({ board, projection }, ctx) => {
+    // Capture both in one synchronous read. Preparing an MCP receipt needs no
+    // board previews, neighborhoods, summaries or lifecycle clocks.
+    if (ctx.proxiedRead && projection === 'read-target') {
+      const requested = typeof board === 'string' ? board.trim() : '';
+      const boardId = requested || canvasState.activeBoardId;
+      if (!boardId) return { boardId: null, pinnedNodeIds: [] };
+      const pins =
+        boardId === canvasState.activeBoardId
+          ? canvasState.contextPinnedNodeIds
+          : readTargetBoard(boardId, false).pinnedNodeIds;
+      const ids = [...pins];
+      const history =
+        canvasState.databasePath && ids.length
+          ? canvasState.knowledge.reviewSummaries(ids.map((cardId) => ({ boardId, cardId })))
+          : null;
+      return { boardId, pinnedNodeIds: ids.filter((cardId) => !history?.get(memoryKey({ boardId, cardId }))?.retired) };
+    }
     const target = readTargetBoard(board);
     const qualifications = lifecycleQualifications(Date.now(), target.boardId ? [{ boardId: target.boardId }] : []);
     const qualification = (id: string, boardId = target.boardId) =>

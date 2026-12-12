@@ -13,6 +13,7 @@
  */
 
 import type { CanvasNodeState, CanvasEdge, CanvasLayout } from './canvas-state.js';
+import type { PersistedCanvasState } from './canvas-db.js';
 import { currentActor as getActor, setCurrentActor } from './attribution.js';
 import { createBoardLocal } from './board-local.js';
 
@@ -90,10 +91,8 @@ export interface SnapshotDiffResult {
   removedEdges: { id: string; from: string; to: string; toBoardId?: string; type: string }[];
 }
 
-function comparableNodeData(data: Record<string, unknown>): string {
+function comparableNodeData(data: Record<string, unknown>) {
   const comparable = { ...data };
-  delete comparable.title;
-  delete comparable.content;
   // Match content-revision semantics: fetching the same page again is not a
   // content change. Keep authored timestamps elsewhere, including nested data.
   delete comparable.fetchedAt;
@@ -102,13 +101,39 @@ function comparableNodeData(data: Record<string, unknown>): string {
     delete provenance.syncedAt;
     comparable.provenance = provenance;
   }
+  return comparable;
+}
+
+function canonicalJson(input: unknown): string {
   // Canonical JSON preserves array order and the persisted JSON semantics for
   // undefined properties, while ignoring object-key insertion order at any depth.
-  return JSON.stringify(comparable, (_key, value: unknown) =>
+  return JSON.stringify(input, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
       : value,
   );
+}
+
+// Restore restamps revision clocks. Compare the board it restores, not the
+// history panel's summary (which only lists added and removed edges).
+export function snapshotContent(state: PersistedCanvasState): string {
+  // SQLite may read rows in primary-key order instead of insertion order.
+  const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return canonicalJson({
+    viewport: state.viewport,
+    tour: state.tour,
+    nodes: state.nodes
+      .map(({ contentRevision, linksRevision, contentChangedAt, lastEditedBy, ...node }) => ({
+        ...node,
+        data: comparableNodeData(node.data),
+      }))
+      .sort(byId),
+    edges: state.edges.map(({ revision, ...edge }) => ({ ...edge, animated: !!edge.animated })).sort(byId),
+    annotations: [...(state.annotations ?? [])].sort(byId),
+    pins: [...state.contextPins].sort(),
+    pinMeta: state.contextPinMeta,
+    ax: state.ax,
+  });
 }
 
 // ── Ring Buffer ──────────────────────────────────────────────────────
@@ -345,7 +370,9 @@ export function diffLayouts(
       changes.push(`content changed (${lenDiff >= 0 ? '+' : ''}${lenDiff} chars)`);
     }
 
-    if (comparableNodeData(snapNode.data) !== comparableNodeData(curNode.data)) {
+    const { title: _oldTitle, content: _oldContent, ...oldData } = snapNode.data;
+    const { title: _newTitle, content: _newContent, ...newData } = curNode.data;
+    if (canonicalJson(comparableNodeData(oldData)) !== canonicalJson(comparableNodeData(newData))) {
       changes.push('data changed');
     }
 

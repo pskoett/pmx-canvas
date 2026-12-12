@@ -1,7 +1,7 @@
 import { effect } from '@preact/signals';
 import { isReadOnlyBoard } from '../state/workbench-transport';
 import { Component } from 'preact';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { askText } from './TextPrompt';
 import { boardIncarnation } from '../state/boards-store';
 import { ContextNode } from '../nodes/ContextNode';
@@ -276,6 +276,9 @@ export function CanvasViewport({
   annotationTool = null,
 }: CanvasViewportProps) {
   const v = viewport.value;
+  // The layer subscribes to its own signals. Rendering a card must not also
+  // reconcile every path, pill and hit target through the viewport parent.
+  const edgeLayer = useMemo(() => <EdgeLayer nodes={groupViewNodes} edges={edges} />, []);
   const isLassoing = useRef(false);
   const lastPointerScreen = useRef<{ x: number; y: number } | null>(null);
   const isAnnotating = useRef(false);
@@ -943,7 +946,7 @@ export function CanvasViewport({
         <IntentLayer />
         <AgentPresenceLayer />
         <HumanPresenceLayer />
-        <EdgeLayer nodes={groupViewNodes} edges={edges} />
+        {edgeLayer}
         <GroupOutsideLinks />
         {draggingEdge.value && (
           <div

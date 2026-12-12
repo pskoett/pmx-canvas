@@ -543,6 +543,7 @@ test(
       const body = {
         boardId: a,
         instruction: 'Private task text',
+        scope: 'board',
         selectedNodeIds: [],
         requestId: crypto.randomUUID(),
         provider: 'Claude Code',

@@ -6679,6 +6679,122 @@ test('a paused title drag survives delayed stacking echoes and persists its fina
   await expect.poll(async () => Math.round((await card.boundingBox())!.y - before.y)).toBe(60);
 });
 
+for (const transport of ['sse', 'poll'] as const) {
+  test(`a ${transport} layout during a paused selection drag keeps and saves the whole selection`, async ({
+    page,
+    request,
+  }) => {
+    const add = async (title: string, x: number, y: number) =>
+      (
+        await (
+          await request.post('/api/canvas/node', {
+            data: { type: 'markdown', title, content: `${title} body`, x, y, width: 320, height: 200 },
+          })
+        ).json()
+      ).id as string;
+    const ids = [await add('Move A', 120, 120), await add('Move B', 520, 120)];
+    const bystander = await add('Bystander', 120, 460);
+    await request.post('/api/canvas/viewport', { data: { x: 0, y: 0, scale: 1 } });
+    await page.goto(`/workbench?transport=${transport}`);
+    const card = (id: string) => page.locator(`.canvas-node[data-node-id="${id}"]`);
+    await expect(card(bystander).getByText('Bystander body')).toBeVisible();
+    const start = await Promise.all([...ids, bystander].map(async (id) => (await card(id).boundingBox())!));
+    const offsets = () =>
+      Promise.all(
+        [...ids, bystander].map(async (id, i) => {
+          const box = (await card(id).boundingBox())!;
+          return Math.round(box.x - start[i]!.x);
+        }),
+      );
+    await card(ids[0]!).locator('.node-title').click();
+    await card(ids[1]!)
+      .locator('.node-title')
+      .click({ modifiers: ['Shift'] });
+    const title = (await card(ids[0]!).locator('.node-title').boundingBox())!;
+    await page.mouse.move(title.x + 30, title.y + 8);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(title.x + 130, title.y + 8, { steps: 6 });
+      await expect.poll(offsets).toEqual([100, 100, 0]);
+      // The pointer pauses while a peer moves the third card: a full layout arrives.
+      await request.patch(`/api/canvas/node/${bystander}`, { data: { x: 140 } });
+      await expect.poll(offsets).toEqual([100, 100, 20]);
+      await page.waitForTimeout(300);
+      expect(await offsets()).toEqual([100, 100, 20]);
+    } finally {
+      await page.mouse.up();
+    }
+    const saved = async () =>
+      Promise.all(ids.map(async (id) => (await (await request.get(`/api/canvas/node/${id}`)).json()).position));
+    await expect.poll(saved).toEqual([
+      { x: 220, y: 120 },
+      { x: 620, y: 120 },
+    ]);
+    await page.reload();
+    await expect(card(bystander).getByText('Bystander body')).toBeVisible();
+    await expect.poll(offsets).toEqual([100, 100, 20]);
+  });
+
+  test(`each note and chart edit reaches an open ${transport} workbench as one card`, async ({ page, request }) => {
+    const add = async (title: string, content: string, x: number) =>
+      (
+        await (
+          await request.post('/api/canvas/node', {
+            data: { type: 'markdown', title, content, x, y: 120, width: 320, height: 200 },
+          })
+        ).json()
+      ).id as string;
+    const id = await add('Live note', 'Before the agent', 120);
+    const steady = await add('Steady note', 'Left alone', 520);
+    const chart = await request.post('/api/canvas/graph', {
+      data: {
+        title: 'First reading',
+        graphType: 'bar',
+        data: [{ day: 'Mon', total: 7 }],
+        xKey: 'day',
+        yKey: 'total',
+        x: 120,
+        y: 380,
+        width: 500,
+        height: 360,
+        strictSize: true,
+      },
+    });
+    const chartId = (await chart.json()).id;
+    const frames: string[] = [];
+    page.on('response', async (response) => {
+      if (!response.url().includes('/api/workbench/poll')) return;
+      const body = (await response.json().catch(() => null)) as { events?: Array<{ event: string }> } | null;
+      for (const entry of body?.events ?? []) frames.push(entry.event);
+    });
+    await page.goto(`/workbench?transport=${transport}`);
+    const card = (nodeId: string) => page.locator(`.canvas-node[data-node-id="${nodeId}"]`);
+    await expect(card(id).getByText('Before the agent')).toBeVisible();
+    const viewer = card(chartId).locator('iframe:not([inert])');
+    await expect(viewer.contentFrame().getByText('Mon', { exact: true })).toBeVisible();
+    const original = await viewer.getAttribute('src');
+    frames.length = 0;
+    await request.patch(`/api/canvas/node/${id}`, { data: { content: 'After the agent' } });
+    await expect(card(id).getByText('After the agent')).toBeVisible();
+    await expect(viewer).toHaveAttribute('src', original!);
+    await request.patch(`/api/canvas/node/${chartId}`, {
+      data: { title: 'Second reading', data: [{ day: 'Tue', total: 31 }] },
+    });
+    await expect(viewer).not.toHaveAttribute('src', original!);
+    await expect(viewer.contentFrame().getByText('Tue', { exact: true })).toBeVisible();
+    await expect(card(steady).getByText('Left alone')).toBeVisible();
+    if (transport === 'poll') {
+      expect(frames.filter((event) => event === 'canvas-node-update' || event === 'canvas-layout-update')).toEqual([
+        'canvas-node-update',
+        'canvas-node-update',
+      ]);
+    }
+    await page.reload();
+    await expect(card(id).getByText('After the agent')).toBeVisible();
+    await expect(viewer.contentFrame().getByText('Tue', { exact: true })).toBeVisible();
+  });
+}
+
 test('select tool lassos on background drag; pan tool and Space pan instead', async ({ page, request }) => {
   await request.post('/api/canvas/node', {
     data: { type: 'markdown', title: 'Lasso A', content: 'a', x: 120, y: 80, width: 200, height: 120 },

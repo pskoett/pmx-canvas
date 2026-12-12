@@ -56,7 +56,7 @@ export class LocalOperationInvoker implements OperationInvoker {
 }
 
 function toOperationErrorStatus(status: number): OperationErrorStatus {
-  return status === 404 ? 404 : status === 409 ? 409 : status === 403 ? 403 : 400;
+  return status === 403 || status === 404 || status === 409 || status === 503 ? status : 400;
 }
 
 async function readProgressResponse(response: Response, options: OperationExecutionOptions): Promise<Response> {

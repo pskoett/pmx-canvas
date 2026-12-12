@@ -33,7 +33,7 @@ import { stopHumanPresence } from '../../src/client/state/human-store.ts';
 import { resetAttentionBridge } from '../../src/client/state/attention-bridge.ts';
 import { attentionHistory } from '../../src/client/state/attention-store.ts';
 import { applySessionReceipt, dismissSessionReceipt, sessionReceipt } from '../../src/client/state/session-store.ts';
-import type { CanvasNodeState } from '../../src/client/types.ts';
+import { type CanvasNodeState, TYPE_LABELS } from '../../src/client/types.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
 import { effectiveLifecycleFilter, lifecycleFilter, openLifecycle } from '../../src/client/state/knowledge-store.ts';
 import {
@@ -172,6 +172,101 @@ describe('board switch client state', () => {
     applyBoards(boardPayload('A'));
     expect([...nodes.value.keys()]).toEqual(['initial']);
     expect(hasInitialServerLayout.value).toBe(true);
+  });
+
+  test.each(Object.keys(TYPE_LABELS))('a %s node frame matches the full layout and never rolls back', (type) => {
+    globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    const base = layout('note');
+    const card = { ...base.nodes[0]!, type, contentRevision: 3, data: { title: 'Note', content: 'old' } };
+    const neighbour = { ...card, id: 'neighbour', position: { x: 500, y: 0 }, data: { title: 'Other' } };
+    const edited = {
+      ...card,
+      contentRevision: 4,
+      lastEditedBy: { actor: 'agent' as const, source: 'api' },
+      data: { title: 'Note', content: 'new', rendered: '<p>new</p>' },
+    };
+    const start = () => {
+      hasInitialServerLayout.value = false;
+      EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: { ...base, nodes: [card, neighbour] } });
+      expect(nodes.value.get('note')?.data.content).toBe('old');
+    };
+
+    start();
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: { ...base, nodes: [edited, neighbour] } });
+    const viaLayout = new Map(nodes.value);
+    start();
+    const untouched = nodes.value.get('neighbour');
+    EVENT_HANDLERS['canvas-node-update']({ boardId: 'A', node: edited });
+    expect(nodes.value).toEqual(viaLayout);
+    expect(nodes.value.get('neighbour')).toBe(untouched);
+
+    // A frame that arrives after a newer save cannot reinstate older text.
+    EVENT_HANDLERS['canvas-node-update']({ boardId: 'A', node: { ...card, data: { content: 'stale' } } });
+    expect(nodes.value.get('note')?.data.content).toBe('new');
+  });
+
+  test('a node frame this tab cannot place reads the whole board instead', async () => {
+    const fresh = layout('missed');
+    fresh.nodes[0]!.data = { content: 'from server' };
+    const known = layout('known');
+    fresh.nodes.push(known.nodes[0]!);
+    const urls: string[] = [];
+    globalThis.fetch = Object.assign(
+      (input: RequestInfo | URL) => {
+        urls.push(String(input));
+        return Promise.resolve(json(fresh));
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: known });
+    EVENT_HANDLERS['canvas-node-update']({ boardId: 'A', node: fresh.nodes[0] });
+    // A newer edit of a different card must not cancel the missing card's recovery.
+    EVENT_HANDLERS['canvas-node-update']({
+      boardId: 'A',
+      node: { ...known.nodes[0], contentRevision: 8, data: { content: 'newer' } },
+    });
+    await Bun.sleep(0);
+    expect(urls.some((url) => url.includes('/api/canvas/state'))).toBe(true);
+    expect(nodes.value.get('missed')?.data.content).toBe('from server');
+    expect(nodes.value.get('known')?.data.content).toBe('newer');
+  });
+
+  test('node frames share one recovery and preserve stream progress, link clocks and same-revision refreshes', async () => {
+    const response = deferredResponse();
+    let requests = 0;
+    globalThis.fetch = Object.assign(
+      (input: RequestInfo | URL) => {
+        if (!String(input).includes('/api/canvas/state')) return Promise.resolve(json({}));
+        requests++;
+        return response.promise;
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    const base = layout('page');
+    const page = { ...base.nodes[0]!, type: 'webpage' as const, contentRevision: 2, data: { fetchedAt: 'old' } };
+    const panel = { ...page, id: 'panel', type: 'json-render' as const, data: { specVersion: 1 } };
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: { ...base, nodes: [page] } });
+    const update = (node: CanvasNodeState) => EVENT_HANDLERS['canvas-node-update']({ boardId: 'A', node });
+    update(panel);
+    update({ ...panel, contentRevision: 5, linksRevision: 6, data: { specVersion: 3 } });
+    update({ ...panel, contentRevision: 4, data: { specVersion: 2 } });
+    update({ ...page, data: { fetchedAt: 'fresh' } });
+    response.resolve(json({ ...base, nodes: [page, panel] }));
+    await Bun.sleep(0);
+    expect(requests).toBe(1);
+    expect(nodes.value.get('panel')).toMatchObject({ linksRevision: 6, data: { specVersion: 3 } });
+    expect(nodes.value.get('page')?.data.fetchedAt).toBe('fresh');
+  });
+
+  test('a node frame for a board still waiting on its catalog updates that pending layout', () => {
+    globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: layout('A-card') });
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'B', layout: layout('B-card') });
+    const edited = { ...layout('B-card').nodes[0]!, contentRevision: 1, data: { content: 'typed on B' } };
+    EVENT_HANDLERS['canvas-node-update']({ boardId: 'B', node: edited });
+    expect(nodes.value.has('B-card')).toBe(false);
+    applyBoards(boardPayload('B'));
+    expect(nodes.value.get('B-card')?.data.content).toBe('typed on B');
   });
 
   test('a tagged replacement layout never renders under the previous board identity', () => {
@@ -596,4 +691,62 @@ describe('board switch client state', () => {
     expect(nodes.value.get('shared')?.data.content).toBe('Fresh run');
     expect(activeBoardId.value).toBe('B');
   });
+});
+
+test('a polled older layout before a node frame never removes a card the newer layout keeps', async () => {
+  const { connectSSE } = await import('../../src/client/state/sse-bridge.ts');
+  (window as unknown as { happyDOM: { setURL(next: string): void } }).happyDOM.setURL(
+    'http://localhost:3000/workbench?transport=poll',
+  );
+  const epoch = `poll-${fixtureEpoch}`;
+  const frame = (event: string, payload: Record<string, unknown>) => ({
+    event,
+    payload: { boardId: 'A', catalogEpoch: epoch, boardGeneration: 1, ...payload },
+  });
+  const a = { ...layout('A-card').nodes[0]!, contentRevision: 1, data: { content: 'one' } };
+  const b = { ...layout('B-card').nodes[0]!, position: { x: 400, y: 0 } };
+  const polls = [
+    {
+      snapshot: true,
+      events: [
+        { event: 'connected', payload: { sessionId: 's', catalogEpoch: epoch } },
+        { event: 'boards-changed', payload: { ...boardPayload('A'), catalogEpoch: epoch, boardGeneration: 1 } },
+        frame('canvas-layout-update', { layout: { ...layout('A-card'), nodes: [a, b] } }),
+      ],
+    },
+    {
+      snapshot: false,
+      events: [
+        frame('canvas-layout-update', { layout: { ...layout('A-card'), nodes: [a] } }),
+        frame('canvas-node-update', { node: { ...a, contentRevision: 2, data: { content: 'two' } } }),
+        frame('canvas-layout-update', {
+          layout: { ...layout('A-card'), nodes: [{ ...a, contentRevision: 2, data: { content: 'two' } }, b] },
+        }),
+      ],
+    },
+  ];
+  let served = 0;
+  globalThis.fetch = Object.assign(
+    (input: RequestInfo | URL) => {
+      if (!String(input).startsWith('/api/workbench/poll')) return Promise.resolve(json({}));
+      const body = polls[served++];
+      return body
+        ? Promise.resolve(json({ ok: true, seq: served, sessionId: 's', ...body }))
+        : new Promise<Response>(() => {});
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const seen: string[] = [];
+  const stop = effect(() => {
+    seen.push([...nodes.value.keys()].sort().join(','));
+  });
+  const disconnect = connectSSE();
+  try {
+    for (let i = 0; i < 50 && served < 3; i++) await Bun.sleep(20);
+    expect(nodes.value.get('A-card')?.data.content).toBe('two');
+    expect(seen.filter((keys) => keys.includes('A-card'))).not.toContain('A-card');
+  } finally {
+    disconnect();
+    stop();
+  }
 });

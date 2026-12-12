@@ -286,14 +286,14 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_get_layout',
     {
       description:
-        'For direct work, read the board with boardId and a new threadKey UUID, then pass the returned sessionId on every board call so your cursor and steering stay separate from other agents on this connection. A handoff already has a sessionId. Use id to focus one card.',
+        'For direct work, read the board with boardId and a new threadKey UUID, then pass the returned sessionId on every board call so your cursor and steering stay separate from other agents on this connection. A handoff already has a sessionId. The board read includes the signed-in person’s pins. Use id to focus one card.',
       annotations: { readOnlyHint: true },
       inputSchema: z.strictObject({ ...sessionTarget, id: z.string().optional(), threadKey: z.uuid().optional() }),
     },
     ({ id, ...scope }) =>
       task(scope, 'read', ({ s, view }) => {
-        const board = view.snapshot().board;
-        const result = id ? board.nodes.find((n) => n.id === id) : board;
+        const { board, pins } = view.snapshot();
+        const result = id ? board.nodes.find((n) => n.id === id) : { ...board, pins };
         if (!result) throw new Error('Card unavailable.');
         const title = id ? store.receiptTargets(s, { kind: 'read', node: id })[0]?.title : undefined;
         store.activity(s, 'read', id, title);

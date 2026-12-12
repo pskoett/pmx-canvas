@@ -12,7 +12,7 @@
 import type { ZodRawShape } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
-export type OperationErrorStatus = 400 | 403 | 404 | 409;
+export type OperationErrorStatus = 400 | 403 | 404 | 409 | 503;
 
 /** Operation failure that maps to an HTTP status + `{ ok:false, error }` body and MCP `isError`. */
 export class OperationError extends Error {
@@ -42,6 +42,8 @@ export interface OperationExecutionOptions {
 }
 
 export interface OperationContext extends OperationExecutionOptions {
+  /** The MCP proxy records delivery after formatting the response. */
+  proxiedRead?: boolean;
   /** Emit a workbench SSE event (e.g. extra `canvas-layout-update` frames, focus, viewport). */
   emit(event: string, payload?: Record<string, unknown>): void;
 }
@@ -106,7 +108,7 @@ export interface OperationMcpTool {
 /** Registered, transport-agnostic operation record. */
 export interface Operation {
   name: string;
-  /** true → the registry emits one `canvas-layout-update` after success. */
+  /** On success the registry publishes an isolated card edit or the full layout. */
   mutates: boolean;
   /** Raw zod shape (for MCP tool schemas). */
   inputShape: ZodRawShape;

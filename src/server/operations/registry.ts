@@ -11,6 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canvasState } from '../canvas-state.js';
+import { beginLayoutUpdate } from '../canvas-layout-events.js';
 import { intentRegistry } from '../intent-registry.js';
 import { humanPresence } from '../human-presence.js';
 import { withCurrentActor } from '../attribution.js';
@@ -64,6 +65,14 @@ const suppressedEmits = new AsyncLocalStorage<boolean>();
 function emitOperationEvent(event: string, payload: Record<string, unknown> = {}): void {
   if (isEmitSuppressed()) return;
   operationEventEmitter?.(event, payload);
+}
+
+function beginLayoutEmit(name: string, input: unknown): () => void {
+  // A batch entry's frames are dropped; its batch publishes one layout afterwards.
+  if (isEmitSuppressed()) return () => {};
+  const record = asRecord(input);
+  const id = name === 'node.update' ? record.id : name === 'jsonrender.stream' ? record.nodeId : undefined;
+  return beginLayoutUpdate(emitOperationEvent, typeof id === 'string' ? id : undefined);
 }
 
 /** True while operation SSE emits are being suppressed (inside a meta-op such as
@@ -498,7 +507,15 @@ async function executeOnCurrentBoard(name: string, rawInput: unknown, meta: Exec
           ? (canvasState.readBoard(requestedBoard, false)?.state.contextPins ?? [])
           : [...canvasState.contextPinnedNodeIds]
         : [];
-      const run = () => executeOperationInner(name, rawInput, meta);
+      const execute = () => executeOperationInner(name, rawInput, meta);
+      // Camera and drag frames keep their trailing save. Only boards that
+      // schedule a write in this call chain participate in the commit.
+      const op = getOperation(name);
+      const run = () =>
+        !['canvas.apply-updates', 'node.focus', 'viewport.set', 'view.fit', 'camera.move', 'tour.go'].includes(name) &&
+        (op.mutates || (op.http && op.http.method !== 'GET'))
+          ? canvasState.withLocalSaves(execute)
+          : execute();
       // False is a caller-imposed restriction, never a grant of authority.
       // DELETE invokers encode it as a query string.
       const result = await (input.allowExternalMcp === false || input.allowExternalMcp === 'false'
@@ -592,6 +609,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
   const operationContext: OperationContext = {
     emit: emitOperationEvent,
     signal: meta.signal,
+    proxiedRead: meta.proxiedRead,
     // Progress is observational. A disconnected observer must not erase the
     // receipt of a completed write or strand a batch's final layout emit.
     onProgress: meta.onProgress
@@ -622,6 +640,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     const events: Array<[string, Record<string, unknown>]> = [];
     let changed = false;
     const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const emitLayout = beginLayoutEmit(name, input);
     const result = canvasState.commitEdit(
       key.data,
       name,
@@ -686,7 +705,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       z.record(z.string(), z.number().int().nonnegative()).parse(input.expectedTargetRevisions ?? {}),
     );
     for (const [event, payload] of events) emitOperationEvent(event, payload);
-    if (changed && op.mutates) emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+    if (changed && op.mutates) emitLayout();
     return result;
   }
   // Embedded clients carry their captured board through the transport. Refuse
@@ -745,10 +764,9 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       allowedKinds!,
       async () => {
         meta.signal?.throwIfAborted();
+        const emitLayout = beginLayoutEmit(name, input);
         const result = await op.execute(input, operationContext);
-        if (op.mutates) {
-          emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
-        }
+        if (op.mutates) emitLayout();
         notePresence(name, input, meta, op, result);
         return result;
       },
@@ -786,8 +804,9 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       const ghostId = ghost.id;
       try {
         meta.signal?.throwIfAborted();
+        const emitLayout = beginLayoutEmit(name, rawInput);
         const result = await op.execute(rawInput, operationContext);
-        if (op.mutates) emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+        if (op.mutates) emitLayout();
         intentRegistry.clear(ghostId, { settledNodeId: settledNodeId(result, ghost) ?? undefined });
         notePresence(name, rawInput, meta, op, result);
         return result;
@@ -807,6 +826,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     ? canvasState.getContentRevision().revision
     : null;
   meta.signal?.throwIfAborted();
+  const emitLayout = beginLayoutEmit(name, rawInput);
   const result = await op.execute(rawInput, operationContext);
   // Library writes can invalidate relations on the open board without being
   // layout mutations themselves. Publish those clocks once, after the write.
@@ -816,7 +836,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       beforeBoard === canvasState.activeBoardId &&
       beforeRevision !== canvasState.getContentRevision().revision)
   )
-    emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
+    emitLayout();
   notePresence(name, rawInput, meta, op, result, erasedStroke);
   return result;
 }

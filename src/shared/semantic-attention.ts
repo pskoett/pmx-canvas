@@ -353,6 +353,25 @@ export class SemanticWatchReducer {
         this.currentBoardId = record.boardId;
       }
     }
+    if (message.event === 'canvas-node-update') {
+      // Isolated edits carry one card instead of a layout; they never move,
+      // connect, group or remove anything, so they only refresh summaries.
+      const record = message.data && typeof message.data === 'object' ? (message.data as Record<string, unknown>) : {};
+      const node = record.node as CanvasNodeState | undefined;
+      if (this.currentLayout && node && record.boardId === this.currentBoardId) {
+        this.currentLayout = {
+          ...this.currentLayout,
+          nodes: this.currentLayout.nodes.map((entry) => (entry.id === node.id ? node : entry)),
+        };
+        this.previousSpatial = buildSpatialContext(
+          this.currentLayout.nodes,
+          this.currentLayout.edges,
+          this.currentPins,
+          this.currentLayout.annotations ?? [],
+        );
+      }
+      return [];
+    }
     if (message.event === 'context-pins-changed') {
       return this.handleContextPinsChanged(message.data);
     }

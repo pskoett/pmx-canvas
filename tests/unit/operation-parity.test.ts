@@ -1013,7 +1013,7 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
     expect(sdkLayout).toEqual(http);
   });
 
-  test('SSE: every mutating op emits at least one canvas-layout-update', async () => {
+  test('SSE: every mutating op emits its board frame (one card for an isolated edit)', async () => {
     const sse = await connectSse(baseUrl);
     try {
       // The SSE stream replays a connect-snapshot canvas-layout-update frame;
@@ -1024,13 +1024,21 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
       const created = await httpAddNode({ type: 'markdown', title: 'SSE add' });
       expect(await sse.waitForCount('canvas-layout-update', baseline + 1)).toBe(true);
 
-      baseline = sse.count('canvas-layout-update');
+      baseline = sse.count('canvas-node-update');
       const mcpUpdate = await callMcp('canvas_node', { action: 'update', id: created.id, title: 'SSE mcp update' });
       expect(mcpUpdate.isError).not.toBe(true);
-      expect(await sse.waitForCount('canvas-layout-update', baseline + 1)).toBe(true);
+      expect(await sse.waitForCount('canvas-node-update', baseline + 1)).toBe(true);
+
+      baseline = sse.count('canvas-node-update');
+      await runCliJson(['node', 'update', created.id, '--content', 'SSE cli update']);
+      expect(await sse.waitForCount('canvas-node-update', baseline + 1)).toBe(true);
+
+      baseline = sse.count('canvas-node-update');
+      sdk.updateNode(created.id, { title: 'SSE SDK update' });
+      expect(await sse.waitForCount('canvas-node-update', baseline + 1)).toBe(true);
 
       baseline = sse.count('canvas-layout-update');
-      await runCliJson(['node', 'update', created.id, '--content', 'SSE cli update']);
+      await runCliJson(['node', 'update', created.id, '--x', '320']);
       expect(await sse.waitForCount('canvas-layout-update', baseline + 1)).toBe(true);
 
       baseline = sse.count('canvas-layout-update');

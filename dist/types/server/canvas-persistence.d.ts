@@ -4,6 +4,8 @@ import type { AxStateManager } from './ax-state-manager.js';
 import { type CanvasNodeState, type CanvasAnnotation, type CanvasEdge, type PersistedBlobRef, type ViewportState, type NodeDeletionTombstone } from './canvas-types.js';
 export declare class BoardSave {
     private timer;
+    reconciled: boolean;
+    isolatedNodeId?: string;
     error: {
         message: string;
         at: string;
@@ -11,7 +13,7 @@ export declare class BoardSave {
     get pending(): boolean;
     get dirty(): boolean;
     cancel(): void;
-    schedule(save: () => void): void;
+    schedule(save: () => void, editedNodeId?: string): void;
 }
 /** The mutable, board-owned partition. Workspace services remain on the manager. */
 export interface LiveBoardState {
@@ -26,6 +28,7 @@ export interface LiveBoardState {
     contextPinnedNodeIds: Set<string>;
     contextPinMeta: Map<string, ContextPinMeta>;
     storageVersion: number;
+    moveBoundary: string | null;
     contentRevision: number;
     revisionFloor: number;
     deletionTombstones: NodeDeletionTombstone[];

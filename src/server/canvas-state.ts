@@ -6,7 +6,8 @@
  * - Client syncs bidirectionally (SSE for server→client, POST for client→server)
  *
  * Persistence: canvas state auto-saves to `.pmx-canvas/canvas.db` (SQLite WAL mode)
- * in the workspace root on every mutation (debounced). Auto-loads on `loadFromDisk()`.
+ * in the workspace root. Local content operations commit before acknowledgement;
+ * camera and drag updates coalesce. Auto-loads on `loadFromDisk()`.
  * Legacy pre-0.2 formats (`.pmx-canvas/state.json`, `.pmx-canvas.json`,
  * `.pmx-canvas-snapshots/`, loose blob files) are no longer imported as of 0.4.0 —
  * the one-shot boot migration into SQLite was retired.
@@ -15,9 +16,10 @@
 import { BoardCatalog, edgeWithoutStamp } from './board-catalog.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { BoardMoveInput } from './board-move.js';
 import { boardMoveBoundary } from './card-relocation.js';
-import { mutationHistory } from './mutation-history.js';
+import { mutationHistory, snapshotContent } from './mutation-history.js';
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   workspaceSettingsPatchSchema,
@@ -34,7 +36,9 @@ import { normalizeCanvasNodeData } from './canvas-provenance.js';
 import { resolveWikiLinks, wikiReferences, type WikiBoard } from './wiki-links.js';
 import { wikiLinksFromData, type WikiLink } from '../shared/memory-graph.js';
 import {
+  saveNodeEditToDB,
   saveStateToDB,
+  saveThemeToDB,
   commitBoardChange,
   loadStateFromDB,
   boardStorageVersion,
@@ -245,6 +249,7 @@ class CanvasStateManager {
   }
 
   private readonly liveBoards = new Map<string, LiveBoardState>();
+  private readonly localSaves = new AsyncLocalStorage<{ touched?: Set<LiveBoardState> }>();
   private nextGeneration = 0;
   private navigationGeneration = 0;
   private readonly hostState: { capability: PmxAxHostCapability | null } = { capability: null };
@@ -344,6 +349,7 @@ class CanvasStateManager {
       contextPinnedNodeIds: new Set(),
       contextPinMeta: new Map(),
       storageVersion: 0,
+      moveBoundary: null,
       contentRevision: 0,
       revisionFloor: 0,
       deletionTombstones: [],
@@ -855,25 +861,34 @@ class CanvasStateManager {
     }
   }
 
-  private recomputeParentGroupBounds(groupId: string | undefined, visited = new Set<string>()): void {
-    if (!groupId || visited.has(groupId)) return;
+  /** True if any frame in the ancestor chain changed and must be saved too. */
+  private recomputeParentGroupBounds(groupId: string | undefined, visited = new Set<string>()): boolean {
+    if (!groupId || visited.has(groupId)) return false;
     visited.add(groupId);
     const snapshot = this.getGroupSnapshot(groupId);
-    if (!snapshot) return;
-    if (snapshot.group.data.frameMode === 'manual') return;
+    if (!snapshot || snapshot.group.data.frameMode === 'manual') return false;
 
     const bounds = computeGroupBounds(snapshot.children);
-    if (!bounds) return;
+    if (!bounds) return false;
 
-    this.nodes.set(groupId, {
-      ...snapshot.group,
-      position: { x: bounds.x, y: bounds.y },
-      size: { width: bounds.width, height: bounds.height },
-    });
+    const { position, size } = snapshot.group;
+    const changed =
+      position.x !== bounds.x ||
+      position.y !== bounds.y ||
+      size.width !== bounds.width ||
+      size.height !== bounds.height;
+    if (changed) {
+      this.nodes.set(groupId, {
+        ...snapshot.group,
+        position: { x: bounds.x, y: bounds.y },
+        size: { width: bounds.width, height: bounds.height },
+      });
+    }
     // Only the affected ancestor chain may re-fit. Never repair unrelated
     // automatic frames as a side effect of an otherwise scoped child update.
     const parentId = snapshot.group.data.parentGroup;
-    if (typeof parentId === 'string') this.recomputeParentGroupBounds(parentId, visited);
+    const ancestorChanged = typeof parentId === 'string' && this.recomputeParentGroupBounds(parentId, visited);
+    return changed || ancestorChanged;
   }
 
   private compactGroupChildren(groupId: string, layout: 'grid' | 'column' | 'flow' = 'grid'): void {
@@ -1406,6 +1421,7 @@ class CanvasStateManager {
     this._revisionFloor = committed.revisionState!.floor;
     this._deletionTombstones = [];
     for (const id of removed) this.ax.revalidateAfterNodeRemoval(id);
+    this.boardState.moveBoundary = committed.moveBoundary ?? null;
     mutationHistory.reset();
     this.boardState.save.error = null;
     this.notifyChange('nodes');
@@ -1495,9 +1511,14 @@ class CanvasStateManager {
   }
 
   /** Debounced save — coalesces rapid mutations into a single write. */
-  private scheduleSave(): void {
+  private scheduleSave(editedNodeId?: string): void {
     if (this.pendingCommit) return;
-    if (this._db) this.boardState.save.schedule(this.bindBoard(() => this.saveToDisk()));
+    this.localSaves.getStore()?.touched?.add(this.boardState);
+    if (this._db)
+      this.boardState.save.schedule(
+        this.bindBoard(() => this.saveToDisk()),
+        editedNodeId,
+      );
   }
 
   private saveToDisk() {
@@ -1507,6 +1528,86 @@ class CanvasStateManager {
       () => (this._activeBoardId || this.hasBoardContent() ? this.ensureActiveBoard() : null),
       () => this.persistedState(),
     );
+  }
+
+  /** A batch and its nested calls share one save set, independent of concurrent requests. */
+  withLocalSaves<T>(edit: () => Promise<T>): Promise<T>;
+  withLocalSaves<T>(edit: () => T): T;
+  withLocalSaves<T>(edit: () => T | Promise<T>): T | Promise<T> {
+    if (this.boardWriter || this.localSaves.getStore()?.touched) return edit();
+    const touched = new Set<LiveBoardState>();
+    const scope: { touched?: Set<LiveBoardState> } = { touched };
+    // A delayed callback may outlive its operation. It must start its own save.
+    const close = () => {
+      scope.touched = undefined;
+    };
+    const finish = (result: T) => {
+      if (touched.size) this.commitLocalSaves(touched);
+      return result;
+    };
+    let result: T | Promise<T> | undefined;
+    try {
+      result = this.localSaves.run(scope, edit);
+      return result instanceof Promise ? result.then(finish).finally(close) : finish(result);
+    } finally {
+      if (!(result instanceof Promise)) close();
+    }
+  }
+
+  private commitLocalSaves(touched: Set<LiveBoardState>): void {
+    const db = this._db;
+    if (!db) {
+      if (!this.persistenceHealth.ok)
+        throw new OperationError('Canvas database unavailable. Changes are not saved.', 503);
+      return;
+    }
+    const dirty = [...touched].filter((board) => !board.disposed && board.save.dirty);
+    if (!dirty.length) return;
+    // Keep the source and resident backlink clocks together. Publish storage
+    // versions only after the transaction commits, without checkpointing the WAL.
+    const versions = new Map<LiveBoardState, number>();
+    try {
+      for (const board of dirty) {
+        if (!board.id)
+          this.boardExecution.run(board, () => {
+            if (this.hasBoardContent()) this.ensureActiveBoard();
+          });
+      }
+      db.transaction(() => {
+        for (const board of dirty)
+          this.boardExecution.run(board, () => {
+            if (!board.id) return saveThemeToDB(db, this._theme);
+            const edited = board.save.isolatedNodeId && board.nodes.get(board.save.isolatedNodeId);
+            const version = edited
+              ? saveNodeEditToDB(
+                  db,
+                  board.id,
+                  board.storageVersion,
+                  this.persistence.externalizeNodeDataBlobs(edited),
+                  this.revisionState(),
+                )
+              : saveStateToDB(db, board.id, this.persistedState());
+            versions.set(board, version);
+          });
+      }).immediate();
+    } catch (error) {
+      const failure = { message: error instanceof Error ? error.message : String(error), at: new Date().toISOString() };
+      for (const board of dirty) {
+        board.save.cancel();
+        board.save.error = failure;
+      }
+      if (error instanceof OperationError) throw error;
+      throw new OperationError(
+        'Changes are in memory only. Restore database access before continuing. Do not repeat the action.',
+        503,
+      );
+    }
+    for (const board of dirty) {
+      board.save.cancel();
+      board.save.error = null;
+      board.save.reconciled = versions.has(board);
+      board.storageVersion = versions.get(board) ?? board.storageVersion;
+    }
   }
 
   flushToDisk(): void {
@@ -1565,6 +1666,12 @@ class CanvasStateManager {
 
     this._theme = normalizeCanvasTheme(state.theme, this._theme);
     applyPersistedState(this.boardState, state, nodes, restartExpiredGates);
+    // A move by this process or another writer can retarget links on a
+    // resident board. Its old inverses still point at the previous location.
+    if (state.moveBoundary !== undefined && state.moveBoundary !== this.boardState.moveBoundary) {
+      this.boardState.moveBoundary = state.moveBoundary;
+      mutationHistory.reset();
+    }
   }
 
   private readResolvedSnapshot(idOrName: string): {
@@ -1645,6 +1752,16 @@ class CanvasStateManager {
     };
   }
 
+  matchesSnapshot(id: string): boolean {
+    if (!this._db || !this._activeBoardId) return false;
+    const state = this.readResolvedSnapshot(id)?.state;
+    return (
+      !!state &&
+      (state.moveBoundary ?? null) === boardMoveBoundary(this._db, this._activeBoardId) &&
+      snapshotContent(state) === snapshotContent(this.persistedState())
+    );
+  }
+
   /** Save current canvas state as a named snapshot. */
   saveSnapshot(name: string): CanvasSnapshot | null {
     if (!this._db) return null;
@@ -1659,22 +1776,10 @@ class CanvasStateManager {
     };
 
     try {
-      const payload = this.persistence.externalizePersistedStateBlobs({
-        storageVersion: this._storageVersion,
-        version: 1,
-        theme: this._theme,
-        viewport: this._viewport,
-        nodes: Array.from(this.nodes.values()),
-        edges: Array.from(this.edges.values()),
-        annotations: Array.from(this.annotations.values()),
-        contextPins: Array.from(this._contextPinnedNodeIds),
-        contextPinMeta: this.pinMetaRecord(),
-        ax: this.getAxState(),
-        revisionState: this.revisionState(),
-      });
+      const payload = this.persistedState();
       const boardId = this.ensureActiveBoard();
       if (!boardId) return null;
-      saveSnapshotToDB(this._db, boardId, snapshot, { ...payload, tour: this._tour });
+      saveSnapshotToDB(this._db, boardId, snapshot, payload);
       snapshot.nodeCount = payload.nodes.length;
       snapshot.edgeCount = payload.edges.length;
       return snapshot;
@@ -2313,14 +2418,12 @@ class CanvasStateManager {
     this.nodes.set(id, nextNode);
     this.touchWikiRelations(existing, nextNode);
     const parentGroupId = existing.data.parentGroup as string | undefined;
-    if (parentGroupId) {
-      // Moving or resizing a grouped child re-fits the group frame but must NOT
-      // repack siblings — that would discard their explicit positions and the
-      // moved child's requested coordinates. Compaction is opt-in (group
-      // create/add with childLayout, or arrange).
-      this.recomputeParentGroupBounds(parentGroupId);
-    }
-    this.scheduleSave();
+    // Re-fit ancestors without repacking siblings. Wiki link changes already
+    // scheduled their own writes, which also rule out a single-row commit.
+    const movesPeers =
+      (parentGroupId && this.recomputeParentGroupBounds(parentGroupId)) ||
+      (existing.type === 'group' && patch.position);
+    this.scheduleSave(movesPeers ? undefined : id);
     this.notifyChange('nodes');
     this.recordMutation({
       operationType: 'updateNode',
@@ -3019,16 +3122,46 @@ class CanvasStateManager {
     }
   }
 
-  getLayout(): CanvasLayout {
+  private layoutSnapshot<T>(project: (node: CanvasNodeState) => T) {
     return {
       ...(this._activeBoardId ? {} : { boardContext: this.getHomeBoardContext() }),
       tour: this.getTour(),
       viewport: structuredClone(this._viewport),
       theme: this._theme,
-      nodes: Array.from(this.nodes.values(), (node) => structuredClone(this.nodeForRead(node))),
+      nodes: Array.from(this.nodes.values(), project),
       edges: Array.from(this.edges.values(), (edge) => structuredClone(edge)),
       annotations: this.getAnnotations(),
     };
+  }
+
+  getLayout(): CanvasLayout {
+    return this.layoutSnapshot((node) => structuredClone(this.nodeForRead(node)));
+  }
+
+  /** Return the edited card only if replacing it reproduces the entire next layout. */
+  captureNodeEdit(id: string): () => CanvasNodeState | undefined {
+    // Edits replace stored nodes. Keep their references rather than cloning or
+    // resolving unrelated blobs. Live work cards also depend on their source task.
+    const surroundings = () => ({
+      boardId: this.activeBoardId,
+      generation: this.boardGeneration,
+      pins: [...this._contextPinnedNodeIds],
+      ...this.layoutSnapshot((node) => {
+        if (node.id !== id)
+          return node.type === 'status' && typeof node.data.workItemId === 'string' ? this.nodeForRead(node) : node;
+        const { data, contentRevision, linksRevision, lastEditedBy, contentChangedAt, ...frame } = node;
+        return {
+          ...frame,
+          parentGroup: data.parentGroup,
+          children: node.type === 'group' ? data.children : undefined,
+          frameMode: data.frameMode,
+          arrangeLocked: data.arrangeLocked,
+          strictSize: data.strictSize,
+        };
+      }),
+    });
+    const before = surroundings();
+    return () => (isDeepStrictEqual(before, surroundings()) ? this.getNode(id) : undefined);
   }
 
   getLayoutForPersistence(): CanvasLayout {
@@ -3223,6 +3356,7 @@ class CanvasStateManager {
    */
   applyPersistedAxState(ax: unknown): void {
     this.ax.applyPersistedAx(ax);
+    this.scheduleSave();
     this.refreshLiveWorkCards();
   }
 

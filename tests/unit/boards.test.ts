@@ -440,6 +440,67 @@ test('Move to new board preserves identities, retargets third-board references a
   expect(canvasState.knowledge.reviews(source.id, 'card').lastValidation).toBeNull();
 });
 
+test('local acknowledgements cover batch destinations and incoming links without flushing unrelated changes', async () => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  const source = canvasState.createBoard('Source')!;
+  const target = canvasState.createBoard('Target')!;
+  const unrelated = canvasState.createBoard('Independent')!;
+  canvasState.switchBoard(source.id);
+  canvasState.addNode(note('source', 'Source'));
+  canvasState.withBoard(target.id, () => canvasState.addNode(note('target', 'Before')));
+  canvasState.flushToDisk();
+  using db = new Database(canvasState.databasePath!, { readonly: true });
+  canvasState.withBoard(unrelated.id, () => canvasState.addNode(note('later', 'Pending')));
+  const result = await runCanvasBatchOperation([
+    { op: 'node.update', args: { id: 'target', targetBoardId: target.id, content: 'After' } },
+  ]);
+  expect(result.ok).toBe(true);
+  const stored = () => loadStateFromDB(db, target.id)!.nodes[0];
+  expect(stored().data.content).toBe('After');
+  const before = stored().linksRevision ?? 0;
+  await executeOperation('edge.add', { from: 'source', to: 'target', toBoardId: target.id, type: 'references' });
+  expect(loadStateFromDB(db, source.id)!.edges[0].toBoardId).toBe(target.id);
+  expect(stored().linksRevision).toBeGreaterThan(before);
+  expect(loadStateFromDB(db, unrelated.id)!.nodes).toHaveLength(0);
+});
+
+test('a move cuts off Undo on retargeted boards only, including a background board', () => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+  const source = canvasState.createBoard('Source')!;
+  const incoming = canvasState.createBoard('Incoming')!;
+  const unrelated = canvasState.createBoard('Unrelated')!;
+  canvasState.switchBoard(source.id);
+  canvasState.addNode(note('card', 'Original'));
+  canvasState.withBoard(incoming.id, () => {
+    canvasState.addNode(note('link', 'Link'));
+    canvasState.addEdge({ id: 'in', from: 'link', to: 'card', toBoardId: source.id, type: 'references' });
+    canvasState.updateEdge('in', { label: 'New label' });
+    expect(mutationHistory.canUndo()).toBe(true);
+  });
+  canvasState.withBoard(unrelated.id, () => canvasState.addNode(note('other', 'Other')));
+  const move = canvasState.moveSelectionToNewBoard({
+    sourceBoardId: source.id,
+    nodeIds: ['card'],
+    name: 'Destination',
+    requestId: 'move-undo',
+    expectedRevision: canvasState.getContentRevision().revision,
+  });
+  if (!('result' in move)) throw new Error('Expected committed move');
+  expect(mutationHistory.canUndo()).toBe(false);
+  canvasState.withBoard(incoming.id, () => {
+    mutationHistory.undo();
+    expect(canvasState.getEdges()[0]).toMatchObject({ toBoardId: move.result.destinationBoardId, label: 'New label' });
+    expect(mutationHistory.canRedo()).toBe(false);
+  });
+  canvasState.withBoard(unrelated.id, () => {
+    mutationHistory.undo();
+    expect(canvasState.getNode('other')).toBeUndefined();
+  });
+});
+
 test('Move to new board rolls back a failed commit and includes pending edits on retry', () => {
   resetCanvasForTests(root);
   canvasState.loadFromDisk({ clearExisting: true });
@@ -1157,6 +1218,54 @@ test('knowledge inheritance resets at explicit child categories, clears override
   expect(await read()).toMatchObject({ category: { name: 'Renamed' }, lifecycle: { rate: 'slow' } });
 });
 
+test('a card edit persists a pending work item replacement across restart', () => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  canvasState.switchBoard(canvasState.createBoard('Tasks')!.id);
+  canvasState.addNode(note('card', 'Before'));
+  canvasState.addWorkItem({ title: 'Removed' });
+  canvasState.flushToDisk();
+  canvasState.applyPersistedAxState({ ...canvasState.getAxState(), workItems: [] });
+  canvasState.withLocalSaves(() => canvasState.updateNode('card', { data: { content: 'After' } }));
+  canvasState.close();
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  expect(canvasState.getNode('card')?.data.content).toBe('After');
+  expect(canvasState.getWorkItems()).toEqual([]);
+});
+
+test('MCP read targets follow board-qualified retirement without preparing the library or recording a delivery', async () => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  const first = canvasState.createBoard('First')!.id;
+  canvasState.switchBoard(first);
+  canvasState.addNode(note('same', 'Old decision'));
+  canvasState.addNode(note('other', 'Current decision'));
+  canvasState.setContextPins(['same', 'other']);
+  await executeOperation('node.review', { id: 'same', outcome: 'retire', applied: true, evidence: 'Superseded' });
+  const target = (board?: string) =>
+    executeOperation('pinned-context.get', { board, projection: 'read-target' }, { proxiedRead: true });
+  const reads = spyOn(canvasState, 'readBoard');
+  const deliveries = spyOn(canvasState, 'recordContextRead');
+  try {
+    expect(await target()).toEqual({ boardId: first, pinnedNodeIds: ['other'] });
+    expect(reads).not.toHaveBeenCalled();
+    const second = canvasState.createBoard('Second')!.id;
+    canvasState.switchBoard(second);
+    canvasState.addNode(note('same', 'Different decision'));
+    canvasState.setContextPins(['same']);
+    expect(await target()).toEqual({ boardId: second, pinnedNodeIds: ['same'] });
+    expect(await target(first)).toEqual({ boardId: first, pinnedNodeIds: ['other'] });
+    expect(canvasState.activeBoardId).toBe(second);
+    canvasState.switchBoard(null);
+    expect(await target()).toEqual({ boardId: null, pinnedNodeIds: [] });
+    expect(deliveries).not.toHaveBeenCalled();
+  } finally {
+    reads.mockRestore();
+    deliveries.mockRestore();
+  }
+});
+
 test('knowledge review queue joins authoritative titles and board-qualified status without reading blobs or validating', async () => {
   resetCanvasForTests(root);
   canvasState.loadFromDisk({ clearExisting: true });
@@ -1561,7 +1670,8 @@ test('review evidence retains its content version and cannot acknowledge a stale
   await expect(executeOperation('node.review', { ...review, expectedContentRevision: undefined })).rejects.toThrow(
     'require expectedContentRevision',
   );
-  await executeOperation('node.update', { id: 'card', content: 'Changed after the source check' });
+  // Leave a pending edit for the review to flush. An acknowledged node.update is already durable.
+  canvasState.updateNode('card', { data: { content: 'Changed after the source check' } });
   const current = canvasState.getNode('card')!.contentRevision!;
   await expect(executeOperation('node.review', review)).rejects.toThrow('changed');
   const db = new Database(canvasState.databasePath!);

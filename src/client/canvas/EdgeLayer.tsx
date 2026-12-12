@@ -1,4 +1,4 @@
-import { type Signal, computed, signal } from '@preact/signals';
+import { type Signal, computed, signal, untracked } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import {
   draggingEdge,
@@ -635,7 +635,38 @@ interface EdgeLayerProps {
   edges: Signal<Map<string, CanvasEdge>>;
 }
 
+/** Keep the last map while anchors, obstacles, group routing and hint titles agree. */
+function edgeInputs(nodes: EdgeLayerProps['nodes']) {
+  let previous: Map<string, CanvasNodeState> | undefined;
+  return computed(() => {
+    const next = nodes.value;
+    if (previous?.size === next.size) {
+      for (const [id, node] of next) {
+        const old = previous.get(id);
+        if (old === node) continue;
+        if (
+          !old ||
+          old.type !== node.type ||
+          old.collapsed !== node.collapsed ||
+          old.position.x !== node.position.x ||
+          old.position.y !== node.position.y ||
+          old.size.width !== node.size.width ||
+          old.size.height !== node.size.height ||
+          old.data.title !== node.data.title ||
+          old.data.parentGroup !== node.data.parentGroup ||
+          old.data.children !== node.data.children
+        ) {
+          previous = next;
+          break;
+        }
+      }
+    } else previous = next;
+    return previous;
+  });
+}
+
 export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
+  const inputs = useMemo(() => edgeInputs(nodes), [nodes]);
   const textContext = useMemo(() => document.createElement('canvas').getContext('2d'), []);
   const font = useMemo(
     () =>
@@ -668,13 +699,15 @@ export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
           const metrics = textContext.measureText(text);
           return Math.ceil(Math.max(metrics.width, metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight));
         };
-        const nodeMap = nodes.value;
+        const nodeMap = inputs.value;
         const inside = groupContents.value;
         const edgeList = Array.from(edges.value.values()).filter(
           (edge) => !inside || inside.has(edge.from) || inside.has(edge.to),
         );
         const resolve = (id: string) => {
-          const visible = visibleNodeFor(id);
+          // Group membership and collapse are tracked above. Reading the raw
+          // store here would also subscribe geometry to every body edit.
+          const visible = untracked(() => visibleNodeFor(id));
           return nodeMap.get(visible?.id ?? id) ?? nodeMap.get(id);
         };
         const pairs = new Map<string, number>();
@@ -753,7 +786,7 @@ export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
         }
         return { nodeMap, edgeList, layouts, scale, resolve };
       }),
-    [nodes, edges, textContext, font],
+    [inputs, edges, textContext, font],
   );
 
   const { nodeMap, edgeList, layouts, scale, resolve } = geometry.value;

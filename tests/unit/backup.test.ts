@@ -270,7 +270,8 @@ describe('library backup', () => {
         headers: HUMAN,
         body: JSON.stringify({ type: 'markdown', title: 'Keep through shutdown', content: 'durable' }),
       });
-      expect(result.ok).toBe(true);
+      expect(result.status).toBe(503);
+      expect(await result.text()).toContain('in memory');
       signal();
       await Bun.sleep(100);
       expect(proc.exitCode).toBeNull();

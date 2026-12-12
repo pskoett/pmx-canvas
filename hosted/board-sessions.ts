@@ -19,6 +19,7 @@ const start = z.strictObject({
   provider: z.enum(clients.map((c) => c.name)),
   requestId: z.uuid(),
   instruction: z.string().trim().min(1).max(4000),
+  scope: z.enum(['selected', 'pinned', 'board']),
   selectedNodeIds: z.array(z.string().min(1)).max(100),
   connectionId: z.string().min(1),
 });
@@ -360,6 +361,9 @@ export function boardSessions(
         boardId: s.board,
         role: effective,
         instruction: s.instruction,
+        // selected holds the cards of the starter's chosen scope; a board scope sends none.
+        scope:
+          start.shape.scope.safeParse(s.body && JSON.parse(s.body).scope).data ?? (ids.length ? 'selected' : 'board'),
         selected: ids.map((id) => {
           const node = nodes.find((n) => n.id === id);
           if (node) activity(s, 'read', id);
@@ -436,11 +440,31 @@ export function boardSessions(
         opened = epoch(subject, b);
       const board = canvasState.readBoard(b);
       if (!p.enabled || !role(subject, b) || !board || !opened) return deny();
-      if (task.selectedNodeIds.some((id) => !board.layout.nodes.some((n) => n.id === id)))
-        throw new OperationError('Selected card unavailable.', 409);
       const client = connected(task.connectionId);
       if (client.subject !== subject || task.provider !== clientName(client.client)) deny();
       const body = JSON.stringify(task);
+      const lookup = () =>
+        db
+          .query<Session, [string, string]>('SELECT * FROM board_sessions WHERE subject=? AND request=?')
+          .get(subject, task.requestId);
+      const result = (s: Session) => {
+        if (s.body !== body) throw new OperationError('Request already used.', 409);
+        return { sessionId: s.id, state: refresh(s).state, handoff: handoff(s) };
+      };
+      // A lost response must not turn an accepted handoff into a stale-pins error.
+      const prior = lookup();
+      if (prior) return result(prior);
+      if ((task.scope === 'board') !== (task.selectedNodeIds.length === 0))
+        throw new OperationError('Choose cards for this scope, or use the whole board.', 400);
+      if (task.selectedNodeIds.some((id) => !board.layout.nodes.some((n) => n.id === id)))
+        throw new OperationError('Selected card unavailable.', 409);
+      if (task.scope === 'pinned') {
+        // The agent is told these are the person's pins, so they must still be exactly that set.
+        const pinned = new Set(sharedBoard(subject, owner, grants, b, true).snapshot().pins.nodeIds);
+        const current = board.layout.nodes.filter((n) => pinned.has(n.id));
+        if (current.length !== task.selectedNodeIds.length || current.some((n) => !task.selectedNodeIds.includes(n.id)))
+          throw new OperationError('Pinned cards changed. Review the task scope.', 409);
+      }
       db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?,NULL)").run(
         crypto.randomUUID(),
         b,
@@ -455,15 +479,7 @@ export function boardSessions(
         task.requestId,
         body,
       );
-      const s = db
-        .query<Session, [string, string]>('SELECT * FROM board_sessions WHERE subject=? AND request=?')
-        .get(subject, task.requestId)!;
-      if (s.body !== body) throw new OperationError('Request already used.', 409);
-      return {
-        sessionId: s.id,
-        state: refresh(s).state,
-        handoff: handoff(s),
-      };
+      return result(lookup()!);
     },
     close: () => db.close(true),
   };

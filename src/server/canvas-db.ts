@@ -900,19 +900,81 @@ export function commitBoardChange<T extends object>(
     .immediate();
 }
 
+function upsertNodes(db: Database, boardId: string, nodes: CanvasNodeState[]) {
+  const upsertNode = db.query(
+    `INSERT INTO nodes (board_id, id, type, pos_x, pos_y, width, height, z_index, collapsed, pinned, data, attribution, content_revision, links_revision, geometry_revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT storage_version+1 FROM boards WHERE id=?))
+       ON CONFLICT(board_id, id) DO UPDATE SET
+         geometry_revision = CASE WHEN pos_x IS NOT excluded.pos_x OR pos_y IS NOT excluded.pos_y
+           OR width IS NOT excluded.width OR height IS NOT excluded.height OR z_index IS NOT excluded.z_index
+           OR collapsed IS NOT excluded.collapsed THEN excluded.geometry_revision ELSE geometry_revision END,
+         type = excluded.type, pos_x = excluded.pos_x, pos_y = excluded.pos_y,
+         width = excluded.width, height = excluded.height, z_index = excluded.z_index,
+         collapsed = excluded.collapsed, pinned = excluded.pinned, data = excluded.data,
+         attribution = excluded.attribution, content_revision = excluded.content_revision,
+         links_revision = excluded.links_revision
+       WHERE type IS NOT excluded.type OR pos_x IS NOT excluded.pos_x
+          OR pos_y IS NOT excluded.pos_y OR width IS NOT excluded.width
+          OR height IS NOT excluded.height OR z_index IS NOT excluded.z_index
+          OR collapsed IS NOT excluded.collapsed OR pinned IS NOT excluded.pinned
+          OR data IS NOT excluded.data OR attribution IS NOT excluded.attribution
+          OR content_revision IS NOT excluded.content_revision
+          OR links_revision IS NOT excluded.links_revision`,
+  );
+  for (const node of nodes) {
+    upsertNode.run(
+      boardId,
+      node.id,
+      node.type,
+      node.position.x,
+      node.position.y,
+      node.size.width,
+      node.size.height,
+      node.zIndex,
+      node.collapsed ? 1 : 0,
+      node.pinned ? 1 : 0,
+      JSON.stringify(node.data),
+      JSON.stringify({
+        createdBy: node.createdBy,
+        lastEditedBy: node.lastEditedBy,
+        contentChangedAt: node.contentChangedAt,
+        freshnessStartedAt: node.freshnessStartedAt,
+      }),
+      node.contentRevision ?? 0,
+      node.linksRevision ?? 0,
+      boardId,
+    );
+  }
+}
+
+function saveRevision(db: Database, boardId: string, revision: PersistedCanvasState['revisionState']) {
+  db.run(
+    `INSERT INTO ax_state (board_id, key, value) VALUES (?, ?, ?)
+     ON CONFLICT(board_id, key) DO UPDATE SET value = excluded.value
+     WHERE value IS NOT excluded.value`,
+    [boardId, 'revision', JSON.stringify(revision ?? { revision: 0, floor: 0, tombstones: [] })],
+  );
+}
+
+/** Only for an isolated update on a clean board, within the caller's write transaction. */
+export function saveNodeEditToDB(
+  db: Database,
+  boardId: string,
+  storageVersion: number,
+  node: CanvasNodeState,
+  revision: NonNullable<PersistedCanvasState['revisionState']>,
+): number {
+  assertBoardStorageVersion(db, boardId, storageVersion);
+  upsertNodes(db, boardId, [node]);
+  saveRevision(db, boardId, revision);
+  return boardStorageVersion(db, boardId);
+}
+
 /** Save one board, returning its new baseline. Publish the baseline only after the outer transaction commits. */
 export function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState): number {
   const transaction = db.transaction(() => {
     assertBoardStorageVersion(db, boardId, state.storageVersion ?? 0);
-    // Rows are upserted only when a column actually differs, and rows that are
-    // gone are deleted by id. This used to be DELETE-all + INSERT-all, which
-    // rewrote every row on every debounced save: dragging one node rewrote the
-    // whole board, multi-MB html payloads included, so the write cost scaled
-    // with board size instead of change size (issue #22). The
-    // `WHERE ... IS NOT excluded....` guard makes an unchanged row a true
-    // no-op — SQLite performs no update, so no page is written. The comparison
-    // is against the DB itself rather than an in-memory cache, so nothing can
-    // go stale and silently skip a write that was actually needed.
+    // Compare against SQLite itself so unchanged rows are no-ops even with multiple writers (#22).
     saveThemeToDB(db, state.theme);
     const tour = JSON.stringify(state.tour ?? null);
     db.run(
@@ -931,51 +993,7 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
       ],
     );
 
-    // Save nodes
-    const upsertNode = db.prepare(
-      `INSERT INTO nodes (board_id, id, type, pos_x, pos_y, width, height, z_index, collapsed, pinned, data, attribution, content_revision, links_revision, geometry_revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT storage_version+1 FROM boards WHERE id=?))
-       ON CONFLICT(board_id, id) DO UPDATE SET
-         geometry_revision = CASE WHEN pos_x IS NOT excluded.pos_x OR pos_y IS NOT excluded.pos_y
-           OR width IS NOT excluded.width OR height IS NOT excluded.height OR z_index IS NOT excluded.z_index
-           OR collapsed IS NOT excluded.collapsed THEN excluded.geometry_revision ELSE geometry_revision END,
-         type = excluded.type, pos_x = excluded.pos_x, pos_y = excluded.pos_y,
-         width = excluded.width, height = excluded.height, z_index = excluded.z_index,
-         collapsed = excluded.collapsed, pinned = excluded.pinned, data = excluded.data,
-         attribution = excluded.attribution, content_revision = excluded.content_revision,
-         links_revision = excluded.links_revision
-       WHERE type IS NOT excluded.type OR pos_x IS NOT excluded.pos_x
-          OR pos_y IS NOT excluded.pos_y OR width IS NOT excluded.width
-          OR height IS NOT excluded.height OR z_index IS NOT excluded.z_index
-          OR collapsed IS NOT excluded.collapsed OR pinned IS NOT excluded.pinned
-          OR data IS NOT excluded.data OR attribution IS NOT excluded.attribution
-          OR content_revision IS NOT excluded.content_revision
-          OR links_revision IS NOT excluded.links_revision`,
-    );
-    for (const node of state.nodes) {
-      upsertNode.run(
-        boardId,
-        node.id,
-        node.type,
-        node.position.x,
-        node.position.y,
-        node.size.width,
-        node.size.height,
-        node.zIndex,
-        node.collapsed ? 1 : 0,
-        node.pinned ? 1 : 0,
-        JSON.stringify(node.data),
-        JSON.stringify({
-          createdBy: node.createdBy,
-          lastEditedBy: node.lastEditedBy,
-          contentChangedAt: node.contentChangedAt,
-          freshnessStartedAt: node.freshnessStartedAt,
-        }),
-        node.contentRevision ?? 0,
-        node.linksRevision ?? 0,
-        boardId,
-      );
-    }
+    upsertNodes(db, boardId, state.nodes);
     deleteMissingRows(db, 'nodes', 'id', boardId, new Set(state.nodes.map((node) => node.id)));
 
     // Save edges
@@ -1057,12 +1075,7 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
        WHERE value IS NOT excluded.value`,
       [boardId, 'state', JSON.stringify(state.ax ?? createEmptyAxState())],
     );
-    db.run(
-      `INSERT INTO ax_state (board_id, key, value) VALUES (?, ?, ?)
-       ON CONFLICT(board_id, key) DO UPDATE SET value = excluded.value
-       WHERE value IS NOT excluded.value`,
-      [boardId, 'revision', JSON.stringify(state.revisionState ?? { revision: 0, floor: 0, tombstones: [] })],
-    );
+    saveRevision(db, boardId, state.revisionState);
     return boardStorageVersion(db, boardId);
   });
 
@@ -1208,6 +1221,7 @@ export function loadStateFromDB(db: Database, boardId?: string): PersistedCanvas
       .get(id, 'revision')?.value;
     return {
       storageVersion: board.storage_version,
+      moveBoundary: boardMoveBoundary(db, id),
       version: 1,
       theme,
       tour: readTour(board.tour),
@@ -1700,7 +1714,7 @@ export function loadSnapshotFromDB(
   if (!snapshotRow) {
     snapshotRow = db
       .query<SnapshotRow, [string, string]>(
-        'SELECT * FROM snapshots WHERE board_id = ? AND name = ? ORDER BY created_at DESC LIMIT 1',
+        'SELECT * FROM snapshots WHERE board_id = ? AND name = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
       )
       .get(boardId, idOrName);
   }
@@ -1889,7 +1903,7 @@ export function listSnapshotsFromDB(
     params.push(after);
   }
 
-  sql += ' ORDER BY created_at DESC';
+  sql += ' ORDER BY created_at DESC, rowid DESC';
   if (limit !== undefined) {
     sql += ` LIMIT ${limit}`;
   }

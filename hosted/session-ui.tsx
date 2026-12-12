@@ -50,6 +50,7 @@ async function request<T>(url: string, body?: object): Promise<T> {
     headers: body ? { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 409 && url === '/agent/sessions') throw Error((await res.json()).error);
   if (!res.ok)
     throw Error(
       res.status === 403
@@ -144,6 +145,8 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   const launch = (ids: string[], fresh: boolean, fromSelection = false) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!draft) beginTask(ids);
+    // A resumed draft keeps its selection but sees the pins as they are now.
+    else setCards(slot.readTaskCards?.() ?? []);
     setReplacement(draft && fromSelection ? ids : []);
     setHandoff(undefined);
     say('');
@@ -264,6 +267,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
           requestId: startKey.current,
           provider: client,
           connectionId,
+          scope,
           selectedNodeIds: scope === 'board' ? [] : included.map((c) => c.id),
           instruction,
         });

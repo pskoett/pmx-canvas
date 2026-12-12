@@ -11,9 +11,12 @@ import {
   nodes,
   pendingExpandedNodeCloseId,
   selectedNodeIds,
+  selectionDragOrigins,
+  translateSelection,
   updateNode,
   viewport,
 } from '../../src/client/state/canvas-store.ts';
+import { grabbingNodeId } from '../../src/client/state/human-store.ts';
 import type { CanvasAnnotation, CanvasEdge, CanvasNodeState } from '../../src/client/types.ts';
 
 function makeNode(id: string, overrides: Partial<CanvasNodeState> = {}): CanvasNodeState {
@@ -58,6 +61,7 @@ function resetClientState(): void {
   pendingExpandedNodeCloseId.value = null;
   selectedNodeIds.value = new Set();
   contextPinnedNodeIds.value = new Set();
+  grabbingNodeId.value = null;
 }
 
 describe('applyServerCanvasLayout', () => {
@@ -108,6 +112,32 @@ describe('applyServerCanvasLayout', () => {
     expect(expandedNodeId.value).toBe('node-2');
     expect(Array.from(selectedNodeIds.value)).toEqual(['node-2']);
     expect(Array.from(contextPinnedNodeIds.value)).toEqual(['node-2']);
+  });
+
+  test('keeps every card of a held multi-selection drag where the pointer put it', () => {
+    const grabbed = makeNode('a', { position: { x: 0, y: 0 } });
+    const follower = makeNode('b', { position: { x: 400, y: 0 } });
+    const other = makeNode('c', { position: { x: 0, y: 400 }, data: { title: 'Old' } });
+    nodes.value = new Map([grabbed, follower, other].map((node) => [node.id, node]));
+    selectedNodeIds.value = new Set(['a', 'b']);
+    grabbingNodeId.value = 'a';
+    const origins = selectionDragOrigins('a')!;
+    translateSelection(origins, 100, 0);
+
+    // The pointer pauses; a peer PATCH of the third card broadcasts pre-drag geometry.
+    applyServerCanvasLayout({
+      nodes: [grabbed, follower, { ...other, data: { title: 'New' } }],
+      edges: [],
+    });
+
+    expect(nodes.value.get('a')?.position).toEqual({ x: 100, y: 0 });
+    expect(nodes.value.get('b')?.position).toEqual({ x: 500, y: 0 });
+    expect(nodes.value.get('c')?.data.title).toBe('New');
+
+    // After release, server geometry applies again.
+    grabbingNodeId.value = null;
+    applyServerCanvasLayout({ nodes: [grabbed, follower, other], edges: [] });
+    expect(nodes.value.get('b')?.position).toEqual({ x: 400, y: 0 });
   });
 
   test('applies server viewport when explicitly requested for initial sync', () => {

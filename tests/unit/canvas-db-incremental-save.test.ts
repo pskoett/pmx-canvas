@@ -10,6 +10,7 @@ import {
   getBoardFromDB,
   loadStateFromDB,
   openCanvasDb,
+  saveNodeEditToDB,
   saveStateToDB,
   setActiveBoardIdInDB,
   updateBoardInDB,
@@ -116,6 +117,19 @@ describe('saveStateToDB writes only what changed', () => {
         .immediate();
       staleSource.nodes[0].data = { html: 'unsaved local edit' };
       expect(() => saveStateToDB(db, boardId, staleSource)).toThrow(/changed in another writer/);
+      expect(() =>
+        db
+          .transaction(() =>
+            saveNodeEditToDB(
+              db,
+              boardId,
+              staleSource.storageVersion!,
+              staleSource.nodes[1],
+              staleSource.revisionState!,
+            ),
+          )
+          .immediate(),
+      ).toThrow(/changed in another writer/);
       expect(() => saveStateToDB(db, incoming, staleIncoming)).toThrow(/changed in another writer/);
       expect(staleSource.nodes[0].data.html).toBe('unsaved local edit');
       expect(loadStateFromDB(db, boardId)!.nodes.map((node) => node.id)).toEqual(['n0']);

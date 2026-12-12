@@ -618,6 +618,16 @@ describe('agent presence over SSE', () => {
     expect((await receipt).endedBy).toBe('human');
   });
 
+  test('a pin-only session keeps its pre-session snapshot for restore', async () => {
+    const card = await (await postJson('/api/canvas/node', { type: 'markdown', title: 'Decision' })).json();
+    await postJson('/api/canvas/ax/presence', { source: 'copilot', attached: true });
+    const pin = await postJson('/api/canvas/context-pins', { nodeIds: [card.id], reason: 'Approved' });
+    expect(pin.ok).toBe(true);
+    await postJson('/api/canvas/ax/presence', { source: 'copilot', attached: false });
+    const snapshots = await (await fetch(`${baseUrl}/api/canvas/snapshots?all=true`)).json();
+    expect(snapshots.some((entry: { name: string }) => entry.name.startsWith('Before session · copilot'))).toBe(true);
+  });
+
   test('a session that changed nothing leaves NO snapshot and the receipt says unchanged', async () => {
     await postJson(
       '/api/canvas/node',

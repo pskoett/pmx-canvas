@@ -237,13 +237,7 @@ export function wireSessionReceipts(
         addedIds = new Set(diff.addedNodes.map((node) => node.id));
         modifiedIds = new Set(diff.modifiedNodes.map((node) => node.id));
         beforeNodes = new Map(snapData.nodes.map((node) => [node.id, node]));
-        if (
-          diff.addedNodes.length === 0 &&
-          diff.removedNodes.length === 0 &&
-          diff.modifiedNodes.length === 0 &&
-          diff.addedEdges.length === 0 &&
-          diff.removedEdges.length === 0
-        ) {
+        if (canvasState.matchesSnapshot(snapshot.id)) {
           canvasState.deleteSnapshot(snapshot.id);
           snapshot = null;
           unchanged = true;

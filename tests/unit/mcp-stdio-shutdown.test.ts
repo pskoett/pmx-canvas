@@ -122,7 +122,8 @@ describe('MCP stdio lifecycle', () => {
         name: 'canvas_node',
         arguments: { action: 'add', type: 'markdown', title: 'Keep through MCP shutdown', content: 'durable' },
       });
-      expect(added.isError).not.toBe(true);
+      expect(added.isError).toBe(true);
+      expect(JSON.stringify(added.content)).toContain('in memory');
 
       signal();
       for (let attempt = 0; attempt < 100 && !stderr.includes('Shutdown refused:'); attempt++) {

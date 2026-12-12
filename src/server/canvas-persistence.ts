@@ -60,6 +60,10 @@ function isPersistedBlobRef(value: unknown): value is PersistedBlobRef {
 
 export class BoardSave {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  // Loading a board can normalize nodes and restart expired approval gates.
+  // Only a successful full save establishes a baseline for isolated edits.
+  reconciled = false;
+  isolatedNodeId?: string;
   error: { message: string; at: string } | null = null;
   get pending() {
     return this.timer !== null;
@@ -70,11 +74,16 @@ export class BoardSave {
   cancel() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.isolatedNodeId = undefined;
   }
-  schedule(save: () => void) {
+  schedule(save: () => void, editedNodeId?: string) {
+    // Any pending write or failed commit requires reconciliation of the entire board.
+    const isolated = this.reconciled && !this.dirty;
+    this.reconciled = false;
     this.cancel();
+    if (isolated) this.isolatedNodeId = editedNodeId;
     this.timer = setTimeout(() => {
-      this.timer = null;
+      this.cancel();
       save();
     }, SAVE_DEBOUNCE_MS);
   }
@@ -92,6 +101,7 @@ export interface LiveBoardState {
   contextPinnedNodeIds: Set<string>;
   contextPinMeta: Map<string, ContextPinMeta>;
   storageVersion: number;
+  moveBoundary: string | null;
   contentRevision: number;
   revisionFloor: number;
   deletionTombstones: NodeDeletionTombstone[];
@@ -112,6 +122,8 @@ export function applyPersistedState(
   board.contextPinnedNodeIds.clear();
   board.contextPinMeta.clear();
   board.ax.resetCanvasBound();
+  board.save.reconciled = false;
+  board.save.isolatedNodeId = undefined;
   board.storageVersion = state.storageVersion ?? 0;
   board.contentRevision = state.revisionState?.revision ?? 0;
   board.revisionFloor = state.revisionState?.floor ?? 0;
@@ -431,6 +443,7 @@ export class CanvasPersistence {
         return true;
       }
       board.storageVersion = saveStateToDB(this.db, boardId, snapshot());
+      board.save.reconciled = true;
       board.save.error = null;
       return true;
     } catch (error) {

@@ -22,7 +22,7 @@ import { setCanvasContextPins, syncCanvasRuntimeBackends } from '../../canvas-op
 import { buildCanvasSummary } from '../../canvas-serialization.js';
 import { mutationHistory } from '../../mutation-history.js';
 import { buildSpatialContext, searchNodes, searchRelevance, searchSnippet } from '../../spatial-analysis.js';
-import { boardConnections, memoryGraph } from '../../memory-graph.js';
+import { boardConnections, memoryGraph, readLibrary } from '../../memory-graph.js';
 import { relationText } from '../../../shared/relations.js';
 import { normalizeBoardFolder } from '../../../shared/boards.js';
 import { lifecycleQualifications } from '../../lifecycle-status.js';
@@ -328,26 +328,12 @@ const contextOperation = defineOperation<z.infer<typeof contextSchema>, Record<s
 
     // Capture the active target and revision synchronously. Library boards are
     // read from SQLite and are never opened or made writable by this operation.
-    let qualifications = lifecycleQualifications();
-    const included = (boardId: string, node: CanvasNodeState) =>
-      !qualifications[memoryKey({ boardId, cardId: node.id })]?.retired;
-    const layout = canvasState.getLayout();
-    layout.nodes = layout.nodes.filter((node) => included(active.id, node));
-    // One read per board per brief: linked/same-folder tiers, README summaries and
-    // pinned boards all share it (the link scan below reads without blobs).
-    const fullReads = new Map<string, ReturnType<typeof canvasState.readBoard>>();
-    const readFull = (boardId: string) => {
-      if (!fullReads.has(boardId)) {
-        const read = canvasState.readBoard(boardId, true);
-        if (read) read.layout.nodes = read.layout.nodes.filter((node) => included(boardId, node));
-        fullReads.set(boardId, read);
-      }
-      return fullReads.get(boardId) ?? null;
-    };
+    const compact = readLibrary();
+    const library = compact.map(({ board }) => board);
     const revision = canvasState.getContentRevision();
     const pinnedNodeIds = [...canvasState.contextPinnedNodeIds];
     const linkedIds = new Map<string, string[]>();
-    const graph = memoryGraph();
+    const graph = memoryGraph('full', compact);
     const graphNodes = new Map(graph.nodes.map((node) => [node.key, node]));
     const qualifiedTitle = (target: MemoryTarget): string | undefined => {
       const card = graphNodes.get(memoryKey(target));
@@ -393,11 +379,30 @@ const contextOperation = defineOperation<z.infer<typeof contextSchema>, Record<s
       if (edge.source.boardId === active.id && edge.source.cardId) ids.push(edge.source.cardId);
       linkedIds.set(other, ids);
     }
-    const libraryBoards: ContextBriefLibraryBoard[] = [];
-    for (const board of canvasState.listBoards()) {
+    // Determine which boards are in use before evaluating lifecycle clocks. The
+    // same qualification pass filters retired cards and supplies source warnings.
+    const fullReads = new Map<string, ReturnType<typeof canvasState.readBoard>>();
+    for (const board of library) {
       if (board.id === active.id) continue;
+      if (board.pin || linkedIds.has(board.id) || (active.folder && active.folder === board.folder))
+        fullReads.set(board.id, canvasState.readBoard(board.id, true));
+    }
+    const qualifications = lifecycleQualifications(
+      Date.now(),
+      [...fullReads.keys()].map((boardId) => ({ boardId })),
+      compact,
+    );
+    const included = (boardId: string, node: CanvasNodeState) =>
+      !qualifications[memoryKey({ boardId, cardId: node.id })]?.retired;
+    const layout = canvasState.getLayout();
+    layout.nodes = layout.nodes.filter((node) => included(active.id, node));
+    for (const [id, read] of fullReads) {
+      if (read) read.layout.nodes = read.layout.nodes.filter((node) => included(id, node));
+    }
+    const libraryBoards: ContextBriefLibraryBoard[] = [];
+    for (const board of library) {
       if (!linkedIds.has(board.id) && (!active.folder || active.folder !== board.folder)) continue;
-      const read = readFull(board.id);
+      const read = fullReads.get(board.id);
       if (!read) continue;
       const readme = read.layout.nodes.find((node) => node.id === board.readmeNodeId);
       const pins = new Set(read.state.contextPins);
@@ -434,7 +439,6 @@ const contextOperation = defineOperation<z.infer<typeof contextSchema>, Record<s
       });
     // Connections come from the shared graph; README summaries are read
     // only for the open board and pinned boards, so a large library stays cheap.
-    const library = canvasState.listBoards();
     const names = new Map(library.map((board) => [board.id, board.name]));
     const linksFrom = new Map<string, string[]>();
     for (const board of library) {
@@ -446,7 +450,7 @@ const contextOperation = defineOperation<z.infer<typeof contextSchema>, Record<s
     const readmeSummary = (boardId: string): string | null => {
       const board = library.find((entry) => entry.id === boardId);
       if (!board?.readmeNodeId) return null;
-      const nodes = boardId === active.id ? layout.nodes : (readFull(boardId)?.layout.nodes ?? []);
+      const nodes = boardId === active.id ? layout.nodes : (fullReads.get(boardId)?.layout.nodes ?? []);
       const readme = nodes.find((node) => node.id === board.readmeNodeId && node.type === 'markdown');
       return readme ? summarizeNodeForAgentContext(readme, { defaultTextLength: 1_000 }) : null;
     };
@@ -469,7 +473,7 @@ const contextOperation = defineOperation<z.infer<typeof contextSchema>, Record<s
     const pinnedBoards: ContextBriefPinnedBoard[] = [];
     for (const board of library) {
       if (!board.pin || board.id === active.id) continue;
-      const read = readFull(board.id);
+      const read = fullReads.get(board.id);
       if (!read) continue;
       const pins = new Set(read.state.contextPins);
       pinnedBoards.push({
@@ -534,10 +538,6 @@ const contextOperation = defineOperation<z.infer<typeof contextSchema>, Record<s
         title: 'Human steering',
         text: item.message,
       })),
-    );
-    qualifications = lifecycleQualifications(
-      Date.now(),
-      [...fullReads.keys()].map((boardId) => ({ boardId })),
     );
     const result = compileContextBrief({
       qualifications,

@@ -80,6 +80,8 @@ export declare function assertBoardStorageVersion(db: Database, boardId: string,
 export declare function commitBoardChange<T extends object>(db: Database, board: string, subject: string, agent: string | null, requestId: string, operation: string, fingerprint: string, mutate: () => T & {
     then?: never;
 }, historyFloor?: () => number, inverse?: () => string | null): T;
+/** Only for an isolated update on a clean board, within the caller's write transaction. */
+export declare function saveNodeEditToDB(db: Database, boardId: string, storageVersion: number, node: CanvasNodeState, revision: NonNullable<PersistedCanvasState['revisionState']>): number;
 /** Save one board, returning its new baseline. Publish the baseline only after the outer transaction commits. */
 export declare function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState): number;
 /** Loads one board (the open board when `boardId` is omitted); null when there is no such board. */

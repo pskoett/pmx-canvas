@@ -508,7 +508,7 @@ function handleAgentSessionEnded(data: Record<string, unknown>): void {
 }
 
 let boardResyncGeneration = 0;
-let layoutRevision = 0;
+let recoveryEdits: Map<string, CanvasNodeState> | null = null;
 let pendingBoardLayout: Record<string, unknown> | null = null;
 
 function handleHumanPresence(data: Record<string, unknown>): void {
@@ -529,8 +529,8 @@ function resyncForBoardSwitch(initial: boolean): void {
     if (pending?.boardId === activeBoardId.value) handleCanvasLayoutUpdate(pending);
     return;
   }
-  const boardId = activeBoardId.value;
   const generation = ++boardResyncGeneration;
+  recoveryEdits = null;
   savedLayout = null;
   hasInitialServerLayout.value = false;
   resetIntents();
@@ -545,12 +545,8 @@ function resyncForBoardSwitch(initial: boolean): void {
   applyContextStatus({});
   axSurfaceState.value = null;
   void refreshAxSurface();
-  const layoutAtRequest = layoutRevision;
+  void recoverCanvasLayout();
   const pinsAtRequest = contextPinsRevision;
-  void fetchCanvasState(boardId).then((layout) => {
-    if (generation === boardResyncGeneration && layoutAtRequest === layoutRevision)
-      handleCanvasLayoutUpdate({ layout, boardId, boardRevision: layout.boardRevision });
-  });
   void requestJson<{ nodeIds?: unknown }>('fetchPinnedContext', '/api/canvas/pinned-context', {}).then((data) => {
     if (generation === boardResyncGeneration && pinsAtRequest === contextPinsRevision)
       handleContextPinsChanged({ nodeIds: data.nodeIds });
@@ -563,6 +559,7 @@ function handleConnected(data: Record<string, unknown>): void {
   // A current connection authorizes catalogs from this server run. Old HTTP
   // continuations and buffered layouts cannot cross the snapshot boundary.
   boardResyncGeneration++;
+  recoveryEdits = null;
   pendingBoardLayout = null;
   // The following snapshot is a fresh baseline, including lower revisions after
   // a restart/restore. Keep same-board editors and their text selections mounted.
@@ -1032,7 +1029,7 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
     pendingBoardLayout = data;
     return;
   }
-  layoutRevision += 1;
+  recoveryEdits = null;
   if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
     observeBoxLayout(data.boardId, data.boardRevision);
   const shouldApplyViewport = !hasInitialServerLayout.value;
@@ -1071,6 +1068,91 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
   syncAttentionFromSse({ event: 'canvas-layout-update', data });
   // Content changes move the brief's size and can clip it (debounced, so a burst fetches once).
   refreshContextChip(1_000);
+}
+
+function isOlderNode(node: CanvasNodeState, current: { contentRevision?: unknown; linksRevision?: unknown }): boolean {
+  return (
+    (node.contentRevision ?? 0) < Number(current.contentRevision ?? 0) ||
+    (node.linksRevision ?? 0) < Number(current.linksRevision ?? 0)
+  );
+}
+
+function handleCanvasNodeUpdate(data: Record<string, unknown>): void {
+  memoryGraphRevision.value++;
+  const node =
+    data.node && typeof data.node === 'object' ? parseCanvasNode(data.node as Record<string, unknown>) : null;
+  if (!node) return;
+  const forActivation =
+    (typeof data.boardGeneration !== 'number' ||
+      (data.catalogEpoch === catalogEpoch && data.boardGeneration === boardGeneration)) &&
+    (data.boardId === undefined || data.boardId === activeBoardId.value);
+  if (!forActivation) {
+    // A switched board's layout may still wait for its catalog. Keep it current.
+    const pending = pendingBoardLayout?.layout as { nodes?: Array<Record<string, unknown>> } | undefined;
+    if (
+      pending?.nodes &&
+      pendingBoardLayout?.boardId === data.boardId &&
+      pendingBoardLayout?.catalogEpoch === data.catalogEpoch &&
+      pendingBoardLayout?.boardGeneration === data.boardGeneration
+    )
+      pending.nodes = pending.nodes.map((entry) =>
+        entry.id === node.id && !isOlderNode(node, entry) ? (data.node as Record<string, unknown>) : entry,
+      );
+    return;
+  }
+  const current = hasInitialServerLayout.value ? nodes.value.get(node.id) : undefined;
+  const previous = recoveryEdits?.get(node.id) ?? current;
+  if (previous && isOlderNode(node, previous)) return;
+  if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
+    observeBoxLayout(data.boardId, data.boardRevision);
+  if (
+    !current ||
+    current.type !== node.type ||
+    current.data.parentGroup !== node.data.parentGroup ||
+    (node.type === 'group' && JSON.stringify(current.data.children) !== JSON.stringify(node.data.children))
+  ) {
+    void recoverCanvasLayout();
+    recoveryEdits?.set(node.id, node);
+    return;
+  }
+  recoveryEdits?.set(node.id, node);
+  // The server kept the frame. Preserve local geometry, including a held drag.
+  nodes.value = new Map(nodes.value).set(node.id, {
+    ...node,
+    position: current.position,
+    size: current.size,
+    zIndex: current.zIndex,
+  });
+  syncAttentionFromSse({ event: 'canvas-node-update', data });
+  refreshContextChip(1_000);
+}
+
+/** A stream can outpace a board read. Share the read and fold in edits received while it ran. */
+async function recoverCanvasLayout(): Promise<void> {
+  if (recoveryEdits) return;
+  const boardId = activeBoardId.value;
+  const edits = new Map<string, CanvasNodeState>();
+  recoveryEdits = edits;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const layout = await fetchCanvasState(boardId);
+    if (recoveryEdits !== edits || boardId !== activeBoardId.value) return;
+    if (!Array.isArray(layout.nodes)) continue;
+    layout.nodes = layout.nodes.map((entry: Record<string, unknown>) => {
+      const edit = edits.get(String(entry.id));
+      if (!edit || isOlderNode(edit, entry)) return entry;
+      // The snapshot owns geometry, which may have changed after the edit.
+      return {
+        ...entry,
+        data: edit.data,
+        contentRevision: edit.contentRevision,
+        linksRevision: edit.linksRevision,
+        lastEditedBy: edit.lastEditedBy,
+      };
+    });
+    handleCanvasLayoutUpdate({ layout, boardId, boardRevision: layout.boardRevision });
+    return;
+  }
+  recoveryEdits = null;
 }
 
 function reconnectDelayMs(attempt: number): number {
@@ -1264,6 +1346,7 @@ export const EVENT_HANDLERS: Record<string, (data: Record<string, unknown>) => v
     refreshContextChip();
   },
   'canvas-layout-update': handleCanvasLayoutUpdate,
+  'canvas-node-update': handleCanvasNodeUpdate,
   'canvas-focus-node': handleCanvasFocusNode,
   'canvas-viewport-update': handleCanvasViewportUpdate,
   'canvas-tour-step': handleCanvasTourStep,
@@ -1418,9 +1501,10 @@ function startPollingTransport(): () => void {
       // an obsolete empty layout would detach a live editor before its card
       // reappears. Keep the last snapshot across bookkeeping frames only:
       // commands (focus, tours, deltas, etc.) still need their preceding layout.
+      // A later layout also contains every node frame before it.
       const supersededLayouts = new Set<(typeof body.events)[number]>();
       if (!body.snapshot && hasInitialServerLayout.value) {
-        let previousLayout: (typeof body.events)[number] | undefined;
+        let superseded: Array<(typeof body.events)[number]> = [];
         for (const entry of body.events) {
           const data = entry.payload as Record<string, unknown>;
           const sameActivation =
@@ -1428,13 +1512,15 @@ function startPollingTransport(): () => void {
             data.boardGeneration === boardGeneration &&
             (entry.event === 'boards-changed' ? data.activeBoardId : data.boardId) === activeBoardId.value;
           if (entry.event === 'canvas-layout-update' && sameActivation) {
-            if (previousLayout) supersededLayouts.add(previousLayout);
-            previousLayout = entry;
+            for (const earlier of superseded) supersededLayouts.add(earlier);
+            superseded = [entry];
+          } else if (entry.event === 'canvas-node-update' && sameActivation) {
+            superseded.push(entry);
           } else if (
             !(entry.event === 'boards-changed' && sameActivation) &&
             !['agent-presence', 'human-presence', 'ax-intent', 'ax-intent-clear'].includes(entry.event)
           ) {
-            previousLayout = undefined;
+            superseded = [];
           }
         }
       }
@@ -1504,6 +1590,7 @@ function disconnectTransport(): void {
 
 export function connectSSE(): () => void {
   boardResyncGeneration++;
+  recoveryEdits = null;
   pendingBoardLayout = null;
   // Host-default theming: a ?theme= param applies before the first server
   // frame so an embedding host panel never flashes the server-global theme.

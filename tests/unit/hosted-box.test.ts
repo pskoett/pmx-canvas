@@ -7,6 +7,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boardSessions } from '../../hosted/board-sessions.js';
+import { sharedBoard } from '../../hosted/shared-board.js';
 import { sessionMcp } from '../../hosted/session-mcp.js';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
@@ -991,6 +992,7 @@ test('two handoffs on one OAuth connection attribute import reads to the address
         connectionId,
         instruction,
         provider: 'Amp',
+        scope: 'board',
         selectedNodeIds: [],
         requestId: crypto.randomUUID(),
       }).sessionId;
@@ -1019,6 +1021,109 @@ test('two handoffs on one OAuth connection attribute import reads to the address
     expect(rows.find((s) => s.sessionId === second)?.visibleTouches).toEqual([]);
     await imports({ boardId });
     expect(sessions.list('owner', boardId)).toHaveLength(3);
+  } finally {
+    db.close();
+    sessions.close();
+    grants.close();
+    canvasState.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('hosted handoffs and direct reads deliver the person’s own pinned and selected choice', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-session-scope-'));
+  const grants = boardGrants(directory),
+    sessions = boardSessions(directory, grants, 'owner', 'fixture', 'https://canvas.example');
+  const db = new Database(join(directory, 'grants.sqlite'));
+  const connectionId = crypto.randomUUID();
+  try {
+    canvasState.setWorkspaceRoot(directory);
+    canvasState.loadFromDisk({ clearExisting: true });
+    const boardId = canvasState.createBoard('Pricing')!.id;
+    const card = (id: string, title: string) =>
+      canvasState.addNode({
+        id,
+        type: 'markdown',
+        position: { x: 0, y: 0 },
+        size: { width: 200, height: 100 },
+        zIndex: 0,
+        collapsed: false,
+        pinned: false,
+        data: { title, content: title },
+      });
+    canvasState.withBoard(boardId, () => {
+      card('ceiling', 'Finance ceiling');
+      card('offer', 'Offer');
+      card('notes', 'Notes');
+      // The owner's pins must not stand in for the guest's.
+      canvasState.setContextPins(['notes']);
+    });
+    grants.set('Editor', `board:${boardId}`, 'edit');
+    grants.toggleAgents('Editor', true, grants.policy('Editor').version, 'owner');
+    const editor = sharedBoard('Editor', 'owner', grants, boardId);
+    editor.replacePins(['offer', 'ceiling']);
+    db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'https://ampcode.com', 'Amp');
+    db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
+      connectionId,
+      grants.oauthAccount('fixture', 'Editor', 'owner'),
+      'amp-cli',
+      Date.now(),
+      'v1',
+      Date.now() + 60_000,
+    );
+    const task = (scope: string, selectedNodeIds: string[]) => ({
+      boardId,
+      connectionId,
+      instruction: 'Recommend a price',
+      provider: 'Amp',
+      scope,
+      selectedNodeIds,
+      requestId: crypto.randomUUID(),
+    });
+    const refused = (scope: string, ids: string[]) => {
+      try {
+        sessions.start('Editor', task(scope, ids));
+      } catch (error) {
+        return (error as { status?: number }).status;
+      }
+      return 201;
+    };
+    // A pinned scope must be exactly the person's current pins on this board.
+    expect(refused('pinned', ['ceiling'])).toBe(409);
+    expect(refused('pinned', ['notes'])).toBe(409);
+    expect(refused('board', ['ceiling'])).toBe(400);
+    expect(refused('selected', [])).toBe(400);
+    const request = task('pinned', ['ceiling', 'offer']);
+    const pinned = sessions.start('Editor', request).sessionId;
+    const joined = sessions.join(pinned, connectionId);
+    expect(joined.scope).toBe('pinned');
+    expect(joined.selected.map((n) => ('title' in n ? n.title : n.id))).toEqual(['Finance ceiling', 'Offer']);
+    const picked = sessions.start('Editor', task('selected', ['notes'])).sessionId;
+    expect(sessions.join(picked, connectionId)).toMatchObject({ scope: 'selected', selected: [{ id: 'notes' }] });
+    const whole = sessions.start('Editor', task('board', [])).sessionId;
+    expect(sessions.join(whole, connectionId)).toMatchObject({ scope: 'board', selected: [] });
+    const layout = async (args: object) => {
+      const req = new Request('https://canvas.example/mcp', {
+        method: 'POST',
+        headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'canvas_get_layout', arguments: args },
+        }),
+      });
+      return JSON.parse(mcpText((await (await sessionMcp(req, sessions, connectionId)).json()).result.content));
+    };
+    const direct = await layout({ boardId, threadKey: crypto.randomUUID() });
+    expect(direct.pins).toEqual({ boardPinned: false, nodeIds: ['offer', 'ceiling'] });
+    expect(direct.nodes.map((n: { id: string }) => n.id).sort()).toEqual(['ceiling', 'notes', 'offer']);
+    expect(await layout({ sessionId: pinned })).toMatchObject({ pins: { nodeIds: ['offer', 'ceiling'] } });
+    expect((await layout({ sessionId: pinned, id: 'offer' })).pins).toBeUndefined();
+    editor.replacePins(['notes']);
+    expect(sessions.start('Editor', request).sessionId).toBe(pinned);
+    expect(refused('pinned', request.selectedNodeIds)).toBe(409);
+    expect(() => sessions.start('Editor', { ...request, scope: 'selected' })).toThrow('Request already used');
   } finally {
     db.close();
     sessions.close();

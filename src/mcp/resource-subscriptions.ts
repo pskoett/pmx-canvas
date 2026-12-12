@@ -35,6 +35,7 @@ const resourceEvents = new Set([
   'ax-state-changed',
   'ax-event-created',
   'canvas-layout-update',
+  'canvas-node-update',
   'canvas-viewport-update',
   'canvas-camera-move',
   'canvas-tour-step',

@@ -166,7 +166,7 @@ export function createWorkbenchRuntime(
   function broadcastWorkbenchEvent(event: string, payload: PrimaryWorkbenchEventPayload): void {
     if (!independentViewers && canvasState.isBackgroundBoard) {
       bufferEvent(event, { ...payload, boardId: canvasState.activeBoardId }, true);
-      if (event === 'canvas-layout-update' || event === 'boards-changed')
+      if (event === 'canvas-layout-update' || event === 'canvas-node-update' || event === 'boards-changed')
         canvasState.withVisibleBoard(() => broadcastWorkbenchEvent('boards-changed', boardsPayload()));
       else if (event === 'ax-state-changed') {
         const ownerBoardId = canvasState.activeBoardId;
@@ -181,8 +181,11 @@ export function createWorkbenchRuntime(
     }
     payload = { ...payload, boardId: canvasState.activeBoardId };
     let remoteEdgesChanged = false;
+    // A node update replaces one card of the board a layout describes, so viewers
+    // check it against the same board, activation and revision.
+    const boardFrame = event === 'canvas-layout-update' || event === 'canvas-node-update';
+    if (independentViewers && boardFrame) payload.boardRevision = canvasState.boardStorageRevision;
     if (event === 'canvas-layout-update') {
-      if (independentViewers) payload.boardRevision = canvasState.boardStorageRevision;
       // Remote footer titles come from the catalog. Refresh it on endpoint changes
       // (including SDK writes and Undo), never on ordinary geometry broadcasts.
       const signature = JSON.stringify([
@@ -196,7 +199,7 @@ export function createWorkbenchRuntime(
       remoteEdgesChanged = signature !== remoteEdgesSignature;
       remoteEdgesSignature = signature;
     }
-    if (event === 'canvas-layout-update' || event === 'context-pins-changed') {
+    if (boardFrame || event === 'context-pins-changed') {
       payload = {
         ...payload,
         catalogEpoch: boardCatalogEpoch,
@@ -548,7 +551,8 @@ export function createWorkbenchRuntime(
       seq,
       event,
       payload:
-        visiting && (event === 'canvas-layout-update' || event === 'context-pins-changed')
+        visiting &&
+        (event === 'canvas-layout-update' || event === 'canvas-node-update' || event === 'context-pins-changed')
           ? { ...payload, catalogEpoch: boardCatalogEpoch, boardGeneration: generation }
           : payload,
     }));

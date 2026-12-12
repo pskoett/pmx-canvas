@@ -626,6 +626,13 @@ curl -X POST http://localhost:4313/api/canvas/schema/validate \
 
 ## Nodes
 
+The standalone server commits card edits to SQLite before reporting success. Camera
+and drag updates still save together after movement stops. A `503` saying the change
+is in memory means the server applied it but could not save it. Keep the process
+running, restore database access and retry the save through a backup or clean shutdown.
+Do not replay a create or Undo: that would apply it twice. A storage conflict with
+another writer returns `409` and requires reconciliation.
+
 Search accepts intersecting `boardId` (stable ID) and `folder` filters. A folder
 matches itself and slash-boundary descendants; `folder=` selects unfiled boards.
 Filters default an omitted scope to `library`. Explicit `scope=active` stays
@@ -976,12 +983,13 @@ pin's neighbours (reason `near`: up to five unpinned cards within a 600 canvas-p
 edge-to-edge gap, nearest first, with `near: { pinNodeId, pinTitle }`), then relevant
 current-board changes and asks, then pinned boards (reason `pinned-board`: the board and its pinned
 cards), then compact linked or same-folder board context. Cards arrive as title,
-a short summary (`summaryOnly: true`) and their relations; a pin puts a card
-first, it does not send its full text. On a later read a changed card lists what changed in
+a short summary (`summaryOnly: true`) and their relations. A pin moves the summary
+up and puts the reason before the excerpt. The excerpt skips an opening Markdown
+heading that repeats the title. Read the card separately for its full text.
+On a later read a changed card lists what changed in
 `changes` (`text`, `links` or both) and marks relations drawn or changed since the cursor,
 e.g. `(new, by a person)`. Every item carries source board/card IDs:
-use them with the board/node read route to pull a card in full when you need it,
-rather than guessing from the summary. Reading inactive boards does not open them.
+use them with the board/node read route. Reading inactive boards does not open them.
 Entries with capped or omitted relations declare `linksComplete: false` and do
 not acknowledge that card's complete links revision as seen. Near-pin, human,
 linked README and pinned-board card summaries carry no card relations. Complete
@@ -1518,6 +1526,16 @@ not a deletion or unpin. Same-board reconnects install a fresh baseline without 
 the editor or discarding its draft and selection, whichever snapshot arrives first.
 Remote-edge endpoint changes also publish `boards-changed` so card titles and
 missing-target states update; ordinary geometry changes do not refresh the catalog.
+
+For every node type, `node.update` can publish `canvas-node-update` instead of the
+layout when only that card's content changes. Webpage refreshes and appends to an
+existing JSON Render stream use the same event. Its `node` is the card exactly as
+the next layout would contain it, with the same `boardId`,
+`catalogEpoch`, `boardGeneration` (and `boardRevision` for Box viewers). Replace that
+card for the accepted activation, ignore older `contentRevision` or `linksRevision`
+values and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>` when
+the card is unknown. Batches, geometry, group membership, pins and changes affecting
+other cards still publish `canvas-layout-update`.
 
 `agent-presence` frames carry the full presence snapshot (the same body as
 `GET /api/canvas/ax/presence`) on every change, including TTL expiry — a
