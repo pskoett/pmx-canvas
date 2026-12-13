@@ -1,5 +1,10 @@
 name: Set up PMX Canvas e2e
-description: Bun, Node, locked dependencies, ffmpeg and Playwright Chromium, matching the e2e job in test.yml.
+description: Install the locked toolchain and Playwright Chromium on Ubuntu 24.04.
+
+inputs:
+  recording-tools:
+    description: Install ffprobe for recording verification and ffmpeg for PR proof GIFs.
+    default: 'true'
 
 runs:
   using: composite
@@ -18,16 +23,6 @@ runs:
       shell: bash
       run: bun install --frozen-lockfile
 
-    # ffprobe for the PTY recording test, ffmpeg for the PR proof GIFs.
-    - name: Install ffmpeg
-      shell: bash
-      run: |
-        # The runner's regional mirror has exhausted job timeouts fetching ffmpeg (see test.yml).
-        echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ffmpeg
-        ffprobe -version | head -1
-
     - name: Resolve @playwright/test version
       id: playwright-version
       shell: bash
@@ -41,4 +36,14 @@ runs:
 
     - name: Install Playwright browser
       shell: bash
-      run: npx playwright install --with-deps chromium
+      run: |
+        # The regional mirror previously hung fetching ffmpeg. --with-deps refreshes the apt index.
+        echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt
+        timeout 15m npx playwright install --with-deps chromium
+
+    - name: Install recording verification tools
+      if: inputs.recording-tools == 'true'
+      shell: bash
+      run: |
+        sudo timeout 8m apt-get install -y --no-install-recommends ffmpeg
+        ffprobe -version

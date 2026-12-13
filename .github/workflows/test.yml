@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# Only a newer revision of the same PR supersedes its checks. Every main
+# push keeps its own run so Publish can verify the exact tagged commit.
+concurrency:
+  group: test-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -122,73 +128,58 @@ jobs:
         if: runner.os == 'Windows'
         run: bun test tests/unit --timeout 30000
 
-  # Required e2e gate. Kept separate from unit tests so unit feedback stays
-  # fast; must NOT be allowed to soft-fail (no continue-on-error). Runs the
-  # Playwright suite via scripts/run-playwright.sh (Node runner — see
-  # ERR-20260508-001 for why `bun x playwright test` is broken).
-  e2e:
+  # Each runner gets its own canvas server, database and one Playwright worker.
+  browser:
     # Playwright 1.58.2 does not support Ubuntu 26.04 dependencies.
     runs-on: ubuntu-24.04
-    # Browser/system setup took 6 minutes before a passing 14-minute suite.
-    # Budget for the bounded 15-minute install plus tests and cleanup.
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [canvas, '1', '2']
 
     steps:
       - uses: actions/checkout@v5
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-e2e
         with:
-          bun-version: 1.4.4
-
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: '24.22.1'
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      # The PTY recording test decodes the finalized MP4 with ffprobe.
-      # Playwright's browser install does not provide that executable.
-      - name: Install recording verification tools
-        timeout-minutes: 8
-        run: |
-          # The runner's regional mirror twice exhausted the job timeout fetching ffmpeg.
-          echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          ffprobe -version
-
-      - name: Resolve @playwright/test version
-        id: playwright-version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      # Cache the browser download keyed on the @playwright/test version so a
-      # recurrence of the apt-mirror hang (LRN-20260603-001) only costs the
-      # `--with-deps` apt portion, not the browser download too.
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
-
-      # Step-level timeout so a hang fails fast on this step instead of the
-      # generic job timeout (LRN-20260603-001 suggested action #3).
-      - name: Install Playwright browser
-        timeout-minutes: 15
-        run: npx playwright install --with-deps chromium
+          recording-tools: ${{ matrix.lane == 'canvas' && 'true' || 'false' }}
 
       - name: Web canvas e2e
-        run: bun run test:web-canvas
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          # Ordinary sharding keeps files together and puts all three largest
+          # desktop suites on one runner. Group canvas with width and recording
+          # cases, so only this runner needs ffprobe. Shard all remaining files.
+          files='/(canvas|reference-pane|presentation-record)\.pw\.ts$'
+          if [[ "$LANE" == canvas ]]; then
+            bun run test:web-canvas "$files"
+          else
+            bun run test:web-canvas "^(?!.*$files)" --shard="$LANE/2"
+          fi
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.lane }}
           path: playwright-report/
           retention-days: 14
+
+  # Preserve the original required check name. A skipped or cancelled lane
+  # must not turn into a successful (skipped) dependent check.
+  e2e:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require all browser lanes
+        env:
+          RESULT: ${{ needs.browser.result }}
+        run: |
+          echo "Browser lanes: $RESULT"
+          test "$RESULT" = success
 
   # Fresh-workspace CLI eval (scripts/e2e-cli-coverage.sh). Previously a
   # manual-only gate — plan-009 M8 wired it into CI.
@@ -199,36 +190,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-e2e
         with:
-          bun-version: 1.4.4
-
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: '24.22.1'
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Resolve @playwright/test version
-        id: playwright-version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
-
-      # The coverage script's browser-verification section launches Chromium;
-      # bun install does not download browsers (module presence != executable,
-      # LRN-20260603-001), so install it explicitly like the e2e job does.
-      - name: Install Playwright browser
-        timeout-minutes: 15
-        run: npx playwright install --with-deps chromium
+          recording-tools: 'false'
 
       - name: CLI end-to-end coverage
         run: bun run test:e2e-cli
