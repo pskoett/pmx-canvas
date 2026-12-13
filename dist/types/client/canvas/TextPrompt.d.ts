@@ -28,5 +28,6 @@ export declare function askText(title: string, placeholder: string, opts?: {
     maxLength?: number;
     accessory?: ComponentChildren;
 }): Promise<string | null>;
+export declare function cancelTextPrompt(): void;
 export declare function TextPrompt(): import("preact").JSX.Element | null;
 export {};

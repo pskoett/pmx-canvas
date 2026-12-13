@@ -67,6 +67,22 @@ describe('human presence over HTTP', () => {
     await post('/api/canvas/clear', {}, { 'x-pmx-workbench': '1' });
   });
 
+  test('a deleted portal destination cannot strand the next presence broadcast', async () => {
+    const destination = canvasState.createBoard('Temporary visit')!;
+    const registry = new HumanPresenceRegistry();
+    const frames: string[] = [];
+    registry.setEmitter((event) => frames.push(event));
+    try {
+      canvasState.withBoard(destination.id, () => registry.set({ clientId: 'visitor' }));
+      expect(canvasState.deleteBoard(destination.id)).toBe(true);
+      registry.set({ clientId: 'other' });
+      await Bun.sleep(50);
+      expect(frames).toContain('human-presence');
+    } finally {
+      registry.reset();
+    }
+  });
+
   test('lifecycle HTTP and SDK contracts preserve edit locks, scope and attribution', async () => {
     const node = (await (await post('/api/canvas/node', { type: 'markdown', title: 'Evidence' })).json()) as {
       id: string;

@@ -66,7 +66,8 @@ export function boardsPayload(reloaded = false, scopedViewer = false): Record<st
   if (reloaded) reloadRevision = revision;
   const boards = canvasState.listBoards();
   const names = new Map(boards.map((board) => [board.id, board.name]));
-  const graph = memoryGraph();
+  const library = boards.map((board) => ({ board, read: canvasState.readBoard(board.id) }));
+  const graph = memoryGraph('full', library);
   const titles = new Map(graph.nodes.map((node) => [node.key, node.title]));
   const connections = boardConnections(graph);
   return {
@@ -75,8 +76,7 @@ export function boardsPayload(reloaded = false, scopedViewer = false): Record<st
     reloadRevision,
     boardGeneration: scopedViewer ? canvasState.boardGeneration : canvasState.visibleBoardGeneration,
     activeBoardId: scopedViewer ? canvasState.activeBoardId : canvasState.visibleBoardId,
-    boards: boards.map((board) => {
-      const read = canvasState.readBoard(board.id, true);
+    boards: library.map(({ board, read }) => {
       const readme = read?.layout.nodes.find((node) => node.id === board.readmeNodeId && node.type === 'markdown');
       const pins = read?.state.contextPins ?? [];
       const pinnedNodes = (read?.layout.nodes ?? []).filter((node) => pins.includes(node.id));

@@ -39,7 +39,7 @@ export class HumanPresenceRegistry {
   private readonly humans = new Map<string, Stored>();
   private emit: Emitter = () => {};
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
-  private emitTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelEmit: (() => void) | null = null;
 
   setEmitter(emitter: Emitter | null): void {
     this.emit = emitter ?? (() => {});
@@ -117,10 +117,7 @@ export class HumanPresenceRegistry {
 
   reset(): void {
     this.humans.clear();
-    if (this.emitTimer) {
-      clearTimeout(this.emitTimer);
-      this.emitTimer = null;
-    }
+    this.cancelEmit?.();
     this.maybeStopSweeper();
   }
 
@@ -154,16 +151,24 @@ export class HumanPresenceRegistry {
   }
 
   private scheduleEmit(): void {
-    if (this.emitTimer) return;
-    this.emitTimer = setTimeout(() => {
-      this.emitTimer = null;
+    if (this.cancelEmit) return;
+    // Keep live visits scoped, but never emit from a disposed board's async context.
+    const timer = setTimeout(() => {
+      unsubscribe();
+      this.cancelEmit = null;
       this.emit('human-presence', this.snapshot() as unknown as Record<string, unknown>);
     }, 16);
+    this.cancelEmit = () => {
+      clearTimeout(timer);
+      unsubscribe();
+      this.cancelEmit = null;
+    };
+    const unsubscribe = canvasState.onBoardDispose(this.cancelEmit);
   }
 
   private ensureSweeper(): void {
     if (this.sweepTimer) return;
-    this.sweepTimer = setInterval(() => this.sweep(), 1000);
+    this.sweepTimer = setInterval(() => canvasState.withVisibleBoard(() => this.sweep()), 1000);
   }
 
   private maybeStopSweeper(): void {

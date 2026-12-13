@@ -1157,10 +1157,10 @@ const nodeGetOperation = defineOperation<z.infer<typeof nodeGetSchema>, Serializ
       qualification: boardId ? lifecycleQualification({ boardId, cardId: id }) : undefined,
     });
     if (typeof board === 'string' && board.trim()) {
-      const target = readTargetBoard(board, full);
-      const node = target.layout.nodes.find((candidate) => candidate.id === id);
+      const target = board.trim();
+      const { node } = canvasState.readBoardNode(target, id, full);
       if (!node) throw new OperationError(`Node "${id}" not found on board "${board}".`, 404);
-      return qualify(node, target.boardId);
+      return qualify(node, target);
     }
     const node = full ? canvasState.getNode(id) : canvasState.getNodeForPersistence(id);
     if (!node) throw new OperationError(`Node "${id}" not found.`, 404);
@@ -1569,9 +1569,14 @@ const layoutGetOperation = defineOperation<z.infer<typeof layoutGetSchema>, Reco
       return { content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }] };
     },
   },
-  handler: ({ includeBlobs, board, expectedBoardId }) => {
+  handler: ({ includeBlobs, board, expectedBoardId, incidentTo }) => {
     const full = includeBlobs === true || includeBlobs === 'true';
     if (typeof board === 'string' && board.trim()) {
+      // The MCP App needs one editable card and its incident edges from the same read.
+      if (full && typeof incidentTo === 'string') {
+        const { node, edges } = canvasState.readBoardNode(board.trim(), incidentTo, true, true);
+        return { nodes: node ? [serializeCanvasNode(node)] : [], edges };
+      }
       const target = readTargetBoard(board, full);
       return (full
         ? serializeCanvasLayout(target.layout)

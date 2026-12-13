@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
 import { startBoardRuntime } from '../../src/server/canvas-operations.ts';
 import { seedDemoCanvas } from '../../src/server/demo.ts';
+import { restoreImages, WorkbenchImages } from '../../src/shared/workbench-images.ts';
 import {
   consumePrimaryWorkbenchIntents,
   emitPrimaryWorkbenchEvent,
@@ -329,6 +330,38 @@ describe('canvas server HTTP API', () => {
     expect(canvasState.getNode(other.id)!.linksRevision).not.toBe(targetClock);
     expect(connected.map((e) => e.event)).toEqual(['canvas-layout-update']);
     expect(connected[0]!.payload.layout).toEqual(canvasState.getLayout());
+  });
+
+  test('image reuse reconstructs mixed Markdown edits without changing plain poll replay', async () => {
+    const a = `data:image/png;base64,${'A'.repeat(9000)}`;
+    const b = `data:image/png;base64,${'B'.repeat(9000)}`;
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'markdown', content: `![A](${a})` }),
+    });
+    const images = new WorkbenchImages();
+    const poll = (path: string, packed: boolean) =>
+      jsonRequest<{ seq: number; events: Array<{ event: string; payload: Record<string, unknown> }> }>(path, {
+        headers: packed ? { 'X-PMX-Images': [...images.entries.keys()].join(',') } : {},
+      });
+    const snapshot = await poll('/api/workbench/poll', true);
+    restoreImages(snapshot.events.find((e) => e.event === 'canvas-layout-update')!.payload, images);
+    const content = `First ![A](${a}) then ![B](${b}) and ![again](${a})`;
+    await jsonRequest(`/api/canvas/node/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content }),
+    });
+    const path = `/api/workbench/poll?since=${snapshot.seq}`;
+    const edit = (await poll(path, true)).events.find((e) => e.event === 'canvas-node-update')!.payload;
+    expect(JSON.stringify(edit)).not.toContain(a);
+    expect(JSON.stringify(edit)).toContain(b);
+    expect(() => restoreImages(edit, new WorkbenchImages())).toThrow('Missing workbench image');
+    restoreImages(edit, images);
+    const plain = (await poll(path, false)).events.find((e) => e.event === 'canvas-node-update')!.payload;
+    expect(plain.node).toMatchObject({ data: { content } });
+    expect(edit).toEqual(plain);
   });
 
   test('isolated edits of every node type reproduce the full layout with one card', async () => {

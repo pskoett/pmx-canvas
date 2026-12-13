@@ -15,6 +15,8 @@ import { readJson, responseJson, responseText, malformedJsonResponse } from './h
 import { setBrowserSubscriberState, ensureCanvasBrowserOpen } from './browser-launcher.js';
 import { canvasBundleStamp, serverPackageVersion, resolveWorkspaceMarkdownPath } from './canvas-assets.js';
 import { createWorkbenchSync } from './workbench-sync.js';
+import { WorkbenchImages } from '../shared/workbench-images.js';
+import { packImages, packPollImages } from './workbench-images.js';
 
 export interface PrimaryWorkbenchEventPayload {
   [key: string]: unknown;
@@ -110,7 +112,10 @@ export function createWorkbenchRuntime(
   const primaryWorkbenchSessionId = `pmx-${randomUUID()}`;
   let nextWorkbenchEventId = 1;
   let nextWorkbenchSubscriberId = 1;
-  const workbenchSubscribers = new Map<number, ReadableStreamDefaultController<Uint8Array>>();
+  const workbenchSubscribers = new Map<
+    number,
+    { controller: ReadableStreamDefaultController<Uint8Array>; images?: WorkbenchImages }
+  >();
   let primaryWorkbenchAutoOpenEnabled = true;
   const pendingWorkbenchIntents: PrimaryWorkbenchIntent[] = [];
   let nextWorkbenchIntentId = 1;
@@ -208,10 +213,15 @@ export function createWorkbenchRuntime(
       };
     }
     bufferEvent(event, payload, false);
-    const frame = toSseFrame(event, payload);
-    for (const [subscriberId, controller] of workbenchSubscribers.entries()) {
+    let frame: Uint8Array | undefined;
+    for (const [subscriberId, { controller, images }] of workbenchSubscribers.entries()) {
       try {
-        controller.enqueue(frame);
+        const packed = boardFrame && images ? packImages(event, payload, images) : payload;
+        if (packed !== payload) controller.enqueue(toSseFrame(event, packed));
+        else {
+          frame ??= toSseFrame(event, payload);
+          controller.enqueue(frame);
+        }
       } catch (error) {
         sessionDiagLog('drop-subscriber-after-enqueue-failure', {
           subscriberId,
@@ -537,7 +547,7 @@ export function createWorkbenchRuntime(
         snapshot: true,
         seq: workbenchEventSeq,
         sessionId: primaryWorkbenchSessionId,
-        events: buildWorkbenchConnectSnapshot(requestedSessionId, scoped),
+        events: packPollImages(req, buildWorkbenchConnectSnapshot(requestedSessionId, scoped)),
       });
     }
     const entries = workbenchEventRing.filter((entry) => entry.seq > since);
@@ -565,7 +575,7 @@ export function createWorkbenchRuntime(
       snapshot: false,
       seq: workbenchEventSeq,
       sessionId: primaryWorkbenchSessionId,
-      events: boardEntries,
+      events: packPollImages(req, boardEntries),
     });
   }
 
@@ -577,10 +587,11 @@ export function createWorkbenchRuntime(
 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        workbenchSubscribers.set(subscriberId, controller);
+        const images = reqUrl.searchParams.has('images') ? new WorkbenchImages() : undefined;
+        workbenchSubscribers.set(subscriberId, { controller, images });
         syncCanvasBrowserOpenedFromSubscribers();
         for (const { event, payload } of buildWorkbenchConnectSnapshot(requestedSessionId)) {
-          controller.enqueue(toSseFrame(event, payload));
+          controller.enqueue(toSseFrame(event, images ? packImages(event, payload, images) : payload));
         }
         pingTimer = setInterval(() => {
           try {
@@ -682,7 +693,7 @@ export function createWorkbenchRuntime(
     for (const wake of workbenchPollWaiters) wake();
     for (const timer of pingTimers) clearInterval(timer);
     pingTimers.clear();
-    for (const stream of workbenchSubscribers.values()) stream.close();
+    for (const { controller } of workbenchSubscribers.values()) controller.close();
     workbenchSubscribers.clear();
     setBrowserSubscriberState(false);
     workbenchEventListeners.clear();

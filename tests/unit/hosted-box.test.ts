@@ -1175,18 +1175,25 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
       });
       return JSON.parse(mcpText((await (await sessionMcp(req, sessions, connectionId)).json()).result.content));
     };
+    canvasState.flushToDisk();
     const direct = await layout({ boardId, threadKey: crypto.randomUUID() });
     expect(direct.pins).toEqual({ boardPinned: false, nodeIds: ['offer', 'ceiling'] });
     expect(direct.nodes.map((n: { id: string }) => n.id).sort()).toEqual(['ceiling', 'notes', 'offer']);
     expect(await layout({ sessionId: pinned })).toMatchObject({ pins: { nodeIds: ['offer', 'ceiling'] } });
-    canvasState.flushToDisk();
     const cursor = editor.delivery(null).tag;
     const reads = spyOn(canvasState, 'readBoard');
     try {
       expect(editor.delivery(cursor).data).toBeNull();
       expect(reads).not.toHaveBeenCalled();
-      expect((await layout({ sessionId: pinned, id: 'offer' })).pins).toBeUndefined();
-      expect(reads).toHaveBeenCalledTimes(1);
+      expect(await layout({ sessionId: pinned, id: 'offer' })).toEqual({
+        ...direct.nodes.find((n: { id: string }) => n.id === 'offer'),
+        sessionId: pinned,
+      });
+      expect(await layout({ boardId, threadKey: crypto.randomUUID(), id: 'offer' })).toMatchObject({
+        id: 'offer',
+        title: 'Offer',
+      });
+      expect(reads).not.toHaveBeenCalled();
     } finally {
       reads.mockRestore();
     }

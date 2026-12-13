@@ -981,12 +981,20 @@ test.each([
         destination,
         'authored',
       ]);
+      const generation = canvasState.boardGeneration;
+      expect(canvasState.readBoardNode(destination, 'authored').node?.data.content).toBe('External authored edit');
+      expect(canvasState.boardGeneration).toBe(generation);
     }
     if (['externally updated task owner', 'linked read', 'dirty destination'].includes(destinationState)) {
       writer.run(
         "UPDATE ax_state SET value = json_set(value, '$.workItems[0].detail', ?) WHERE board_id = ? AND key = 'state'",
         ['New evidence only', source.id],
       );
+      if (destinationState === 'externally updated task owner') {
+        const focused = canvasState.readBoardNode(destination, 'live').node!;
+        expect(focused.contentRevision!).toBeGreaterThan(before.contentRevision!);
+        expect(canvasState.readBoard(destination)!.layout.nodes.find((n) => n.id === 'live')).toEqual(focused);
+      }
       if (destinationState === 'linked read') {
         canvasState.withBoard(source.id, () => canvasState.readBoard(destination));
         expect(() => canvasState.flushToDisk()).not.toThrow();

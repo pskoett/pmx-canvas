@@ -2,8 +2,16 @@ import { findOpenCanvasPosition } from '../utils/placement.js';
 import { refreshKnowledge } from './knowledge-store';
 import { applyWorkspaceSettings } from './workspace-settings';
 import { cameraSchema, tourStopSchema } from '../../shared/tour.js';
+import { restoreImages, WorkbenchImages } from '../../shared/workbench-images.js';
 import { applyTourExit, applyTourStep, ownsCamera, playStop, presenting, recordingCamera } from './presentation';
-import { isBoxWorkbench, isHostedWorkbench, observeBoxLayout, visitBoard, workbenchFetch } from './workbench-transport';
+import {
+  bindPortalVisit,
+  isBoxWorkbench,
+  isHostedWorkbench,
+  observeBoxLayout,
+  visitBoard,
+  workbenchFetch,
+} from './workbench-transport';
 import { normalizeExtAppToolResult } from '../utils/ext-app-tool-result.js';
 import type { CanvasAnnotation, CanvasEdge, CanvasNodeState, NodeActor } from '../types';
 import {
@@ -39,6 +47,7 @@ import {
 import {
   activeBoardId,
   applyBoards,
+  beginPortalVisit,
   boardGeneration,
   boardIncarnation,
   catalogEpoch,
@@ -1392,6 +1401,7 @@ function dispatchWorkbenchEvent(event: string, payload: unknown): void {
  * them through the handlers matches existing reconnect semantics.
  */
 function startPollingTransport(): () => void {
+  let images = new WorkbenchImages();
   pollingMode = true;
   pollGeneration += 1;
   const generation = pollGeneration;
@@ -1437,6 +1447,7 @@ function startPollingTransport(): () => void {
       const body = await Promise.race([
         (async () => {
           const response = await workbenchFetch(`/api/workbench/poll${query ? `?${query}` : ''}`, {
+            headers: { 'X-PMX-Images': [...images.entries.keys()].join(',') },
             signal: AbortSignal.any([controller.signal, requestController.signal]),
           });
           const role = response.headers.get('X-PMX-Board-Role');
@@ -1530,6 +1541,8 @@ function startPollingTransport(): () => void {
           skippedPins = true;
           continue;
         }
+        if (entry.event === 'canvas-layout-update' || entry.event === 'canvas-node-update')
+          restoreImages(entry.payload as Record<string, unknown>, images);
         dispatchWorkbenchEvent(entry.event, entry.payload);
       }
       if (skippedPins) {
@@ -1547,6 +1560,7 @@ function startPollingTransport(): () => void {
     } catch (err) {
       if (generation !== pollGeneration) return;
       console.warn('[sse-bridge] poll transport error:', err);
+      images = new WorkbenchImages();
       connectionStatus.value = 'disconnected';
       reconnectAttempt.value += 1;
       reconnectDelay.value = POLL_ERROR_INTERVAL_MS;
@@ -1588,6 +1602,16 @@ function disconnectTransport(): void {
   eventSource = null;
 }
 
+export function reconnectPortal(): void {
+  disconnectTransport();
+  resetCanvasInteractionState();
+  resetAttentionBridge();
+  applyServerCanvasLayout({ nodes: [], edges: [] });
+  beginPortalVisit();
+  bindPortalVisit();
+  connectSSE();
+}
+
 export function connectSSE(): () => void {
   boardResyncGeneration++;
   recoveryEdits = null;
@@ -1610,7 +1634,8 @@ export function connectSSE(): () => void {
   }
 
   const sid = sessionId.value;
-  const url = sid ? `/api/workbench/events?session=${sid}` : '/api/workbench/events';
+  const images = new WorkbenchImages();
+  const url = `/api/workbench/events?images=1${sid ? `&session=${sid}` : ''}`;
   connectionStatus.value = 'connecting';
 
   const source = new EventSource(url);
@@ -1642,10 +1667,17 @@ export function connectSSE(): () => void {
       if (eventSource !== source) return;
       gotFirstEvent = true;
       try {
-        dispatchWorkbenchEvent(event, JSON.parse((e as MessageEvent).data));
+        const payload = JSON.parse((e as MessageEvent).data);
+        if (event === 'canvas-layout-update' || event === 'canvas-node-update') restoreImages(payload, images);
+        dispatchWorkbenchEvent(event, payload);
       } catch (err) {
         // H5: Surface malformed SSE data during debugging instead of silently swallowing
         console.warn(`[sse-bridge] Failed to parse "${event}" event:`, err);
+        if (eventSource === source) {
+          source.close();
+          eventSource = null;
+          startPollingTransport();
+        }
       }
     });
   }

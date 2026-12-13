@@ -17,6 +17,10 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Dragging several cards keeps them together when someone else edits the board.
 - Editing one card now sends only that card to open canvases when the rest of the board stays the same.
 - Agents read context faster across large libraries, and individual edits save and appear faster on heavily linked boards.
+- Large boards open without rendering distant notes, files and images first.
+- Standalone users and Box owners can follow a board link and return without a page reload.
+- Agents can read one card without loading the contents of every other card on a warm board.
+- The browser reuses large inline images when the text around them changes.
 
 ### Breaking
 

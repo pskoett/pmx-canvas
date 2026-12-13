@@ -88,9 +88,11 @@ test('a portal round trip restores the view and focus without switching a peer',
   await page.mouse.move(1135, 563, { steps: 6 });
   await page.mouse.up({ button: 'right' });
   const camera = await renderedCamera(page);
+  const opened = await page.evaluate(() => performance.timeOrigin);
   for (const useHistory of [false, true]) {
     await card.getByRole('button', { name: 'Open board' }).click();
     await expect(page.getByText(useHistory ? 'Confirmed in interview' : 'Returning buyers body')).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
     expect((await boards(request)).activeBoardId).toBe(source);
     await expect(peer.getByText('Rollback trigger body')).toBeVisible();
     if (!useHistory) {
@@ -117,11 +119,17 @@ test('a portal round trip restores the view and focus without switching a peer',
     }
     const back = page.getByRole('button', { name: 'Back to Release readiness' });
     await expect(back).toBeVisible();
-    if (useHistory) await page.goBack();
-    else await back.click();
+    if (useHistory) {
+      await page.locator(`[data-node-id="${interview}"] .node-title`).dblclick();
+      await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
+      await page.getByPlaceholder('Card title').fill('Do not rename the source');
+      await page.goBack();
+      await expect(page.getByPlaceholder('Card title')).toHaveCount(0);
+    } else await back.click();
     await expect(card).toBeInViewport();
     await expect.poll(() => renderedCamera(page)).toEqual(camera);
     await expect.poll(() => card.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
     if (useHistory) await expect(peer.locator('.board-switcher-name')).toHaveText('Other work');
   }
 });

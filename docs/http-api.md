@@ -24,6 +24,8 @@ are workspace-wide; `delivery/pending` uses the consumer's addressed inbox and t
 stream follows the shared visible board. A standalone browser portal visit (`?visit=<board-id>`)
 uses `X-PMX-Visit` on its board requests, including polling, to receive that board's catalog identity,
 layout and live changes without changing the shared board. This header grants no additional authority.
+Standalone browsers and Box owners reconnect in the same tab without reloading the document.
+Box guests reload on navigation so the destination can establish their role.
 
 ## Operation cancellation and progress (0.10)
 
@@ -1589,6 +1591,12 @@ pending events or needing a full snapshot never waits. The direct HTTP browser
 client requests a 1000 ms wait and pauses 80 ms between completed requests:
 cursor movement arrives promptly without fast empty polling while idle.
 Hosted MCP-app tool polling retains its two-second cadence; SSE is unchanged.
+
+Plain HTTP clients still receive self-contained cards. The browser workbench opts into
+image reuse with `?images=1` on SSE or `X-PMX-Images` on polls. Each poll advertises
+only image digests the browser still holds. The browser restores large inline images
+before applying the card or layout. New images and fresh connections send the bytes.
+This reduces repeated downloads, not the upload when saving a note with inline images.
 
 Hosted guest workbenches use an opaque `seq`. Pass it back unchanged. A local edit
 wakes waiting guests; the server also rechecks access and other writers every 500 ms

@@ -188,10 +188,28 @@ export function visitPortal(destination: string, cardId: string) {
   const param = isBoxWorkbench() ? 'board' : 'visit';
   url.searchParams.set(param, source.id);
   url.searchParams.delete('card');
-  history.replaceState({ ...history.state, portalFocus: cardId, portalCamera: viewport.value }, '', url);
+  history.replaceState(
+    { ...history.state, portalVisit: true, portalFocus: cardId, portalCamera: viewport.value },
+    '',
+    url,
+  );
   url.searchParams.set(param, destination);
-  history.pushState({ portalFrom: source.name }, '', url);
-  location.reload();
+  history.pushState({ portalVisit: true, portalFrom: source.name }, '', url);
+  window.dispatchEvent(new Event('pmx-portal-visit'));
+}
+
+/** The next connect snapshot supplies the catalog, layout and pins together. */
+export function beginPortalVisit() {
+  openRequestSequence++;
+  navigationSequence++;
+  boardIncarnation++;
+  boardGeneration = null;
+  catalogRevision = 0;
+  reloadRevision = null;
+  lifecycleTarget.value = null;
+  boardsLoaded.value = false;
+  activeBoardId.value = null;
+  browsingMemory.value = false;
 }
 
 /** Open a board, or Home with null. */
@@ -215,7 +233,7 @@ export async function openBoard(id: string | null): Promise<void> {
       const url = new URL(location.href);
       if (id) url.searchParams.set('board', id);
       else url.searchParams.delete('board');
-      history.replaceState(null, '', url);
+      history.replaceState(history.state?.portalVisit ? { portalVisit: true } : null, '', url);
       window.dispatchEvent(new Event('pmx-board-navigation'));
       catalogRevision = 0;
     } else {

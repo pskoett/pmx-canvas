@@ -292,13 +292,15 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     },
     ({ id, ...scope }) =>
       task(scope, 'read', ({ s, view }) => {
+        if (id) {
+          const focused = view.readCard(id);
+          if (!focused) throw new Error('Card unavailable.');
+          store.activity(s, 'read', id, focused.title);
+          return { ...focused.card, sessionId: s.id };
+        }
         const { board, pins } = view.snapshot();
-        const card = id ? board.nodes.find((n) => n.id === id) : undefined;
-        if (id && !card) throw new Error('Card unavailable.');
-        // A handoff already uses the board-only projection. Direct reads can see more than the receipt may show.
-        const title = id && !s.body ? store.receiptTargets(s, { kind: 'read', node: id })[0]?.title : card?.title;
-        store.activity(s, 'read', id, title);
-        return { ...(card ?? { ...board, pins }), sessionId: s.id };
+        store.activity(s, 'read');
+        return { ...board, pins, sessionId: s.id };
       }),
   );
   server.registerTool(

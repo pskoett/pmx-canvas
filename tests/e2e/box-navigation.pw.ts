@@ -41,6 +41,14 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
     await page.reload();
     await expect(note).toBeInViewport();
     expect((await note.boundingBox())!.x).toBeCloseTo(moved!.x, 0);
+    const opened = await page.evaluate(() => performance.timeOrigin);
+    await page.locator('.board-node').getByRole('button', { name: 'Open board' }).click();
+    await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+    await page.getByRole('button', { name: 'Back to Research' }).click();
+    await expect(note).toBeInViewport();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+    expect((await note.boundingBox())!.x).toBeCloseTo(moved!.x, 0);
     await action(page, 'Comments');
     const guestView = async (subject: string) => {
       const guest = await context.browser()!.newContext({ viewport: { width: 1024, height: 720 } });

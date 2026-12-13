@@ -7,6 +7,7 @@ import { executeOperation, getOperation } from '../src/server/operations/index.j
 import { matchOperationPath, readOperationInput } from '../src/server/operations/http.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { workbenchToken } from '../src/server/workbench-auth.js';
+import { packPollImages } from '../src/server/workbench-images.js';
 import { renderWikiMarkdown } from '../src/server/wiki-links.js';
 import type { SharedBoard, SharedSnapshot } from './shared-board.js';
 import { sharedHttp } from './shared-http.js';
@@ -357,7 +358,7 @@ export async function editorHttp(
     if (path === '/api/workbench/poll') {
       const since = url.searchParams.get('since');
       const update = await view.poll(since, req.signal, authenticated);
-      const events: Array<{ event: string; payload: unknown }> = [];
+      const events: Array<{ event: string; payload: Record<string, unknown> }> = [];
       if (update.data) {
         const data = update.data;
         if (update.snapshot)
@@ -393,14 +394,14 @@ export async function editorHttp(
       if (role === 'edit')
         events.push({
           event: 'human-presence',
-          payload: canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board)),
+          payload: { ...canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board)) },
         });
       const response = json({
         ok: true,
         seq: update.tag,
         sessionId: boardCatalogEpoch,
         snapshot: update.snapshot,
-        events,
+        events: packPollImages(req, events),
       });
       response.headers.set('X-PMX-Board-Role', role);
       return response;

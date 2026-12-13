@@ -63,6 +63,10 @@ function settle(value: string | null): void {
   request?.resolve(value);
 }
 
+export function cancelTextPrompt() {
+  settle(null);
+}
+
 export function TextPrompt() {
   const request = textPromptRequest.value;
   const inputRef = useRef<HTMLInputElement>(null);

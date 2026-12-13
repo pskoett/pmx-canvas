@@ -23,7 +23,7 @@ export declare class HumanPresenceRegistry {
     private readonly humans;
     private emit;
     private sweepTimer;
-    private emitTimer;
+    private cancelEmit;
     setEmitter(emitter: Emitter | null): void;
     set(raw: unknown, now?: number): HumanPresence | null;
     snapshot(now?: number, board?: string): HumanPresenceSnapshot;
