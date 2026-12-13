@@ -72,26 +72,21 @@ export async function sharedHttp(
       });
     }
     if (path === '/shared/poll') {
-      if (url.searchParams.has('since')) await Bun.sleep(500);
-      await check();
-      return json(view.delivery(url.searchParams.get('since')));
+      return json(await view.poll(url.searchParams.get('since'), req.signal, authenticated));
     }
     if (path === '/shared/events') {
       let previous = req.headers.get('last-event-id'),
-        delivered = false,
         closed = false;
       const stream = new ReadableStream<Uint8Array>({
         async pull(controller) {
-          if (delivered) await Bun.sleep(500);
           if (closed) return;
           try {
-            await check();
+            const update = await view.poll(previous, req.signal, authenticated);
             if (closed) return;
             if (req.signal.aborted) {
               controller.close();
               return;
             }
-            const update = view.delivery(previous);
             const frames = update.changes.map((seq) => `event: change\ndata: ${seq}\n\n`).join('');
             controller.enqueue(
               new TextEncoder().encode(
@@ -101,7 +96,6 @@ export async function sharedHttp(
               ),
             );
             previous = update.tag;
-            delivered = true;
           } catch {
             if (!closed) controller.close();
           }

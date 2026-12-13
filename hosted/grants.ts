@@ -149,6 +149,9 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     policy,
     profile,
     adminLabel,
+    changeStamp() {
+      return db.query('SELECT total_changes(), data_version FROM pragma_data_version').values()[0];
+    },
     saveProfile(subject: string, { label, picture }: LoginProfile) {
       db.query('INSERT OR REPLACE INTO profiles VALUES(?,?,?)').run(subject, label, picture);
     },

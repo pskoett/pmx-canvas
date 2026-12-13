@@ -1282,6 +1282,7 @@ export const GUIDE: GuideRow[] = [
       'On Home, the owner can pin a board on its card, unpin it in details, copy, rename, file and delete it. Reload preserves pins and filing. Shared-board pins remain personal to each collaborator.',
       'Submitting a task, agent activity and board reloads leave the hosted session panel closed. All four roles can open it explicitly and expand Past sessions to read receipts.',
       'Readers see live card edits and public replies, not other users’ pins or private linked titles. Only commenters can post. A revoked grant closes delivery and removes sponsored-agent access.',
+      'A waiting guest receives a filtered card for an isolated edit and the full layout after a move. Idle polls skip unchanged boards. A handoff reads a card once and direct-read receipts hide private linked titles.',
       'All four roles see live board sessions by client, owner and activity in the shared top bar. Five agents fit behind the roster count on a phone; ending a session removes it without disconnecting the client.',
       'A packed Bun host can serve the authenticated workspace without Box settings. Content backups restore cards and original bytes to a fresh workspace without restoring credentials or grants.',
     ],

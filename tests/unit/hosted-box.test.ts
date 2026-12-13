@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -492,11 +492,24 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect((await guestPins('remove', [note.id])).ok).toBe(true);
     expect((await guestPins('add', [nodeId])).ok).toBe(true);
     expect((await guestPins('add', [note.id])).ok).toBe(true);
-    expect((await (await asGuest('/api/workbench/poll')).json()).events).toContainEqual({
+    // Persist the fixture addition first: SQLite can return a different card order than the dirty board.
+    canvasState.flushToDisk();
+    const guestPoll = async (since?: string) =>
+      (await asGuest(`/api/workbench/poll${since ? `?since=${since}` : ''}`)).json();
+    const guestLayout = (reply: Awaited<ReturnType<typeof guestPoll>>) =>
+      reply.events.find((e: { event: string }) => e.event === 'canvas-layout-update')?.payload.layout;
+    const initial = await guestPoll();
+    expect(initial.events).toContainEqual({
       event: 'context-pins-changed',
       payload: { boardId, boardPinned: false, nodeIds: [nodeId, note.id] },
     });
     expect((await guestPins('set', [])).ok).toBe(true);
+    const cleared = await guestPoll(initial.seq);
+    expect(cleared.events).toContainEqual({
+      event: 'context-pins-changed',
+      payload: { boardId, boardPinned: false, nodeIds: [] },
+    });
+    const pending = guestPoll(cleared.seq);
     expect(
       (
         await client.callTool({
@@ -511,6 +524,15 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         })
       ).isError,
     ).not.toBe(true);
+    const updated = await pending;
+    expect(guestLayout(updated)).toBeUndefined();
+    const delta = updated.events.find((e: { event: string }) => e.event === 'canvas-node-update').payload.node;
+    expect(delta).toMatchObject({ id: note.id, data: { content: 'Second revision' } });
+    expect(JSON.stringify(updated)).not.toContain('Private task detail');
+    const prior = guestLayout(cleared);
+    expect({ ...prior, nodes: prior.nodes.map((n: { id: string }) => (n.id === note.id ? delta : n)) }).toEqual(
+      guestLayout(await guestPoll()),
+    );
     expect(await (await asGuest(`${shared('search')}&q=second%20revision`)).text()).toContain(note.id);
     const stale = await post(shared('edit'), {
       action: 'text',
@@ -530,6 +552,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     };
     expect((await post(shared('edit'), move)).status).toBe(200);
     expect((await post(shared('edit'), move)).status).toBe(200);
+    expect(guestLayout(await guestPoll(updated.seq)).nodes).toContainEqual(
+      expect.objectContaining({ id: note.id, position: move.position }),
+    );
     expect(
       (await post(shared('edit'), { ...move, position: { x: 90, y: 60 }, requestId: crypto.randomUUID() })).status,
     ).toBe(409);
@@ -773,6 +798,41 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         });
       expect((await restore()).status).toBe(200);
       expect(await (await asGuest(shared('snapshot'))).text()).not.toContain('In-window history probe');
+      // A move and Undo can cancel out on the server while the guest still shows its optimistic drag.
+      const beforeDrag = await guestPoll();
+      const proposal = guestLayout(beforeDrag).nodes.find((n: { type: string }) => n.type === 'markdown');
+      const guestView = sharedBoard('verified-guest', config.owner, grants, boardId);
+      const current = guestView.snapshot().board.nodes.find((n) => n.id === proposal.id)!;
+      guestView.edit(
+        {
+          action: 'geometry',
+          position: move.position,
+          id: proposal.id,
+          expectedGeometryRevision: current.geometryRevision,
+          requestId: crypto.randomUUID(),
+        },
+        null,
+      );
+      expect((await historyWrite('undo', await revision())).status).toBe(200);
+      guestView.edit(
+        {
+          action: 'text',
+          id: proposal.id,
+          expectedContentRevision: current.contentRevision,
+          content: 'Revised proposal',
+          requestId: crypto.randomUUID(),
+        },
+        null,
+      );
+      const catchUp = await guestPoll(beforeDrag.seq);
+      expect(catchUp.snapshot).toBe(false);
+      expect(guestLayout(catchUp).nodes).toContainEqual(
+        expect.objectContaining({
+          id: proposal.id,
+          position: proposal.position,
+          data: expect.objectContaining({ content: 'Revised proposal' }),
+        }),
+      );
       grants.revoke('verified-guest', `board:${boardId}`);
       grants.set('verified-guest', 'canvas', 'edit');
       expect(await (await asGuest('/api/canvas/snapshots')).json()).toEqual([]);
@@ -1119,11 +1179,51 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     expect(direct.pins).toEqual({ boardPinned: false, nodeIds: ['offer', 'ceiling'] });
     expect(direct.nodes.map((n: { id: string }) => n.id).sort()).toEqual(['ceiling', 'notes', 'offer']);
     expect(await layout({ sessionId: pinned })).toMatchObject({ pins: { nodeIds: ['offer', 'ceiling'] } });
-    expect((await layout({ sessionId: pinned, id: 'offer' })).pins).toBeUndefined();
+    canvasState.flushToDisk();
+    const cursor = editor.delivery(null).tag;
+    const reads = spyOn(canvasState, 'readBoard');
+    try {
+      expect(editor.delivery(cursor).data).toBeNull();
+      expect(reads).not.toHaveBeenCalled();
+      expect((await layout({ sessionId: pinned, id: 'offer' })).pins).toBeUndefined();
+      expect(reads).toHaveBeenCalledTimes(1);
+    } finally {
+      reads.mockRestore();
+    }
+    expect(db.query("SELECT title FROM session_touches WHERE session=? AND node='offer'").get(pinned)).toEqual({
+      title: 'Offer',
+    });
     editor.replacePins(['notes']);
+    expect(editor.delivery(cursor).data?.pins.nodeIds).toEqual(['notes']);
+    const privateId = canvasState.createBoard('Other library')!.id;
+    grants.set('Editor', `board:${privateId}`, 'read');
+    canvasState.withBoard(boardId, () =>
+      canvasState.addNode({
+        ...canvasState.getNode('notes')!,
+        id: 'portal',
+        type: 'board',
+        data: { boardId: privateId, title: 'Other library' },
+      }),
+    );
+    const portal = await layout({ boardId, threadKey: crypto.randomUUID(), id: 'portal' });
+    expect(portal.title).toBe('Other library');
+    expect(
+      db.query("SELECT title FROM session_touches WHERE session=? AND node='portal'").get(portal.sessionId),
+    ).toEqual({ title: 'Locked board' });
     expect(sessions.start('Editor', request).sessionId).toBe(pinned);
     expect(refused('pinned', request.selectedNodeIds)).toBe(409);
     expect(() => sessions.start('Editor', { ...request, scope: 'selected' })).toThrow('Request already used');
+    canvasState.flushToDisk();
+    const external = new Database(canvasState.databasePath!);
+    try {
+      external.run("DELETE FROM nodes WHERE board_id=? AND id='portal'", [boardId]);
+    } finally {
+      external.close();
+    }
+    const changed = editor.delivery(null);
+    canvasState.withBoard(boardId, () => expect(canvasState.getLayout().nodes).toHaveLength(3));
+    const refreshed = editor.delivery(changed.tag);
+    expect((refreshed.data ?? changed.data)!.board.nodeCount).toBe(3);
   } finally {
     db.close();
     sessions.close();

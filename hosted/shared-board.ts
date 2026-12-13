@@ -87,6 +87,10 @@ const displayFields = {
   context: ['currentTokens', 'tokenLimit', 'messagesLength', 'content'],
 } satisfies Record<CanvasNodeState['type'], string[]>;
 
+// Only cache proofs of unchanged delivery, never a person's board or permissions.
+const deliveries = new WeakMap<ReturnType<typeof boardGrants>, Map<string, string>>();
+const notesChanged = new EventTarget();
+
 /** All hosted guest transports consume this projection, never the raw workbench layout or its event ring. */
 export function sharedBoard(
   subject: string,
@@ -264,7 +268,41 @@ export function sharedBoard(
     if (!mayEdit(board)) throw new OperationError('Edit permission required.', 403);
     return historyWindow().floor;
   }
+  const pinEvent = JSON.stringify([board, subject]);
+  function waitForChange(signal: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        unsubscribe();
+        notesChanged.removeEventListener(board, finish);
+        notesChanged.removeEventListener(pinEvent, finish);
+        signal.removeEventListener('abort', finish);
+        // Yield a timer turn so the writer can send its receipt before projecting for readers.
+        setTimeout(resolve, 1);
+      };
+      const unsubscribe = canvasState.onChange((type) => {
+        if (type !== 'ax-timeline' && canvasState.activeBoardId === board) finish();
+      });
+      // Other processes and access changes need a bounded recheck even without a local wakeup.
+      const timer = setTimeout(finish, 500);
+      notesChanged.addEventListener(board, finish);
+      notesChanged.addEventListener(pinEvent, finish);
+      signal.addEventListener('abort', finish, { once: true });
+      if (signal.aborted) finish();
+    });
+  }
   function delivery(cursor: string | null) {
+    const permission = requireBoard();
+    const stamp = canvasState.projectionStamp();
+    const key =
+      stamp && JSON.stringify([subject, owner, board, taskBound, openedEpoch, permission, stamp, grants.changeStamp()]);
+    let recent = deliveries.get(grants);
+    if (!recent) {
+      recent = new Map();
+      deliveries.set(grants, recent);
+    }
+    if (key && cursor && recent.get(cursor) === key) return { tag: cursor, changes: [], snapshot: false, data: null };
+
     const data = snapshot();
     const { epoch, floor } = historyWindow();
     const rows = notes((store) => store.changes(board, floor)).map((row) => ({ ...row, seq: row.seq - floor }));
@@ -283,12 +321,26 @@ export function sharedBoard(
     const base = rows.find((row) => row.seq === since);
     const replay =
       !!match && since <= seq && seq - since <= 128 && (since === 0 || !!base) && match[2] === anchor(base);
+    // Capture the stamp before reading: a concurrent commit must invalidate this proof.
+    if (key) {
+      recent.delete(tag);
+      recent.set(tag, key);
+      if (recent.size > 128) recent.delete(recent.keys().next().value!);
+    }
     return {
       tag,
       changes: replay ? rows.filter((row) => row.seq > since).map((row) => row.seq) : [],
       snapshot: !replay,
       data: tag === cursor ? null : data,
     };
+  }
+  async function poll(cursor: string | null, signal: AbortSignal, authenticated: () => Promise<boolean>) {
+    if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
+    const update = delivery(cursor);
+    if (update.data) return update;
+    await waitForChange(signal);
+    if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
+    return delivery(cursor);
   }
   function brief() {
     requireBoard();
@@ -309,6 +361,7 @@ export function sharedBoard(
     if (subject !== owner) notes((store) => store.pin(subject, board, null, pinned));
     else if (pinned) canvasState.pinBoard(board);
     else canvasState.unpinBoard(board);
+    notesChanged.dispatchEvent(new Event(pinEvent));
   }
   function comment(input: z.infer<typeof commentInput>, agent: string | null) {
     const { subject: _author, ...receipt } = notes((store) =>
@@ -317,6 +370,7 @@ export function sharedBoard(
         return historyWindow().floor;
       }),
     );
+    notesChanged.dispatchEvent(new Event(board));
     return receipt;
   }
   function edit(input: z.infer<typeof editInput>, agent: string | null) {
@@ -432,7 +486,10 @@ export function sharedBoard(
     );
     return renderSharedBoardPage(board, s.board.name, nodes, edges, canvasState.theme, s.board.annotations ?? []);
   }
-  const replacePins = (ids: string[]) => notes((store) => store.replacePins(subject, board, ids));
+  function replacePins(ids: string[]) {
+    notes((store) => store.replacePins(subject, board, ids));
+    notesChanged.dispatchEvent(new Event(pinEvent));
+  }
   return {
     mayManageLibrary: subject === owner && !taskBound,
     requireBoard,
@@ -453,6 +510,7 @@ export function sharedBoard(
     editFloor,
     history,
     delivery,
+    poll,
     brief,
     pinBoard,
     replacePins,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { humanPresence } from '../src/server/human-presence.js';
 import { boardCatalogEpoch, canvasState } from '../src/server/canvas-state.js';
@@ -161,6 +162,31 @@ function layout(data: SharedSnapshot) {
       .filter((e) => !e.locked)
       .map((e) => ({ ...e, toBoardId: e.board === data.board.id ? undefined : e.board })),
   };
+}
+
+// Compare only the guest projection. An old cursor, changed frame or second changed card
+// requires a full layout: the client's node event deliberately preserves local geometry.
+const layouts = new Map<string, { frame: string; cards: string[] }>();
+function guestUpdate(current: ReturnType<typeof layout>, tag: string, since: string | null) {
+  const previous = since && layouts.get(since);
+  const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const { nodes, ...rest } = current;
+  const frame = digest([
+    rest,
+    nodes.map(({ data, contentRevision: _, ...geometry }) => {
+      const { parentGroup, children }: Record<string, unknown> = data;
+      return [geometry, parentGroup, children];
+    }),
+  ]);
+  const cards = nodes.map(({ data, contentRevision }) => digest([contentRevision, data]));
+  layouts.set(tag, { frame, cards });
+  if (layouts.size > 64) layouts.delete(layouts.keys().next().value!);
+  if (previous && previous.frame === frame) {
+    const i = cards.findIndex((hash, index) => hash !== previous.cards[index]);
+    if (i >= 0 && cards.every((hash, index) => index === i || hash === previous.cards[index]))
+      return { event: 'canvas-node-update', node: nodes[i] };
+  }
+  return { event: 'canvas-layout-update', layout: current };
 }
 
 /** Only board-authoring fields enter the registry. Raw nodes and catalogs never leave it. */
@@ -329,9 +355,8 @@ export async function editorHttp(
   const editable = view.requireBoard() === 'edit';
   if (req.method === 'GET') {
     if (path === '/api/workbench/poll') {
-      if (url.searchParams.has('since')) await Bun.sleep(500);
-      if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
-      const update = view.delivery(url.searchParams.get('since'));
+      const since = url.searchParams.get('since');
+      const update = await view.poll(since, req.signal, authenticated);
       const events: Array<{ event: string; payload: unknown }> = [];
       if (update.data) {
         const data = update.data;
@@ -347,16 +372,18 @@ export async function editorHttp(
               version: serverPackageVersion(),
             },
           });
+        // Multiple writes can hide a drag followed by Undo. Reconcile optimistic positions in full.
+        const { event, ...change } = guestUpdate(layout(data), update.tag, update.changes.length === 1 ? since : null);
         events.push(
           { event: 'boards-changed', payload: catalog(data) },
           {
-            event: 'canvas-layout-update',
+            event,
             payload: {
               boardId: board,
               boardRevision: data.board.revision,
               boardGeneration: 1,
               catalogEpoch: boardCatalogEpoch,
-              layout: layout(data),
+              ...change,
             },
           },
           { event: 'context-pins-changed', payload: { boardId: board, ...data.pins } },

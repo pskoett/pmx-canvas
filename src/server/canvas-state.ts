@@ -156,16 +156,19 @@ function normalizeSnapshotTimestamp(value: string | undefined): string | undefin
 
 const SNAPSHOTS_SUBDIR = 'snapshots';
 
-// Store only rows an edit replaced or removed. A null row reverses an insertion.
-function inverseRows<T extends { id: string }>(before: T[], after: T[]): Array<[string, T | null]> {
-  const earlier = new Map(before.map((row) => [row.id, row]));
-  const inverse: Array<[string, T | null]> = [];
-  for (const row of after) {
-    const old = earlier.get(row.id);
-    if (JSON.stringify(old) !== JSON.stringify(row)) inverse.push([row.id, old ?? null]);
-    earlier.delete(row.id);
-  }
-  return [...inverse, ...earlier];
+// Capture before the draft takes ownership. Only decode rows Undo actually needs.
+function captureInverse<T extends { id: string }>(before: T[]) {
+  const earlier = new Map(before.map((row) => [row.id, JSON.stringify(row)]));
+  return (after: T[]): Array<[string, T | null]> => {
+    const inverse: Array<[string, T | null]> = [];
+    for (const row of after) {
+      const old = earlier.get(row.id);
+      if (old !== JSON.stringify(row)) inverse.push([row.id, old === undefined ? null : JSON.parse(old)]);
+      earlier.delete(row.id);
+    }
+    for (const [id, old] of earlier) inverse.push([id, JSON.parse(old)]);
+    return inverse;
+  };
 }
 interface BoardInverse {
   nodes: Array<[string, CanvasNodeState | null]>;
@@ -1000,6 +1003,16 @@ class CanvasStateManager {
     return this.persistence.databasePath;
   }
 
+  /** Detect both local writes and commits through other SQLite connections. */
+  projectionStamp(): string | null {
+    const db = this._db;
+    if (!db || db.inTransaction || this.visibleBoard.save.dirty) return null;
+    for (const board of this.liveBoards.values()) if (board.save.dirty) return null;
+    const row = db.query('SELECT total_changes(), data_version FROM pragma_data_version').values()[0];
+    // Reloading a background board can refresh its catalog count without another SQL write.
+    return JSON.stringify([this.nextGeneration, row]);
+  }
+
   readWorkspaceMeta(key: string): string | null {
     return this._db ? readMetaFromDB(this._db, key) : null;
   }
@@ -1656,9 +1669,10 @@ class CanvasStateManager {
   }
 
   private applyPersistedState(state: PersistedCanvasState, replaced = true, restartExpiredGates = true) {
+    // Replacements can be replayed from a snapshot. In-place refreshes own fresh SQLite rows.
     const nodes = (Array.isArray(state.nodes) ? state.nodes : [])
       .filter((node) => node?.id)
-      .map((node) => structuredClone(this.normalizeNode(node, undefined, { projectWork: false })));
+      .map((node) => this.normalizeNode(replaced ? structuredClone(node) : node, undefined, { projectWork: false }));
     if (replaced) {
       this._boardGeneration = ++this.nextGeneration;
       if (this.boardState === this.visibleBoard) this.navigationGeneration = ++this.nextGeneration;
@@ -2588,6 +2602,17 @@ class CanvasStateManager {
       () => {
         if (this.boardState.save.dirty) saveStateToDB(db, board, this.persistedState());
         const state = loadStateFromDB(db, board)!;
+        const undoable =
+          /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|undo|redo)$|jsonrender\.add$|graph\.add$|snapshot\.restore$)/.test(
+            operation,
+          );
+        const before = undoable
+          ? {
+              nodes: captureInverse(state.nodes),
+              edges: captureInverse(state.edges),
+              annotations: captureInverse(state.annotations ?? []),
+            }
+          : null;
         const draft = this.createBoardState();
         draft.id = board;
         return this.boardExecution.run(draft, () => {
@@ -2597,15 +2622,11 @@ class CanvasStateManager {
             const receipt = edit();
             const next = this.persistedState();
             saveStateToDB(db, board, next);
-            if (
-              /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|undo|redo)$|jsonrender\.add$|graph\.add$|snapshot\.restore$)/.test(
-                operation,
-              )
-            ) {
+            if (before) {
               const patch: BoardInverse = {
-                nodes: inverseRows(state.nodes, next.nodes),
-                edges: inverseRows(state.edges, next.edges),
-                annotations: inverseRows(state.annotations ?? [], next.annotations ?? []),
+                nodes: before.nodes(next.nodes),
+                edges: before.edges(next.edges),
+                annotations: before.annotations(next.annotations ?? []),
               };
               if (patch.nodes.length || patch.edges.length || patch.annotations.length) inverse = JSON.stringify(patch);
             }

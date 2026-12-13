@@ -1574,6 +1574,12 @@ client requests a 1000 ms wait and pauses 80 ms between completed requests:
 cursor movement arrives promptly without fast empty polling while idle.
 Hosted MCP-app tool polling retains its two-second cadence; SSE is unchanged.
 
+Hosted guest workbenches use an opaque `seq`. Pass it back unchanged. A local edit
+wakes waiting guests; the server also rechecks access and other writers every 500 ms
+while polling. A single changed card can arrive as `canvas-node-update` with only
+the fields visible to that guest. Moves, multiple edits and missing layout
+checkpoints return the full filtered layout.
+
 A cursor that fell off the bounded event ring recovers with a fresh snapshot.
 After a server restart, an out-of-range cursor receives a snapshot; if the old
 cursor happens to fit the new ring, the browser detects the changed `sessionId`

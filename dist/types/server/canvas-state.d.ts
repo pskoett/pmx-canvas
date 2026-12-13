@@ -164,6 +164,8 @@ declare class CanvasStateManager {
      */
     loadFromDisk(options?: LoadFromDiskOptions): boolean;
     get databasePath(): string | null;
+    /** Detect both local writes and commits through other SQLite connections. */
+    projectionStamp(): string | null;
     readWorkspaceMeta(key: string): string | null;
     writeWorkspaceMeta(key: string, value: string | null): void;
     backupDatabaseTo(path: string): void;
