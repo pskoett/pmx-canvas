@@ -8,7 +8,7 @@ export declare const schema: import("@json-render/core").Schema<{
         };
         elements: import("@json-render/core").SchemaType<"record", import("@json-render/core").SchemaType<"object", {
             type: import("@json-render/core").SchemaType<"ref", string>;
-            props: import("@json-render/core").SchemaType<"propsOf", string>;
+            props: import("@json-render/core").SchemaType<"record", import("@json-render/core").SchemaType<"any", unknown>>;
             children: import("@json-render/core").SchemaType<"array", import("@json-render/core").SchemaType<"string", unknown>>;
             visible: import("@json-render/core").SchemaType<"any", unknown>;
             repeat: {
@@ -52,7 +52,7 @@ export declare const elementTreeSchema: import("@json-render/core").Schema<{
         };
         elements: import("@json-render/core").SchemaType<"record", import("@json-render/core").SchemaType<"object", {
             type: import("@json-render/core").SchemaType<"ref", string>;
-            props: import("@json-render/core").SchemaType<"propsOf", string>;
+            props: import("@json-render/core").SchemaType<"record", import("@json-render/core").SchemaType<"any", unknown>>;
             children: import("@json-render/core").SchemaType<"array", import("@json-render/core").SchemaType<"string", unknown>>;
             visible: import("@json-render/core").SchemaType<"any", unknown>;
             repeat: {

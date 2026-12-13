@@ -8,7 +8,9 @@ export const schema = defineSchema(
       elements: s.record(
         s.object({
           type: s.ref('catalog.components'),
-          props: s.propsOf('catalog.components'),
+          // propsOf validates against the raw component schema before PMX can
+          // fill nullable fields. validateShadcnElementProps owns that check.
+          props: s.record(s.any()),
           children: s.array(s.string()),
           visible: s.any(),
           repeat: { ...s.any(), ...s.optional() },

@@ -15,6 +15,18 @@ import { standardDirectives } from '@json-render/directives';
  */
 export const pmxCanvasDirectives: DirectiveDefinition[] = [...standardDirectives];
 
+/** shadcn ignores these props unless the renderer supplies a two-way binding. */
+export const BINDING_ONLY_PROPS: Record<string, string> = {
+  Input: 'value',
+  Textarea: 'value',
+  Select: 'value',
+  Radio: 'value',
+  Slider: 'value',
+  ToggleGroup: 'value',
+  ButtonGroup: 'selected',
+  Tabs: 'value',
+};
+
 /**
  * The $-prefixed keys the renderer can actually resolve: core built-in bindings
  * plus the names of the directives registered above. Anything else (e.g. a

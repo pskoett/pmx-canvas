@@ -12,7 +12,7 @@ In `pmx-canvas`, prefer the native `canvas_render { action: "add-json-render" }`
 directly in canvas node state and render them through the local `pmx-canvas` viewer route without
 needing a separate sidecar server.
 
-## PMX Canvas workflow (json-render 0.21)
+## PMX Canvas workflow (json-render 0.24)
 
 1. Read `canvas://schema` (or use `canvas_render { action: "describe-schema" }`) for
    the installed component catalog. PMX includes shadcn components and its own charts;

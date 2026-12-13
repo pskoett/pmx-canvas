@@ -595,6 +595,7 @@ export const GUIDE: GuideRow[] = [
       'A failed replacement retries once and keeps the last view; runtime drafts are not the server spec.',
       'Nested graph and JSON-render specs refresh the viewer. Invalid roots, unknown graph types and empty datasets leave nodes unchanged.',
       'Streamed JSON move and copy patches reject unsafe source pointers without touching prototypes; valid sources still apply.',
+      'Pinned JSON summaries follow visible saved rows and exclude hidden fields and viewer drafts.',
     ],
     touches: [
       'src/client/nodes/Viewer*.tsx',
@@ -612,6 +613,8 @@ export const GUIDE: GuideRow[] = [
       'healthy offscreen viewers keep their replacement',
       'failed viewer refresh keeps painted content',
       'focus mode preserves JSON drafts',
+      'pinned JSON context follows visible saved rows',
+      'json-render compatibility: bound forms',
       'retains painted content through repeated updates',
     ],
     unit: [

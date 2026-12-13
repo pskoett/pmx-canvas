@@ -296,8 +296,10 @@ painted document and offers **Retry** instead of repeatedly reloading it.
 
 `json-render` nodes turn structured JSON specs into rendered UI panels
 (dashboards, tables, forms, cards) without writing HTML. PMX Canvas ships the
-[`@json-render/*`](https://www.npmjs.com/package/@json-render/core) 0.21.0 runtime
-and component catalog (core + react + shadcn).
+[`@json-render/*`](https://www.npmjs.com/package/@json-render/core) 0.24.0 runtime
+and component catalog (core + react + shadcn). Agent summaries use saved state
+to resolve bindings, repeated rows and visibility conditions. Edits in an open
+viewer stay local and do not change the summary.
 
 ```ts
 canvas_render({
@@ -333,7 +335,7 @@ Specs preserve top-level `state` and element-level `repeat`, `watch`, and
 `$state` only reads a value. Nested repeats can use `statePath: { "$item": "tasks" }`
 to iterate the current item's tasks. Watchers run after changes, not on mount.
 
-**Literal form values are bound for you.** In shadcn 0.21, `Input`,
+**Literal form values are bound for you.** In shadcn 0.24, `Input`,
 `Textarea`, `Select`, `Radio`, `Slider`, `ToggleGroup`, and `Tabs` ignore an
 unbound `value`, and `ButtonGroup` ignores an unbound `selected`, so the control
 would render empty. During validation PMX rewrites a literal value on these

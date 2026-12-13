@@ -6,6 +6,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 ## Unreleased
 
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
+- Agent summaries of json-render cards now follow visible rows in saved data and exclude unsaved viewer edits.
 
 ### Fixed
 

@@ -66,6 +66,74 @@ for (const theme of ['harbor', 'daylight']) {
   }
 }
 
+test('pinned JSON context follows visible saved rows while the viewer edits a draft', async ({
+  page,
+  request,
+}, info) => {
+  const created = await request.post('/api/canvas/json-render', {
+    data: {
+      title: 'Release owners',
+      x: 80,
+      y: 80,
+      width: 480,
+      height: 350,
+      spec: {
+        root: 'list',
+        state: {
+          rows: [
+            { team: 'Design', owner: 'Ada', active: true },
+            { team: 'Hidden team', owner: 'Hidden owner', active: false },
+            { team: 'Platform', owner: 'Lin', active: true },
+          ],
+          privateNote: 'Hidden note',
+          showNotes: false,
+        },
+        elements: {
+          list: {
+            type: 'Stack',
+            props: {},
+            repeat: { statePath: '/rows', key: 'team' },
+            visible: { $item: 'active' },
+            children: ['owner', 'note'],
+          },
+          owner: {
+            type: 'Input',
+            props: { label: { $concat: [{ $item: 'team' }, ' owner'] }, value: { $bindItem: 'owner' } },
+          },
+          note: { type: 'Text', props: { text: { $state: '/privateNote' } }, visible: { $state: '/showNotes' } },
+        },
+      },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { id } = await created.json();
+  const pinned = await request.post('/api/canvas/context-pins', { data: { nodeIds: [id] } });
+  expect(pinned.ok()).toBe(true);
+  await page.goto('/workbench');
+  const card = page.locator(`.canvas-node[data-node-id="${id}"]`);
+  const frame = card.frameLocator('iframe');
+  const inputs = frame.getByRole('textbox');
+  await expect(inputs).toHaveCount(2);
+  await expect(frame.locator('label')).toHaveText(['Design owner', 'Platform owner']);
+  await expect(frame.locator('body')).not.toContainText('Hidden');
+  await expect(inputs.first()).toHaveValue('Ada');
+  await expect(inputs.last()).toHaveValue('Lin');
+  const saved = await frame
+    .locator('label, input')
+    .evaluateAll((fields) =>
+      fields.map((field) => (field instanceof HTMLInputElement ? field.value : field.textContent)),
+    );
+  const summary = async () => (await (await request.get('/api/canvas/pinned-context')).json()).nodes[0].content;
+  const expected = ['Saved surface content:', ...saved].join('\n');
+  expect(await summary()).toBe(expected);
+  await card.screenshot({ path: info.outputPath('saved.png') });
+  await inputs.last().fill('Unsaved draft');
+  await expect(inputs.last()).toHaveValue('Unsaved draft');
+  await expect(inputs.first()).toHaveValue('Ada');
+  expect(await summary()).toBe(expected);
+  await card.screenshot({ path: info.outputPath('draft.png') });
+});
+
 test('literal form values render bound; unbindable values warn', async ({ page, request }) => {
   const spec = {
     root: 'root',

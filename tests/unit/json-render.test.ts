@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import demo from '../../src/server/demo-state.json';
 import {
   applyJsonRenderStreamPatches,
   buildGraphSpec,
@@ -30,6 +31,26 @@ test('viewer runtime nonce is sanitized and independent of AX enablement', async
 });
 
 describe('json-render validation', () => {
+  test('revalidates every saved demo card and graph', () => {
+    const surfaces = demo.nodes.filter((node) => node.type === 'json-render' || node.type === 'graph');
+    expect(surfaces).toHaveLength(15);
+    for (const { data } of surfaces) {
+      expect(normalizeAndValidateJsonRenderSpec(data.spec)).toMatchObject({ root: data.spec?.root });
+    }
+  });
+
+  test('a directive does not excuse an invalid sibling or missing required prop', () => {
+    expect(() =>
+      normalizeAndValidateJsonRenderSpec({
+        type: 'Card',
+        props: { title: { $state: '/title' }, centered: 'yes' },
+      }),
+    ).toThrow('elements.root.props.centered');
+    expect(() => normalizeAndValidateJsonRenderSpec({ type: 'Heading', props: {} })).toThrow(
+      'elements.root.props.text',
+    );
+  });
+
   test('preserves state and element repeat, watch, slots and chained-action parameters', () => {
     const state = { teams: [{ id: 'alpha', tasks: [{ title: 'Ship' }] }], status: 'draft' };
     const repeat = { statePath: { $item: 'tasks' }, key: 'title' };

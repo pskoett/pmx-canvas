@@ -6,11 +6,11 @@
       "name": "pmx-canvas",
       "dependencies": {
         "@joplin/turndown-plugin-gfm": "^1.0.64",
-        "@json-render/core": "0.21.0",
-        "@json-render/directives": "0.21.0",
-        "@json-render/mcp": "0.21.0",
-        "@json-render/react": "0.21.0",
-        "@json-render/shadcn": "0.21.0",
+        "@json-render/core": "0.24.0",
+        "@json-render/directives": "0.24.0",
+        "@json-render/mcp": "0.24.0",
+        "@json-render/react": "0.24.0",
+        "@json-render/shadcn": "0.24.0",
         "@modelcontextprotocol/ext-apps": "^1.3.1",
         "@modelcontextprotocol/sdk": "^1.0.0",
         "@modelcontextprotocol/server": "2.4.0",
@@ -31,8 +31,8 @@
         "@fontsource/ibm-plex-mono": "^5.3.0",
         "@fontsource/ibm-plex-sans": "^5.3.0",
         "@happy-dom/global-registrator": "^20.10.6",
-        "@json-render/devtools": "0.21.0",
-        "@json-render/devtools-react": "0.21.0",
+        "@json-render/devtools": "0.24.0",
+        "@json-render/devtools-react": "0.24.0",
         "@modelcontextprotocol/client": "2.4.0",
         "@playwright/test": "^1.58.2",
         "@tailwindcss/cli": "^4.1.18",
@@ -117,19 +117,19 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@json-render/core": ["@json-render/core@0.21.0", "", { "dependencies": { "zod": "^4.3.6" } }, "sha512-vysEbTjO1y8mEgAsp0tztRyaWCkNsBrG8MhAqbndGK3qmMXjMRdCNtk21+AQRNKdRelFGVAwBgtUNW8tfjQlsw=="],
+    "@json-render/core": ["@json-render/core@0.24.0", "", { "dependencies": { "zod": "^4.3.6" } }, "sha512-RoKG8fNTXJ2ovwT1tvb3f6xyjDrzqZo9LTelZZoYnssuMA50oxTlWyBgjWJNy4TP+C/iFNNaI/Qcv/JPS7Te1w=="],
 
-    "@json-render/devtools": ["@json-render/devtools@0.21.0", "", { "dependencies": { "@json-render/core": "0.21.0" } }, "sha512-KFP9l2Ekubkb9a1kjuhk9hly2oOmpJFJlQL0bAKz4j/wYrqXxztHB4EA8Aon+ZRbFgJWugjQjujGlpbW2NrGrg=="],
+    "@json-render/devtools": ["@json-render/devtools@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0" } }, "sha512-x3+bv6YyIMrCgBC78hEEvarUT1y3DNzg8yLdrPQvuB4sToWvAS7XLXArvw7/GdwTPeGK9seXop/jxR8Q1JiPeA=="],
 
-    "@json-render/devtools-react": ["@json-render/devtools-react@0.21.0", "", { "dependencies": { "@json-render/core": "0.21.0", "@json-render/devtools": "0.21.0", "@json-render/react": "0.21.0" }, "peerDependencies": { "react": "^19.2.3" } }, "sha512-jLZnppKNgZbXKhYaOAyGpvc/5hXVKlYySrONsKwj+BH4czsqcLmK+0uAqn1JZmJmUVmFGWCojYYSECm4PJobQw=="],
+    "@json-render/devtools-react": ["@json-render/devtools-react@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0", "@json-render/devtools": "0.24.0", "@json-render/react": "0.24.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" } }, "sha512-vuI6tu54RqIeuwZ5O1hWpcVAMTMfZWa85+2+kOl8TL+UpBLg4zMPmYJU/14+K3hAUdbkM0Fo5jmEuHVksF6qyw=="],
 
-    "@json-render/directives": ["@json-render/directives@0.21.0", "", { "dependencies": { "@json-render/core": "0.21.0" }, "peerDependencies": { "zod": "^4.0.0" } }, "sha512-dplsE3R+JWjBTzsR00ifGae17kogEnX148+qDiyIUOpR4uEfasNrksGRSUvhsRHIpneHDGtdz0Ukx3IDEmmS8A=="],
+    "@json-render/directives": ["@json-render/directives@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0" }, "peerDependencies": { "zod": "^4.0.0" } }, "sha512-iKcZwqzAoco2Nhc9rysQhd61ar1MnEF41fAHHp/OO4vUefyJ5hhsL+7O5KLjzoEyy7JJn9X3aRNTWGUon9l6gg=="],
 
-    "@json-render/mcp": ["@json-render/mcp@0.21.0", "", { "dependencies": { "@json-render/core": "0.21.0", "@modelcontextprotocol/ext-apps": "^1.2.0", "@modelcontextprotocol/sdk": "^1.27.1" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }, "optionalPeers": ["react", "react-dom"] }, "sha512-qyPJRU+iBak7aHJmIzfA94JLeT/OlbH4V8x6lWpun5sv/E4tU4WoShVADTsJeYbxbhebvNAEiKet03sf3Pu7SQ=="],
+    "@json-render/mcp": ["@json-render/mcp@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0", "@modelcontextprotocol/ext-apps": "^1.2.0", "@modelcontextprotocol/sdk": "^1.27.1" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "zod": "^4.0.0" }, "optionalPeers": ["react", "react-dom"] }, "sha512-hrO1j/UDGMCFRp/HYJzOLud+27xD+Qj1oBx10qO6kDK0lcOKI5W9nydJsQg8lAF4jeeNMmcOrH/3TCeHduY6GA=="],
 
-    "@json-render/react": ["@json-render/react@0.21.0", "", { "dependencies": { "@json-render/core": "0.21.0" }, "peerDependencies": { "react": "^19.2.3" } }, "sha512-z/fZg0L8fJe2dnnQjWkmMw409iBclSWcOqdjoBy8eLHeBr/7F7VipzkY1CfgA2Fa5uW+zxZ54OvWMtdDcsp/yg=="],
+    "@json-render/react": ["@json-render/react@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" } }, "sha512-xDz/yA3Uyw1d+dZXRWpXOT84+xBt7qF6DiNZtFVGk5sCXiPElfgaq1ixv260G1/kD3duGupctr4hs+tLpOA1RQ=="],
 
-    "@json-render/shadcn": ["@json-render/shadcn@0.21.0", "", { "dependencies": { "@json-render/core": "0.21.0", "@json-render/react": "0.21.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "embla-carousel-react": "^8.6.0", "lucide-react": "^0.564.0", "radix-ui": "^1.4.3", "tailwind-merge": "^3.4.1", "vaul": "^1.1.2" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0", "tailwindcss": "^4.0.0", "zod": "^4.0.0" } }, "sha512-EfrRBsuvzRS6f2N4natyjBDSe/ijsiTO+Cs2uxsw2vgVYwW78gqqe/h0cSMpgXwx9T68sxMW2z4U9Cu+mpQ/lg=="],
+    "@json-render/shadcn": ["@json-render/shadcn@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0", "@json-render/react": "0.24.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "embla-carousel-react": "^8.6.0", "lucide-react": "^0.564.0", "radix-ui": "^1.4.3", "tailwind-merge": "^3.4.1", "vaul": "^1.1.2" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0", "tailwindcss": "^4.0.0", "zod": "^4.0.0" } }, "sha512-K1IWGHtic4T3QyDTrsdU/ZLEj4z03PEqA5vdZ9Imox7s8Ki9MjesJzPOrU8A82OnnBmwZF+8Tx6KhsKl625hcA=="],
 
     "@mermaid-js/parser": ["@mermaid-js/parser@1.2.0", "", { "dependencies": { "@chevrotain/types": "~11.1.2" } }, "sha512-oYPyv8A4As1yH5Bx+04iQEQxXuIQDe0GKCNSRgao6z8AM9jixXIfP0vsppRLvGf+nKIOb9/LdpWA4YuJiVvESA=="],
 

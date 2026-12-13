@@ -183,18 +183,45 @@ describe('meaningful card text', () => {
       spec: {
         root: 'root',
         elements: {
-          detached: { props: { text: 'DETACHED' } },
-          second: { props: { label: 'Remaining budget', value: 0 }, children: ['root'] },
-          root: { props: { title: 'Budget', on: { press: 'INTERNAL_ACTION' } }, children: ['first', 'second'] },
-          first: { props: { text: 'Approved: 42' } },
+          detached: { type: 'Text', props: { text: 'DETACHED' } },
+          second: { type: 'Progress', props: { label: 'Remaining budget', value: 0 }, children: ['root'] },
+          root: {
+            type: 'Card',
+            props: { title: 'Budget' },
+            on: { press: 'INTERNAL_ACTION' },
+            children: ['first', 'second'],
+          },
+          first: { type: 'Text', props: { text: 'Approved: 42' } },
         },
       },
     });
     const text = summarizeNodeForAgentContext(node);
     expect(text).toContain('Budget\nApproved: 42\nRemaining budget\n0');
-    expect(text).toContain('dynamic visibility not evaluated');
+    expect(text).toContain('Saved surface content');
     expect(text).not.toContain('DETACHED');
     expect(text).not.toContain('INTERNAL_ACTION');
+  });
+
+  test('saved surface skips replaced headings, masked and unbound values, and unused chart columns', () => {
+    const node = makeTypedNode('json-render', {
+      spec: {
+        root: 'card',
+        state: { secret: 'PRIVATE', rows: [{ day: 'Mon', total: 42, internal: 'PRIVATE' }] },
+        elements: {
+          card: {
+            type: 'Card',
+            props: { title: 'PRIVATE' },
+            slots: { header: ['title'] },
+            children: ['password', 'empty', 'plot'],
+          },
+          title: { type: 'Text', props: { text: 'Sales' } },
+          password: { type: 'Input', props: { type: 'password', value: { $bindState: '/secret' } } },
+          empty: { type: 'Input', props: { value: { $state: '/secret' } } },
+          plot: { type: 'BarChart', props: { data: { $state: '/rows' }, xKey: 'day', yKey: 'total' } },
+        },
+      },
+    });
+    expect(summarizeNodeForAgentContext(node)).toBe('Saved surface content:\nSales\nday: Mon; total: 42');
   });
 
   test('search uses full semantic text, not the truncated brief or renderer configuration', () => {

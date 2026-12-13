@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { buildAppHtml } from '@json-render/mcp/build-app-html';
 import { applySpecPatch, parseSpecStreamLine, type Spec, type SpecStreamLine } from '@json-render/core';
 import { allComponentDefinitions, catalog, validateShadcnElementProps, type JsonRenderIssue } from './catalog.js';
-import { findUnknownDirectiveKey, isDynamicPropValue } from './directives.js';
+import { BINDING_ONLY_PROPS, findUnknownDirectiveKey, isDynamicPropValue } from './directives.js';
 import { contentHeightReporterTag } from '../shared/content-height-reporter.js';
 import type { CanvasThemeName } from '../shared/themes.js';
 
@@ -472,18 +472,6 @@ function normalizeSpec(spec: Record<string, unknown>): Record<string, unknown> {
 
   return changed ? { ...spec, elements: normalizedElements } : spec;
 }
-
-/** shadcn 0.21 ignores these props unless the renderer supplies a two-way binding. */
-const BINDING_ONLY_PROPS: Record<string, string> = {
-  Input: 'value',
-  Textarea: 'value',
-  Select: 'value',
-  Radio: 'value',
-  Slider: 'value',
-  ToggleGroup: 'value',
-  ButtonGroup: 'selected',
-  Tabs: 'value',
-};
 
 /** Element keys rendered once per item of a `repeat`; a single state path would be shared by every item. */
 function collectRepeatedElementKeys(elements: Record<string, unknown>): Set<string> {

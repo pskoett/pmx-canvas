@@ -1,3 +1,5 @@
+import { evaluateStaticSpec, type ResolvedNode, type Spec } from '@json-render/core';
+import { BINDING_ONLY_PROPS, pmxCanvasDirectives } from '../json-render/directives.js';
 import type { CanvasNodeState } from '../server/canvas-state.js';
 import { getCanvasNodeKind } from './canvas-node-kind.js';
 
@@ -74,27 +76,45 @@ function summarizeGraph(data: Record<string, unknown>): string {
 }
 
 function summarizeSpec(value: unknown): string {
-  const spec = record(value);
-  const elements = record(spec.elements);
-  const visited = new Set<string>();
+  // The evaluator validates the input and expands each occurrence separately.
+  // Strip event handlers and watchers, retaining the saved values of bindings.
+  const spec = value as Spec;
+  const result = evaluateStaticSpec(spec, { directives: pmxCanvasDirectives, clientFeatures: 'strip' });
   const parts: string[] = [];
-  // Read only reachable elements, in their authored order. Bindings/conditions are
-  // not evaluated here, so this is explicitly authored content, not a DOM report.
-  const visit = (id: string): void => {
-    if (visited.has(id)) return;
-    visited.add(id);
-    const element = record(elements[id]);
-    const props = record(element.props);
-    const text = textFields(props, ['title', 'description', 'text', 'content', 'label', 'value', 'caption']);
-    if (text) parts.push(text);
-    if (Array.isArray(props.data)) parts.push(describeValues(props.data));
-    if (Array.isArray(element.children)) {
-      for (const child of element.children) if (typeof child === 'string') visit(child);
+  const visit = (node: ResolvedNode): void => {
+    if (node.status !== 'render') return;
+    const { props, type, slots } = node;
+    if (type === 'Card' && slots?.header) {
+      slots.header.forEach(visit);
+    } else {
+      const keys = ['title', 'description', 'text', 'content', 'label', 'caption'];
+      const binding = record(spec.elements[node.elementKey]?.props?.value);
+      if (
+        props.type !== 'password' &&
+        (BINDING_ONLY_PROPS[type] !== 'value' || binding.$bindItem || binding.$bindState)
+      ) {
+        keys.push('value');
+      }
+      const text = textFields(props, keys);
+      if (text) parts.push(text);
+      // A chart can bind a whole dataset, including columns it never displays.
+      if (Array.isArray(props.data)) {
+        const columns = Object.entries(props).flatMap(([key, field]) => {
+          if (key === 'series' || key === 'metrics') return Array.isArray(field) ? field : [];
+          return key.endsWith('Key') && typeof field === 'string' ? [field] : [];
+        });
+        for (const row of props.data) {
+          const values = Object.entries(record(row)).filter(([key]) => columns.includes(key));
+          if (values.length) parts.push(describeValues(Object.fromEntries(values)));
+        }
+      }
     }
+    node.children?.forEach(visit);
+    if (type === 'Card') slots?.footer?.forEach(visit);
   };
-  if (typeof spec.root === 'string') visit(spec.root);
+  if (result.status === 'ok' && result.root) visit(result.root);
   return parts.length
-    ? `Authored surface content (dynamic visibility not evaluated):\n${parts.join('\n')}`
+    ? `Saved surface content:\n${parts.join('\n')}`
     : 'Interactive surface. No static text available; inspect the rendered surface.';
 }
 

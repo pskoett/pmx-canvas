@@ -12,6 +12,8 @@ import type { DirectiveDefinition } from '@json-render/core';
  * it is a factory requiring locale config and PMX Canvas has no locale source.
  */
 export declare const pmxCanvasDirectives: DirectiveDefinition[];
+/** shadcn ignores these props unless the renderer supplies a two-way binding. */
+export declare const BINDING_ONLY_PROPS: Record<string, string>;
 /**
  * True when a prop value is a render-time dynamic expression — a directive
  * (`$format`/`$math`/…) or an existing binding (`$state`/`$item`/`$bindItem`/
