@@ -128,7 +128,17 @@ class WorldNode extends Component<{
 
   render() {
     const { node, hidden, onContextMenu } = this.props;
-    const viewer = ['html', 'mcp-app', 'json-render', 'graph', 'webpage', 'mermaid'].includes(node.type);
+    const viewer = [
+      'html',
+      'mcp-app',
+      'json-render',
+      'graph',
+      'webpage',
+      'mermaid',
+      'markdown',
+      'file',
+      'image',
+    ].includes(node.type);
     return (
       <div style={{ display: hidden ? 'none' : 'contents' }}>
         <CanvasNode node={node} onContextMenu={onContextMenu}>

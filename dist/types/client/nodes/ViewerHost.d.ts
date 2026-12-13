@@ -4,4 +4,4 @@ export declare const deferViewerMounts: import("@preact/signals-core").Signal<bo
 export declare function ViewerHost({ node, children }: {
     node: CanvasNodeState;
     children: ComponentChildren;
-}): import("preact").JSX.Element;
+}): ComponentChildren;

@@ -815,10 +815,16 @@ for (const referenceCase of CASES) {
   test(`${referenceCase.type} paints in the viewport`, async ({ page, request }) => {
     await resetBoard(request);
     const id = await referenceCase.create(request);
+    const preview = ['markdown', 'image', 'file'].includes(referenceCase.type);
+    if (preview) await request.post('/api/canvas/viewport', { data: { x: -5000, y: 0, scale: 1 }, headers: WORKBENCH });
 
     await page.goto('/workbench');
     const node = page.locator(`.canvas-node[data-node-id="${id}"]`);
     await expect(node).toBeVisible();
+    if (preview) {
+      await expect(node).not.toBeInViewport();
+      await expect(node.locator('.viewer-host:empty')).toHaveCount(1);
+    }
 
     // Focus the way an agent does; the client refines the pan against the real
     // canvas region, which is what differs between widths.

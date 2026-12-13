@@ -86,6 +86,7 @@ declare class CanvasStateManager {
     private set _contextPinMeta(value);
     private get _storageVersion();
     get boardStorageRevision(): number;
+    geometryRevision(boardId: string, id: string): number;
     geometryRevisions(boardId: string): Map<string, number>;
     private set _storageVersion(value);
     private get _contentRevision();
@@ -338,6 +339,12 @@ declare class CanvasStateManager {
     }, expectedTargets?: Readonly<Record<string, number>>): T;
     removeNode(id: string): void;
     getNode(id: string): CanvasNodeState | undefined;
+    /** A focused read must not advance a viewer's activation on an external write.
+     * A live task may also depend on a different board's storage clock. */
+    readBoardNode(boardId: string, id: string, full?: boolean, incident?: boolean): {
+        node: CanvasNodeState | undefined;
+        edges: CanvasEdge[];
+    };
     /** Camera targets need geometry, not hydrated documents, frames or image blobs. */
     nodeGeometry(): Array<Pick<CanvasNodeState, 'id' | 'type' | 'position' | 'size'>>;
     /** Who made and last edited each card, and its content revision — no content, no copies. */

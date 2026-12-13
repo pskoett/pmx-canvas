@@ -128,78 +128,102 @@ export function sharedBoard(
       store.close();
     }
   };
+  function projectNode(
+    id: string,
+    boards: ReturnType<typeof catalog>,
+    node: CanvasNodeState,
+    geometryRevision: number,
+  ) {
+    const data = node.data,
+      bindings = wikiLinksFromData(data);
+    const redact = (s: string) =>
+      s.replace(/\[\[([^\]\n]+)\]\]/g, (_, ref: string) => {
+        const target = bindings.find((link) => link.ref === ref.split('|')[0].trim())?.target;
+        return target && boards.some((b) => b.id === target.boardId) ? `[[${ref}]]` : locked;
+      });
+    const foreignTask =
+      node.type === 'status' &&
+      typeof data.workItemId === 'string' &&
+      typeof data.workItemBoardId === 'string' &&
+      !boards.some((b) => b.id === data.workItemBoardId);
+    const portal = node.type === 'board' || foreignTask;
+    const destination = node.type === 'board' ? boards.find((b) => b.id === data.boardId) : undefined;
+    const links = bindings.map((link) => boards.find((b) => b.id === link.target?.boardId)).filter((b) => !!b);
+    // Preserve authored content, not cached foreign titles, rendered markup, provenance or transport config.
+    const attachment = typeof data.attachmentId === 'string' ? canvasState.getAttachment(data.attachmentId) : null;
+    const display: Record<string, unknown> = {};
+    if (node.type === 'file' && attachment?.boardId === id) {
+      display.size = attachment.size;
+      display.mime = attachment.mime;
+    }
+    if (!portal)
+      for (const k of displayFields[node.type])
+        if (data[k] !== undefined) {
+          display[k] =
+            typeof data[k] === 'string'
+              ? redact(data[k])
+              : JSON.parse(JSON.stringify(data[k], (_key, v: unknown) => (typeof v === 'string' ? redact(v) : v)));
+        }
+    if (node.type === 'image' && /^(?:data:image\/|https?:\/\/)/i.test(text(data.src))) display.src = data.src;
+    if (node.type === 'group' && Array.isArray(data.children))
+      display.children = data.children.filter((v) => typeof v === 'string');
+    if (typeof data.parentGroup === 'string') display.parentGroup = data.parentGroup;
+    if (destination) display.boardId = destination.id;
+    if (node.type === 'context' && Array.isArray(data.cards))
+      display.cards = data.cards.map((c) => ({
+        title: redact(text(c?.title) || text(c?.label)),
+        summary: redact(text(c?.summary)),
+      }));
+    return {
+      id: node.id,
+      type: foreignTask ? ('board' as const) : node.type,
+      position: node.position,
+      size: node.size,
+      zIndex: node.zIndex,
+      collapsed: node.collapsed,
+      geometryRevision,
+      contentRevision: node.contentRevision ?? 0,
+      title: portal
+        ? destination
+          ? redact(text(data.title)) || destination.name
+          : locked
+        : redact(text(data.title) || node.type),
+      content: Object.entries(display)
+        .filter(
+          ([k]) =>
+            !['src', 'display', 'fit', 'parentGroup'].includes(k) && !(node.type === 'response' && k === 'status'),
+        )
+        .map(([, v]) => (typeof v === 'string' ? v : JSON.stringify(v)))
+        .join('\n'),
+      display,
+      links: (portal ? (destination ? [destination] : []) : links).map(({ id, name }) => ({ id, name })),
+      ...(attachment?.boardId === id ? { attachmentId: attachment.id } : {}),
+    };
+  }
+  function readCard(id: string) {
+    requireBoard();
+    const { node } = canvasState.readBoardNode(board, id);
+    if (!node) return;
+    const boards = catalog();
+    const revision = canvasState.geometryRevision(board, id);
+    const card = projectNode(board, boards, node, revision);
+    // Receipts are visible to readers who may not have access to linked boards.
+    const title = taskBound
+      ? card.title
+      : projectNode(
+          board,
+          boards.filter((b) => b.id === board),
+          node,
+          revision,
+        ).title;
+    return { card, title };
+  }
   const project = (id: string, boards: ReturnType<typeof catalog>) => {
     const current = boards.find((b) => b.id === id);
     if (!current) throw new OperationError('Board unavailable.', 403);
     const { layout, board: meta, state } = canvasState.readBoard(id)!;
     const geometry = canvasState.geometryRevisions(id);
-    const nodes = layout.nodes.map((node) => {
-      const data = node.data,
-        bindings = wikiLinksFromData(data);
-      const redact = (s: string) =>
-        s.replace(/\[\[([^\]\n]+)\]\]/g, (_, ref: string) => {
-          const target = bindings.find((link) => link.ref === ref.split('|')[0].trim())?.target;
-          return target && boards.some((b) => b.id === target.boardId) ? `[[${ref}]]` : locked;
-        });
-      const foreignTask =
-        node.type === 'status' &&
-        typeof data.workItemId === 'string' &&
-        typeof data.workItemBoardId === 'string' &&
-        !boards.some((b) => b.id === data.workItemBoardId);
-      const portal = node.type === 'board' || foreignTask;
-      const destination = node.type === 'board' ? boards.find((b) => b.id === data.boardId) : undefined;
-      const links = bindings.map((link) => boards.find((b) => b.id === link.target?.boardId)).filter((b) => !!b);
-      // Preserve authored content, not cached foreign titles, rendered markup, provenance or transport config.
-      const attachment = typeof data.attachmentId === 'string' ? canvasState.getAttachment(data.attachmentId) : null;
-      const display: Record<string, unknown> = {};
-      if (node.type === 'file' && attachment?.boardId === id) {
-        display.size = attachment.size;
-        display.mime = attachment.mime;
-      }
-      if (!portal)
-        for (const k of displayFields[node.type])
-          if (data[k] !== undefined) {
-            display[k] =
-              typeof data[k] === 'string'
-                ? redact(data[k])
-                : JSON.parse(JSON.stringify(data[k], (_key, v: unknown) => (typeof v === 'string' ? redact(v) : v)));
-          }
-      if (node.type === 'image' && /^(?:data:image\/|https?:\/\/)/i.test(text(data.src))) display.src = data.src;
-      if (node.type === 'group' && Array.isArray(data.children))
-        display.children = data.children.filter((v) => typeof v === 'string');
-      if (typeof data.parentGroup === 'string') display.parentGroup = data.parentGroup;
-      if (destination) display.boardId = destination.id;
-      if (node.type === 'context' && Array.isArray(data.cards))
-        display.cards = data.cards.map((c) => ({
-          title: redact(text(c?.title) || text(c?.label)),
-          summary: redact(text(c?.summary)),
-        }));
-      return {
-        id: node.id,
-        type: foreignTask ? ('board' as const) : node.type,
-        position: node.position,
-        size: node.size,
-        zIndex: node.zIndex,
-        collapsed: node.collapsed,
-        geometryRevision: geometry.get(node.id) ?? 0,
-        contentRevision: node.contentRevision ?? 0,
-        title: portal
-          ? destination
-            ? redact(text(data.title)) || destination.name
-            : locked
-          : redact(text(data.title) || node.type),
-        content: Object.entries(display)
-          .filter(
-            ([k]) =>
-              !['src', 'display', 'fit', 'parentGroup'].includes(k) && !(node.type === 'response' && k === 'status'),
-          )
-          .map(([, v]) => (typeof v === 'string' ? v : JSON.stringify(v)))
-          .join('\n'),
-        display,
-        links: (portal ? (destination ? [destination] : []) : links).map(({ id, name }) => ({ id, name })),
-        ...(attachment?.boardId === id ? { attachmentId: attachment.id } : {}),
-      };
-    });
+    const nodes = layout.nodes.map((node) => projectNode(id, boards, node, geometry.get(node.id) ?? 0));
     const edges = layout.edges.map((e) => {
       if (e.toBoardId && !boards.some((b) => b.id === e.toBoardId)) return { from: e.from, locked: true as const };
       return {
@@ -511,6 +535,7 @@ export function sharedBoard(
     },
     editableText,
     snapshot,
+    readCard,
     historyWindow,
     editFloor,
     history,

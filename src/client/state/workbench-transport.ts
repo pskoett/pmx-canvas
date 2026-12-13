@@ -20,9 +20,15 @@ export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }
 
-// Capture at document load: late requests from the departing page still belong to it.
-export const visitBoard =
-  typeof location === 'undefined' || isBoxWorkbench() ? null : new URLSearchParams(location.search).get('visit');
+// Bind the visit explicitly, after disconnecting the previous board's transport.
+export let visitBoard = visitFromLocation();
+function visitFromLocation() {
+  return typeof location === 'undefined' || isBoxWorkbench() ? null : new URLSearchParams(location.search).get('visit');
+}
+
+export function bindPortalVisit() {
+  visitBoard = visitFromLocation();
+}
 
 export function boxCardTab(): string | null {
   return isBoxWorkbench() ? new URLSearchParams(location.search).get('card') : null;

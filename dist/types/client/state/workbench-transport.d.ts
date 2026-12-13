@@ -5,7 +5,8 @@ export declare function installWorkbenchTransport(transport: WorkbenchFetch | un
 export declare function isHostedWorkbench(): boolean;
 export declare function isBoxWorkbench(): boolean;
 export declare function boxBoard(): string | null;
-export declare const visitBoard: string | null;
+export declare let visitBoard: string | null;
+export declare function bindPortalVisit(): void;
 export declare function boxCardTab(): string | null;
 export declare function canManageLibrary(): boolean;
 export declare function canPinBoard(id: string): boolean;

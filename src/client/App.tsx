@@ -40,7 +40,7 @@ import { promptedCreate, ToolRail } from './canvas/ToolRail';
 import { EdgeHint, RelationLegend } from './canvas/EdgeLayer';
 import { SelectedEdgeEditor } from './canvas/EdgeEditor';
 import { GroupBreadcrumbs } from './canvas/GroupNavigation';
-import { TextPrompt } from './canvas/TextPrompt';
+import { cancelTextPrompt, TextPrompt } from './canvas/TextPrompt';
 import { BoardMoveDialog } from './canvas/BoardMoveDialog';
 import { TopBar } from './canvas/TopBar';
 import {
@@ -70,7 +70,7 @@ import {
   groupViewNodes,
   leaveGroup,
 } from './state/canvas-store';
-import { connectSSE } from './state/sse-bridge';
+import { connectSSE, reconnectPortal } from './state/sse-bridge';
 import { intents } from './state/intent-store';
 import { sessionActive, sessionChromeActive } from './state/presence-store';
 import { myBoxAgents, watchMyBoxAgents } from './state/box-agents';
@@ -116,14 +116,23 @@ export function App() {
     // History API entries can share a document. Rebind its requests and event stream
     // on traversal, including a source document restored from the browser cache.
     const rebind = () => {
-      if (history.state?.portalFocus || history.state?.portalFrom) location.reload();
+      if (!history.state?.portalVisit) return;
+      // A guest may have a different role or no access at the destination.
+      if (isBoxWorkbench() && !document.documentElement.hasAttribute('data-box-owner')) location.reload();
+      else {
+        cancelTextPrompt();
+        window.dispatchEvent(new Event('pmx-board-navigation'));
+        reconnectPortal();
+      }
     };
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) rebind();
     };
+    window.addEventListener('pmx-portal-visit', rebind);
     window.addEventListener('popstate', rebind);
     window.addEventListener('pageshow', restored);
     return () => {
+      window.removeEventListener('pmx-portal-visit', rebind);
       window.removeEventListener('popstate', rebind);
       window.removeEventListener('pageshow', restored);
     };

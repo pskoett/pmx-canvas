@@ -11,14 +11,15 @@ export const deferViewerMounts = signal(false);
 // live state. A lifetime cap starves later regions of a populated board.
 export function ViewerHost({ node, children }: { node: CanvasNodeState; children: ComponentChildren }) {
   const anchor = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
-  const deferred = !mounted && node.type !== 'webpage' && deferViewerMounts.value;
+  const preview = node.type === 'markdown' || node.type === 'image' || node.type === 'file';
+  const [mounted, setMounted] = useState(typeof IntersectionObserver === 'undefined');
+  const deferred = !mounted && !preview && node.type !== 'webpage' && deferViewerMounts.value;
 
   useEffect(() => {
     if (!anchor.current || mounted || deferred) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry!.isIntersecting && (node.type === 'webpage' || !deferViewerMounts.peek())) {
+        if (entry!.isIntersecting && (preview || node.type === 'webpage' || !deferViewerMounts.peek())) {
           setMounted(true);
           observer.disconnect();
         }
@@ -27,7 +28,9 @@ export function ViewerHost({ node, children }: { node: CanvasNodeState; children
     );
     observer.observe(anchor.current);
     return () => observer.disconnect();
-  }, [mounted, deferred, node.type]);
+  }, [mounted, deferred, node.type, preview]);
+
+  if (preview) return mounted ? children : <div ref={anchor} class="viewer-host" />;
 
   return (
     <div ref={anchor} class="viewer-host" data-viewer-mounted={mounted}>

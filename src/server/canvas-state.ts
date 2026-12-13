@@ -412,6 +412,15 @@ class CanvasStateManager {
   get boardStorageRevision() {
     return this.boardState.storageVersion;
   }
+  geometryRevision(boardId: string, id: string) {
+    return (
+      this._db
+        ?.query<{ geometry_revision: number }, [string, string]>(
+          'SELECT geometry_revision FROM nodes WHERE board_id=? AND id=?',
+        )
+        .get(boardId, id)?.geometry_revision ?? 0
+    );
+  }
   geometryRevisions(boardId: string) {
     return new Map(
       this._db
@@ -2805,6 +2814,25 @@ class CanvasStateManager {
   getNode(id: string): CanvasNodeState | undefined {
     const node = this.nodes.get(id);
     return node ? structuredClone(this.nodeForRead(node)) : undefined;
+  }
+
+  /** A focused read must not advance a viewer's activation on an external write.
+   * A live task may also depend on a different board's storage clock. */
+  readBoardNode(boardId: string, id: string, full = true, incident = false) {
+    const board = this.liveBoards.get(boardId) ?? this.loadBoardState(boardId);
+    return this.boardExecution.run(board, () => {
+      const stored = this.nodes.get(id);
+      if (!board.save.dirty && board.storageVersion !== boardStorageVersion(this._db!, boardId)) {
+        const state = this.readProjectedBoard(boardId)!;
+        this.initializePersistedWikiLinks(state, boardId);
+        this.applyPersistedState({ ...state, theme: this._theme }, false, false);
+      } else if (stored?.type === 'status' && typeof stored.data.workItemId === 'string') {
+        this.refreshContextWorkCards();
+      }
+      const node = full ? this.getNode(id) : this.getNodeForPersistence(id);
+      if (node && this._contextPinnedNodeIds.has(id)) node.pinned = true;
+      return { node, edges: incident ? this.getEdgesForNode(id) : [] };
+    });
   }
 
   /** Camera targets need geometry, not hydrated documents, frames or image blobs. */

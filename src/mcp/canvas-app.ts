@@ -5,7 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { summarizeNodeForAgentContext } from '../shared/agent-context.js';
-import type { CanvasNodeState } from '../server/canvas-state.js';
+import type { CanvasLayout, CanvasNodeState } from '../server/canvas-state.js';
 import { OperationError } from '../server/operations/index.js';
 import { CANVAS_APP_URI, type CanvasAppSnapshot } from '../shared/canvas-app.js';
 import type { CanvasAccess } from './canvas-access.js';
@@ -171,7 +171,11 @@ export function registerCanvasApp(server: McpServer, ensureCanvas: () => Promise
     },
     (input) =>
       toolResult(async () => {
-        const layout = await (await ensureCanvas()).getLayout(input.boardId);
+        const layout = (await (await ensureCanvas()).invoker().invoke('layout.get', {
+          board: input.boardId,
+          incidentTo: input.id,
+          includeBlobs: true,
+        })) as Pick<CanvasLayout, 'nodes' | 'edges'>;
         const node = layout.nodes.find((entry) => entry.id === input.id);
         const content = node && editableContent(node);
         if (!node || content === undefined)

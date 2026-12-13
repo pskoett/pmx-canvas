@@ -315,7 +315,7 @@ export function boardSessions(
       const c = connected(connection),
         permission = role(c.subject, board),
         window = epoch(c.subject, board);
-      if (!permission || !window || !canvasState.readBoard(board)) return deny();
+      if (!permission || !window || !canvasState.listBoards().some((b) => b.id === board)) return deny();
       const request = threadKey && JSON.stringify([board, connection, window, threadKey]);
       const prior = request
         ? db

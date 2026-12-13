@@ -2,6 +2,44 @@ import { writeFileSync } from 'node:fs';
 import { withBox } from './with-box.js';
 import { expect, test } from './workspace-fixture.js';
 
+for (const transport of ['poll', 'sse']) {
+  test(`${transport} reuses inline images on edits and delivers changed bytes`, async ({ page, request }) => {
+    const picture = (width: number) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="60">${' '.repeat(9000)}</svg>`;
+      return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+    };
+    const { id } = await (
+      await request.post('/api/canvas/node', {
+        data: { type: 'image', title: 'Initial', content: picture(80), x: 80, y: 100 },
+      })
+    ).json();
+    const sizes: number[] = [];
+    const session = await page.context().newCDPSession(page);
+    await session.send('Network.enable');
+    session.on('Network.eventSourceMessageReceived', ({ eventName, data }) => {
+      if (eventName === 'canvas-node-update') sizes.push(data.length);
+    });
+    page.on('response', async (response) => {
+      if (!response.url().includes('/api/workbench/poll')) return;
+      const body = await response.json().catch(() => null);
+      for (const entry of body?.events ?? [])
+        if (entry.event === 'canvas-node-update') sizes.push(JSON.stringify(entry.payload).length);
+    });
+    await page.goto(`/workbench?transport=${transport}`);
+    const card = page.locator(`[data-node-id="${id}"]`);
+    const img = card.locator('.image-node img');
+    await expect(img).toHaveJSProperty('naturalWidth', 80);
+    await request.patch(`/api/canvas/node/${id}`, { data: { title: 'Renamed' } });
+    await expect(card).toContainText('Renamed');
+    await expect(img).toHaveJSProperty('naturalWidth', 80);
+    await expect.poll(() => sizes[0]).toBeLessThan(4096);
+    await request.patch(`/api/canvas/node/${id}`, { data: { content: picture(120) } });
+    await expect(img).toHaveJSProperty('naturalWidth', 120);
+    await page.reload();
+    await expect(img).toHaveJSProperty('naturalWidth', 120);
+  });
+}
+
 test('image patches replace served bytes and refresh the open card', async ({ page, request }, testInfo) => {
   expect((await request.post('/api/canvas/clear')).ok()).toBe(true);
   const image = (width: number) => {
