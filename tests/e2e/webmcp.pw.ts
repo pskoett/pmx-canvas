@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { withBox } from './with-box.js';
 import { renderedCamera } from './workspace-fixture.js';
 
@@ -199,20 +199,26 @@ test('Tool focus does not start a newly visible viewer in a writable tab', async
     const source = page.locator('.canvas-node[data-node-id="canary-log"]');
     await expect(surface).toBeAttached();
     await expect(surface).not.toBeInViewport();
+    await expect(page.getByText('Reading Research', { exact: true })).toBeVisible();
+    await expect(page.getByText('Rollout was deferred.', { exact: false })).toBeVisible();
     const saved = () =>
       page.evaluate(async (id) => (await (await fetch(`/shared/snapshot?board=${id}`)).json()).board, boardId);
     const before = await saved();
-    const writes: string[] = [];
+    const requests: Request[] = [];
     page.on('request', (r) => {
-      if (!['GET', 'HEAD'].includes(r.method()) && !r.url().endsWith('/human-presence')) writes.push(r.url());
+      if (!['GET', 'HEAD'].includes(r.method()) && !r.url().endsWith('/human-presence')) requests.push(r);
     });
     const { searchToken } = (await call(page, 'find_cards', { query: 'canaries' })) as { searchToken: string };
+    expect(requests).toHaveLength(0);
     await call(page, 'show_card', { boardId, searchToken, targetCardId: 'canary-log' });
     await expect(source).toBeInViewport({ ratio: 1 });
+    await expect(source.getByRole('link', { name: /three of twelve canaries/ })).toBeInViewport();
     await expect(surface).toBeInViewport();
     await expect(surface.locator('.viewer-host')).toHaveAttribute('data-viewer-mounted', 'false');
     expect(await saved()).toEqual(before);
-    expect(writes).toEqual([]);
+    // The newly visible note needs one read-only Markdown render, never a board write.
+    expect(requests.map((r) => `${r.method()} ${r.url()}`)).toEqual([`POST ${origin}/api/render`]);
+    expect(requests[0]!.postDataJSON()).toMatchObject({ nodeId: 'canary-log', expectedBoardId: boardId });
     await page.mouse.wheel(0, 1);
     await expect(surface.locator('.viewer-host')).toHaveAttribute('data-viewer-mounted', 'true');
   }, 'webmcp');

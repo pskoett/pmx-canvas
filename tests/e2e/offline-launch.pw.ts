@@ -88,10 +88,11 @@ for (const [binary, label] of [
         .click();
       await page.getByLabel('Steer the agent', { exact: true }).fill('Record the follow-up');
       await page.getByTestId('command-bar').getByRole('button', { name: 'Send', exact: true }).click();
-      await expect(page.locator('.canvas-node').filter({ hasText: 'Steered result' })).toContainText(
-        'Record the follow-up',
-        { timeout: 15000 },
-      );
+      const followUp = page.locator('.canvas-node').filter({ hasText: 'Steered result' });
+      await expect(followUp).toBeAttached({ timeout: 15000 });
+      // The third card can land beyond the camera, where its preview has not mounted yet.
+      await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+      await expect(followUp.getByText('Record the follow-up', { exact: true })).toBeInViewport();
     } finally {
       if (consumer) {
         await request.post('/api/canvas/ax/presence', {
