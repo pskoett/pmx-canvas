@@ -388,13 +388,13 @@ export declare const allComponentDefinitions: {
             height: z.ZodNullable<z.ZodNumber>;
             colorBy: z.ZodNullable<z.ZodEnum<{
                 value: "value";
-                category: "category";
                 series: "series";
+                category: "category";
                 none: "none";
             }>>;
             highlight: z.ZodNullable<z.ZodUnion<readonly [z.ZodNumber, z.ZodEnum<{
-                max: "max";
                 min: "min";
+                max: "max";
             }>]>>;
         }, z.core.$strip>;
         readonly description: "Bar chart for comparing categories. Provide data as an array of objects with xKey and yKey fields. Color encodes data, not decoration: by default one accent with the tallest bar highlighted (colorBy='series'). Set colorBy='category' only when the category itself is the message, 'value' to shade by magnitude, or 'none' for a flat fill.";
@@ -473,11 +473,11 @@ export declare const allComponentDefinitions: {
         props: z.ZodObject<{
             text: z.ZodString;
             variant: z.ZodNullable<z.ZodEnum<{
+                default: "default";
+                success: "success";
                 error: "error";
                 info: "info";
                 warning: "warning";
-                success: "success";
-                default: "default";
                 secondary: "secondary";
                 destructive: "destructive";
                 outline: "outline";
