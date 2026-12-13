@@ -1958,6 +1958,62 @@ describe('canvas server HTTP API: surfaces', () => {
     expect(graph.data.strictSize).toBe(true);
   });
 
+  test.each([
+    ['json-render', { spec: { root: 'missing', elements: { other: { type: 'Text', props: { text: 'Other' } } } } }],
+    ['graph', { graphType: 'unknown', data: [{ label: 'A', value: 3 }] }],
+    ['graph', { graphType: 'line', data: [] }],
+    ['graph', { graphType: 42, data: [{ label: 'A', value: 3 }] }],
+  ])('rejects invalid %s creation without adding a node: %j', async (route, body) => {
+    const before = await jsonRequest<CanvasStateResponse>('/api/canvas/state');
+    const response = await fetch(`${baseUrl}/api/canvas/${route}`, { method: 'POST', body: JSON.stringify(body) });
+    expect(response.status).toBe(400);
+    expect((await jsonRequest<CanvasStateResponse>('/api/canvas/state')).nodes).toEqual(before.nodes);
+  });
+
+  for (const route of ['json-render', 'graph']) {
+    test(`${route} validates nested specs before changing the node`, async () => {
+      const { id } = await jsonRequest<{ id: string }>(`/api/canvas/${route}`, {
+        method: 'POST',
+        body: JSON.stringify(
+          route === 'graph' ? { data: [{ label: 'A', value: 3 }] } : { type: 'Text', props: { text: 'Initial' } },
+        ),
+      });
+      const before = await jsonRequest<CanvasStateResponse>('/api/canvas/state');
+      const valid = { type: 'Text', props: { text: 'Valid' } };
+      for (const patch of [
+        { data: { spec: null } },
+        { data: { spec: { root: 'missing', elements: {} } } },
+        { spec: valid, data: { spec: null } },
+      ]) {
+        const response = await fetch(`${baseUrl}/api/canvas/node/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ title: 'Rejected', x: 123, ...patch }),
+        });
+        expect(response.status).toBe(400);
+        expect((await jsonRequest<CanvasStateResponse>('/api/canvas/state')).nodes).toEqual(before.nodes);
+      }
+    });
+
+    test(`${route} normalizes nested specs and increments the viewer version once`, async () => {
+      const { id } = await jsonRequest<{ id: string }>(`/api/canvas/${route}`, {
+        method: 'POST',
+        body: JSON.stringify(
+          route === 'graph'
+            ? { graphType: 'dot', data: [{ label: 'A', value: 3 }] }
+            : { type: 'Text', props: { text: 'Initial' } },
+        ),
+      });
+      const spec = { type: 'Text', props: { text: 'Updated' } };
+      const updated = await jsonRequest<{ node: { data: Record<string, unknown> } }>(`/api/canvas/node/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ data: { spec, specVersion: 99, note: 'keep' } }),
+      });
+      expect(updated.node.data.specVersion).toBe(1);
+      expect(updated.node.data.note).toBe('keep');
+      expect(updated.node.data.spec).toMatchObject({ root: 'root', elements: { root: spec } });
+    });
+  }
+
   test('updates json-render and graph specs in place over HTTP', async () => {
     const jsonRender = await jsonRequest<{
       ok: boolean;

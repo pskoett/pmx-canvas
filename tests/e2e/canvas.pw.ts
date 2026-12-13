@@ -9,6 +9,7 @@ import {
   setWorkspaceFeatures,
   renderedCamera,
 } from './workspace-fixture.js';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -2195,12 +2196,14 @@ test('semantic attention layer shows focus and interpretation history', async ({
 });
 
 test('renders webpage node preview content from cached server fetch data', async ({ page, request }) => {
+  const missing = await request.post('/api/canvas/node', { data: { type: 'mcp-app', title: 'Missing viewer' } });
+  expect(missing.status()).toBe(400);
   await request.post('/api/canvas/node', {
     data: {
       type: 'webpage',
       title: 'Previewed page',
-      content: 'https://example.com/preview',
       data: {
+        url: 'https://example.com/preview',
         description: 'Visible webpage preview',
         pageTitle: 'Previewed page',
         excerpt: 'This cached webpage preview text is visible on the canvas.',
@@ -2218,6 +2221,7 @@ test('renders webpage node preview content from cached server fetch data', async
 
   const webpageNode = page.locator('.canvas-node').filter({ hasText: 'Previewed page' });
   await expect(webpageNode).toHaveCount(1);
+  await expect(page.locator('.canvas-node').filter({ hasText: 'Missing viewer' })).toHaveCount(0);
   await expect(webpageNode).toContainText('Visible webpage preview');
   await expect(webpageNode).toContainText('This cached webpage preview text is visible on the canvas.');
   await expect(webpageNode.getByRole('button', { name: 'Refresh' })).toBeVisible();
@@ -3558,6 +3562,24 @@ test('step cards keep one compact footer and a complete status at common widths 
     }
   }
   for (const id of [panelId, anchor, step]) await request.delete(`/api/canvas/node/${id}`);
+});
+
+test('file cards load uncached CSV and reload changed rows from disk', async ({ page, request }, testInfo) => {
+  // Create before the file exists so neither the creation cache nor fs.watch can supply the rows.
+  const path = testInfo.outputPath('assignments.csv');
+  const created = await request.post('/api/canvas/node', {
+    data: { type: 'file', content: path, x: 80, y: 160 },
+  });
+  const { id, node } = await created.json();
+  expect(node.data.fileContent).toBeUndefined();
+  writeFileSync(path, 'Task,Owner\nReview,Mira');
+  await page.goto('/workbench');
+  const table = page.locator('.file-table');
+  await expect(table.getByRole('cell', { name: 'Mira' })).toBeVisible();
+  writeFileSync(path, 'Task,Owner\nReview,Sam\nPublish,Lee');
+  await page.getByRole('button', { name: 'Reload file' }).click();
+  await expect(table.locator('tbody td')).toHaveText(['Review', 'Sam', 'Publish', 'Lee']);
+  expect((await (await request.get(`/api/canvas/node/${id}`)).json()).data.lineCount).toBe(3);
 });
 
 test('file node evidence control records AX evidence', async ({ page, request }) => {

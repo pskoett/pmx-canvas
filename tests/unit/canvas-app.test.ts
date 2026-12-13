@@ -571,6 +571,7 @@ test('local and attached app profiles cannot launch saved backends, forge source
   );
   const launch = {
     mode: 'ext-app',
+    html: '<main>Saved counter</main>',
     toolName: 'show_counter',
     transportConfig: {
       type: 'stdio',

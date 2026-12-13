@@ -1998,7 +1998,7 @@ describe('MCP parity with CLI', () => {
       arguments: {
         action: 'add',
         type: 'webpage',
-        content: 'https://example.invalid',
+        data: { url: 'https://example.invalid' },
       },
     })) as ToolResultShape;
 

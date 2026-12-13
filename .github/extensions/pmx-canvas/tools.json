@@ -3094,7 +3094,7 @@
             "type": "string"
           },
           "url": {
-            "description": "Canonical webpage URL field for webpage nodes. Overrides content when both are provided.",
+            "description": "Webpage URL. Takes precedence over data.url, then content.",
             "type": "string"
           },
           "x": {
@@ -3271,7 +3271,7 @@
             "type": "boolean"
           },
           "refresh": {
-            "description": "Webpage nodes: pass true to re-fetch the page instead of patching fields."
+            "description": "Pass true to re-fetch a webpage or reload a workspace file from disk."
           },
           "expectedBoardId": {
             "anyOf": [

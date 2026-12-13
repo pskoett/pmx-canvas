@@ -408,7 +408,6 @@ const graphAddShape = {
   graphType: z
     .string()
     .optional()
-    .catch(undefined)
     .describe(
       'Graph type: line, bar, pie, area, scatter, radar, stacked-bar (or "stack"), composed (or "combo"), sparkline, dot-plot (or "dot"), bullet, slopegraph (or "slope")',
     ),
@@ -696,7 +695,7 @@ const specValidateShape = {
   primitiveData: z.unknown().optional().describe('HTML primitive data payload when type="html-primitive"'),
   data: z.unknown().optional().describe('Graph dataset when type="graph"'),
   title: z.string().optional().catch(undefined).describe('Optional graph title'),
-  graphType: z.string().optional().catch(undefined).describe('Graph type when type="graph"'),
+  graphType: z.string().optional().describe('Graph type when type="graph"'),
   xKey: z.string().optional().catch(undefined).describe('X-axis key for line/bar graphs'),
   yKey: z.string().optional().catch(undefined).describe('Y-axis key for line/bar graphs'),
   zKey: z.string().optional().catch(undefined).describe('Optional bubble-size key for scatter charts'),

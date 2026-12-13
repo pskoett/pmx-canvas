@@ -19,7 +19,7 @@ export function ImageNode({ node, expanded = false }: { node: CanvasNodeState; e
   const imageSrc = useWorkbenchAsset(
     src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://')
       ? src
-      : `/api/canvas/image/${node.id}`,
+      : `/api/canvas/image/${node.id}?v=${node.contentRevision ?? 0}`,
   );
 
   const [loaded, setLoaded] = useState(false);

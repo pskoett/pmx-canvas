@@ -388,6 +388,7 @@ export async function updateNodeFromClient(
     data?: Record<string, unknown>;
     /** Groups: replace the membership list (positions preserved). */
     children?: string[];
+    refresh?: boolean;
     expectedContentRevision?: number;
     expectedBoardId?: string | null;
     persistFile?: boolean;

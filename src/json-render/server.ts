@@ -572,17 +572,20 @@ export function inferJsonRenderNodeTitle(spec: JsonRenderSpec, fallback = 'json-
 
 export function normalizeAndValidateJsonRenderSpec(spec: unknown): JsonRenderSpec {
   const specRecord = asRecord(normalizeJsonRenderInput(spec));
-  if (!specRecord || typeof specRecord.root !== 'string' || !asRecord(specRecord.elements)) {
+  const elementsRecord = asRecord(specRecord?.elements);
+  if (!specRecord || typeof specRecord.root !== 'string' || !elementsRecord) {
     throw new Error(
       'Missing root and elements in spec. Pass a complete {root, elements} document, or a single bare component object with a type field.',
     );
+  }
+  if (!Object.hasOwn(elementsRecord, specRecord.root)) {
+    throw new Error(`Spec root "${specRecord.root}" must name an element in elements.`);
   }
 
   // Reject an unrecognized $-keyed expression object in any element prop BEFORE
   // normalization can string-coerce it to "[object Object]" (the reported $path
   // symptom). The error names the offending key and points at $state, the
   // correct path-read binding.
-  const elementsRecord = asRecord(specRecord.elements) ?? {};
   for (const [elementKey, rawElement] of Object.entries(elementsRecord)) {
     const props = asRecord(asRecord(rawElement)?.props);
     if (!props) continue;
@@ -631,7 +634,8 @@ export function jsonRenderFormWarnings(spec: JsonRenderSpec): string[] {
 
 export function normalizeGraphType(value: string): GraphChartType {
   const normalized = value.toLowerCase().replace(/[-_\s]/g, '');
-  return GRAPH_TYPE_ALIASES[normalized] ?? 'LineChart';
+  if (!Object.hasOwn(GRAPH_TYPE_ALIASES, normalized)) throw new Error(`Unknown graphType "${value}".`);
+  return GRAPH_TYPE_ALIASES[normalized]!;
 }
 
 function inferKeysFromData(data: Array<Record<string, unknown>>, exclude: string[] = []): string[] {
@@ -664,7 +668,6 @@ function assertGraphDataKeys(
   chartType: GraphChartType,
   chartProps: Record<string, unknown>,
 ): void {
-  if (data.length === 0) return;
   const available = collectDataKeys(data);
   const required = new Set<string>();
 
@@ -739,6 +742,7 @@ export function buildGraphSpec(input: GraphNodeInput): JsonRenderSpec {
   if (!Array.isArray(input.data)) {
     throw new Error('Graph data must be an array of objects.');
   }
+  if (input.data.length === 0) throw new Error('Graph data must contain at least one row.');
 
   const chartProps: Record<string, unknown> = {
     data: input.data,

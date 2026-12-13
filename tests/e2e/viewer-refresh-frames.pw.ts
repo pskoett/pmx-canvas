@@ -261,6 +261,11 @@ for (const mode of ['src', 'srcdoc']) {
       ).ok(),
     ).toBe(true);
     await expect(painted.getByText('Replacement spec', { exact: true })).toBeVisible();
+    const nested = await request.patch(`/api/canvas/node/${id}`, {
+      data: { data: { spec: { type: 'Text', props: { text: 'Nested replacement' } } } },
+    });
+    expect(nested.ok()).toBe(true);
+    await expect(painted.getByText('Nested replacement', { exact: true })).toBeVisible();
   });
 
   test(`failed HTML refresh keeps painted content until explicit retry (${mode})`, async ({ page, request }, info) => {

@@ -593,6 +593,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'No blank flashes or false timeouts on update, on or offscreen.',
       'A failed replacement retries once and keeps the last view; runtime drafts are not the server spec.',
+      'Nested graph and JSON-render specs refresh the viewer. Invalid roots, unknown graph types and empty datasets leave nodes unchanged.',
       'Streamed JSON move and copy patches reject unsafe source pointers without touching prototypes; valid sources still apply.',
     ],
     touches: [
@@ -617,6 +618,7 @@ export const GUIDE: GuideRow[] = [
       'tests/client/viewer-refresh.test.tsx',
       'tests/client/viewer-runtime-state.test.ts',
       'tests/unit/json-render.test.ts',
+      'tests/unit/server-api-surfaces.test.ts',
     ],
   },
   {
@@ -906,6 +908,8 @@ export const GUIDE: GuideRow[] = [
     title: 'Every node type renders',
     pass: [
       'Every node type the schema can create renders and paints in the viewport at 600, 1024 and 1920 px.',
+      'Replacing an image serves the new file and refreshes the open card live and after reload.',
+      'Box image edits accept inline replacements without reading workspace paths.',
       'An isolated content edit sends only the changed card for every node type. SSE and polling refresh the edited viewer, keep newer content and reload for unknown cards.',
       'Isolated edits save just the changed card and revision, preserve pending work on restart and keep link paths stable until their endpoints change.',
       'MCP prepares receipts for the requested board without reading the entire library or counting retired pins.',
@@ -914,9 +918,12 @@ export const GUIDE: GuideRow[] = [
       'A moved live-task card updates while its original board changes in the background, without navigating away from the destination.',
       'Incremental context includes changed live-task cards after reload or external writes, without revision churn, false storage conflicts, renewed approval deadlines or reader attribution.',
       'Content keeps its proportions through fractional zoom; HTML, webpage, Mermaid and ledger content is correct.',
+      'A webpage created with data.url shows its preview. An MCP app without a viewer source leaves no card.',
       'A clean packed consumer scaffolds and renders a web artifact using the shipped initializer.',
       'The seeded SDLC workspace keeps cards clear of one another after every viewer loads, contains group children, and leaves chart titles and content unobscured.',
       'Trace cards retain their authored height and separation after rendering and repeated reloads.',
+      'Mermaid accepts blank cards, rejects invalid source types and fit values, and replaces stale diagrams on syntax errors.',
+      'An uncached workspace file loads on open and Reload shows the latest rows from disk.',
     ],
     touches: [
       'examples/published-consumer-sdlc/**',
@@ -961,6 +968,8 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'renders every canvas node type in the browser',
+      'image patches replace served bytes and refresh the open card',
+      'Box image edits accept inline replacements',
       'workbench as one card',
       'json-render streaming renders partial content then reloads the completed spec',
       'live work cards explicitly present tasks read-only',
@@ -974,12 +983,14 @@ export const GUIDE: GuideRow[] = [
       'renders html nodes from server state in the workbench',
       'ledger nodes render content as split log lines',
       'Mermaid contains four levels',
+      'Mermaid replaces a stale diagram',
       'empty primitive sections disappear and their scripts still run',
       'srcdoc iframe mode renders same-origin surfaces inline',
       'Markdown is sanitized in card and rich editor boundaries',
       'renders the published-consumer SDLC workspace',
       'seeded SDLC cards do not overlap or obscure neighboring charts',
       'trace cards keep their authored height and separation across reloads',
+      'file cards load uncached CSV and reload changed rows from disk',
     ],
     unit: [
       'tests/unit/demo.test.ts',
@@ -994,8 +1005,10 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/board-export.test.ts',
       'tests/client/session-surfaces.test.tsx',
       'tests/client/mermaid-node.test.tsx',
+      { file: 'tests/unit/server-api-nodes.test.ts', name: 'Mermaid allows blank cards' },
       'tests/client/diff-node.test.tsx',
       'tests/client/file-node.test.tsx',
+      { file: 'tests/unit/server-api-nodes.test.ts', name: 'file card refresh' },
       'tests/client/status-node.test.tsx',
     ],
   },
@@ -1004,6 +1017,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Creating, selecting & arranging cards',
     pass: [
       'Nested group drill-in retains original nodes, outside links and parent camera/selection, without creating boards.',
+      'Both group creation routes accept nested groups and reject invalid membership without changing the board.',
       'Double-click and the context menu offer creation actions without creating a card; the rail and keyboard create in the current viewport, with in-canvas prompts.',
       'Connect drags an edge; lasso, title-bar selection, grouping and group snapping work; ungroup is the same action for human and agent.',
       'Dragging a selected title moves the selection together, survives reload, and takes one Undo.',
@@ -1064,6 +1078,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/unit/snap-guides.test.ts',
+      { file: 'tests/unit/server-api-nodes.test.ts', name: 'creation accepts nested groups' },
       'tests/unit/placement.test.ts',
       'tests/unit/auto-arrange.test.ts',
       'tests/client/selection-bar.test.tsx',

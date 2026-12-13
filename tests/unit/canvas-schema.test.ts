@@ -249,7 +249,7 @@ describe('describeCanvasSchema — node type create schemas', () => {
       webpage: ['url'],
       html: [],
       'html-primitive': ['kind'],
-      'mcp-app': [],
+      'mcp-app': ['data'],
       'external-app': ['toolName', 'transport'],
       group: [],
       'json-render': ['spec'],

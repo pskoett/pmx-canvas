@@ -117,21 +117,18 @@ describe('static board export', () => {
       title: 'Live app',
       data: { url: 'https://apps.example/app', title: 'Live app' },
     });
-    await call('POST', '/api/canvas/node', {
-      type: 'mcp-app',
-      title: 'Owned app',
-      data: { viewerType: 'web-artifact', path: artifactPath },
-    });
-    await call('POST', '/api/canvas/node', {
-      type: 'mcp-app',
-      title: 'Forged app',
-      data: { viewerType: 'web-artifact', path: secretPath },
-    });
-    await call('POST', '/api/canvas/node', {
-      type: 'mcp-app',
-      title: 'Symlink app',
-      data: { viewerType: 'web-artifact', path: artifactSymlink },
-    });
+    for (const [title, path] of [
+      ['Owned app', artifactPath],
+      ['Forged app', secretPath],
+      ['Symlink app', artifactSymlink],
+    ] as const) {
+      const created = await call('POST', '/api/canvas/node', {
+        type: 'mcp-app',
+        title,
+        data: { viewerType: 'web-artifact', path, url: `/artifact?path=${encodeURIComponent(path)}` },
+      });
+      expect(created.status).toBe(200);
+    }
 
     const preview = (await call('GET', '/api/canvas/export/preview')).body.manifest as Manifest;
     expect(preview.cards).toBe(10);

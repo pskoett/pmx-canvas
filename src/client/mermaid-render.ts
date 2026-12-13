@@ -12,6 +12,7 @@ export function renderMermaid(source: string): Promise<string> {
     const token = (name: string) => style.getPropertyValue(name).trim();
     mermaid.initialize({
       startOnLoad: false,
+      suppressErrorRendering: true,
       securityLevel: 'strict',
       theme: 'base',
       fontFamily: token('--font-ui'),

@@ -476,6 +476,8 @@ describe('MCP composite tools (plan-006)', () => {
   test('canvas_node transports Mermaid fit data on add and update', async () => {
     const { client, port } = await createMcpSession();
     try {
+      const invalid = await call(client, 'canvas_node', { action: 'add', type: 'mermaid', content: 42 });
+      expect(invalid.isError).toBe(true);
       const added = parseJsonText<{ id: string }>(
         await call(client, 'canvas_node', {
           action: 'add',

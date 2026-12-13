@@ -129,6 +129,7 @@ export declare function updateNodeFromClient(id: string, patch: {
     data?: Record<string, unknown>;
     /** Groups: replace the membership list (positions preserved). */
     children?: string[];
+    refresh?: boolean;
     expectedContentRevision?: number;
     expectedBoardId?: string | null;
     persistFile?: boolean;

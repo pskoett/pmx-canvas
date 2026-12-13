@@ -60,7 +60,9 @@ export function MermaidNode({ node, expanded = false }: { node: CanvasNodeState;
         fitDiagram();
         growToDiagram();
       } catch (failure) {
-        if (!cancelled) setError(failure instanceof Error ? failure.message : String(failure));
+        if (cancelled) return;
+        element.replaceChildren();
+        setError(failure instanceof Error ? failure.message : String(failure));
       }
     };
     void render();

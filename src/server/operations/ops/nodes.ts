@@ -15,6 +15,7 @@ import { canvasState, type CanvasAnnotation, type CanvasLayout, type CanvasNodeS
 import { beginLayoutUpdate } from '../../canvas-layout-events.js';
 import {
   addCanvasNode,
+  buildImageNodeData,
   createCanvasGroup,
   storedCreationTarget,
   buildStructuredNodeUpdate,
@@ -35,6 +36,7 @@ import { resolveCreateGeometry, resolvePatchGeometry, validateCanvasNodePatch } 
 import { normalizeNodeAxCapabilities } from '../../ax-interaction.js';
 import { isWorkCardState } from '../../../shared/ax-kinds.js';
 import { applyFileContentToNodeData, readFileNodeContent } from '../../file-content.js';
+import { resolveWorkspaceArtifactPath } from '../../canvas-assets.js';
 import { unwatchFileForNode, watchFileForNode } from '../../file-watcher.js';
 import {
   buildHtmlPrimitive,
@@ -153,6 +155,12 @@ function pickGroupChildIds(body: Record<string, unknown>): StringListField {
   if ('childIds' in body) return parseStringListField('childIds', body.childIds);
   const data = isRecord(body.data) ? body.data : undefined;
   return data && 'children' in data ? parseStringListField('data.children', data.children) : {};
+}
+
+export function groupChildrenForCreate(body: Record<string, unknown>): string[] {
+  const childList = pickGroupChildIds(body);
+  if (childList.error) throw new OperationError(`Cannot create group: ${childList.error}`);
+  return childList.value ?? [];
 }
 
 function validateGroupChildIds(groupId: string, childIds: string[]): string | null {
@@ -348,6 +356,17 @@ function validateWorkCardData(data: Record<string, unknown> | undefined): void {
   }
 }
 
+function validateMermaidInput(body: Record<string, unknown>): void {
+  const data = isRecord(body.data) ? body.data : undefined;
+  for (const source of [body.content, data?.content]) {
+    if (source !== undefined && typeof source !== 'string')
+      throw new OperationError('Mermaid content must be a string.');
+  }
+  if (data?.fit !== undefined && data.fit !== 'contain' && data.fit !== 'none') {
+    throw new OperationError('Mermaid data.fit must be "contain" or "none".');
+  }
+}
+
 /**
  * Create a basic (non-webpage / non-group / non-primitive) node. Union of the
  * legacy handleCanvasAddNode generic branch; the SDK passes fileMode 'path',
@@ -359,6 +378,15 @@ export function createBasicCanvasNode(
 ): { node: CanvasNodeState; needsCodeGraphRecompute: boolean; sizeAdjustment?: CanvasSizeAdjustment } {
   const type = typeof body.type === 'string' ? body.type : '';
   const extraData = isRecord(body.data) ? body.data : undefined;
+  // Box validates its self-contained content document in prepareBoardEdit.
+  if (type === 'mcp-app' && !canvasState.boardWriter) {
+    const source = extraData?.mode === 'ext-app' ? extraData.html : extraData?.url;
+    if (typeof source !== 'string' || !source.trim()) {
+      throw new OperationError(
+        'MCP apps require data.url or data.mode="ext-app" with data.html. For live apps, use canvas_app (action:"open-mcp-app").',
+      );
+    }
+  }
   if (type === 'status' && extraData?.workItemId !== undefined) {
     if (body.boardId !== undefined || options.prepareOnlyNodes)
       throw new OperationError('Live work cards must be created on the active board.');
@@ -387,6 +415,7 @@ export function createBasicCanvasNode(
       throw new OperationError('Live work card fields are read-only; update the work item instead.');
   }
   if (type === 'status') validateWorkCardData(extraData);
+  if (type === 'mermaid') validateMermaidInput(body);
   if (
     extraData &&
     ('attachmentId' in extraData || (isRecord(extraData.source) && 'attachmentId' in extraData.source))
@@ -498,6 +527,7 @@ export function buildNodePatch(
   body: Record<string, unknown>,
 ): { patch: Partial<CanvasNodeState>; groupChildIds?: string[] } {
   if (body.type !== undefined && body.type !== existing.type) throw new OperationError('Node type is immutable.');
+  if (existing.type === 'mermaid') validateMermaidInput(body);
   if (existing.type === 'status') {
     const data = isRecord(body.data) ? body.data : {};
     if (
@@ -529,6 +559,14 @@ export function buildNodePatch(
   }
   if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
     const data = body.data as Record<string, unknown>;
+    if (existing.type === 'json-render' || existing.type === 'graph') {
+      // Keep the raw metadata merge from overwriting the normalized spec or its server-owned version.
+      const { spec, specVersion: _version, ...metadata } = data;
+      if (spec !== undefined && body.spec !== undefined) {
+        throw new OperationError('Pass either spec or data.spec, not both.');
+      }
+      body = { ...body, data: metadata, ...(spec !== undefined ? { spec } : {}) };
+    }
     if (Object.hasOwn(data, 'lifecycleOverride'))
       throw new OperationError('Update lifecycle overrides through node.lifecycle-set, not a content patch.');
     const source = data.source;
@@ -587,7 +625,7 @@ export function buildNodePatch(
     typeof body.strictSize === 'boolean' ||
     (existing.type === 'trace' && hasTraceNodeDataFields(body)) ||
     (existing.type === 'html' && body.html !== undefined) ||
-    (existing.type === 'file' && typeof body.path === 'string') ||
+    ((existing.type === 'file' || existing.type === 'image') && body.path !== undefined) ||
     body.axCapabilities !== undefined
   ) {
     const data = { ...existing.data };
@@ -598,12 +636,30 @@ export function buildNodePatch(
         data.titleSource = 'user';
       }
     }
-    if (body.content !== undefined) data.content = String(body.content);
+    if (body.content !== undefined && existing.type !== 'image') data.content = String(body.content);
     if (typeof body.arrangeLocked === 'boolean') data.arrangeLocked = body.arrangeLocked;
     if (typeof body.strictSize === 'boolean') data.strictSize = body.strictSize;
     // Merge extra data fields (for status, context, ledger, trace nodes)
     if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
       Object.assign(data, body.data as Record<string, unknown>);
+    }
+    if (existing.type === 'image') {
+      const incoming = isRecord(body.data) ? body.data : {};
+      const source = [body.content, body.path, incoming.src, incoming.path].find((value) => value !== undefined);
+      if (source !== undefined) {
+        if (typeof source !== 'string' || !source.trim())
+          throw new OperationError('Expected a non-empty image source.');
+        delete data.content;
+        delete data.path;
+        delete data.mimeType;
+        delete data.provenance;
+        try {
+          const image = buildImageNodeData({ type: 'image', content: source });
+          Object.assign(data, image, { title: data.title ?? image.title });
+        } catch (error) {
+          throw new OperationError(error instanceof Error ? error.message : String(error));
+        }
+      }
     }
     // Report #53: accept top-level `html` on PATCH too (top-level overrides the
     // `data.*` merge above — matches POST + MCP parity).
@@ -713,28 +769,24 @@ interface NodeAddResult {
 }
 
 async function createWebpageNode(body: Record<string, unknown>, ctx: OperationContext): Promise<NodeAddResult> {
-  const rawUrl =
-    typeof body.url === 'string' && body.url.trim().length > 0
-      ? body.url
-      : typeof body.content === 'string'
-        ? body.content
-        : '';
+  const extraData = isRecord(body.data) ? body.data : undefined;
+  const rawUrl = [body.url, extraData?.url, body.content].find(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0,
+  );
 
   let normalizedUrl: string;
   try {
-    normalizedUrl = normalizeWebpageUrl(rawUrl);
+    normalizedUrl = normalizeWebpageUrl(rawUrl ?? '');
   } catch (error) {
     throw new OperationError(error instanceof Error ? error.message : 'Invalid webpage URL.');
   }
 
-  const extraData = isRecord(body.data) ? body.data : undefined;
   const geometry = resolveCreateGeometry(body);
   ctx.signal?.throwIfAborted();
   const { id, node, sizeAdjustment } = addCanvasNode({
     type: 'webpage',
     ...(typeof body.title === 'string' ? { title: body.title } : {}),
-    content: normalizedUrl,
-    ...(extraData ? { data: extraData } : {}),
+    data: { ...extraData, url: normalizedUrl },
     ...(body.strictSize === true ? { strictSize: true } : {}),
     ...geometry,
     defaultWidth: WEBPAGE_NODE_DEFAULT_SIZE.width,
@@ -833,11 +885,7 @@ function createHtmlPrimitiveNode(body: Record<string, unknown>): NodeAddResult {
 
 function createGroupNode(body: Record<string, unknown>): NodeAddResult {
   const geometry = resolveCreateGeometry(body);
-  const childList = pickGroupChildIds(body);
-  if (childList.error) throw new OperationError(`Cannot create group: ${childList.error}`);
-  const childIds = childList.value ?? [];
-  const childError = validateGroupChildIds('', childIds);
-  if (childError) throw new OperationError(`Cannot create group: ${childError}`);
+  const childIds = groupChildrenForCreate(body);
   const childLayout =
     body.childLayout === 'grid' || body.childLayout === 'column' || body.childLayout === 'flow'
       ? body.childLayout
@@ -877,7 +925,6 @@ const nodeAddShape = {
   content: z
     .string()
     .optional()
-    .catch(undefined)
     .describe(
       'For markdown, supply the full editable text; a source URL or path can accompany it. For file, supply a workspace path; for image, a path/URL/data-URI; for webpage, a URL.',
     ),
@@ -886,11 +933,7 @@ const nodeAddShape = {
     .optional()
     .catch(undefined)
     .describe('Compatibility alias for image node content. Prefer content for image paths.'),
-  url: z
-    .string()
-    .optional()
-    .catch(undefined)
-    .describe('Canonical webpage URL field for webpage nodes. Overrides content when both are provided.'),
+  url: z.string().optional().catch(undefined).describe('Webpage URL. Takes precedence over data.url, then content.'),
   x: z.number().optional().catch(undefined).describe('X position (auto-placed if omitted)'),
   y: z.number().optional().catch(undefined).describe('Y position (auto-placed if omitted)'),
   width: z.number().optional().catch(undefined).describe('Width in pixels (default: 720)'),
@@ -1001,17 +1044,6 @@ const nodeAddOperation = defineOperation<z.infer<typeof nodeAddSchema>, NodeAddR
           'Opt an html node into AX interactions (e.g. { enabled: true, allowed: ["ax.work.create"] }) so its sandboxed UI can emit ax.* via window.PMX_AX.emit. html nodes are AX-disabled by default; merged into node data, clamped to the node-type ceiling server-side.',
         ),
       ...fullVerboseShape,
-    },
-    buildInput: (input) => {
-      if (input.type === 'webpage') {
-        const url =
-          (typeof input.url === 'string' ? input.url : undefined) ??
-          (typeof input.content === 'string' ? input.content : undefined);
-        if (!url) {
-          throw new OperationError('Webpage nodes require a page URL via "url" (preferred) or "content".');
-        }
-      }
-      return input;
     },
     formatResult: (result, input) => {
       const body = isRecord(result) ? result : {};
@@ -1198,7 +1230,7 @@ const nodeUpdateShape = {
     ),
   html: z.unknown().optional().describe('New HTML document/fragment (html nodes only).'),
   url: z.unknown().optional().describe('New URL for webpage nodes.'),
-  refresh: z.unknown().optional().describe('Webpage nodes: pass true to re-fetch the page instead of patching fields.'),
+  refresh: z.unknown().optional().describe('Pass true to re-fetch a webpage or reload a workspace file from disk.'),
   children: z.unknown().optional().describe('Group nodes: replacement child node ID list.'),
   childIds: z.unknown().optional().describe('Group nodes: alias for children.'),
 };
@@ -1299,7 +1331,7 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
     const existing = canvasState.getNode(id);
     if (!existing) throw new OperationError(`Node "${id}" not found.`, 404);
     if (input.expectedContentRevision !== undefined) {
-      if (body.refresh === true) throw new OperationError('Conditional edits do not support webpage refresh.');
+      if (body.refresh === true) throw new OperationError('Conditional edits do not support refresh.');
       if (input.expectedContentRevision !== (existing.contentRevision ?? 0)) {
         throw new OperationError('This node changed. Reopen the editor before saving your changes.', 409);
       }
@@ -1320,7 +1352,20 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
 
     let nextFilePath: string | null = null;
     let nextFileContent: ReturnType<typeof readFileNodeContent> | null = null;
-    if (existing.type === 'file') {
+    if (existing.type === 'file' && body.refresh === true) {
+      if (body.path !== undefined || body.data !== undefined || body.content !== undefined || input.persistFile) {
+        throw new OperationError('Refresh a file separately from changing its path or content.');
+      }
+      const { path, attachmentId } = existing.data;
+      if (typeof path !== 'string' || !path || attachmentId !== undefined) {
+        throw new OperationError('Only disk-backed file cards can be refreshed.');
+      }
+      const safePath = resolveWorkspaceArtifactPath(canvasState.getWorkspaceRoot(), path);
+      if (!safePath) throw new OperationError('File path is outside the workspace.', 403);
+      const content = readFileNodeContent(safePath);
+      if (content.kind === 'unavailable') throw new OperationError('File is missing or unreadable.', 404);
+      nextFileContent = content;
+    } else if (existing.type === 'file') {
       const nestedData = isRecord(body.data) ? body.data : undefined;
       const hasTopLevelPath = body.path !== undefined;
       const hasNestedPath = nestedData?.path !== undefined;
@@ -1379,10 +1424,10 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
     }
     const { patch, groupChildIds } = buildNodePatch(existing, body);
     const prevPath = existing.type === 'file' && typeof existing.data.path === 'string' ? existing.data.path : null;
-    if (nextFilePath && nextFileContent && patch.data) {
-      const data = { ...patch.data };
+    if (nextFileContent) {
+      const data = { ...(patch.data ?? existing.data) };
       const prevBase = prevPath?.split(/[\\/]/).pop();
-      if (typeof body.title !== 'string' && (!data.title || data.title === prevBase)) {
+      if (nextFilePath && typeof body.title !== 'string' && (!data.title || data.title === prevBase)) {
         data.title = nextFilePath.split(/[\\/]/).pop();
       }
       applyFileContentToNodeData(data, nextFileContent);

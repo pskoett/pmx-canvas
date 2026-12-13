@@ -829,7 +829,7 @@ function buildFileNodeData(input: CanvasAddNodeInput): Record<string, unknown> {
   return applyFileContentToNodeData(data, readFileNodeContent(resolved));
 }
 
-function buildImageNodeData(input: CanvasAddNodeInput): Record<string, unknown> {
+export function buildImageNodeData(input: CanvasAddNodeInput): Record<string, unknown> {
   const src = input.content ?? '';
   const isDataUri = src.startsWith('data:');
   const isUrl = src.startsWith('http://') || src.startsWith('https://');
@@ -846,6 +846,7 @@ function buildImageNodeData(input: CanvasAddNodeInput): Record<string, unknown> 
   }
 
   if (!isDataUri && !isUrl && src) {
+    if (canvasState.boardWriter) throw new Error('Use an uploaded image or URL.');
     const resolved = resolve(canvasState.getWorkspaceRoot(), src);
     const fileName = basename(resolved) || src;
     const { mimeType } = validateLocalImageFile(resolved);
@@ -1729,13 +1730,18 @@ export function createCanvasGroup(input: CanvasCreateGroupInput): {
   const childIds = [...new Set(input.childIds ?? [])];
   const build = (nodes: CanvasNodeState[]): CanvasNodeState => {
     const missing = childIds.filter((id) => !nodes.some((node) => node.id === id));
-    if (stored && missing.length)
-      throw new OperationError(`Cannot create group: missing child node IDs: ${missing.join(', ')}.`);
+    if (missing.length)
+      throw new OperationError(
+        `Cannot create group: missing child node ID${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}.`,
+      );
     // Selecting both a frame and its descendant would create conflicting memberships.
-    for (const id of stored ? childIds : []) {
+    for (const id of childIds) {
+      const seen = new Set<string>();
       let parent = nodes.find((node) => node.id === id)?.data.parentGroup;
       while (typeof parent === 'string') {
         if (childIds.includes(parent)) throw new OperationError('Cannot group both an ancestor and its descendant.');
+        if (seen.has(parent)) throw new OperationError('Cannot group nodes with cyclic membership.');
+        seen.add(parent);
         parent = nodes.find((node) => node.id === parent)?.data.parentGroup;
       }
     }

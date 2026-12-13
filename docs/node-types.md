@@ -179,8 +179,10 @@ different type by extension:
 
 ## Mermaid nodes
 
-Diagrams render inline with the canvas palette, rather than in an iframe. Invalid
-source shows a visible error and **Retry**. Native WebKit hosts remain best-effort.
+Omit `content` or pass an empty string for a blank card. When supplied, `content`
+must be a string and `data.fit` must be `contain` or `none`. The browser renders
+the source inline with the canvas palette. A syntax error replaces the previous
+diagram with the error and **Retry**. Native WebKit hosts remain best-effort.
 
 Mermaid diagrams default to `data.fit: "contain"`: when the diagram overflows
 the available body, it shrinks uniformly until the entire diagram fits. Small
@@ -233,6 +235,7 @@ and cache extracted text for search, pins, and agent context. Saved canvases
 keep enough information for an agent to refresh the node from the original
 URL later.
 
+Standalone creation takes the first nonblank URL from `url`, `data.url`, then `content`.
 Update `url` to retarget the card. The embedded page uses the new address, and the old cached text is cleared. Box edits fetch a fresh public snapshot; standalone clients can request a refresh.
 
 ```ts
@@ -246,6 +249,8 @@ canvas_node({ action: 'update', id: 'node-abc123', refresh: true })
 on the canvas as sandboxed iframes. Any server implementing the
 [MCP Apps extension](https://modelcontextprotocol.io/docs/extensions/apps)
 can be opened with `canvas_app { action: "open-mcp-app" }`.
+
+For a standalone `POST /api/canvas/node`, supply `data.url` for a hosted viewer or `data.mode: "ext-app"` with `data.html` for an inline viewer. Without the selected viewer's source, creation returns 400 and adds no card.
 
 On a personal Box, create or update an `mcp-app` card with its self-contained UI resource HTML in `content`. The board viewer uses the same app initialization and display bridge in a scripts-only sandbox. It does not start an MCP server, load workspace paths, or proxy tool calls. Bundle the viewer's scripts and styles inline.
 

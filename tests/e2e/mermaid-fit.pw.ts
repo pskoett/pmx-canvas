@@ -9,6 +9,30 @@ test.beforeEach(async ({ request }) => {
   expect((await request.post('/api/canvas/viewport', { headers, data: { x: 0, y: 0, scale: 1 } })).ok()).toBe(true);
 });
 
+test('Mermaid replaces a stale diagram on syntax error and renders the correction', async ({ page, request }) => {
+  const response = await request.post('/api/canvas/node', {
+    data: { type: 'mermaid', content: 'flowchart LR; Start-->Finish', x: 100, y: 80 },
+  });
+  const { id } = await response.json();
+  await page.goto('/workbench');
+  const card = page.locator(`.canvas-node[data-node-id="${id}"]`);
+  const diagram = card.locator('.mermaid-diagram svg');
+  await expect(diagram).toContainText('Finish');
+  const update = async (content: string) => {
+    expect((await request.patch(`/api/canvas/node/${id}`, { data: { content } })).ok()).toBe(true);
+  };
+  await update('flowchart LR; A-->[');
+  await expect(card.getByRole('status')).toContainText('Parse error');
+  await expect(diagram).toHaveCount(0);
+  await expect(page.locator('body > div[id^="dmermaid-"]')).toHaveCount(0);
+  await update('flowchart LR; Start-->Corrected');
+  await expect(diagram).toContainText('Corrected');
+  await expect(card.getByRole('status')).toHaveCount(0);
+  await update('');
+  await expect(card.getByText('No diagram source set')).toBeVisible();
+  await expect(diagram).toHaveCount(0);
+});
+
 const fourLevels = `---
 config:
   flowchart:

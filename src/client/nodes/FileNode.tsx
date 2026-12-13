@@ -3,9 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'prea
 import { BarHint } from '../canvas/BarHint';
 import { IconPlusCircle, IconRefresh } from '../icons';
 import { delimiterForPath, parseDelimitedText } from '../../shared/delimited-text';
-import { updateNodeData } from '../state/canvas-store';
+import { activeBoardId } from '../state/boards-store';
 import { iframeMode } from '../state/iframe-mode';
-import { fetchFile, updateNodeFromClient } from '../state/intent-bridge';
+import { updateNodeFromClient } from '../state/intent-bridge';
 import { isReadOnlyBoard } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 import { runNodeAxInteraction } from './ax-node-actions';
@@ -84,8 +84,8 @@ function TextFileNode({ node, expanded = false }: { node: CanvasNodeState; expan
   // Binary bytes and PDFs are served raw — never fetched or decoded as text.
   const servesBytes = isBinary || isPdf;
 
-  const [content, setContent] = useState<string>(cachedContent ?? '');
-  const [loading, setLoading] = useState(!cachedContent && !!filePath && !servesBytes);
+  const content = cachedContent ?? '';
+  const [loading, setLoading] = useState(cachedContent === undefined && !!filePath && !servesBytes);
   const [error, setError] = useState<string | null>(null);
   const [bytesVersion, setBytesVersion] = useState(0);
   const [header, setHeader] = useState<Element | null>(null);
@@ -93,96 +93,30 @@ function TextFileNode({ node, expanded = false }: { node: CanvasNodeState; expan
     setHeader(expanded ? null : document.querySelector(`[data-file-toolbar="${node.id}"]`));
   }, [node.id, expanded]);
 
-  // Load file content on mount or when path changes
-  useEffect(() => {
-    if (!filePath) return;
-    if (servesBytes) {
-      setLoading(false);
-      return;
-    }
-    // If we already have cached content from SSE, use it
-    if (cachedContent !== undefined) {
-      setContent(cachedContent);
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
+  // The server publishes the same snapshot and metadata as a file watcher update.
+  const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
-    fetchFile(filePath)
-      .then(({ content: fileText }) => {
-        if (cancelled) return;
-        if (fileText === undefined) {
-          setError('File not found');
-          setLoading(false);
-          return;
-        }
-        setContent(fileText);
-        setLoading(false);
-        // Cache content in node data so it survives re-renders
-        const lines = fileText.split('\n').length;
-        updateNodeData(node.id, { fileContent: fileText, lineCount: lines });
-        void updateNodeFromClient(node.id, { data: { fileContent: fileText, lineCount: lines } });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError('Failed to load file');
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [filePath, cachedContent, servesBytes]);
+    const result = await updateNodeFromClient(node.id, { refresh: true, expectedBoardId: activeBoardId.value });
+    if (!result.ok) setError(cachedContent === undefined ? 'File not found' : 'Failed to reload');
+    setLoading(false);
+  }, [node.id, cachedContent]);
 
-  // Sync content when server pushes updates via SSE
   useEffect(() => {
-    if (cachedContent !== undefined && cachedContent !== content) {
-      setContent(cachedContent);
-    }
-  }, [cachedContent]);
-
-  const handleReload = useCallback(() => {
-    if (!filePath) return;
-    if (servesBytes) {
-      // Byte-served files have no cached text — bust the frame URL instead.
-      setBytesVersion((v) => v + 1);
+    setError(null);
+    if (!filePath || servesBytes || cachedContent !== undefined) return;
+    if (isReadOnlyBoard()) {
+      setLoading(false);
+      setError('File not found');
       return;
     }
-    setLoading(true);
-    setError(null);
-    // Clear cached content to force a fresh fetch
-    updateNodeData(node.id, { fileContent: undefined });
-    void updateNodeFromClient(node.id, { data: { fileContent: undefined } });
-    fetchFile(filePath)
-      .then(({ content: fileText }) => {
-        if (fileText === undefined) {
-          setError('Failed to reload');
-          setLoading(false);
-          return;
-        }
-        setContent(fileText);
-        setLoading(false);
-        const lines = fileText.split('\n').length;
-        const updatedAt = new Date().toISOString();
-        updateNodeData(node.id, {
-          fileContent: fileText,
-          lineCount: lines,
-          updatedAt,
-        });
-        void updateNodeFromClient(node.id, {
-          data: {
-            fileContent: fileText,
-            lineCount: lines,
-            updatedAt,
-          },
-        });
-      })
-      .catch(() => {
-        setError('Failed to reload');
-        setLoading(false);
-      });
-  }, [filePath, node.id, servesBytes]);
+    void refresh();
+  }, [filePath, cachedContent, servesBytes, refresh]);
+
+  function handleReload() {
+    if (servesBytes) setBytesVersion((v) => v + 1);
+    else void refresh();
+  }
 
   const lang = langFromPath(filePath);
   const lines = content.split('\n');
@@ -294,7 +228,7 @@ function TextFileNode({ node, expanded = false }: { node: CanvasNodeState; expan
           type="button"
           onClick={handleReload}
           aria-label="Reload file"
-          disabled={isReadOnlyBoard()}
+          disabled={isReadOnlyBoard() || loading}
           style={{
             background: 'none',
             border: 'none',

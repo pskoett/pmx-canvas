@@ -224,7 +224,9 @@ Updates preserve explicit dimensions without applying creation floors; their
 returned node `size` is the applied size. Omitted update dimensions retain the
 existing size and are not reported as defaulted adjustments.
 
-Both group-create routes report defaults or final child-derived dimensions, including
+Both group-create routes accept nested groups. Missing or malformed child IDs and
+lists containing both a group and its descendant return `400` without creating a group.
+Both routes report defaults or final child-derived dimensions, including
 when children override supplied width/height because x/y were omitted. Explicit manual
 frames retain their existing semantics. Group child replacement reports `fit-to-children`
 when it changes the frame; `group.add` reports the previous frame as `requested` and
@@ -608,12 +610,17 @@ curl -X POST http://localhost:4313/api/canvas/schema/validate \
   -H "Content-Type: application/json" \
   -d '{"type":"json-render","spec":{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Preview"},"children":[]}}}}'
 
+# A complete spec's `root` must name a key in `elements`. To update a graph or
+# json-render node, PATCH /api/canvas/node/:id with either `spec` or `data.spec`.
+# Both validate and refresh the viewer. The server sets `specVersion`.
 # Create a json-render node from a spec. `height` and `nodeHeight` are both
 # accepted for the node frame (nodeHeight matches the graph/stream actions).
 curl -X POST http://localhost:4313/api/canvas/json-render \
   -H "Content-Type: application/json" \
   -d '{"title":"Panel","nodeHeight":280,"spec":{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Live"},"children":[]}}}}'
 
+# Graphs require at least one data row. Omit `graphType` for a line chart or
+# supply a supported type or alias. Unknown types return 400.
 # For graph nodes, `height` is the chart's plot height, not the node frame.
 # Set the frame with `nodeHeight` (`heightPx` in the SDK). A graph request that
 # supplies only `height` gets the default frame height and a response warning.
@@ -746,8 +753,17 @@ null for Home). A mismatch returns `409` before auto-opening a board or running
 the operation. This is a precondition, not a board switch or permission grant.
 `PATCH /api/canvas/node/:id` accepts optional `expectedContentRevision`, matched
 against the node's top-level `contentRevision`; stale content returns `409`
-without changing the node. Conditional edits cannot request webpage refresh.
+without changing the node. Conditional edits cannot request webpage or file refresh.
 The private MCP App uses these guards to reject stale board actions and note drafts.
+
+To replace an image, PATCH `content` with a new image URL, image data URI or local
+file path. Standalone updates also accept `path`, `data.src` or `data.path`, in that
+order after `content`. The open card refreshes without reloading the board. Box
+does not read workspace paths.
+
+For a disk-backed file card, `PATCH /api/canvas/node/:id` with `{"refresh":true}`
+reads the card's existing workspace path and updates the cached preview and metadata.
+Send path and content changes separately. Failed reads leave the cached preview intact.
 
 Markdown Save uses the draft's original content revision in both standalone and hosted workbenches.
 Newer content refuses the save and keeps the draft, even if the peer update arrived before Save

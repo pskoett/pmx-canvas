@@ -348,7 +348,7 @@ const CANVAS_CREATE_TYPES: CanvasCreateTypeSchema[] = [
         type: 'string',
         required: true,
         description: 'HTTP(S) URL to fetch and cache.',
-        aliases: ['content'],
+        aliases: ['data.url', 'content'],
       },
       { name: 'title', type: 'string', required: false, description: 'Optional title override.' },
       { name: 'x', type: 'number', required: false, description: 'Optional X position.' },
@@ -522,12 +522,17 @@ const CANVAS_CREATE_TYPES: CanvasCreateTypeSchema[] = [
     mcpTool: 'canvas_app (action:"open-mcp-app")',
     fields: [
       { name: 'title', type: 'string', required: false, description: 'App title.' },
-      { name: 'content', type: 'string', required: false, description: 'Optional inline content.' },
+      {
+        name: 'data',
+        type: 'object',
+        required: true,
+        description: 'Supply url for a hosted viewer or mode:"ext-app" and html for an inline viewer.',
+      },
     ],
     example: {
       type: 'mcp-app',
       title: 'Embedded App',
-      content: 'Use the dedicated tool for artifact builds when possible.',
+      data: { mode: 'ext-app', html: '<main>Embedded App</main>' },
     },
     notes: [
       'Tool-backed MCP app nodes and hosted artifact nodes persist `data.provenance` when the server can infer a reopen or rehydrate path.',

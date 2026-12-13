@@ -2,17 +2,13 @@
  * Slice 2 operations (plan-005): group.create / group.add / group.remove
  * (ungroup). Names match the canvas_batch op names.
  *
- * Note: the legacy POST /api/canvas/group handler only rejected MISSING child
- * IDs (lowercase "missing child node ID…" message) — unlike the node.add
- * group branch, it does not reject group-typed children. Replicated as-is.
- *
  * This module must never import server.ts or index.ts.
  */
 import { z } from 'zod';
 import { canvasState, type CanvasNodeState } from '../../canvas-state.js';
 import { createCanvasGroup, groupCanvasNodes, ungroupCanvasNodes } from '../../canvas-operations.js';
 import { defineBoardOperation, OperationError, type Operation } from '../types.js';
-import { buildNodeResponse, createdNodePayloadFromNode, isRecord } from './nodes.js';
+import { buildNodeResponse, createdNodePayloadFromNode, groupChildrenForCreate, isRecord } from './nodes.js';
 
 function pickChildLayout(value: unknown): 'grid' | 'column' | 'flow' | undefined {
   return value === 'grid' || value === 'column' || value === 'flow' ? value : undefined;
@@ -88,23 +84,13 @@ const groupCreateOperation = defineBoardOperation<
   handler: (input) => {
     const body: Record<string, unknown> = input;
     const title = typeof body.title === 'string' ? body.title : 'Group';
-    const childIds = Array.isArray(body.childIds)
-      ? body.childIds.filter((id): id is string => typeof id === 'string')
-      : [];
+    const childIds = groupChildrenForCreate({ childIds: body.childIds });
     const color = typeof body.color === 'string' ? body.color : undefined;
     const x = typeof body.x === 'number' ? body.x : undefined;
     const y = typeof body.y === 'number' ? body.y : undefined;
     const width = typeof body.width === 'number' ? body.width : undefined;
     const height = typeof body.height === 'number' ? body.height : undefined;
     const childLayout = pickChildLayout(body.childLayout);
-    if (childIds.length > 0 && input.destinationBoardId === undefined && input.requestId === undefined) {
-      const missingChildIds = childIds.filter((id) => !canvasState.getNode(id));
-      if (missingChildIds.length > 0) {
-        throw new OperationError(
-          `Cannot create group: missing child node ID${missingChildIds.length === 1 ? '' : 's'}: ${missingChildIds.join(', ')}.`,
-        );
-      }
-    }
     return createCanvasGroup({
       destinationBoardId: input.destinationBoardId,
       requestId: input.requestId,

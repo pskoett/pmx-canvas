@@ -134,12 +134,14 @@ describe('FileNode load failure', () => {
   test('a failed read shows an error and never caches empty content on the server', async () => {
     const writes: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).startsWith('/api/file')) throw new TypeError('network down');
       if (init?.method && init.method !== 'GET') writes.push(String(init.body));
+      if (String(input) === '/api/canvas/node/file-test') throw new TypeError('network down');
       return Response.json({ ok: true });
     }) as typeof fetch;
     const { findByText } = render(<FileNode node={makeFileNode({ path: '/ws/notes.txt' })} />);
     await findByText('File not found');
-    expect(writes.some((body) => body.includes('fileContent'))).toBe(false);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0]!)).toMatchObject({ refresh: true });
+    expect(writes[0]).not.toContain('fileContent');
   });
 });

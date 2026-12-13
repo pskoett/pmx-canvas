@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { rmSync, writeFileSync } from 'node:fs';
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadStateFromDB } from '../../src/server/canvas-db.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
@@ -269,7 +269,7 @@ describe('canvas server HTTP API: nodes', () => {
     const appNode = await jsonRequest<{ id: string; size: { width: number; height: number } }>('/api/canvas/node', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'mcp-app', title: 'API app', content: '/api/canvas/frame-documents/test' }),
+      body: JSON.stringify({ type: 'mcp-app', title: 'API app', data: { url: '/api/canvas/frame-documents/test' } }),
     });
     expect(appNode.size).toEqual(MCP_APP_NODE_DEFAULT_SIZE);
 
@@ -366,6 +366,42 @@ describe('canvas server HTTP API: nodes', () => {
 
     await jsonRequest<{ ok: boolean }>(`/api/canvas/node/${created.id}`, { method: 'DELETE' });
     await jsonRequest<{ ok: boolean }>(`/api/canvas/node/${undersized.id}`, { method: 'DELETE' });
+  });
+
+  test('Mermaid allows blank cards but rejects malformed source and fit before writing', async () => {
+    const url = `${baseUrl}/api/canvas/node`;
+    const headers = { 'Content-Type': 'application/json' };
+    for (const content of [undefined, '']) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ type: 'mermaid', content }),
+      });
+      expect(response.status).toBe(200);
+    }
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ type: 'mermaid', content: 'graph TD; A-->B', data: { fit: 'none' } }),
+    });
+    const before = canvasState.getLayout().nodes;
+    for (const fields of [
+      { content: 42 },
+      { content: null },
+      { data: { content: {} } },
+      { data: { fit: 'cover' } },
+      { data: { fit: false } },
+    ]) {
+      const create = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ type: 'mermaid', ...fields }),
+      });
+      expect(create.status).toBe(400);
+      const patch = await fetch(`${url}/${id}`, { method: 'PATCH', headers, body: JSON.stringify(fields) });
+      expect(patch.status).toBe(400);
+    }
+    expect(canvasState.getLayout().nodes).toEqual(before);
   });
 
   test('creates mermaid nodes with the mermaid default size and serves their surface', async () => {
@@ -605,6 +641,32 @@ describe('canvas server HTTP API: nodes', () => {
     expect(created.data.src).toBe(imagePath);
     expect(created.data.path).toBe(imagePath);
     expect(created.data.mimeType).toBe('image/png');
+  });
+
+  test('image PATCH validates replacements and drops stale file metadata for inline and remote sources', async () => {
+    const path = join(workspaceRoot, 'original.png');
+    writeFileSync(path, tinyPng);
+    const inline = `data:image/png;base64,${tinyPng.toString('base64')}`;
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'image', content: inline, title: 'Diagram', data: { caption: 'Draft' } }),
+    });
+    const patch = (body: object) =>
+      fetch(`${baseUrl}/api/canvas/node/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    const local = await patch({ path: 'original.png' });
+    expect(await local.json()).toMatchObject({ data: { src: path, path, mimeType: 'image/png' } });
+    for (const invalid of [{ src: inline }, { content: 'missing.png' }, { data: { src: 'data:text/plain,x' } }]) {
+      expect((await patch(invalid)).status).toBe(400);
+    }
+    expect(canvasState.getNode(id)?.data.src).toBe(path);
+    const url = 'https://example.org/new.jpg';
+    const remote = await patch({ content: url, data: { src: path } });
+    expect(await remote.json()).toMatchObject({ data: { src: url, provenance: { sourceUri: url } } });
+    expect((await fetch(`${baseUrl}/api/canvas/image/${id}`)).status).toBe(400);
+    expect((await patch({ content: inline })).ok).toBe(true);
+    const data = canvasState.getNode(id)?.data;
+    expect(data).toMatchObject({ src: inline, title: 'Diagram', caption: 'Draft' });
+    for (const field of ['content', 'path', 'mimeType', 'provenance']) expect(data).not.toHaveProperty(field);
   });
 
   test('image nodes reject non-image files even with an image extension', async () => {
@@ -1249,6 +1311,30 @@ describe('canvas server HTTP API: nodes', () => {
     expect(manualChildB.position.y).toBeGreaterThan(manualChildA.position.y);
   });
 
+  for (const route of ['group', 'node']) {
+    test(`${route} creation accepts nested groups and rejects invalid membership without mutation`, async () => {
+      const create = (childIds: unknown[]) =>
+        fetch(`${baseUrl}/api/canvas/${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...(route === 'node' ? { type: 'group' } : {}), childIds }),
+        });
+      const inner = await create([]);
+      expect(inner.status).toBe(200);
+      const { id } = (await inner.json()) as { id: string };
+      const outer = await create([id]);
+      expect(outer.status).toBe(200);
+      const { id: parent } = (await outer.json()) as { id: string };
+      for (const invalid of ['missing', 42, id]) {
+        expect((await create([parent, invalid])).status).toBe(400);
+      }
+      const { nodes } = await jsonRequest<CanvasStateResponse>('/api/canvas/state');
+      expect(nodes).toHaveLength(2);
+      expect(nodes.find((node) => node.id === id)?.data.parentGroup).toBe(parent);
+      expect(nodes.find((node) => node.id === parent)?.data.children).toEqual([id]);
+    });
+  }
+
   test('group create rejects missing child IDs instead of creating an empty group', async () => {
     const response = await fetch(`${baseUrl}/api/canvas/group`, {
       method: 'POST',
@@ -1603,6 +1689,33 @@ describe('canvas server HTTP API: nodes', () => {
     expect(String(batch.results[0]?.data.fileContent)).not.toContain('export const value119');
   });
 
+  test('app creation requires a source for the selected viewer before saving a card', async () => {
+    for (const data of [undefined, { url: ' ' }, { html: '<main/>' }, { mode: 'ext-app', url: '/app', html: ' ' }]) {
+      const response = await fetch(`${baseUrl}/api/canvas/node`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'mcp-app', content: 'ignored', data }),
+      });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain('data.html');
+    }
+    expect(canvasState.getLayout().nodes).toHaveLength(0);
+  });
+
+  test('webpage creation fetches the same URL it stores, preferring url over data.url over content', async () => {
+    const url = `${webpageOrigin}/article?v=1`;
+    const other = `${webpageOrigin}/article?v=2`;
+    for (const input of [{ data: { url } }, { url, data: { url: other } }, { data: { url }, content: other }]) {
+      const created = await jsonRequest<{ node: { data: { url: string; content: string } } }>('/api/canvas/node', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'webpage', ...input }),
+      });
+      expect(created.node.data.url).toBe(url);
+      expect(created.node.data.content).toContain('Initial webpage content for canvas grounding.');
+    }
+  });
+
   test('creates and refreshes webpage nodes over HTTP with cached text context', async () => {
     const created = await jsonRequest<{
       ok: boolean;
@@ -1828,6 +1941,24 @@ describe('canvas server HTTP API: nodes', () => {
       body: JSON.stringify({ status: 'failed', error: 'boom' }),
     });
     expect(updated.data).toMatchObject({ status: 'failed', error: 'boom' });
+  });
+
+  test('file card refresh reads only the stored workspace file and keeps Markdown reads separate', async () => {
+    const path = join(workspaceRoot, 'late.ts');
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'file', content: path }),
+    });
+    const refresh = () => fetch(`${baseUrl}/api/canvas/node/${id}`, { method: 'PATCH', body: '{"refresh":true}' });
+    expect((await refresh()).ok).toBe(false);
+    writeFileSync(path, 'export const value = 3;');
+    expect((await fetch(`${baseUrl}/api/file?path=late.ts`)).status).toBe(400);
+    expect((await refresh()).ok).toBe(true);
+    expect(canvasState.getNode(id)?.data.fileContent).toBe('export const value = 3;');
+    rmSync(path);
+    symlinkSync(join(workspaceRoot, '..'), path, 'dir');
+    expect((await refresh()).status).toBe(403);
+    expect(canvasState.getNode(id)?.data.fileContent).toBe('export const value = 3;');
   });
 
   test('keeps file node cache metadata authoritative after file reload-style patching', async () => {

@@ -150,6 +150,7 @@ export declare function attachBoardFile(input: {
     nodeId: string;
     import: import("./document-import.js").DocumentImport;
 };
+export declare function buildImageNodeData(input: CanvasAddNodeInput): Record<string, unknown>;
 export declare function mergeTraceNodeDataFields(base: Record<string, unknown>, input: Record<string, unknown>): Record<string, unknown>;
 export declare function hasTraceNodeDataFields(input: Record<string, unknown>): boolean;
 export declare function scheduleCodeGraphRecompute(onComplete?: () => void): void;
