@@ -1943,6 +1943,16 @@ describe('canvas server HTTP API: nodes', () => {
     expect(updated.data).toMatchObject({ status: 'failed', error: 'boom' });
   });
 
+  test('a missing Windows file stays path-backed instead of displaying its path as text', async () => {
+    const path = 'drafts\\late.ts';
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'file', content: path }),
+    });
+    expect(canvasState.getNode(id)?.data.path).toBe(join(workspaceRoot, path));
+    expect(canvasState.getNode(id)?.data.fileContent).toBeUndefined();
+  });
+
   test('file card refresh reads only the stored workspace file and keeps Markdown reads separate', async () => {
     const path = join(workspaceRoot, 'late.ts');
     const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
@@ -1950,10 +1960,10 @@ describe('canvas server HTTP API: nodes', () => {
       body: JSON.stringify({ type: 'file', content: path }),
     });
     const refresh = () => fetch(`${baseUrl}/api/canvas/node/${id}`, { method: 'PATCH', body: '{"refresh":true}' });
-    expect((await refresh()).ok).toBe(false);
+    expect((await refresh()).status).toBe(404);
     writeFileSync(path, 'export const value = 3;');
     expect((await fetch(`${baseUrl}/api/file?path=late.ts`)).status).toBe(400);
-    expect((await refresh()).ok).toBe(true);
+    expect((await refresh()).status).toBe(200);
     expect(canvasState.getNode(id)?.data.fileContent).toBe('export const value = 3;');
     rmSync(path);
     symlinkSync(join(workspaceRoot, '..'), path, 'dir');

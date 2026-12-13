@@ -747,7 +747,7 @@ function shouldTreatFileContentAsPath(input: CanvasAddNodeInput): boolean {
   if (typeof input.data?.path === 'string' && input.data.path.length > 0) return true;
   if (existsSync(resolve(canvasState.getWorkspaceRoot(), content))) return true;
   if (!input.title) return true;
-  return content.startsWith('/') || content.startsWith('./') || content.startsWith('../') || content.includes('/');
+  return /[\\/]/.test(content);
 }
 
 /** The file card, original bytes and pending import belong to one board write. */
