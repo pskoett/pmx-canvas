@@ -1,3 +1,4 @@
+import type { CanvasNodeState } from '../types';
 /** The normal workbench uses HTTP; an MCP App installs its host transport before mounting. */
 type WorkbenchFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export declare function installWorkbenchTransport(transport: WorkbenchFetch | undefined): void;
@@ -9,7 +10,8 @@ export declare function boxCardTab(): string | null;
 export declare function canManageLibrary(): boolean;
 export declare function canPinBoard(id: string): boolean;
 export declare function isReadOnlyBoard(): boolean;
-export declare function observeBoxLayout(board: string, revision: number): void;
+export declare function observeBoxLayout(board: string, revision: number, update: CanvasNodeState[] | CanvasNodeState): void;
+export declare function savedBoxCards(): Map<string, CanvasNodeState> | undefined;
 export declare function boxLayoutRevision(): number | undefined;
 export declare const workbenchFetch: WorkbenchFetch;
 type WorkbenchDownload = (file: {

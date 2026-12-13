@@ -1,3 +1,5 @@
+import type { CanvasNodeState } from '../types';
+
 /** The normal workbench uses HTTP; an MCP App installs its host transport before mounting. */
 type WorkbenchFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 let hostFetch: WorkbenchFetch | undefined;
@@ -44,9 +46,15 @@ export function isReadOnlyBoard(): boolean {
 }
 
 // The stamp belongs to the layout the browser actually applied, not the latest HTTP response.
-let boxLayout: { board: string; revision: number } | undefined;
-export function observeBoxLayout(board: string, revision: number) {
-  boxLayout = { board, revision };
+let boxLayout: { board: string; revision: number; cards: Map<string, CanvasNodeState> } | undefined;
+export function observeBoxLayout(board: string, revision: number, update: CanvasNodeState[] | CanvasNodeState) {
+  const cards =
+    Array.isArray(update) || boxLayout?.board !== board ? new Map<string, CanvasNodeState>() : boxLayout.cards;
+  for (const node of Array.isArray(update) ? update : [update]) cards.set(node.id, node);
+  boxLayout = { board, revision, cards };
+}
+export function savedBoxCards() {
+  return boxLayout?.board === boxBoard() ? boxLayout?.cards : undefined;
 }
 export function boxLayoutRevision() {
   return isBoxWorkbench() && boxLayout?.board === boxBoard() ? boxLayout?.revision : undefined;

@@ -24,8 +24,12 @@ export function showRelationsOnCanvas(nodeId: string, mode: 'lineage' | 'connect
   if (!boardId) return;
   collapseExpandedNode();
   selectedNodeIds.value = new Set();
-  relationFilter.value = null;
   focusNode(nodeId, { recordHistory: false, persistStacking: false });
+  highlightRelations(boardId, nodeId, mode);
+}
+
+export function highlightRelations(boardId: string, nodeId: string, mode: 'lineage' | 'connections'): void {
+  relationFilter.value = null;
   activeNodeId.value = nodeId;
   inspection.value = { boardId, nodeId, mode, epoch: canvasInteractionEpoch.value };
 }
@@ -157,6 +161,8 @@ export const relationHighlight = computed(() => {
   const view = inspection.value;
   if (view && view.boardId === activeBoardId.value && view.nodeId === focus && !kind) {
     if (view.mode === 'connections') {
+      cards.clear();
+      cards.add(view.nodeId);
       for (const edge of list) if (edge.from === focus || edge.to === focus) add(edge);
     } else {
       for (const id of cards)

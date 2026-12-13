@@ -1030,12 +1030,12 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
     return;
   }
   recoveryEdits = null;
-  if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
-    observeBoxLayout(data.boardId, data.boardRevision);
   const shouldApplyViewport = !hasInitialServerLayout.value;
   hasInitialServerLayout.value = true;
 
   const serverNodes = layout.nodes.map(parseCanvasNode).filter((node): node is CanvasNodeState => node !== null);
+  if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
+    observeBoxLayout(data.boardId, data.boardRevision, serverNodes);
   const serverEdges = Array.isArray(layout.edges)
     ? layout.edges.map(parseCanvasEdge).filter((edge): edge is CanvasEdge => edge !== null)
     : Array.from(edges.value.values());
@@ -1104,7 +1104,7 @@ function handleCanvasNodeUpdate(data: Record<string, unknown>): void {
   const previous = recoveryEdits?.get(node.id) ?? current;
   if (previous && isOlderNode(node, previous)) return;
   if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
-    observeBoxLayout(data.boardId, data.boardRevision);
+    observeBoxLayout(data.boardId, data.boardRevision, node);
   if (
     !current ||
     current.type !== node.type ||

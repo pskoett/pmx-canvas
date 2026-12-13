@@ -107,7 +107,12 @@ export function sharedBoard(
     canvasState
       .listBoards()
       .filter((b) => level(b.id))
-      .map(({ id, name, nodeCount }) => ({ id, name, nodeCount }));
+      .map(({ id, name, nodeCount, relationVocabulary }) => ({
+        id,
+        name,
+        nodeCount,
+        ...(id === board && relationVocabulary ? { relationVocabulary } : {}),
+      }));
   const requireBoard = () => {
     historyWindow();
     const permission = level(board);

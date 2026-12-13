@@ -56,7 +56,7 @@ const issuer = Bun.serve({
     });
   },
 });
-const writers = oauth || process.argv[3] === 'sessions' ? null : writerStore(directory);
+const writers = process.argv[3] ? null : writerStore(directory);
 const grants = boardGrants(directory);
 const origin: string = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
 const gate = boxGate(
@@ -131,13 +131,37 @@ canvasState.withBoard(boards[0]!, () => {
   canvasState.addNode({
     id: 'reference-card',
     type: 'webpage',
-    position: { x: 100, y: 340 },
+    position: { x: process.argv[3] === 'webmcp' ? 2400 : 100, y: 340 },
     size: { width: 385, height: 230 },
     zIndex: 0,
     collapsed: false,
     pinned: false,
     data: { title: 'Reference', url: 'https://example.org', description: 'Reading list for the review' },
   });
+  if (process.argv[3] === 'webmcp') {
+    const note = canvasState.getLayout().nodes.find((n) => n.type === 'markdown')!;
+    for (const [id, title, content, x] of [
+      ['rollout-decision', 'Rollout decision', 'Rollout was deferred. See the canary log for the measurements.', 1200],
+      [
+        'canary-log',
+        'Canary log',
+        'We deferred rollout because [three of twelve canaries lost their saved filters](https://example.org/internal/audit-marker) after reconnecting.',
+        3600,
+      ],
+    ] as const)
+      canvasState.addNode({ ...note, id, position: { x, y: 600 }, data: { title, content } });
+    canvasState.addNode({
+      ...note,
+      id: 'tall-surface',
+      type: 'html',
+      position: { x: 3600, y: 320 },
+      size: { width: 260, height: 160 },
+      data: { title: 'Tall surface', html: '<div style="height:900px">Tall content</div>' },
+    });
+    canvasState.addEdge({ id: 'decision-evidence', from: 'rollout-decision', to: 'canary-log', type: 'references' });
+    canvasState.addEdge({ id: 'citation', from: note.id, to: 'reference-card', type: 'references' });
+    canvasState.addEdge({ id: 'foreign', from: note.id, to: 'reference-card', toBoardId: boards[1], type: 'flow' });
+  }
   canvasState.addAnnotation({
     id: 'annotation',
     type: 'text',

@@ -4,6 +4,7 @@ export declare const relationFilter: import("@preact/signals-core").Signal<{
     kind: string;
 } | null>;
 export declare function showRelationsOnCanvas(nodeId: string, mode: 'lineage' | 'connections'): void;
+export declare function highlightRelations(boardId: string, nodeId: string, mode: 'lineage' | 'connections'): void;
 /** Only qualified dependency/lineage sources warn; citations and illustrated loops never do. */
 export declare function relationWarning(edge: CanvasEdge): string[];
 export declare const dependencyAnalysis: import("@preact/signals-core").ReadonlySignal<{

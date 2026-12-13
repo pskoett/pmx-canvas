@@ -1269,6 +1269,8 @@ export const GUIDE: GuideRow[] = [
       'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
       'Back after sign-in skips the callback. Reloading a used or expired sign-in link opens Home with a session, or offers a fresh sign-in without one, without exchanging the old code.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent. Reloading during a guest’s zoom animation restores the requested zoom.',
+      'Hosted board WebMCP tools inspect the role-visible selection and highlight or focus in this tab without writes. Stale targets, the Library, local boards and separate card tabs cannot run them.',
+      'A reader can find saved evidence from an empty selection and focus a returned match on request. Search leaves the camera and drafts alone; changing selection invalidates the previous match for navigation.',
       'An owner-sponsored MCP card creation and shared comments commit with actor-scoped retry results. A failed receipt leaves no card; retry after restore preserves subsequent edits.',
       'A failed upload leaves no bytes, card or import job. A stale content or geometry update is rejected. Shared replay after restart returns board-local invalidations and a filtered snapshot; access changes invalidate the checkpoint.',
       'Only agents sponsored by the human who requested the pending import can list that job or read its original bytes.',
@@ -1288,6 +1290,7 @@ export const GUIDE: GuideRow[] = [
     ],
     touches: [
       'hosted/**',
+      'src/client/state/webmcp.ts',
       '.amp/box.yaml',
       'scripts/audit-box.sh',
       'tests/e2e/packaged-box-audit.ts',
@@ -1308,6 +1311,8 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'Box tabs keep their boards and cameras',
+      'Hosted board WebMCP',
+      'Tool focus does not start a newly visible viewer in a writable tab',
       'One hosted workbench for all four roles',
       'standalone stdio MCP cursor moves between created cards',
       'five standalone stdio MCP cursor labels clear cards and viewport edges',

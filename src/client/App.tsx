@@ -17,6 +17,7 @@ import { ContextMenu, useContextMenu } from './canvas/ContextMenu';
 import { EmptyState } from './canvas/EmptyState';
 import { HomeView } from './canvas/HomeView';
 import { ExportDialog } from './canvas/ExportDialog';
+import { registerBoardTools } from './state/webmcp';
 import { activeBoardId, boardsLoaded, browsingMemory, boardIncarnation } from './state/boards-store';
 import { createNodeInView } from './canvas/create-in-view';
 import {
@@ -149,6 +150,8 @@ function Workbench() {
   const { menu, openNodeMenu, openCanvasMenu, openEdgeMenu, closeMenu } = useContextMenu();
   const hasInitialLayout = hasInitialServerLayout.value;
   const onHome = boardsLoaded.value && (activeBoardId.value === null || browsingMemory.value);
+  const boardOpen = boardsLoaded.value && !onHome;
+  useEffect(() => (boardOpen ? registerBoardTools() : undefined), [boardOpen]);
   // rail-chrome-v2: the one selector every agent surface mounts on. Exposed
   // as a data attribute so styling and tests can key on it; the quiet board
   // (no attached session) must stay byte-clean of agent chrome.
