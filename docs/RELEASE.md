@@ -57,17 +57,15 @@ not clear an unresolved local failure.
 
 ```bash
 bun install --frozen-lockfile
-bun run typecheck
-bun run build
-bun test tests/unit         # 200+ tests, all green
-bun run test:web-canvas     # Playwright E2E, all green
+bun run release:check       # build once, typecheck, lint, unit, client and Playwright
 bun run test:e2e-cli        # fresh-workspace CLI eval
-bun run release:check       # build + typecheck + lint + unit + client + browser tests
-bun run release:smoke       # packs + boots from a clean dir
+bun run release:smoke       # compile the SDK consumer against npm latest and the pack; crash/restart the packed daemon
 bun run pack:dry-run        # confirms the tarball shape
 ```
 
-The `package.json` `files` allowlist ships 14 public Markdown documents and two README screenshots from `docs/`. Design sources, plans, evaluations and release instructions stay in the repository. Check relative links in shipped docs against that allowlist; link to GitHub for unshipped files, including tests and workflows. `skills/` ships in full, but its source-checkout testing helpers still need the repository.
+The `package.json` `files` allowlist selects the public Markdown documents and README screenshots shipped from `docs/`. Design sources, plans, evaluations and release instructions stay in the repository. Check relative links in shipped docs against that allowlist; link to GitHub for unshipped files, including tests and workflows. `skills/` ships in full, but its source-checkout testing helpers still need the repository.
+
+Finish builds and type checks before running browser suites or packed-install browser checks on the same machine. The five-cursor test starts five MCP processes within its 60-second budget.
 
 `bun run test:web-canvas` invokes Playwright through
 `scripts/run-playwright.sh`, which runs the Playwright CLI under Node —

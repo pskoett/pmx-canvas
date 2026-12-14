@@ -91,6 +91,8 @@ export const CORE_TOUCHES = [
   'src/server/canvas-serialization.ts',
 ];
 
+const boxFixture = ['tests/e2e/with-box.ts', 'tests/e2e/box-navigation-fixture.ts'];
+
 export const GUIDE: GuideRow[] = [
   {
     id: '01',
@@ -209,7 +211,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'large cards enter and leave nearby context by their edges',
-      'renders server-created nodes and syncs context pins from the UI',
+      'keeps the browser, pinned context, and agent-driven canvas mutations in sync',
       'sessions off restores the bottom context pill without the composer',
       'whole-library Map updates card context on board pin and unpin',
     ],
@@ -1063,6 +1065,7 @@ export const GUIDE: GuideRow[] = [
       'src/server/operations/ops/groups.ts',
       'src/server/operations/ops/viewport.ts',
       'src/cli/commands/groups.ts',
+      ...boxFixture,
     ],
     e2e: [
       'double-clicking the canvas background opens creation actions',
@@ -1110,6 +1113,7 @@ export const GUIDE: GuideRow[] = [
       'src/client/canvas/FeedbackDialog.tsx',
       'src/server/document-import.ts',
       'src/server/operations/ops/imports.ts',
+      ...boxFixture,
     ],
     e2e: [
       'Attach files accepts images and Markdown',
@@ -1315,6 +1319,7 @@ export const GUIDE: GuideRow[] = [
     touches: [
       'hosted/**',
       'src/client/state/webmcp.ts',
+      ...boxFixture,
       '.amp/box.yaml',
       'scripts/audit-box.sh',
       'tests/e2e/packaged-box-audit.ts',
@@ -1384,6 +1389,7 @@ export const GUIDE: GuideRow[] = [
       'src/server/agent-launch.ts',
       'src/client/canvas/start-agent.ts',
       'src/client/state/box-agents.ts',
+      ...boxFixture,
       'src/client/canvas/SelectionBar.tsx',
       'src/client/canvas/CommandPalette.tsx',
       'src/cli/commands/pump.ts',

@@ -124,20 +124,22 @@ test('Box OAuth access: owner policy and independent client consents', async ({ 
     const guest = await browser.newContext();
     try {
       await guest.addCookies([{ url: origin, name: 'fixture-subject', value: 'Alex' }]);
-      const mine = await guest.newPage();
-      await mine.goto(`${origin}/?board=${boards[0]}`);
-      await btn(mine, 'Share').click();
-      await btn(mine, 'Manage connections').click();
+      const board = await guest.newPage();
+      await board.goto(`${origin}/?board=${boards[0]}`);
+      await btn(board, 'Share').click();
+      await btn(board, 'Manage connections').click();
       const row = (p: Page, client: string) =>
         p.locator('.share-row').filter({ has: p.getByText(client, { exact: true }) });
-      await expect(row(mine, 'Other client')).toHaveCount(0);
-      await expect(row(mine, 'Claude Code')).toContainText('Last used: Never');
+      await expect(row(board, 'Other client')).toHaveCount(0);
+      await expect(row(board, 'Claude Code')).toContainText('Last used: Never');
       const grant = page.locator('.share-row').filter({ has: page.getByLabel('Role for Alex') });
       await grant.getByRole('button', { name: 'Remove' }).click();
       await btn(page, 'Confirm').click();
       await expect(grant).toHaveCount(0);
       await btn(page, 'Connections').click();
       await expect(row(page, 'Other client')).toContainText('Robin');
+      // Each grant removal can reload the guest's current workbench while /access is loading.
+      const mine = await guest.newPage();
       await mine.goto(origin + '/access');
       await btn(mine, 'Connections').click();
       await row(mine, 'Amp').getByRole('button', { name: 'Disconnect' }).click();
@@ -194,9 +196,10 @@ test('Box OAuth access: owner policy and independent client consents', async ({ 
       await grant.getByRole('button', { name: 'Remove' }).click();
       await btn(page, 'Confirm').click();
       await expect(grant).toHaveCount(0);
-      await mine.goto(`${origin}/access`);
-      await expect(row(mine, 'Claude Code')).toContainText('Alex · revoked');
-      await expect(btn(mine, 'Disconnect')).toHaveCount(0);
+      const revoked = await guest.newPage();
+      await revoked.goto(`${origin}/access`);
+      await expect(row(revoked, 'Claude Code')).toContainText('Alex · revoked');
+      await expect(btn(revoked, 'Disconnect')).toHaveCount(0);
     } finally {
       await guest.close();
     }

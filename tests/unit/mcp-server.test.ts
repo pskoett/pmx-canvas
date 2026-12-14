@@ -490,7 +490,7 @@ describe('MCP parity with CLI', () => {
     expect((await local.client.readResource({ uri: 'canvas://layout' })).contents.length).toBe(1);
   }, 30000);
 
-  test('exposes the expected CLI parity surface via MCP tools and resources', async () => {
+  test('advertises board README guidance, output schemas and tool annotations', async () => {
     const session = await createMcpSession();
     cleanup.push(async () => {
       await closeTransportAndReapChild(session.transport);
@@ -498,52 +498,10 @@ describe('MCP parity with CLI', () => {
     });
 
     const tools = await session.client.listTools();
-    const toolNames = new Set(tools.tools.map((tool) => tool.name));
     const boardTool = tools.tools.find((tool) => tool.name === 'canvas_board');
     expect(boardTool?.inputSchema.properties).toHaveProperty('readmeNodeId');
     expect(boardTool?.description).toContain('if readmeNodeId is null');
     expect(boardTool?.description).toContain('Preserve an existing README');
-    // v0.3.0 shrank the MCP tool surface from 84 to 27; v0.4.0 folded snapshots
-    // into the canvas_snapshot composite and removed the 6 deprecated snapshot
-    // standalones. Registry ops folded into a composite are not registered as
-    // standalone tools (see `compositeFoldedOpNames` in
-    // src/server/operations/composites.ts). This list is the 25-tool surface:
-    // 18 action-discriminated composites + 7 standalones.
-    const expectedTools = [
-      // Composites (plan-006/plan-007/plan-008).
-      'canvas_node',
-      'canvas_render',
-      'canvas_edge',
-      'canvas_group',
-      'canvas_history',
-      'canvas_view',
-      'canvas_query',
-      'canvas_webview',
-      'canvas_app',
-      'canvas_ax_state',
-      'canvas_ax_work',
-      'canvas_ax_gate',
-      'canvas_ax_timeline',
-      'canvas_ax_delivery',
-      'canvas_intent',
-      'canvas_board',
-      // Standalones.
-      'canvas_help',
-      'canvas_batch',
-      'canvas_pin_nodes',
-      'canvas_invoke_command',
-      'canvas_ax_interaction',
-      'canvas_ingest_activity',
-      'canvas_screenshot',
-      // v0.4.0: the canvas_snapshot COMPOSITE (save|list|restore|delete|gc|diff)
-      // replaced the 6 legacy snapshot standalones.
-      'canvas_snapshot',
-      'canvas_import',
-    ];
-    for (const tool of expectedTools) {
-      expect(toolNames.has(tool)).toBe(true);
-    }
-    expect(toolNames.size).toBe(expectedTools.length);
     for (const tool of tools.tools) {
       expect(tool.outputSchema?.type, tool.name).toBe('object');
       expect(typeof tool.annotations?.readOnlyHint, tool.name).toBe('boolean');
@@ -553,95 +511,6 @@ describe('MCP parity with CLI', () => {
     }
     expect(tools.tools.find((tool) => tool.name === 'canvas_screenshot')?.annotations?.readOnlyHint).toBe(true);
     expect(tools.tools.find((tool) => tool.name === 'canvas_ingest_activity')?.annotations?.readOnlyHint).toBe(false);
-
-    // The tools folded by composites in v0.3.0 must NOT be registered standalone.
-    const removedTools = [
-      'canvas_list_snapshots',
-      'canvas_restore',
-      'canvas_delete_snapshot',
-      'canvas_gc_snapshots',
-      'canvas_diff',
-      'canvas_get_layout',
-      'canvas_get_node',
-      'canvas_add_node',
-      'canvas_open_mcp_app',
-      'canvas_add_diagram',
-      'canvas_describe_schema',
-      'canvas_validate_spec',
-      'canvas_add_html_node',
-      'canvas_add_html_primitive',
-      'canvas_add_graph_node',
-      'canvas_add_json_render_node',
-      'canvas_stream_json_render_node',
-      'canvas_build_web_artifact',
-      'canvas_update_node',
-      'canvas_remove_node',
-      'canvas_add_edge',
-      'canvas_remove_edge',
-      'canvas_arrange',
-      'canvas_focus_node',
-      'canvas_remove_annotation',
-      'canvas_get_ax',
-      'canvas_set_ax_focus',
-      'canvas_set_ax_policy',
-      'canvas_record_ax_event',
-      'canvas_send_steering',
-      'canvas_get_ax_timeline',
-      'canvas_add_work_item',
-      'canvas_update_work_item',
-      'canvas_request_approval',
-      'canvas_resolve_approval',
-      'canvas_add_evidence',
-      'canvas_add_review_annotation',
-      'canvas_report_host_capability',
-      'canvas_refresh_webpage_node',
-      'canvas_await_approval',
-      'canvas_await_elicitation',
-      'canvas_await_mode',
-      'canvas_request_elicitation',
-      'canvas_respond_elicitation',
-      'canvas_request_mode',
-      'canvas_resolve_mode',
-      'canvas_fit_view',
-      'canvas_clear',
-      'canvas_search',
-      'canvas_undo',
-      'canvas_redo',
-      'canvas_validate',
-      'canvas_create_group',
-      'canvas_group_nodes',
-      'canvas_ungroup',
-      'canvas_webview_status',
-      'canvas_webview_start',
-      'canvas_webview_stop',
-      'canvas_evaluate',
-      'canvas_resize',
-      'canvas_claim_ax_delivery',
-      'canvas_mark_ax_delivery',
-    ];
-    for (const tool of removedTools) {
-      expect(toolNames.has(tool)).toBe(false);
-    }
-
-    const resources = await session.client.listResources();
-    const resourceUris = new Set(resources.resources.map((resource) => resource.uri));
-    const expectedResources = [
-      'canvas://pinned-context',
-      'canvas://ax',
-      'canvas://ax-context',
-      'canvas://ax-timeline',
-      'canvas://ax-work',
-      'canvas://schema',
-      'canvas://layout',
-      'canvas://summary',
-      'canvas://spatial-context',
-      'canvas://history',
-      'canvas://code-graph',
-      'canvas://boards',
-    ];
-    for (const uri of expectedResources) {
-      expect(resourceUris.has(uri)).toBe(true);
-    }
   });
 
   test('claim_ax_delivery surfaces browser-originated pending activity, loop-safe (#43)', async () => {

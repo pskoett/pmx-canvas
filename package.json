@@ -59,7 +59,7 @@
     "build": "bun run build:client && bun run build:mcp-app && bun run build:json-render && bun run build:types && bun run build:plugin && bun run build:hosted",
     "start": "bun run src/cli/index.ts --no-open",
     "pack:dry-run": "bun pm pack --dry-run",
-    "release:check": "bun run build && bun run typecheck && bun run lint && bun run test:all",
+    "release:check": "bun run build && bun run typecheck && bun run lint && bun run test && bun run test:client && bash scripts/run-playwright.sh",
     "release:smoke": "bash scripts/release-smoke.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json && tsc -p tsconfig.plugin.json",
     "lint": "biome check .",

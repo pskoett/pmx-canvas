@@ -149,8 +149,10 @@ test('dropping originals onto an occupied card keeps every card separate', async
     },
     { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height / 2 },
   );
-  await expect(page.getByText('Original attached', { exact: true })).toHaveCount(2);
+  // Offscreen file previews mount only after their cards come into view.
+  await expect(page.locator('.canvas-node[data-node-type="file"]')).toHaveCount(2);
   await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+  await expect(page.getByText('Original attached', { exact: true })).toHaveCount(2);
   await expect(note).toBeInViewport();
   const nodes = page.locator('.canvas-node');
   await expect(nodes).toHaveCount(3);

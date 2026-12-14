@@ -1637,34 +1637,6 @@ test('canvas background context menu exposes user-creatable nodes', async ({ pag
     .toBe(1);
 });
 
-test('renders server-created nodes and syncs context pins from the UI', async ({ page, request }) => {
-  const createResponse = await request.post('/api/canvas/node', {
-    data: {
-      type: 'markdown',
-      title: 'Seeded note',
-      content: 'Seeded content',
-      x: 640,
-      y: 260,
-    },
-  });
-  const created = (await createResponse.json()) as { id: string };
-
-  await page.goto('/workbench');
-
-  const seededNode = page.locator('.canvas-node').filter({ hasText: 'Seeded note' });
-  await expect(seededNode).toHaveCount(1);
-  await seededNode.locator('.ctx-pin-btn').click();
-
-  await expect(page.getByTestId('context-chip')).toContainText('1 card');
-  await expect
-    .poll(async () => {
-      const response = await request.get('/api/canvas/pinned-context');
-      const pinned = (await response.json()) as { count: number; nodeIds: string[] };
-      return `${pinned.count}:${pinned.nodeIds.join(',')}`;
-    })
-    .toBe(`1:${created.id}`);
-});
-
 test('dragging a group ignores its own children as snap targets', async ({ page, request }) => {
   const childResponse = await request.post('/api/canvas/node', {
     data: {
@@ -7516,24 +7488,24 @@ test('five standalone stdio MCP cursor labels clear cards and viewport edges', a
       );
     await Promise.all(
       clients.map(async (client, i) => {
-        await client.connect(
-          new StdioClientTransport({
-            command: 'bun',
-            args: ['src/cli/index.ts', '--mcp'],
-            env: { PMX_CANVAS_PORT: String(playwrightPort) },
-          }),
-        );
-        const result = await client.callTool({
-          name: 'canvas_ax_state',
-          arguments: {
-            action: 'set-presence',
-            phase: 'thinking',
-            agentId: ids[i],
-            attached: true,
-            label: cursorCards[i]!.title,
-            focusNodeId: nodes[i === 1 ? 0 : i],
-          },
+        const transport = new StdioClientTransport({
+          command: 'bun',
+          args: ['src/cli/index.ts', '--mcp'],
+          env: { PMX_CANVAS_PORT: String(playwrightPort) },
         });
+        await test.step(`Connect ${ids[i]} over stdio`, () => client.connect(transport));
+        const result = await test.step(`Set presence for ${ids[i]}`, () =>
+          client.callTool({
+            name: 'canvas_ax_state',
+            arguments: {
+              action: 'set-presence',
+              phase: 'thinking',
+              agentId: ids[i],
+              attached: true,
+              label: cursorCards[i]!.title,
+              focusNodeId: nodes[i === 1 ? 0 : i],
+            },
+          }));
         expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
       }),
     );
