@@ -591,91 +591,6 @@ async function buildGraphRequestBody(
   return body;
 }
 
-async function buildWebArtifactRequestBody(flags: Record<string, string | true>): Promise<Record<string, unknown>> {
-  const hint = 'Use: pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx';
-  const title = requireFlag(flags, 'title', hint);
-  const appTsx = await readTextInput(flags, {
-    fileFlags: ['app-file'],
-    valueFlags: ['app-tsx'],
-    allowStdin: true,
-    label: 'App.tsx',
-    hint,
-    requiredMessage: 'web-artifact build requires --app-file, --app-tsx, or --stdin.',
-  });
-
-  const body: Record<string, unknown> = { title, appTsx };
-
-  const indexCssFile = getStringFlag(flags, 'index-css-file');
-  const indexCss = getStringFlag(flags, 'index-css');
-  if (indexCssFile) {
-    body.indexCss = readFileSync(indexCssFile, 'utf-8');
-  } else if (indexCss !== undefined) {
-    body.indexCss = indexCss;
-  }
-
-  const mainFile = getStringFlag(flags, 'main-file');
-  const mainTsx = getStringFlag(flags, 'main-tsx');
-  if (mainFile) {
-    body.mainTsx = readFileSync(mainFile, 'utf-8');
-  } else if (mainTsx !== undefined) {
-    body.mainTsx = mainTsx;
-  }
-
-  const indexHtmlFile = getStringFlag(flags, 'index-html-file');
-  const indexHtml = getStringFlag(flags, 'index-html');
-  if (indexHtmlFile) {
-    body.indexHtml = readFileSync(indexHtmlFile, 'utf-8');
-  } else if (indexHtml !== undefined) {
-    body.indexHtml = indexHtml;
-  }
-
-  if (typeof flags['project-path'] === 'string') body.projectPath = flags['project-path'];
-  if (typeof flags['output-path'] === 'string') body.outputPath = flags['output-path'];
-  if (typeof flags['init-script-path'] === 'string') body.initScriptPath = flags['init-script-path'];
-  if (typeof flags['bundle-script-path'] === 'string') body.bundleScriptPath = flags['bundle-script-path'];
-  const deps = parseStringListFlag(flags, 'deps', 'Use a comma-separated list, e.g. --deps recharts,zod');
-  if (deps) body.deps = deps;
-  if (flags['no-open-in-canvas']) body.openInCanvas = false;
-  if (flags.verbose || flags['include-logs']) body.includeLogs = true;
-
-  const timeoutMs = optionalPositiveFiniteFlag(flags, 'timeout-ms', 'Use a positive number, e.g. --timeout-ms 600000');
-  if (timeoutMs !== undefined) body.timeoutMs = timeoutMs;
-
-  return body;
-}
-
-async function runWebArtifactBuildCommand(flags: Record<string, string | true>): Promise<void> {
-  const body = await buildWebArtifactRequestBody(flags);
-  // The build (init + dependency install + bundle) runs server-side and only
-  // returns a single HTTP response on completion, which can take minutes on a
-  // cold workspace. With no output an agent's tool wait expires before the node
-  // appears and the build looks hung. Emit a default-on heartbeat to stderr
-  // while the request is in flight — stdout (output) and the JSON response body
-  // stay untouched, so anything parsing stdout is unaffected.
-  const startedMs = Date.now();
-  process.stderr.write(
-    `[web-artifact] building "${String(body.title)}" — init + install + bundle (this can take a few minutes)...\n`,
-  );
-  const heartbeat = setInterval(() => {
-    const elapsedSeconds = Math.round((Date.now() - startedMs) / 1000);
-    process.stderr.write(`[web-artifact] still building... ${elapsedSeconds}s elapsed\n`);
-  }, 10_000);
-  if (typeof heartbeat.unref === 'function') heartbeat.unref();
-  let result: unknown;
-  try {
-    // webartifact.build declares errorBodyAsResult, so build-failure envelopes
-    // ({ ok:false, error }) are returned here and printed on stdout before the
-    // exit-1 branch below (cli-node.test.ts pins that contract).
-    result = await invokeOperation('webartifact.build', body);
-  } finally {
-    clearInterval(heartbeat);
-  }
-  output(result);
-  if (isRecord(result) && result.ok === false) {
-    process.exit(1);
-  }
-}
-
 // ── Commands ─────────────────────────────────────────────────
 
 const COMMANDS: Record<string, { run: (args: string[]) => Promise<void>; help: string; examples: string[] }> = {};
@@ -808,14 +723,6 @@ function showCommandHelp(name: string): void {
     console.log('  --dry-run                 Preview deletions without removing files');
     console.log('  --yes                     Confirm deletion');
   }
-  if (name === 'web-artifact build') {
-    console.log('\nDependencies:');
-    console.log('  --deps <list>              Add npm dependencies before bundling, e.g. --deps recharts,zod');
-    console.log('\nOutput control:');
-    console.log('  --include-logs            Include raw build stdout/stderr in the response');
-    console.log('  --verbose                 Alias for --include-logs');
-    console.log('  --timeout-ms <number>     Optional init/install/build timeout in milliseconds');
-  }
   if (name === 'focus') {
     console.log('\nViewport:');
     console.log('  --no-pan                  Select/raise the node without moving the viewport');
@@ -896,6 +803,5 @@ export {
   readStdin,
   requireFlag,
   resolveAxSource,
-  runWebArtifactBuildCommand,
   showCommandHelp,
 };

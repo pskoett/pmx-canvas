@@ -9,9 +9,8 @@ under [Apache-2.0](LICENSE.txt). Modified for PMX Canvas artifact and JSON-rende
 
 This skill guides creation of distinctive, production-grade frontend interfaces that avoid generic "AI slop" aesthetics. Implement real working code with exceptional attention to aesthetic details and creative choices.
 
-In `pmx-canvas`, use `canvas_app { action: "build-artifact" }` when the result should be a full
-custom React app, and use `canvas_render { action: "add-json-render" }` when a schema-driven UI
-panel is enough.
+In `pmx-canvas`, use `canvas_node { action: "add", type: "html" }` for custom HTML and JS, or
+`canvas_render { action: "add-json-render" }` for schema-driven UI.
 
 The user provides frontend requirements: a component, page, application, or interface to build. They may include context about the purpose, audience, or technical constraints.
 

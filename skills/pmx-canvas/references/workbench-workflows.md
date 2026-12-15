@@ -262,10 +262,8 @@ or a guarantee of unchanged history.
 | Self-contained HTML/JS | `html` via `canvas_node` |
 | Hosted interactive MCP app | `canvas_app { action: "open-mcp-app" }` |
 | Excalidraw diagram (interactive/human drawing) | `canvas_app { action: "diagram" }` — prefer `mermaid` for agent-authored diagrams |
-| Bundled React artifact | `canvas_app { action: "build-artifact" }` |
 
-Use the lightest tier that communicates the result. Do not build a web artifact when markdown,
-json-render, a graph, or an HTML primitive is sufficient.
+Use the lightest tier that communicates the result.
 
 ## Current MCP Composites
 
@@ -289,7 +287,7 @@ conditional requirements. Use `tools/list` for non-registry tools such as `canva
 | `canvas_view` | `arrange`, `focus`, `fit`, `clear`, `add-annotation`, `update-annotation`, `remove-annotation`, `get-tour`, `set-tour`, `tour-go`, `tour-exit`, `move` |
 | `canvas_query` | `context`, `graph`, `search`, `layout`, `validate` |
 | `canvas_webview` | `status`, `start`, `stop`, `resize`, `evaluate` |
-| `canvas_app` | `open-mcp-app`, `diagram`, `build-artifact` |
+| `canvas_app` | `open-mcp-app`, `diagram` |
 | `canvas_ax_state` | `get`, `set-focus`, `set-policy`, `report-capability`, `presence`, `set-presence` |
 | `canvas_ax_work` | `add`, `update`, `annotate` |
 | `canvas_ax_gate` | `request`, `resolve`, `await` with `approval`, `elicitation`, or `mode` |
@@ -308,7 +306,6 @@ Important routing:
 - JSON render: `canvas_render { action: "add-json-render", ... }`
 - MCP app: `canvas_app { action: "open-mcp-app", ... }`
 - Excalidraw: `canvas_app { action: "diagram", ... }`
-- Web artifact: `canvas_app { action: "build-artifact", ... }`
 
 As of v0.3.0, the 57 legacy single-purpose tools from the v0.2 compatibility window are removed.
 The composites above plus the retained standalones are now the whole MCP surface: `canvas_batch`,
@@ -397,7 +394,7 @@ distant nodes, an auto-placed node lands off-camera.
 
 **Size for content.** Omitting `width`/`height` gives readable per-type defaults — prefer them:
 markdown 640×420, status 360×200, file 520×360, diff 640×420, mermaid 640×460, html 720×640,
-graph 760×520, mcp-app 960×600, web-artifact 960×720. A *hosted* app opened with
+graph 760×520, mcp-app 960×600. A *hosted* app opened with
 `canvas_app { action: "open-mcp-app" | "diagram" }` — including the Excalidraw diagram preset — is
 the exception: request `width: 720, height: 500` for its standard landscape preset instead of
 relying on the 960×600 default for a directly created `mcp-app` node. After the app mounts, read

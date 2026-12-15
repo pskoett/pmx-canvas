@@ -530,7 +530,7 @@ const DEFAULT_DECK_SLIDES: Record<string, unknown>[] = [
     bullets: [
       'json-render for structured UI',
       'html primitives for rich documents',
-      'web artifacts for full React apps',
+      'HTML cards for custom interactions',
     ],
   },
 ];

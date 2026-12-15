@@ -29,56 +29,6 @@ if (args.includes('--version') || args.includes('-v')) {
   }
 }
 
-// ── Agent CLI subcommands ────────────────────────────────────
-// If first arg is a known subcommand (not a --flag), route to the agent CLI.
-const AGENT_COMMANDS = new Set([
-  'tour',
-  'camera',
-  'record',
-  'node',
-  'edge',
-  'json-render',
-  'search',
-  'context',
-  'layout',
-  'status',
-  'arrange',
-  'focus',
-  'fit',
-  'screenshot',
-  'pin',
-  'board',
-  'backup',
-  'restore',
-  'export',
-  'ax',
-  'pump',
-  'undo',
-  'redo',
-  'history',
-  'snapshot',
-  'diff',
-  'group',
-  'webview',
-  'open',
-  'clear',
-  'code-graph',
-  'memory-graph',
-  'spatial',
-  'watch',
-  'web-artifact',
-  'external-app',
-  'diagram',
-  'graph',
-  'html',
-  'batch',
-  'validate',
-  'serve',
-  'copilot',
-  'skills',
-  'smoke',
-]);
-
 // Normalize the documented global target prefix before selecting either serve mode.
 if (args[0] !== 'serve' && commandAfterGlobalTargetFlags(args) === 'serve') {
   args.push(...args.splice(0, args.indexOf('serve')));
@@ -241,7 +191,7 @@ if (hostedServe && !hasFlag('help') && !args.includes('-h')) {
     console.error(`pmx-canvas serve: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   }
-} else if (AGENT_COMMANDS.has(routedCommand) && routedCommand !== 'serve') {
+} else if (routedCommand && !routedCommand.startsWith('-') && routedCommand !== 'serve') {
   await runAgentCli(args);
 } else if (args.includes('--mcp-app')) {
   // Private MCP Apps profile: focused tools and a self-contained UI resource.
@@ -350,7 +300,6 @@ Agent CLI (works against running server):
                                       Manage snapshots
   diff <snapshot-id>                  Compare the canvas against a snapshot
   group create|add|remove             Manage groups
-  web-artifact build                  Build bundled web artifacts
   clear --yes                         Clear canvas
   code-graph                          File dependencies
   memory-graph                       Explore connected boards and cards (summary-only)
@@ -391,11 +340,9 @@ Examples:
   pmx-canvas node add --type webpage --url "https://example.com"  Add a webpage node
   pmx-canvas node add --type json-render --title "Dashboard" --spec-file ./dashboard.json
   pmx-canvas json-render --schema --summary                   Show json-render schema info
-  pmx-canvas node add --type web-artifact --title "Dashboard" --app-file ./App.tsx
   pmx-canvas graph add --graph-type bar --data-file ./metrics.json --x-key label --y-key value
   pmx-canvas node list                                        List all nodes
   pmx-canvas node schema --type json-render                   Show running-server schema info
-  pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx
   pmx-canvas external-app add --kind excalidraw --title "Diagram"
   pmx-canvas diagram add --title "Diagram"
   pmx-canvas validate spec --type graph --graph-type bar --data-file ./metrics.json --x-key label --y-key value

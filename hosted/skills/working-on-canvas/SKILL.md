@@ -11,10 +11,13 @@ For a subboard, create the child and read its layout. In the parent's direct ses
 
 Work in visible steps. Update an existing card in place, or add the first useful card as soon as it is ready. Place new cards near related work without covering other cards. Finish one area and connect its cards as you go. Leave unrelated cards where the human put them.
 
+- Use `compact: true` on `canvas_get_layout` for placement. It keeps geometry, groups, links, pins and revisions but omits content and display details. Use `id` for a full card.
+- For repeated board reads, start with `since: "start"`. On the same session and with the same compact setting, pass the returned `cursor` as `since`. Replace your snapshot on `reset: true`; otherwise replace returned cards by ID. Always refresh pins, revision and cursor. Without the exact prior snapshot, start over.
 - For independent cards at known clear positions, keep each returned `nodeId` and check positions and connections together with one final `canvas_get_layout`. Read sooner for groups, dependent placement or a change to the plan.
 - For one layout change, such as aligning a row, send the related moves together with `canvas_edit_board`, `operation: "canvas.apply-updates"`, `args: {updates: [{id, position: {x,y}}]}`. Order the cards along the row so the cursor follows them. Check `applied` and `skipped`. This is one Undo. Keep unrelated changes separate.
 - For structure and geometry, start with the layout's `revision` as `expectedBoardRevision`. If a receipt's `beforeRevision` matches your known revision on that board, use `afterRevision` for the next step. A retry returns the original receipt. On a gap, missing stamp or conflict, refresh before relying on the layout. Never substitute a source board's revision for a target board's.
 - For text, use the card's `contentRevision` as `expectedContentRevision`. A selected or pinned handoff already supplies cards in `selected`. Reuse their text and revisions when present. Skip unavailable cards and report them. Use `canvas_get_layout` with `id` to check the saved text or reread a changed card before revising your edit.
+- To verify several edits to the original handoff cards, rejoin once and compare each saved card in `selected`. This records a read. Check new cards or cards outside that selection by ID.
 
 When loading documents, notes or a wiki, put the full Markdown in editable Markdown cards. A GitHub URL or source path can accompany the text; never substitute a link or stub for it. Hosted Canvas cannot read your workspace files. Read them on your side and send the content; upload an original if requested.
 

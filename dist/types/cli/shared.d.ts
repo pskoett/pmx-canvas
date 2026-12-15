@@ -73,7 +73,6 @@ declare function buildGraphRequestBody(flags: Record<string, string | true>, opt
     requireData?: boolean;
     allowStdin?: boolean;
 }): Promise<Record<string, unknown>>;
-declare function runWebArtifactBuildCommand(flags: Record<string, string | true>): Promise<void>;
 declare const COMMANDS: Record<string, {
     run: (args: string[]) => Promise<void>;
     help: string;
@@ -84,4 +83,4 @@ declare const RESOURCE_SUBCOMMAND_HINTS: Record<string, Record<string, string>>;
 declare function cmd(name: string, help: string, examples: string[], run: (args: string[]) => Promise<void>): void;
 declare function showCommandHelp(name: string): void;
 declare function readStdin(): Promise<string>;
-export { COMMANDS, RESOURCE_COMMAND_ALIASES, RESOURCE_SUBCOMMAND_HINTS, applyCommonGeometryFlags, applyStrictSizeFlags, buildGraphRequestBody, buildHtmlPrimitiveRequestBody, buildJsonRenderRequestBody, cmd, die, getBaseUrl, getStringFlag, invokeOperation, isRecord, optionalBooleanFlag, optionalFiniteFlag, optionalNumberFlag, optionalPositiveFiniteFlag, optionalPositiveFiniteFlagWithAliases, output, parseFlags, parseJsonValue, readOptionalTextInput, readStdin, requireFlag, resolveAxSource, runWebArtifactBuildCommand, showCommandHelp, };
+export { COMMANDS, RESOURCE_COMMAND_ALIASES, RESOURCE_SUBCOMMAND_HINTS, applyCommonGeometryFlags, applyStrictSizeFlags, buildGraphRequestBody, buildHtmlPrimitiveRequestBody, buildJsonRenderRequestBody, cmd, die, getBaseUrl, getStringFlag, invokeOperation, isRecord, optionalBooleanFlag, optionalFiniteFlag, optionalNumberFlag, optionalPositiveFiniteFlag, optionalPositiveFiniteFlagWithAliases, output, parseFlags, parseJsonValue, readOptionalTextInput, readStdin, requireFlag, resolveAxSource, showCommandHelp, };

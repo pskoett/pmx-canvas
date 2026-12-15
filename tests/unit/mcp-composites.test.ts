@@ -1072,15 +1072,6 @@ describe('MCP composite tools (plan-006)', () => {
   }, 30000);
 
   // ── canvas_app (plan-008 Wave 4) ──────────────────────────────────────────
-  // open-mcp-app / diagram / build-artifact dispatch to the same registry ops
-  // (mcpapp.open / diagram.open / webartifact.build) as their legacy standalone
-  // tools (canvas_open_mcp_app / canvas_add_diagram / canvas_build_web_artifact),
-  // reusing each op's formatResult — so a composite action is byte-identical to
-  // the standalone tool. open-mcp-app is exercised against the stdio mcp-app
-  // fixture (the same fixture mcp-server.test.ts uses). build-artifact is a real
-  // pnpm/bundle build (minutes, network) — too heavy for a unit test — so its
-  // DISPATCH parity is asserted via the cheap validation-error path (both
-  // surfaces reject a missing appTsx with the same op error), not a full build.
   test('canvas_app open-mcp-app dispatches to mcpapp.open (canvas_open_mcp_app no longer exists standalone)', async () => {
     const { client, workspaceRoot } = await createMcpSession();
 
@@ -1144,18 +1135,11 @@ describe('MCP composite tools (plan-006)', () => {
     expect(textOf(viaComposite)).toContain('diagram.elements');
   }, 30000);
 
-  test('canvas_app build-artifact dispatches to webartifact.build (workspace-escape error, no full build; canvas_build_web_artifact no longer exists standalone)', async () => {
+  test('canvas_app rejects the removed React builder', async () => {
     const { client } = await createMcpSession();
-
-    // An out-of-workspace projectPath is rejected by the op handler's
-    // resolveWorkspacePath BEFORE any pnpm/bundle work — a cheap way to assert
-    // the known dispatch error without a multi-minute build. title + appTsx
-    // are present so the composite passes schema validation and reaches the
-    // op handler, which throws the known workspace-escape error.
-    const args = { title: 'Escape', appTsx: 'export default () => null;', projectPath: '../escape' };
-    const viaComposite = await call(client, 'canvas_app', { action: 'build-artifact', ...args });
+    const viaComposite = await call(client, 'canvas_app', { action: 'build-artifact' });
     expect(viaComposite.isError).toBe(true);
-    expect(textOf(viaComposite)).toContain('outside workspace');
+    expect(textOf(viaComposite)).toContain('action: Invalid option');
   }, 30000);
 
   // ── canvas_node folds the 3 deferred html/webpage tools (plan-008 Wave 5) ──

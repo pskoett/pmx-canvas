@@ -6,12 +6,6 @@ import { createCanvas, canvasState, type CanvasLayout, type CanvasNodeState, typ
 import type { ContextReadInput } from '../server/context-reads.js';
 import { HttpOperationInvoker, LocalOperationInvoker, type OperationInvoker } from '../server/operations/index.js';
 
-// openMcpApp / addDiagram / buildWebArtifact / refreshWebpageNode / addHtmlNode /
-// addHtmlPrimitive CanvasAccess methods + their type aliases removed with the
-// standalone MCP tools (plan-008 Wave 4; refresh/html tools removed v0.3.0):
-// those tools migrated to the operation registry (mcpapp.open / diagram.open /
-// webartifact.build) and the composite/registry tools dispatch via the invoker,
-// not CanvasAccess. The public SDK PmxCanvas methods are unchanged.
 type AxStateResult = ReturnType<PmxCanvas['getAxState']>;
 type AxContextResult = ReturnType<PmxCanvas['getAxContext']>;
 type GetPendingSteeringResult = ReturnType<PmxCanvas['getPendingSteering']>;

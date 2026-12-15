@@ -22,7 +22,6 @@ import {
   parseJsonValue,
   readOptionalTextInput,
   readStdin,
-  runWebArtifactBuildCommand,
   showCommandHelp,
 } from '../shared.js';
 
@@ -494,7 +493,6 @@ cmd(
     'pmx-canvas node add --type mermaid --content "graph TD; A-->B" --fit contain',
     'pmx-canvas node add --type json-render --title "Ops Dashboard" --spec-file ./dashboard.json',
     'pmx-canvas node add --type graph --graph-type bar --data-file ./metrics.json --x-key label --y-key value',
-    'pmx-canvas node add --type web-artifact --title "Dashboard" --app-file ./App.tsx',
   ],
   async (args) => {
     const { flags } = parseFlags(args);
@@ -514,11 +512,6 @@ cmd(
       return;
     }
 
-    if (type === 'web-artifact') {
-      await runWebArtifactBuildCommand(flags);
-      return;
-    }
-
     if (type === 'html-primitive') {
       const result = await invokeOperation('node.add', await buildHtmlPrimitiveRequestBody(flags));
       output(result);
@@ -534,7 +527,7 @@ cmd(
     if (type === 'mcp-app') {
       die(
         'mcp-app nodes require tool-backed app metadata and cannot be created with generic node add.',
-        'Use: pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx, or pmx-canvas external-app add --kind excalidraw --title "Diagram"',
+        'Use: pmx-canvas external-app add --kind excalidraw --title "Diagram"',
       );
     }
 

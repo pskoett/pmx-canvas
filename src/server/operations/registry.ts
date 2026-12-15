@@ -555,7 +555,7 @@ const TRUSTED_HUMAN_ONLY_OPS = new Set(['board.delete', 'import.request', 'impor
  * pins, snapshots and app nodes. `canvas.clear` on Home clears nothing, so it
  * never opens a board it would then wipe.
  */
-const BOARD_WRITE_OPS = new Set(['pin.set', 'snapshot.save', 'mcpapp.open', 'diagram.open', 'webartifact.build']);
+const BOARD_WRITE_OPS = new Set(['pin.set', 'snapshot.save', 'mcpapp.open', 'diagram.open']);
 
 const CANVAS_BOUND_AX_WRITE_PREFIXES = [
   'ax.work.',

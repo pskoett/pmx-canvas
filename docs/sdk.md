@@ -12,6 +12,13 @@ including the last opened board's id and name, or `null`. `getContextBrief()` re
 `{boardContext}` on Home instead of rejecting. `getLayout({board: id})` still reads
 that board without opening it. Existing write behavior is unchanged.
 
+## Opening a saved app
+
+Build a self-contained HTML file outside Canvas and put it in `.pmx-canvas/artifacts/`.
+With the target board open, call `openWebArtifactInCanvas({ title, filePath })` from
+`pmx-canvas`. Pass the path to the saved file and keep it with the board. The SDK no
+longer compiles TSX. For inline HTML and JavaScript use `canvas.addHtmlNode`.
+
 ## Listener migration from 0.14.1
 
 Hosts that use the exported `canvasState` now own their subscriptions. Replace

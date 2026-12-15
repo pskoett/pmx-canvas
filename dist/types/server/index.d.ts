@@ -21,7 +21,6 @@ import { fitCanvasView, gcCanvasSnapshots, listCanvasSnapshots } from './canvas-
 import { type OpenMcpAppCoreResult } from './operations/index.js';
 import { type SerializedCanvasNode } from './canvas-serialization.js';
 import type { HtmlPrimitiveKind } from './html-primitives.js';
-import { type WebArtifactBuildInput, type WebArtifactCanvasBuildResult } from './web-artifacts.js';
 import { type ExternalMcpTransportConfig } from './mcp-app-runtime.js';
 import type { DiagramPresetOpenInput } from './diagram-presets.js';
 import type { GraphNodeInput, JsonRenderNodeInput, JsonRenderSpec } from '../json-render/server.js';
@@ -672,10 +671,6 @@ export declare class PmxCanvas extends EventEmitter {
         assign?: string;
         args?: Record<string, unknown>;
     }>): Promise<import("./operations/index.js").BatchEnvelope>;
-    buildWebArtifact(input: WebArtifactBuildInput & {
-        openInCanvas?: boolean;
-        includeLogs?: boolean;
-    }): Promise<WebArtifactCanvasBuildResult>;
     openMcpApp(input: {
         transport: ExternalMcpTransportConfig;
         toolName: string;
@@ -795,11 +790,11 @@ export { mutationHistory, diffLayouts, formatDiff } from './mutation-history.js'
 export { recomputeCodeGraph, buildCodeGraphSummary, formatCodeGraph } from './code-graph.js';
 export { describeCanvasSchema, validateStructuredCanvasPayload } from './canvas-schema.js';
 export { buildHtmlPrimitive, getHtmlPrimitiveSemanticMetadata, isHtmlPrimitiveKind, listHtmlPrimitiveDescriptors, } from './html-primitives.js';
-export { buildWebArtifactOnCanvas, executeWebArtifactBuild, openWebArtifactInCanvas, resolveWebArtifactScriptPath, resolveWorkspacePath, } from './web-artifacts.js';
+export { openWebArtifactInCanvas, resolveWorkspacePath, } from './web-artifacts.js';
 export { buildGraphSpec, buildJsonRenderViewerHtml, createJsonRenderNodeData, GRAPH_NODE_SIZE, JSON_RENDER_NODE_SIZE, normalizeAndValidateJsonRenderSpec, } from '../json-render/server.js';
 export type { CodeGraphSummary, CodeGraphEdge } from './code-graph.js';
 export type { MutationEntry, MutationSummary, SnapshotDiffResult } from './mutation-history.js';
-export type { WebArtifactBuildInput, WebArtifactBuildOutput, WebArtifactCanvasBuildResult, WebArtifactCanvasOpenResult, } from './web-artifacts.js';
+export type { WebArtifactCanvasOpenResult } from './web-artifacts.js';
 export type { GraphNodeInput, JsonRenderNodeInput, JsonRenderSpec } from '../json-render/server.js';
 export type { HtmlPrimitiveKind, HtmlPrimitiveDescriptor, HtmlPrimitiveInput, HtmlPrimitiveBuildResult, } from './html-primitives.js';
 export { traceManager } from './trace-manager.js';

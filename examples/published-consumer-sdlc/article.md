@@ -1,11 +1,11 @@
 # SDLC Control Room
 
-This published-consumer scenario exercises PMX Canvas the way an external user would: install the package, start the server through the public SDK, generate a bundled web artifact, add native `json-render` panels, and connect the whole story with standard canvas nodes.
+This published-consumer scenario exercises PMX Canvas the way an external user would: install the package, start the server through the public SDK, open a saved web artifact, add native `json-render` panels, and connect the whole story with standard canvas nodes.
 
 ## What This Demo Covers
 
 - A markdown article node for narrative context
-- A hosted web artifact node built from local React source
+- A hosted web artifact node from a saved HTML bundle
 - Native `json-render` dashboard and form nodes
 - Native graph nodes for line, bar, and pie views
 - Status, context, ledger, trace, file, image, and group nodes

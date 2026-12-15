@@ -92,6 +92,8 @@ TARBALL="pmx-canvas-published-consumer.tgz"
 
 echo "[published-consumer] staging temp consumer at ${CONSUMER_DIR}"
 cp -R "${REPO_ROOT}/examples/published-consumer-sdlc/." "${CONSUMER_DIR}/demo/"
+mkdir -p "${CONSUMER_DIR}/.pmx-canvas/artifacts"
+cp "${REPO_ROOT}/.pmx-canvas/artifacts/sdlc-control-room.html" "${CONSUMER_DIR}/.pmx-canvas/artifacts/"
 cat > "${CONSUMER_DIR}/package.json" <<'JSON'
 {
   "name": "pmx-canvas-published-consumer",
@@ -101,6 +103,12 @@ cat > "${CONSUMER_DIR}/package.json" <<'JSON'
 JSON
 
 (cd "${CONSUMER_DIR}" && "${BUN_BIN}" add "${PACK_DIR}/${TARBALL}")
+for path in skills/web-artifacts-builder src/server/web-artifacts/scripts; do
+  if [[ -e "${CONSUMER_DIR}/node_modules/pmx-canvas/${path}" ]]; then
+    echo "[published-consumer] unexpected React builder at ${path}" >&2
+    exit 1
+  fi
+done
 
 if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
   echo "[published-consumer] port ${PORT} already has a healthy listener; choose a dedicated --port." >&2

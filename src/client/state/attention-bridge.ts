@@ -159,10 +159,11 @@ function entryFromConnect(event: ConnectWatchEvent): AttentionEntry | null {
     );
   }
 
+  const destinations = [...new Set(event.edges.map((edge) => quoteLabel(edge.toTitle, edge.toId)))];
   return makeEntry(
     'relationship',
     'Relationships added',
-    `${event.edges.length} connections changed the board structure`,
+    `${event.edges.length} connections to ${summarizeNames(destinations)}`,
     event.edges.flatMap((edge) => [
       edge.fromId,
       ...(!edge.toBoardId || edge.toBoardId === activeBoardId.value ? [edge.toId] : []),

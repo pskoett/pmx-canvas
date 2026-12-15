@@ -1,24 +1,11 @@
 /**
- * External / built-content app operations (plan-008 Wave 4):
+ * External app operations (plan-008 Wave 4):
  *   mcpapp.open      → canvas_open_mcp_app      → POST /api/canvas/mcp-app/open
  *   diagram.open     → canvas_add_diagram       → POST /api/canvas/diagram
- *   webartifact.build → canvas_build_web_artifact → POST /api/canvas/web-artifact
- *
- * These were deferred in plan-005/006 as "poor fits" (stateful external MCP
- * session + custom SSE; long-running build). On reflection they migrate cleanly:
- * `executeOperation` is async (the long-running build fits — its "long-running"
- * caveat is about MCP client timeouts, not registry fit), and their runtimes are
- * server-independent DOMAIN modules (mcp-app-runtime, diagram-presets,
- * web-artifacts), not server.ts. So the op handlers call those modules directly
- * — no runner injection needed.
- *
  * SSE parity (these are NOT canvas node/edge state mutations, so `mutates:false`
  * — the registry must NOT emit canvas-layout-update):
  *  - mcpapp.open / diagram.open emit `ext-app-open` + `ext-app-result` via
  *    ctx.emit, byte-identical to the legacy emitPrimaryWorkbenchEvent calls.
- *  - webartifact.build's node creation emits its own `canvas-layout-update` from
- *    inside web-artifacts.ts (the injected canvas-operations emitter), so the op
- *    must not re-emit.
  *
  * Local-vs-remote asymmetry (the only allowed unification — documented):
  * mcpapp.open's node-precondition failures THROW an OperationError here (404 for
@@ -44,11 +31,6 @@ import {
   isExcalidrawCreateView,
 } from '../../diagram-presets.js';
 import { findCanvasExtAppNodeId } from '../../ext-app-lookup.js';
-import {
-  buildWebArtifactOnCanvas,
-  resolveWorkspacePath,
-  type WebArtifactCanvasBuildResult,
-} from '../../web-artifacts.js';
 import { isEmitSuppressed } from '../registry.js';
 import { defineOperation, OperationError, type Operation, type OperationContext } from '../types.js';
 import { isRecord } from './nodes.js';
@@ -341,152 +323,4 @@ const diagramOperation = defineOperation<z.infer<typeof diagramSchema>, OpenMcpA
   },
 });
 
-// ── webartifact.build ─────────────────────────────────────────
-
-const webArtifactShape = {
-  title: z.string().describe('Artifact title used for default project and output paths'),
-  appTsx: z.string().describe('Contents for src/App.tsx'),
-  indexCss: z.string().optional().describe('Optional contents for src/index.css'),
-  mainTsx: z.string().optional().describe('Optional contents for src/main.tsx'),
-  indexHtml: z.string().optional().describe('Optional contents for index.html'),
-  files: z
-    .record(z.string(), z.string())
-    .optional()
-    .describe('Optional map of additional project-relative file paths to file contents'),
-  deps: z
-    .array(z.string())
-    .optional()
-    .describe(
-      'Optional npm dependencies to install before bundling (e.g. ["recharts", "framer-motion@^11"]). Validated against npm-name format; flags and shell metacharacters are rejected.',
-    ),
-  projectPath: z
-    .string()
-    .optional()
-    .describe(
-      'Optional workspace-relative reusable project path. Defaults to .pmx-canvas/artifacts/.web-artifacts/<slug>',
-    ),
-  outputPath: z
-    .string()
-    .optional()
-    .describe('Optional workspace-relative HTML output path. Defaults to .pmx-canvas/artifacts/<slug>.html'),
-  openInCanvas: z.boolean().optional().describe('Open the generated artifact in canvas after build (default true)'),
-  includeLogs: z.boolean().optional().describe('Include raw build stdout/stderr in the response (default false)'),
-  initScriptPath: z
-    .string()
-    .optional()
-    .describe('Optional script path override for tests/debugging. Must resolve inside the workspace.'),
-  bundleScriptPath: z
-    .string()
-    .optional()
-    .describe('Optional script path override for tests/debugging. Must resolve inside the workspace.'),
-  timeoutMs: z.number().optional().describe('Optional timeout in milliseconds for init and bundle commands'),
-};
-const webArtifactSchema = z.looseObject(webArtifactShape);
-
-/** Shape the byte-identical web-artifact response envelope from the build result. */
-function webArtifactEnvelope(result: WebArtifactCanvasBuildResult, includeLogs: boolean): Record<string, unknown> {
-  return {
-    ok: true,
-    path: result.filePath,
-    bytes: result.fileSize,
-    projectPath: result.projectPath,
-    openedInCanvas: result.openedInCanvas,
-    startedAt: result.startedAt,
-    completedAt: result.completedAt,
-    durationMs: result.durationMs,
-    timeoutMs: result.timeoutMs,
-    // `id` is the canvas node id alias used by every other add-style response.
-    // It is only present when a canvas node was actually created (openInCanvas
-    // not explicitly disabled), so consumers can `'id' in response` to detect
-    // the build-only case.
-    ...(typeof result.nodeId === 'string' ? { id: result.nodeId } : {}),
-    nodeId: result.nodeId,
-    url: result.url,
-    ...(result.sizeAdjustment ? { sizeAdjustment: result.sizeAdjustment } : {}),
-    metadata: result.metadata,
-    logs: result.logs,
-    ...(includeLogs ? { stdout: result.stdout, stderr: result.stderr } : {}),
-  };
-}
-
-const webArtifactOperation = defineOperation<z.infer<typeof webArtifactSchema>, Record<string, unknown>>({
-  name: 'webartifact.build',
-  // mutates:false — web-artifacts.ts emits its own canvas-layout-update on node
-  // creation (the injected canvas-operations emitter); the registry must NOT
-  // double-emit.
-  mutates: false,
-  input: webArtifactSchema,
-  inputShape: webArtifactShape,
-  http: {
-    method: 'POST',
-    path: '/api/canvas/web-artifact',
-    // Build failures throw OperationError, served as { ok:false, error }. The
-    // CLI prints that failure envelope on STDOUT and exits 1
-    // (cli-node.test.ts:2502-2548 pins it), so the HTTP invoker must return
-    // the non-2xx body instead of throwing — mirrors canvas.batch/webview.start.
-    errorBodyAsResult: true,
-  },
-  mcp: {
-    toolName: 'canvas_build_web_artifact',
-    description:
-      'Build a bundled single-file HTML web artifact from React/Tailwind source files using the bundled web-artifacts-builder skill scripts. MCP callers pass source content in appTsx (the CLI app-file flag reads a file before calling this path). Builds can exceed default 60s MCP client timeouts on cold workspaces; set a long client timeout or retry with the same projectPath/outputPath if the client times out. Optionally opens the generated artifact as an embedded node on the canvas. Read canvas://skills/web-artifacts-builder for the full workflow, stack, and anti-slop design guidelines before calling.',
-    // formatResult receives the SERIALIZED wire envelope. Legacy
-    // canvas_build_web_artifact stringified a subset; the wire envelope IS that
-    // subset, so re-stringify it verbatim.
-    formatResult: (result) => ({
-      content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
-    }),
-  },
-  handler: async (input) => {
-    const title = typeof input.title === 'string' ? input.title.trim() : '';
-    const appTsx = typeof input.appTsx === 'string' ? input.appTsx : '';
-    if (!title || !appTsx) {
-      throw new OperationError('Missing required fields: title, appTsx.');
-    }
-
-    const files: Record<string, string> = {};
-    if (isRecord(input.files)) {
-      for (const [pathKey, value] of Object.entries(input.files)) {
-        if (typeof value === 'string') files[pathKey] = value;
-      }
-    }
-
-    const includeLogs = input.includeLogs === true;
-    try {
-      // web-artifacts.ts emits its own canvas-layout-update on node creation (the
-      // injected canvas-operations emitter), so this op stays mutates:false and
-      // does not emit. The SDK buildWebArtifact calls buildWebArtifactOnCanvas
-      // directly with the same runtime.
-      const result = await buildWebArtifactOnCanvas({
-        title,
-        appTsx,
-        ...(typeof input.indexCss === 'string' ? { indexCss: input.indexCss } : {}),
-        ...(typeof input.mainTsx === 'string' ? { mainTsx: input.mainTsx } : {}),
-        ...(typeof input.indexHtml === 'string' ? { indexHtml: input.indexHtml } : {}),
-        ...(Object.keys(files).length > 0 ? { files } : {}),
-        // Sandbox projectPath/outputPath to the workspace on BOTH surfaces (the
-        // legacy HTTP handler used resolveWorkspacePath; the MCP tool used its
-        // own safeWorkspacePath — both enforce containment). resolveWorkspacePath
-        // resolves against the active canvas workspace root.
-        ...(typeof input.projectPath === 'string' ? { projectPath: resolveWorkspacePath(input.projectPath) } : {}),
-        ...(typeof input.outputPath === 'string' ? { outputPath: resolveWorkspacePath(input.outputPath) } : {}),
-        // Script-path overrides are honored only when contained inside the
-        // workspace (enforced by resolveTrustedScriptPath in
-        // executeWebArtifactBuild), so they cannot point at an arbitrary host
-        // script for bash execution.
-        ...(typeof input.initScriptPath === 'string' ? { initScriptPath: input.initScriptPath } : {}),
-        ...(typeof input.bundleScriptPath === 'string' ? { bundleScriptPath: input.bundleScriptPath } : {}),
-        ...(Array.isArray(input.deps)
-          ? { deps: input.deps.filter((dep): dep is string => typeof dep === 'string') }
-          : {}),
-        ...(typeof input.timeoutMs === 'number' ? { timeoutMs: input.timeoutMs } : {}),
-        ...(typeof input.openInCanvas === 'boolean' ? { openInCanvas: input.openInCanvas } : {}),
-      });
-      return webArtifactEnvelope(result, includeLogs);
-    } catch (error) {
-      throw new OperationError(error instanceof Error ? error.message : String(error));
-    }
-  },
-});
-
-export const appOperations: Operation[] = [openMcpAppOperation, diagramOperation, webArtifactOperation];
+export const appOperations: Operation[] = [openMcpAppOperation, diagramOperation];

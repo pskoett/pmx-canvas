@@ -3029,7 +3029,7 @@
     },
     {
       "name": "canvas_node",
-      "description": "Lifecycle data: lifecycle-get reads effective inheritance, due/source qualification and review history (optional board); lifecycle-set sets full lifecycleOverride or null; review requires outcome retain/revise/externalize/retire/unresolved, evidence and applied. Applied retain/revise/externalize with nonempty evidence also requires expectedContentRevision and expectedSources from the content and sources actually checked; stale reviews fail. Records keep those observations and persist content before evidence. lifecycle-restore requires evidence and explicitly restores retirement, never validation. Retired cards are excluded from active briefs by default. Writes accept expectedBoardId and obey edit locks/scope. Create, read, update, or remove a canvas node. One tool for node CRUD: action \"add\" creates a node (requires type — markdown, board with data.boardId for a portal, status, context, ledger, trace, file, image, webpage, html, group, etc.); \"get\" reads one node by id; \"update\" patches an existing node (title, content, position, size, data); \"remove\" deletes a node by id. For spec-driven content (json-render, graph) use canvas_render; for external/built apps use canvas_app (actions: open-mcp-app, diagram, build-artifact).",
+      "description": "Lifecycle data: lifecycle-get reads effective inheritance, due/source qualification and review history (optional board); lifecycle-set sets full lifecycleOverride or null; review requires outcome retain/revise/externalize/retire/unresolved, evidence and applied. Applied retain/revise/externalize with nonempty evidence also requires expectedContentRevision and expectedSources from the content and sources actually checked; stale reviews fail. Records keep those observations and persist content before evidence. lifecycle-restore requires evidence and explicitly restores retirement, never validation. Retired cards are excluded from active briefs by default. Writes accept expectedBoardId and obey edit locks/scope. Create, read, update, or remove a canvas node. One tool for node CRUD: action \"add\" creates a node (requires type — markdown, board with data.boardId for a portal, status, context, ledger, trace, file, image, webpage, html, group, etc.); \"get\" reads one node by id; \"update\" patches an existing node (title, content, position, size, data); \"remove\" deletes a node by id. For spec-driven content (json-render, graph) use canvas_render; for external apps use canvas_app (actions: open-mcp-app, diagram).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7363,7 +7363,7 @@
     },
     {
       "name": "canvas_app",
-      "description": "Open external / built-content apps on the canvas. Action \"open-mcp-app\" connects to an external MCP server that declares a ui:// app resource, calls a tool, and opens the result inside an mcp-app node (full transport call — pass transport + toolName); \"diagram\" draws a hand-drawn diagram via the hosted Excalidraw preset (pass elements); \"build-artifact\" bundles a single-file HTML web artifact from React/Tailwind source (title + appTsx) and optionally opens it on the canvas. build-artifact can be long-running (minutes) on cold workspaces — set a long client timeout.",
+      "description": "Open external apps on the canvas. Action \"open-mcp-app\" connects to an external MCP server that declares a ui:// app resource, calls a tool, and opens the result inside an mcp-app node (full transport call — pass transport + toolName); \"diagram\" draws a hand-drawn diagram via the hosted Excalidraw preset (pass elements).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7371,10 +7371,9 @@
             "type": "string",
             "enum": [
               "open-mcp-app",
-              "diagram",
-              "build-artifact"
+              "diagram"
             ],
-            "description": "Operation to perform: open-mcp-app | diagram | build-artifact."
+            "description": "Operation to perform: open-mcp-app | diagram."
           },
           "toolName": {
             "type": "string",
@@ -7509,63 +7508,6 @@
               }
             ],
             "description": "Excalidraw elements to render. See https://github.com/excalidraw/excalidraw-mcp for the element format."
-          },
-          "appTsx": {
-            "type": "string",
-            "description": "Contents for src/App.tsx"
-          },
-          "indexCss": {
-            "description": "Optional contents for src/index.css",
-            "type": "string"
-          },
-          "mainTsx": {
-            "description": "Optional contents for src/main.tsx",
-            "type": "string"
-          },
-          "indexHtml": {
-            "description": "Optional contents for index.html",
-            "type": "string"
-          },
-          "files": {
-            "description": "Optional map of additional project-relative file paths to file contents",
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "deps": {
-            "description": "Optional npm dependencies to install before bundling (e.g. [\"recharts\", \"framer-motion@^11\"]). Validated against npm-name format; flags and shell metacharacters are rejected.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "projectPath": {
-            "description": "Optional workspace-relative reusable project path. Defaults to .pmx-canvas/artifacts/.web-artifacts/<slug>",
-            "type": "string"
-          },
-          "outputPath": {
-            "description": "Optional workspace-relative HTML output path. Defaults to .pmx-canvas/artifacts/<slug>.html",
-            "type": "string"
-          },
-          "openInCanvas": {
-            "description": "Open the generated artifact in canvas after build (default true)",
-            "type": "boolean"
-          },
-          "includeLogs": {
-            "description": "Include raw build stdout/stderr in the response (default false)",
-            "type": "boolean"
-          },
-          "initScriptPath": {
-            "description": "Optional script path override for tests/debugging. Must resolve inside the workspace.",
-            "type": "string"
-          },
-          "bundleScriptPath": {
-            "description": "Optional script path override for tests/debugging. Must resolve inside the workspace.",
-            "type": "string"
           },
           "targetBoardId": {
             "description": "Execute on this board without changing the shared workbench view. Nested operations retain this target.",
@@ -7708,70 +7650,9 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "const": "webartifact.build"
-                  },
-                  "outcome": {
-                    "type": "string",
-                    "const": "success"
-                  },
-                  "data": {
-                    "type": "object",
-                    "properties": {
-                      "ok": {
-                        "type": "boolean"
-                      },
-                      "path": {
-                        "type": "string"
-                      },
-                      "bytes": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 9007199254740991
-                      },
-                      "openedInCanvas": {
-                        "type": "boolean"
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "nodeId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "ok",
-                      "path",
-                      "bytes",
-                      "openedInCanvas"
-                    ],
-                    "additionalProperties": {}
-                  }
-                },
-                "required": [
-                  "operation",
-                  "outcome",
-                  "data"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "operation": {
-                    "type": "string",
                     "enum": [
                       "mcpapp.open",
-                      "diagram.open",
-                      "webartifact.build"
+                      "diagram.open"
                     ]
                   },
                   "outcome": {

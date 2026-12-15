@@ -57,10 +57,6 @@ async function addNode(request: PwRequest, body: Record<string, unknown>): Promi
   return p.id;
 }
 
-async function patchNode(request: PwRequest, id: string, body: Record<string, unknown>): Promise<void> {
-  await request.patch(`/api/canvas/node/${id}`, { data: body, headers: WORKBENCH });
-}
-
 async function addEdge(request: PwRequest, body: Record<string, unknown>): Promise<string> {
   const label = typeof body.label === 'string' ? body.label : `${body.from}→${body.to}`;
   const p = await postOrThrow<{ id: string }>(request, '/api/canvas/edge', body, 'id', label);
@@ -83,18 +79,6 @@ async function addJsonRender(request: PwRequest, body: Record<string, unknown>):
   const title = typeof body.title === 'string' ? body.title : undefined;
   const p = await postOrThrow<{ id: string }>(request, '/api/canvas/json-render', body, 'id', title);
   return p.id;
-}
-
-async function buildArtifact(request: PwRequest, body: Record<string, unknown>): Promise<{ id: string; url: string }> {
-  const title = typeof body.title === 'string' ? body.title : undefined;
-  const p = await postOrThrow<{ nodeId: string; url: string }>(
-    request,
-    '/api/canvas/web-artifact',
-    body,
-    'nodeId',
-    title,
-  );
-  return { id: p.nodeId, url: p.url };
 }
 
 // ── Test ─────────────────────────────────────────────────────
@@ -892,78 +876,14 @@ test('SDLC showcase with all node types', async ({ page, request }, info) => {
     height: 900,
   });
 
-  // ═══════════════════════════════════════════════════════════
-  // Web artifact: SDLC control room
-  // ═══════════════════════════════════════════════════════════
-
-  const artifact = await buildArtifact(request, {
+  const controlRoom = await addNode(request, {
+    type: 'html',
     title: 'SDLC Control Room',
-    appTsx: `
-import React from 'react';
-
-const metrics = [
-  { label: 'Deployments', value: '22', trend: '+3', color: '#2a9d8f' },
-  { label: 'Lead Time', value: '19h', trend: '-5h', color: '#e9c46a' },
-  { label: 'Gate Pass', value: '78%', trend: '+2%', color: '#e76f51' },
-  { label: 'MTTR', value: '36m', trend: '-8m', color: '#a7c957' },
-];
-
-const stages = [
-  { name: 'Build', status: 'pass', time: '3.2s' },
-  { name: 'Lint', status: 'pass', time: '1.1s' },
-  { name: 'Unit', status: 'pass', time: '12.4s' },
-  { name: 'Integration', status: 'warn', time: '45.2s' },
-  { name: 'Canary', status: 'pass', time: '2m 15s' },
-  { name: 'Deploy', status: 'running', time: '...' },
-];
-
-const statusColors: Record<string, string> = {
-  pass: '#2a9d8f',
-  warn: '#e9c46a',
-  fail: '#e76f51',
-  running: '#4a9eff',
-};
-
-export default function App() {
-  return (
-    <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', background: '#0f0f1a', color: '#e0e0e0', padding: '24px', minHeight: '100vh' }}>
-      <h2 style={{ margin: '0 0 20px', fontSize: '18px', color: '#fff' }}>SDLC Control Room</h2>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '24px' }}>
-        {metrics.map(m => (
-          <div key={m.label} style={{ background: '#1a1a2e', borderRadius: '8px', padding: '16px', borderLeft: '3px solid ' + m.color }}>
-            <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px' }}>{m.label}</div>
-            <div style={{ fontSize: '24px', fontWeight: 700 }}>{m.value}</div>
-            <div style={{ fontSize: '11px', color: m.color }}>{m.trend}</div>
-          </div>
-        ))}
-      </div>
-
-      <h3 style={{ fontSize: '14px', color: '#888', marginBottom: '12px' }}>Pipeline Stages</h3>
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        {stages.map((s, i) => (
-          <div key={s.name} style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#1a1a2e', borderRadius: '6px', padding: '10px 16px', flex: '1 1 140px' }}>
-            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: statusColors[s.status] || '#555', boxShadow: s.status === 'running' ? '0 0 8px ' + statusColors.running : 'none' }} />
-            <div>
-              <div style={{ fontSize: '12px', fontWeight: 600 }}>{s.name}</div>
-              <div style={{ fontSize: '10px', color: '#666' }}>{s.time}</div>
-            </div>
-            {i < stages.length - 1 && <span style={{ color: '#333', marginLeft: 'auto' }}>→</span>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}`,
-    indexCss: `
-body { margin: 0; background: #0f0f1a; }
-* { box-sizing: border-box; }`,
-    openInCanvas: true,
-  });
-
-  await patchNode(request, artifact.id, {
-    position: { x: 1280, y: 40 },
-    size: { width: 520, height: 420 },
+    html: '<h2>Release gates</h2><p>Build, lint and unit tests passed.</p><p>22 deployments. Median lead time: 19h.</p>',
+    x: 1280,
+    y: 40,
+    width: 520,
+    height: 420,
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -1021,7 +941,7 @@ body { margin: 0; background: #0f0f1a; }
   await addEdge(request, { from: profileCard, to: settingsSurface, type: 'depends-on', label: 'preferences' });
   await addEdge(request, { from: settingsSurface, to: pricingTable, type: 'flow', label: 'plan choice' });
   await addEdge(request, { from: pricingTable, to: embeddedCharts, type: 'references', label: 'usage analytics' });
-  await addEdge(request, { from: context, to: artifact.id, type: 'flow', label: 'control room' });
+  await addEdge(request, { from: context, to: controlRoom, type: 'flow', label: 'control room' });
 
   // ═══════════════════════════════════════════════════════════
   // Context pins — simulate human curation

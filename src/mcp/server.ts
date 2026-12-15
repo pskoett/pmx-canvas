@@ -924,10 +924,6 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
   );
 
   // ── canvas://skills ────────────────────────────────────────
-  // Discoverability for the skill prompts bundled with the npm package
-  // (skills/<name>/SKILL.md). Before 0.1.2 these files shipped but were
-  // invisible to agents — building web artifacts without the companion
-  // `web-artifacts-builder` skill led to predictable misuse.
   // The index lists every bundled skill with its frontmatter description;
   // individual skills are served verbatim at canvas://skills/<name>.
   server.registerResource(
@@ -937,8 +933,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
       description:
         'Index of agent skills bundled with this PMX Canvas install. Lists name, ' +
         'description, and per-skill URI (canvas://skills/<name>). Read a specific ' +
-        'skill for workflow guidance — notably web-artifacts-builder for ' +
-        'canvas_app { action: "build-artifact" }, and pmx-canvas for the broader workbench.',
+        'skill for workflow guidance.',
       mimeType: 'application/json',
     },
     async () => {
@@ -960,7 +955,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
   );
 
   // Register each bundled skill as its own resource so agents can address
-  // them individually (canvas://skills/web-artifacts-builder, etc.) and
+  // them individually (canvas://skills/pmx-canvas, etc.) and
   // MCP clients can display them with per-skill descriptions.
   for (const skill of listBundledSkills()) {
     server.registerResource(

@@ -77,8 +77,7 @@ section below.
    reorg; restore if needed.
 5. **Signal then mutate (default behavior)** — signal with `canvas_intent { action: "signal", … }`
    to telegraph the move before nearly every mutation, then create with the right composite: `canvas_node` (markdown/status/file/webpage/html
-   incl. primitives), `canvas_render` (json-render/graph), `canvas_app` (mcp-app/diagram/
-   web-artifact). Use composites — the legacy single-purpose tools were removed in v0.3.0.
+   incl. primitives), `canvas_render` (json-render/graph), `canvas_app` (mcp-app/diagram).
 6. **Arrange + validate** — `canvas_view { action: "arrange" }` after batch adds, then
    `canvas_query { action: "validate" }` to catch collisions / dangling edges before finishing.
 7. **Pin through a verified path** — `canvas_pin_nodes` (or the browser "Pin as context" /
@@ -263,7 +262,6 @@ pmx-canvas node add --type markdown --title "Long doc" --strict-size  # Scroll i
 pmx-canvas node add --type graph --graphType pie --data-file metrics.json --show-legend false --show-labels false
 pmx-canvas node update <node-id> --spec-file ./dashboard.json
 pmx-canvas validate spec --type json-render --spec-file ./dashboard.json --summary
-pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx --deps recharts --include-logs
 pmx-canvas node list --type web-artifact --summary
 pmx-canvas node list --type external-app --summary
 pmx-canvas pin --list
@@ -319,7 +317,6 @@ pmx-canvas spatial
 - `clear --yes` — destructive clear with explicit confirmation
 - `validate spec` — validate json-render specs and graph payloads without creating nodes
 - `node update` — returns a compact `{ ok, id, nodeId, position, size, updatedFields }` envelope by default; pass `--full` for the complete node payload. Full ext-app/mcp-app payloads embed the bundled app HTML and tool results (hundreds of KB — a no-op ext-app resize once returned ~940 KB), so in agent turns keep the default envelope and read content via `node get --summary`
-- `web-artifact build` — build bundled React/Tailwind HTML artifacts; use `--deps` for extra packages and `--include-logs` only when raw logs are useful. The build pipeline runs bash scripts (POSIX-only) — it is not supported on native Windows; already-built artifacts render everywhere
 - `external-app add --kind excalidraw` — create the hosted Excalidraw preset; response includes `id` and `nodeId` aliases for the same canvas node
 - `serve status|stop` — inspect and stop daemonized servers started with `serve --daemon`
 - `code-graph`, `spatial` — analysis commands
@@ -334,7 +331,7 @@ Current caveat:
   `web-artifact`, `external-app`, or `mcp-app`. Prefer `node list --type web-artifact` or
   `node list --type external-app` when you need the operational subtype.
 - Generic `pmx-canvas node add --type mcp-app` is intentionally not supported because app nodes
-  need app/session metadata. Use `pmx-canvas web-artifact build` for bundled React artifacts or
+  need app/session metadata. Use
   `pmx-canvas external-app add --kind excalidraw` for the Excalidraw preset.
 - For local `image` nodes on macOS, iCloud/OneDrive cloud-only placeholder files are rejected with
   a download-first hint. Download the image locally before adding it to the canvas.
@@ -462,7 +459,7 @@ enforce conditional requirements. Non-registry tools use `tools/list` instead.
 | `canvas_snapshot` | `save` · `list` · `restore` · `restore-node` · `delete` · `gc` · `diff` | Named snapshots: save/list/restore/delete, garbage-collect old ones, diff current canvas vs a snapshot (`diff` takes `snapshot`, not `id`); `restore-node` puts one card (`nodeId`) back to its content in snapshot `id` |
 | `canvas_view` | `arrange` · `focus` · `fit` · `clear` · `add-annotation` · `update-annotation` · `remove-annotation` · `get-tour` · `set-tour` · `tour-go` · `tour-exit` · `move` | Auto-arrange, pan-to-node, fit viewport, clear the board, draw/revise/erase annotations, read/persist ordered presentation stops (`tour: null` derives group order), present a stop / exit, ease the camera to a node, rect or viewport (never an undo step) |
 | `canvas_query` | `context` · `graph` · `search` · `layout` · `validate` | Read the budgeted brief or summary-only connected memory graph, find nodes, read full layout, or **`validate`** collisions / containment / dangling edges |
-| `canvas_app` | `open-mcp-app` · `diagram` · `build-artifact` | Hosted MCP apps, the Excalidraw diagram preset, and bundled web artifacts (folds `canvas_open_mcp_app` / `canvas_add_diagram` / `canvas_build_web_artifact`) |
+| `canvas_app` | `open-mcp-app` · `diagram` | Hosted MCP apps and the Excalidraw diagram preset |
 | `canvas_webview` | `status` · `start` · `stop` · `resize` · `evaluate` | Headless Bun.WebView automation for the workbench (folds the `canvas_webview_*` / `canvas_resize` / `canvas_evaluate` tools) |
 | `canvas_ax_state` | `get` · `set-focus` · `set-policy` · `report-capability` · `presence` · `set-presence` | Read AX state; set AX focus; patch tool/prompt policy (the scope fence is human-set, read-only here); report host capability; read / set agent presence (phase, cursor, focus, attached session) |
 | `canvas_ax_work` | `add` · `update` · `annotate` | Canvas-bound work items + review annotations |
@@ -685,8 +682,8 @@ operation" — batch is non-atomic, so earlier ops stay applied and the response
 error does not roll it back. `canvas_screenshot` requires an active automation WebView: call
 `canvas_webview { action: "start" }` first.
 
-> **Removed in v0.3.0 → use the composite instead**: `canvas_open_mcp_app` / `canvas_add_diagram` /
-> `canvas_build_web_artifact` → **`canvas_app`**; `canvas_webview_start` / `canvas_webview_status` /
+> **Removed in v0.3.0 → use the composite instead**: `canvas_open_mcp_app` / `canvas_add_diagram`
+> → **`canvas_app`**; `canvas_webview_start` / `canvas_webview_status` /
 > `canvas_webview_stop` / `canvas_resize` / `canvas_evaluate` → **`canvas_webview`**;
 > `canvas_add_html_node` / `canvas_add_html_primitive` → **`canvas_node { action:"add", type:"html" }`**
 > (pass `primitive` for a primitive); `canvas_add_node` / `canvas_update_node` / `canvas_remove_node`
@@ -706,7 +703,6 @@ MCP node-type routing — which tool creates which node category:
 | `graph` | `canvas_render { action: "add-graph" }` |
 | `html` | `canvas_node { action: "add", type: "html", html }` |
 | `html-primitive` | `canvas_node { action: "add", type: "html", primitive: "<kind>", data }` |
-| `web-artifact` | `canvas_app { action: "build-artifact" }` |
 | `external-app` / tool-backed `mcp-app` | `canvas_app { action: "open-mcp-app" }` (Excalidraw preset: `canvas_app { action: "diagram" }`) |
 | `group` | `canvas_group { action: "create" }` |
 
@@ -826,14 +822,8 @@ the `tufte-viz` skill (`skills/tufte-viz/SKILL.md`). Key rules:
 - For more than ~4 overlapping series, build small multiples (several small graph nodes on a shared
   scale, arranged in a grid/group) instead of one multi-color chart.
 
-**`canvas_app { action: "build-artifact" }`** — Build and optionally open a bundled web artifact
-- Required: `title`, `appTsx` (source string contents, not a file path)
-- CLI `--app-file` reads a file before calling the same build path; MCP callers must pass the source contents
-- Cold builds commonly take 45-60 seconds; use a long client timeout such as 300000 ms or more
-- Returns both `id` and `nodeId` for the created artifact node when `openInCanvas` is true
-
 ID extraction for mixed tool responses:
-- Most add-style tools return a flat `id`; web artifacts return `id` plus `nodeId`; snapshots return `id` plus nested `snapshot.id`.
+- Most add-style tools return a flat `id`; snapshots return `id` plus nested `snapshot.id`.
 - Defensive extractor: `const getId = (r) => r.id ?? r.nodeId ?? r.snapshot?.id;`
 
 **`canvas_app { action: "open-mcp-app" }`** — Open a tool-backed external MCP app node
@@ -918,12 +908,10 @@ Use groups as named comparison areas, not just visual boxes.
   `pmx-canvas group create`, then add charts, artifacts, and diagrams into that area deliberately.
 - Prefer graph nodes for fast capability demos and side-by-side comparisons. They are lightweight,
   validate quickly, and are easier to regenerate.
-- Prefer web artifacts when the board needs a richer narrative UI, custom interaction, or a more
-  polished presentation layer than a graph or json-render node can provide.
 - Use Excalidraw for sketching and flow diagrams, but treat it as less reliable than web-artifact
   app nodes for grouping and rediscovery until `mcp-app` grouping parity is fixed.
 - Native node types are still the most agent-friendly. Graph nodes are the strongest comparison
-  primitive today, web artifacts are good but heavier, and Excalidraw / other `mcp-app` nodes are
+  primitive today, and Excalidraw / other `mcp-app` nodes are
   useful but still the weakest operationally for create, rediscover, group, and reconnect flows.
 - Leave larger spacing between major regions than you think you need. The spatial analyzer still
   tends to read dense boards as one giant cluster unless groups and gaps are both clear.
@@ -939,8 +927,6 @@ Current product caveats for grouped comparison boards:
 - `mcp-app` nodes are less inspectable than native nodes. For graph nodes you can reason from
   structured config, but app nodes often only tell you that an app exists unless you also inspect
   nearby markdown, file, or graph context.
-- Long-running web artifact builds can exceed a short command timeout. When using them in an
-  agent workflow, prefer progress-aware handling and avoid assuming a timeout means failure.
 
 ### Search & Discovery
 
@@ -1070,7 +1056,7 @@ canvas_webview({ action: 'stop' });
 [Excalidraw MCP app](https://github.com/excalidraw/excalidraw-mcp)
 - Required: `elements` — an array of Excalidraw elements (rectangles, ellipses, diamonds, arrows,
   text). Can also be a JSON-array string.
-- `elements` must be Excalidraw element objects, not Mermaid/DOT/source-text diagrams. Convert source diagrams to Excalidraw elements first or use a markdown/web-artifact node.
+- `elements` must be Excalidraw element objects, not Mermaid/DOT/source-text diagrams. Convert source diagrams to Excalidraw elements first or use a Markdown or HTML node.
 - Optional: `title`, `x`, `y`, `width`, `height`
 - The diagram opens inside an `mcp-app` node with fullscreen editing and draw-on animations
 - CLI equivalent: `pmx-canvas external-app add --kind excalidraw --title "Diagram"`
@@ -1097,20 +1083,6 @@ server's `ui://` resource as an iframe node on the canvas
 - Use when no dedicated preset exists yet. The Excalidraw preset (`canvas_app { action: "diagram" }`) is the
   only one today
 
-### Web Artifacts
-
-**`canvas_app { action: "build-artifact" }`** — Build a single-file HTML artifact from React/Tailwind source
-- Required: `title`, `appTsx`
-- Optional: `indexCss`, `mainTsx`, `indexHtml`, extra `files`, `projectPath`, `outputPath`, `deps`, `includeLogs`
-- By default it opens the result on the canvas as an embedded app node
-- By default it returns compact log summaries; set `includeLogs: true` when you need raw stdout/stderr
-- `recharts` is available in the scaffold. For additional libraries, pass CLI `--deps name,name2`
-  or MCP/API `deps: ["name"]` before bundling.
-- Failed or empty CLI bundles print `ok: false`, exit non-zero, and do not create a canvas node.
-- Use this when the output should be a richer interactive UI than a simple markdown/file/image node
-- Prefer the dedicated `web-artifacts-builder` skill when you need the full React + shadcn workflow
-- Use the `playwright-cli` skill when you need to validate the built artifact in a live browser
-
 ### HTML Nodes (Sandboxed iframe)
 
 **`canvas_node { action: "add", type: "html", html }`** — Add a normal self-contained HTML document rendered in a sandboxed iframe
@@ -1118,7 +1090,7 @@ server's `ui://` resource as an iframe node on the canvas
 - Optional: `title`, `summary`, `agentSummary`, `presentation`, `slideTitles`, `embeddedNodeIds`, `embeddedUrls`, `x`, `y`, `width` (default 720), `height` (default 640), `strictSize`
 - Iframe sandbox is `allow-scripts` only — no same-origin access, no top-navigation, no forms
 - Canvas theme tokens are auto-injected as CSS custom properties (both `--c-*` and common `--color-*` aliases such as `--color-text-primary`, `--color-bg`, `--color-accent`) and updated live when the canvas theme changes
-- Use for moderate-complexity visualizations and interactive widgets that need real JS but do not warrant a full React build (Chart.js demos, D3 sketches, custom HTML report views)
+- Use for moderate-complexity visualizations and interactive widgets that need real JS (Chart.js demos, D3 sketches, custom HTML report views)
 - Normal HTML is the default. Only pass `presentation: true` when the user explicitly asks for a deck/fullscreen presentation; otherwise do not mark raw HTML as presentable.
 - Only presentation-marked HTML nodes expose a browser `Present` button. Use it when the HTML is a deck, briefing, or fullscreen review surface; the PMX shell owns the fullscreen overlay and exits via `Esc` or `Exit presentation`.
 - PMX stores a semantic sidecar (`agentSummary`, `contentSummary`, embedded references) so HTML nodes remain understandable in search, pinned context, and spatial context
@@ -1177,7 +1149,6 @@ When the output is more than markdown, pick the lightest tier that fits:
 | Generated HTML primitive | `canvas_node { action:"add", type:"html", primitive }` | None | Reusable communication artifacts such as choices, plans, reviews, maps, reports, presentations/decks, and lightweight editors |
 | Sandboxed HTML+JS | `canvas_node { action:"add", type:"html", html }` | None | Self-contained HTML with inline JS or CDN scripts; one-off visualizations or report views |
 | Hosted MCP app | `canvas_app { action:"open-mcp-app" }` / `canvas_app { action:"diagram" }` | None | Interactive editors backed by an external MCP server (e.g. Excalidraw) |
-| Bundled React app | `canvas_app { action:"build-artifact" }` | Heavy (npm install + bundle) | Multi-component UIs needing React state, routing, shadcn/ui, or Tailwind class composition |
 
 ### Native Structured UI
 
@@ -1186,7 +1157,6 @@ Use native `json-render` and `graph` nodes when the output should stay fully ins
 1. Use `canvas_render { action: "add-json-render" }` for dashboards, forms, summaries, and interactive UI panels
 2. Use `canvas_render { action: "add-graph" }` for charts and trend visualizations
 3. Use the repo-local `json-render-*` skills when you need help authoring or refining the spec itself
-4. Use `canvas_app { action: "build-artifact" }` instead when the result needs a full custom React app rather than a schema-driven UI
 
 Spec elements support an `on` map (`on.press`, `on.change`, …) binding events to actions (`{ action, params }`) — built-in actions (`setState`, `pushState`, …) or, when named after an AX interaction type, a capability-gated AX emit. e.g. a Button with `on: { press: { action: 'ax.work.create', params: { title: '…' } } }` lets a human turn a panel control into a tracked work item; the viewer forwards it to the canvas, which validates and submits it server-side (clamped to the node's own id). See **Node AX Interactions** above.
 
@@ -1258,7 +1228,7 @@ The portable Agent Plugins wrapper does not advertise subscription support and r
 | `canvas://ax-timeline` | Bounded AX timeline: recent agent events, evidence, and steering messages |
 | `canvas://ax-pending-steering` | Adapterless delivery: `pending` steering to claim + mark delivered, and `pendingActivity` (open work items / pending approvals / elicitations / mode requests awaiting the agent) |
 | `canvas://ax-delivery` | Steering delivery state (delivered flag) for diagnostics |
-| `canvas://skills` | Index of bundled agent skills shipped with the install. Each skill is also addressable as `canvas://skills/<name>` (e.g. `canvas://skills/web-artifacts-builder`) and returns the full SKILL.md. Read this resource first to discover companion workflows the canvas is built to support. |
+| `canvas://skills` | Index of bundled agent skills shipped with the install. Each skill is also addressable as `canvas://skills/<name>` (e.g. `canvas://skills/pmx-canvas`) and returns the full SKILL.md. Read this resource first to discover companion workflows the canvas is built to support. |
 
 ### Node AX Interactions (capability-gated)
 
@@ -1560,7 +1530,6 @@ All POST/PATCH endpoints accept `Content-Type: application/json`. Default base U
 | GET | `/api/canvas/json-render/view?nodeId=...` | View a native json-render or graph node |
 | POST | `/api/canvas/diagram` | Create an Excalidraw external app node |
 | POST | `/api/canvas/mcp-app/open` | Open a tool-backed MCP app node |
-| POST | `/api/canvas/web-artifact` | Build a bundled web artifact and optionally open it on canvas |
 | POST | `/api/canvas/group` | Create group |
 | POST | `/api/canvas/group/add` | Add nodes to group |
 | POST | `/api/canvas/group/ungroup` | Ungroup (dissolve: children released, frame removed) |
@@ -1713,17 +1682,6 @@ Understand a codebase by visualizing file relationships:
 4. Group related files with `canvas_group { action: "create" }` (e.g., "Auth Module", "API Routes")
 5. Pin important files so the human sees them highlighted
 6. Arrange with `grid` layout after adding files
-
-### Interactive Artifact Builds
-
-When the user wants a real browser app instead of static notes:
-
-1. Use the `web-artifacts-builder` skill if the UI needs React state, routing, or shadcn-style components
-2. Build with `canvas_app { action: "build-artifact" }`
-3. Keep `openInCanvas` enabled unless the user explicitly wants only the output file
-4. Use the returned `projectPath` as the reusable source workspace for iterations
-5. Use the returned `path` for sharing or for opening the generated artifact outside the canvas
-6. Use the `playwright-cli` skill if you need to verify the artifact route or embedded app behavior in a browser
 
 ### Status Dashboard
 

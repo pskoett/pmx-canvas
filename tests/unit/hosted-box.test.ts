@@ -1245,6 +1245,22 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     expect(direct.pins).toEqual({ boardPinned: false, nodeIds: ['offer', 'ceiling'] });
     expect(direct.nodes.map((n: { id: string }) => n.id).sort()).toEqual(['ceiling', 'notes', 'offer']);
     expect(await layout({ sessionId: pinned })).toMatchObject({ pins: { nodeIds: ['offer', 'ceiling'] } });
+    const refresh = (since: string, compact = false) => layout({ sessionId: pinned, since, compact });
+    const start = await refresh('start');
+    expect(start).toEqual({ ...direct, sessionId: pinned, cursor: expect.any(String), reset: true });
+    const compact = await refresh(start.cursor, true);
+    expect(compact.reset).toBe(true);
+    expect(compact.nodes).toHaveLength(3);
+    for (const card of compact.nodes) {
+      expect(card).not.toHaveProperty('content');
+      expect(card).not.toHaveProperty('display');
+      expect(direct.nodes.find((n: { id: string }) => n.id === card.id)).toMatchObject(card);
+    }
+    expect(await layout({ sessionId: direct.sessionId, since: start.cursor })).toMatchObject({
+      reset: true,
+      nodes: direct.nodes,
+    });
+    expect(await refresh(start.cursor)).toMatchObject({ reset: false, nodes: [], cursor: start.cursor });
     const cursor = editor.delivery(null).tag;
     const reads = spyOn(canvasState, 'readBoard');
     let note: { id: string; contentRevision: number };
@@ -1273,6 +1289,9 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     });
     editor.replacePins(['notes']);
     expect(editor.delivery(cursor).data?.pins.nodeIds).toEqual(['notes']);
+    const repinned = await refresh(start.cursor);
+    expect(repinned).toMatchObject({ reset: false, nodes: [], revision: start.revision, pins: { nodeIds: ['notes'] } });
+    expect(repinned.cursor).not.toBe(start.cursor);
     const edit = {
       sessionId: picked,
       operation: 'node.update',
@@ -1291,6 +1310,11 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
       editReads.mockRestore();
     }
     expect(await layout({ sessionId: picked, id: note.id })).toMatchObject({ title: 'Revised notes' });
+    const delta = await refresh(repinned.cursor);
+    const { sessionId: _, ...saved } = await layout({ sessionId: pinned, id: note.id, compact: true });
+    expect(delta).toMatchObject({ reset: false, nodes: [saved] });
+    expect(await refresh(repinned.cursor)).toEqual(delta);
+    expect((await call('canvas_session', { action: 'join', sessionId: picked })).selected).toEqual([saved]);
     await call('canvas_edit_board', {
       sessionId: picked,
       operation: 'edge.add',
@@ -1301,6 +1325,7 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     const link = sessions.cursors(boardId).cursors.find((c) => c.sessionId === picked);
     expect(link?.trail?.relationTargetId).toBe(note.id);
     expect(link?.trail?.points).toHaveLength(2);
+    expect(await refresh(delta.cursor)).toMatchObject({ reset: true, edges: [{ from: 'offer', to: note.id }] });
     const privateId = canvasState.createBoard('Other library')!.id;
     grants.set('Editor', `board:${privateId}`, 'read');
     canvasState.withBoard(boardId, () =>
@@ -1324,6 +1349,8 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     expect(refused('pinned', request.selectedNodeIds)).toBe(409);
     expect(() => sessions.start('Editor', { ...request, scope: 'selected' })).toThrow('Request already used');
     canvasState.flushToDisk();
+    const withPortal = await refresh('start');
+    expect(withPortal.nodes).toHaveLength(4);
     const external = new Database(canvasState.databasePath!);
     try {
       external.run("DELETE FROM nodes WHERE board_id=? AND id='portal'", [boardId]);
@@ -1334,6 +1361,7 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     canvasState.withBoard(boardId, () => expect(canvasState.getLayout().nodes).toHaveLength(3));
     const refreshed = editor.delivery(changed.tag);
     expect((refreshed.data ?? changed.data)!.board.nodeCount).toBe(3);
+    expect(await refresh(withPortal.cursor)).toMatchObject({ reset: true, nodeCount: 3 });
   } finally {
     db.close();
     sessions.close();

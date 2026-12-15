@@ -2630,15 +2630,17 @@ class CanvasStateManager {
             this.applyPersistedState(state, false, false);
             const receipt = edit();
             const next = this.persistedState();
-            saveStateToDB(db, board, next);
+            let patch: BoardInverse | undefined;
             if (before) {
-              const patch: BoardInverse = {
+              patch = {
                 nodes: before.nodes(next.nodes),
                 edges: before.edges(next.edges),
                 annotations: before.annotations(next.annotations ?? []),
               };
               if (patch.nodes.length || patch.edges.length || patch.annotations.length) inverse = JSON.stringify(patch);
             }
+            // Undo compared the draft to the rows loaded inside this same write transaction.
+            saveStateToDB(db, board, next, patch);
             if (operation === 'board.update')
               db.run('UPDATE boards SET storage_version=storage_version+1 WHERE id=?', [board]);
             for (const [source, ids] of backlinks) {

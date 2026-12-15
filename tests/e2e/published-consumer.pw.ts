@@ -74,7 +74,6 @@ test.beforeAll(() => {
     '.github/extensions/pmx-canvas/extension.mjs',
     'skills/pmx-canvas/SKILL.md',
     'skills/frontend-design/LICENSE.txt',
-    'skills/web-artifacts-builder/LICENSE.txt',
     'CHANGELOG.md',
   ]) {
     expect(existsSync(join(installed, path)), `Packed consumer includes ${path}`).toBe(true);
@@ -96,7 +95,7 @@ test('renders the published-consumer SDLC workspace', async ({ page, request }) 
   const nodeTitle = (title: string) => page.locator('.canvas-node .node-title').filter({ hasText: title });
   await expect(nodeTitle('Synthetic SDLC Report')).toHaveCount(1);
   await expect(nodeTitle('Pipeline Atlas')).toHaveCount(1);
-  await expect(nodeTitle('Artifact App')).toHaveCount(1);
+  await expect(nodeTitle('Delivery Control Room source')).toHaveCount(1);
   await expect(nodeTitle('Control Tower Widgets')).toHaveCount(1);
   await expect(nodeTitle('Release Gate Intake')).toHaveCount(1);
   await expect(nodeTitle('Service Readiness Matrix')).toHaveCount(1);
@@ -106,7 +105,7 @@ test('renders the published-consumer SDLC workspace', async ({ page, request }) 
 
   await expect(page.getByTestId('context-chip')).toContainText('3 cards');
   await expect(page.getByText('npm pack', { exact: true })).toBeVisible();
-  await expect(page.getByText('canvas.buildWebArtifact', { exact: true })).toBeVisible();
+  await expect(page.getByText('openWebArtifactInCanvas', { exact: true })).toBeVisible();
   await expect(page.getByText('playwright', { exact: true })).toBeVisible();
 
   // Fit-all is a reading overview, not permission to mount every document.
@@ -122,7 +121,9 @@ test('renders the published-consumer SDLC workspace', async ({ page, request }) 
   const artifactFrame = page.frameLocator(
     '.canvas-node:has(.node-title:text-is("SDLC Control Room Artifact")) iframe.mcp-app-frame',
   );
-  await expect(artifactFrame.getByText('Delivery Control Room')).toBeVisible();
+  await expect(artifactFrame.getByText('SDLC Control Room')).toBeVisible();
+  await page.reload();
+  await expect(artifactFrame.getByText('Pipeline Stages')).toBeVisible();
 
   const dashboardNode = await focus('Control Tower Widgets');
   const dashboardIframe = dashboardNode.locator('iframe.mcp-app-frame');

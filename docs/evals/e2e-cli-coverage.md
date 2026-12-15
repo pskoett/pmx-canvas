@@ -2,7 +2,7 @@
 id: eval-20260424-001
 pattern-key: pmx-canvas.cli-e2e-fresh-workspace
 source: pmx-canvas-0.1.2-e2e-cli-coverage-report
-promoted-rule: "Fresh-workspace CLI coverage must verify node creation, parseable JSON, web-artifact failure behavior, external apps, arrange/validate, and focus no-pan before release."
+promoted-rule: "Fresh-workspace CLI coverage must verify node creation, parseable JSON, external apps, arrange/validate, and focus no-pan before release."
 promoted-to: package.json test:e2e-cli
 created: 2026-04-24
 last-run: 2026-04-25
@@ -19,7 +19,7 @@ Prevents regressions in the published-agent CLI flows that caused the 0.1.2 E2E 
 
 - Bun is installed.
 - The repo has been built with `bun run build` when client/browser assets changed.
-- Network is available for the hosted Excalidraw MCP preset and web-artifact dependency install.
+- Network is available for the hosted Excalidraw MCP preset.
 - Port `4567` is free, or `PMX_CANVAS_E2E_PORT` is set to a free port.
 
 ## Verification Method
@@ -39,11 +39,9 @@ The command runs `scripts/e2e-cli-coverage.sh`, which creates a fresh temp works
 - Simple and dashboard-shaped json-render specs create successfully.
 - Generic `node add --type mcp-app` is rejected with guidance.
 - `external-app add --kind excalidraw` creates a tool-backed app node.
-- Broken web-artifact builds return `ok: false`, exit non-zero, and do not create a node.
-- One successful web-artifact build emits a substantial bundled React/Recharts app, opens a node, and browser-verifies the real app content renders in the iframe.
 - `focus --no-pan` selects without viewport panning.
 - `arrange --layout grid` and `validate` agree on a valid layout.
-- Search can find artifact nodes and `status` reports expected graph/json-render/web-artifact counts.
+- Search can find the dashboard and `status` reports expected graph and json-render counts.
 
 ## Expected Result
 

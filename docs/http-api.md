@@ -233,9 +233,8 @@ when children override supplied width/height because x/y were omitted. Explicit 
 frames retain their existing semantics. Group child replacement reports `fit-to-children`
 when it changes the frame; `group.add` reports the previous frame as `requested` and
 the final frame as `applied`. Reports survive compact/full MCP and batch responses.
-External MCP app creation and web-artifact builds that open a node report their default
-frames too; reusing an existing app node or building without opening does not report a
-creation default. These reports describe the synchronous operation, not later browser
+External MCP app creation reports its default frame too. Reusing an existing app node
+has no creation default. These reports describe the synchronous operation, not later browser
 content auto-height or indirect parent-group reflow after editing a child.
 
 ## Board tours

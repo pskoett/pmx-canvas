@@ -325,7 +325,7 @@ export function agentSafeFullLayoutPayload(layout: CanvasLayout): Record<string,
 /**
  * Node-create/update MCP payload: exposes both `id` and a `nodeId` alias so
  * agents using either key (or a cached schema) work — matching the
- * external-app / web-artifact responses that already return both.
+ * external-app responses that already return both.
  */
 export function createdNodePayloadFromNode(
   node: CanvasNodeState,
@@ -1021,7 +1021,7 @@ const nodeAddOperation = defineOperation<z.infer<typeof nodeAddSchema>, NodeAddR
   mcp: {
     toolName: 'canvas_add_node',
     description:
-      'Add a basic node to the canvas. Returns the created node with normalized title/content and rendered geometry. Supported here: markdown, board (data.boardId is the target), status, context, ledger, trace, file, diff, mermaid, image, webpage, mcp-app, html, group. Dedicated routes: json-render -> canvas_render {action:"add-json-render"}, graph -> canvas_render {action:"add-graph"}, web-artifact -> canvas_app {action:"build-artifact"}, external apps -> canvas_app {action:"open-mcp-app"}, groups -> canvas_group {action:"create"}. Call canvas_render {action:"describe-schema"} for the full nodeTypeRouting table.',
+      'Add a basic node to the canvas. Returns the created node with normalized title/content and rendered geometry. Supported here: markdown, board (data.boardId is the target), status, context, ledger, trace, file, diff, mermaid, image, webpage, mcp-app, html, group. Dedicated routes: json-render -> canvas_render {action:"add-json-render"}, graph -> canvas_render {action:"add-graph"}, external apps -> canvas_app {action:"open-mcp-app"}, groups -> canvas_group {action:"create"}. Call canvas_render {action:"describe-schema"} for the full nodeTypeRouting table.',
     extraShape: {
       type: z.enum(NODE_TYPES).describe('Node type (prefer canvas_group {action:"create"} for groups)'),
       children: z
@@ -1068,7 +1068,7 @@ const nodeAddOperation = defineOperation<z.infer<typeof nodeAddSchema>, NodeAddR
     // markdown node — an empty / type-less body created a phantom node before.
     if (!type) {
       throw new OperationError(
-        `node creation requires a 'type' — pass it in the JSON body ({ "type": "markdown", ... }) or as a ?type= query param. Valid types: ${NODE_TYPES.join(', ')} (json-render / graph / web-artifact have dedicated endpoints).`,
+        `node creation requires a 'type' — pass it in the JSON body ({ "type": "markdown", ... }) or as a ?type= query param. Valid types: ${NODE_TYPES.join(', ')} (json-render / graph have dedicated endpoints).`,
       );
     }
     if (!NODE_TYPE_SET.has(type)) {
@@ -1080,11 +1080,6 @@ const nodeAddOperation = defineOperation<z.infer<typeof nodeAddSchema>, NodeAddR
       if (type === 'graph') {
         throw new OperationError(
           'Node type "graph" is created via POST /api/canvas/graph. See /api/canvas/schema for graphType + data fields.',
-        );
-      }
-      if (type === 'web-artifact') {
-        throw new OperationError(
-          'Node type "web-artifact" is created via POST /api/canvas/web-artifact with appTsx + title.',
         );
       }
       if (type === 'html-primitive') {

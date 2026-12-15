@@ -1007,11 +1007,7 @@ describe('canvas server HTTP API', () => {
     expect(
       schema.nodeTypes.find((entry) => entry.type === 'trace')?.fields.some((field) => field.name === 'resultSummary'),
     ).toBe(true);
-    expect(
-      schema.nodeTypes
-        .find((entry) => entry.type === 'web-artifact')
-        ?.fields.some((field) => field.name === 'timeoutMs'),
-    ).toBe(true);
+    expect(schema.nodeTypes.some((entry) => entry.type === 'web-artifact')).toBe(false);
     expect(schema.jsonRender.components.some((component) => component.type === 'Table')).toBe(true);
     expect(schema.graph.graphTypes).toContain('area');
     expect(schema.graph.graphTypes).toContain('stacked-bar');
@@ -1031,7 +1027,6 @@ describe('canvas server HTTP API', () => {
       markdown: 'canvas_node (action:"add")',
       'json-render': 'canvas_render (action:"add-json-render")',
       graph: 'canvas_render (action:"add-graph")',
-      'web-artifact': 'canvas_app (action:"build-artifact")',
       // v0.3.0: html/html-primitive routing points at canvas_node.
       html: 'canvas_node (action:"add", type:"html")',
       'html-primitive': 'canvas_node (action:"add", type:"html", primitive:"<kind>")',

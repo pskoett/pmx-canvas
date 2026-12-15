@@ -294,11 +294,6 @@ with `ok: true`, the published tarball is intact end-to-end.
 
 ## Common gotchas
 
-- **`/.pmx-canvas/artifacts/.web-artifacts/sdlc-control-room/.parcel-cache/`**
-  files always show as modified after running an artifact build. They
-  are workspace-local cache and must not be committed; they're gitignored
-  but still appear in `git status`. Use `git restore --staged` if they
-  sneak into a `git add -A`.
 - **Showcase screenshots** go to Playwright's per-test output directory as
   `screenshot.png`, leaving tracked images unchanged. To intentionally refresh
   the README image, copy that capture to `docs/screenshot.png`, run

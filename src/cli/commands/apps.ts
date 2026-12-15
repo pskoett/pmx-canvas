@@ -1,6 +1,3 @@
-// App/composite commands: external-app add, diagram add, batch, and
-// web-artifact build.
-
 import { readFileSync } from 'node:fs';
 import { DEFAULT_EXCALIDRAW_ELEMENTS } from '../../server/diagram-presets.js';
 import {
@@ -15,7 +12,6 @@ import {
   parseFlags,
   parseJsonValue,
   readStdin,
-  runWebArtifactBuildCommand,
   showCommandHelp,
 } from '../shared.js';
 
@@ -146,21 +142,5 @@ cmd(
     // of throwing. Print it (above), then exit 1 — a deliberate change from the
     // old bare stderr die: richer failure output, same non-zero exit.
     if ((result as { ok?: boolean }).ok === false) process.exit(1);
-  },
-);
-
-// ── web-artifact build ───────────────────────────────────────
-cmd(
-  'web-artifact build',
-  'Build a bundled HTML web artifact and optionally open it on the canvas',
-  [
-    'pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx',
-    'pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx --index-css-file ./index.css',
-    'pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx --include-logs',
-  ],
-  async (args) => {
-    const { flags } = parseFlags(args);
-    if (flags.help || flags.h) return showCommandHelp('web-artifact build');
-    await runWebArtifactBuildCommand(flags);
   },
 );

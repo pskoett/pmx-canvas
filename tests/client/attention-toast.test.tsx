@@ -154,6 +154,33 @@ test('new links update one live notice without losing history or replacing local
   expect(attentionToast.value).toBeNull();
 });
 
+test('links delivered together name their destinations in one notice and in Updates', () => {
+  const nodes = ['Trial', 'Measure', 'Decision'].map((title, i) => ({
+    id: `n${i}`,
+    type: 'markdown',
+    position: { x: i * 500, y: 0 },
+    size: { width: 200, height: 100 },
+    zIndex: i,
+    collapsed: false,
+    pinned: false,
+    data: { title },
+  }));
+  const edges = [
+    { id: 'e1', from: 'n0', to: 'n1', type: 'flow' },
+    { id: 'e2', from: 'n1', to: 'n2', type: 'flow' },
+  ];
+  syncAttentionFromSse({ event: 'canvas-layout-update', data: { layout: { nodes, edges: [] } } });
+  syncAttentionFromSse({ event: 'canvas-layout-update', data: { layout: { nodes, edges } } });
+  const view = render(
+    <>
+      <AttentionToast />
+      <AttentionHistory />
+    </>,
+  );
+  fireEvent.click(view.getByRole('button', { name: /2 connections to Measure, Decision/ }));
+  expect(view.getByRole('complementary').textContent).toContain('2 connections to Measure, Decision');
+});
+
 test.each([undefined, 'A', 'B'])('relationship attention qualifies duplicate target ids (%s)', (toBoardId) => {
   activeBoardId.value = 'A';
   const nodes = ['s', 'x'].map((id) => ({

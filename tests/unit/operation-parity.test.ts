@@ -1205,11 +1205,8 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
   });
 
   test('canvas_batch rejects unsupported registry ops with HTTP 400 — no broad side-effect batching', async () => {
-    // mcpapp.open creates its node from the ext-app-open SSE event, which the
-    // batch suppresses; webartifact.build emits through the canvas-operations
-    // emitter, outside registry suppression. Batch intentionally preserves the
-    // legacy allowlist instead of accepting every registered op.
-    for (const op of ['mcpapp.open', 'webartifact.build']) {
+    // External apps and diagrams emit events outside the batch.
+    for (const op of ['mcpapp.open', 'diagram.open']) {
       const response = await fetch(`${baseUrl}/api/canvas/batch`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -1220,7 +1217,7 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
               args:
                 op === 'mcpapp.open'
                   ? { transport: { type: 'stdio', command: 'echo' }, toolName: 'noop' }
-                  : { title: 'batch artifact', appTsx: 'export default function App(){return null}' },
+                  : { elements: [] },
             },
           ],
         }),
@@ -1238,8 +1235,8 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
       arguments: {
         operations: [
           {
-            op: 'webartifact.build',
-            args: { title: 'batch artifact', appTsx: 'export default function App(){return null}' },
+            op: 'diagram.open',
+            args: { elements: [] },
           },
         ],
       },
@@ -1248,7 +1245,7 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
     const mcpBody = parseJsonText<{ ok: boolean; failedIndex?: number; error?: string; results: unknown[] }>(mcpFailed);
     expect(mcpBody.ok).toBe(false);
     expect(mcpBody.failedIndex).toBe(0);
-    expect(mcpBody.error).toContain('Unsupported canvas_batch operation "webartifact.build"');
+    expect(mcpBody.error).toContain('Unsupported canvas_batch operation "diagram.open"');
     expect(mcpBody.results).toHaveLength(0);
   });
 

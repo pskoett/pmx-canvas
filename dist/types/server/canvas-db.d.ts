@@ -82,8 +82,13 @@ export declare function commitBoardChange<T extends object>(db: Database, board:
 }, historyFloor?: () => number, inverse?: () => string | null): T;
 /** Only for an isolated update on a clean board, within the caller's write transaction. */
 export declare function saveNodeEditToDB(db: Database, boardId: string, storageVersion: number, node: CanvasNodeState, revision: NonNullable<PersistedCanvasState['revisionState']>): number;
+type ChangedRows = Array<[string, unknown]>;
 /** Save one board, returning its new baseline. Publish the baseline only after the outer transaction commits. */
-export declare function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState): number;
+export declare function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState, inverse?: {
+    nodes: ChangedRows;
+    edges: ChangedRows;
+    annotations: ChangedRows;
+}): number;
 /** Loads one board (the open board when `boardId` is omitted); null when there is no such board. */
 export declare function loadStateFromDB(db: Database, boardId?: string): PersistedCanvasState | null;
 export interface CanvasBoard {
@@ -195,3 +200,4 @@ export declare function countPendingAxSteeringFromDB(db: Database, consumer?: st
 export declare function loadAxTimelineSummaryFromDB(db: Database): PmxAxTimelineSummary;
 export declare function upsertAxHostCapabilityToDB(db: Database, cap: PmxAxHostCapability): void;
 export declare function loadAxHostCapabilityFromDB(db: Database): PmxAxHostCapability | null;
+export {};

@@ -184,7 +184,7 @@ describe('bundled skills', () => {
 
     // These are hand-maintained product skills, always shipped.
     expect(names).toContain('pmx-canvas');
-    expect(names).toContain('web-artifacts-builder');
+    expect(names).not.toContain('web-artifacts-builder');
 
     // Every entry should have a usable URI and a non-empty description.
     for (const skill of skills) {
@@ -198,11 +198,11 @@ describe('bundled skills', () => {
   });
 
   test('readBundledSkill returns the full SKILL.md contents', () => {
-    const markdown = readBundledSkill('web-artifacts-builder');
+    const markdown = readBundledSkill('pmx-canvas');
     expect(markdown).not.toBeNull();
     expect(markdown!.startsWith('---')).toBe(true);
-    expect(markdown!).toContain('name: web-artifacts-builder');
-    expect(markdown!).toContain('init-artifact.sh');
+    expect(markdown!).toContain('name: pmx-canvas');
+    expect(markdown!).toContain('## Runtime and skill identity');
   });
 
   test('readBundledSkill returns null for unknown skills', () => {

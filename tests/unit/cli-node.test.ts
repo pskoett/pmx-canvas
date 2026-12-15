@@ -7,12 +7,7 @@ import { runAgentCli } from '../../src/cli/agent.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
-import {
-  createFakeWebArtifactScripts,
-  createTestWorkspace,
-  removeTestWorkspace,
-  resetCanvasForTests,
-} from './helpers.ts';
+import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
 
 const fixtureMcpAppServerPath = fileURLToPath(new URL('../fixtures/mcp-app-fixture.ts', import.meta.url));
 
@@ -31,7 +26,6 @@ describe('agent CLI node commands', () => {
   beforeAll(() => {
     workspaceRoot = createTestWorkspace('pmx-canvas-cli-node-');
     resetCanvasForTests(workspaceRoot);
-    createFakeWebArtifactScripts(workspaceRoot);
     const base = startCanvasServer({ workspaceRoot, port: 4542, autoOpenBrowser: false });
     if (!base) {
       throw new Error('Failed to start canvas server for CLI node tests.');
@@ -1496,7 +1490,7 @@ describe('agent CLI node commands', () => {
 
     const output = JSON.parse(error.mock.calls[0]?.[0] as string) as { error: string; hint: string };
     expect(output.error).toContain('cannot be created with generic node add');
-    expect(output.hint).toContain('web-artifact build');
+    expect(output.hint).toContain('external-app add');
   });
 
   test('node delete fails loudly with remove suggestion', async () => {
@@ -1938,49 +1932,6 @@ describe('agent CLI node commands', () => {
     expect(output.data.url).toBe('https://example.com/docs');
   }, 15000);
 
-  test('node add supports web-artifact as a symmetric create flow', async () => {
-    const appPath = join(workspaceRoot, 'NodeAddArtifact.tsx');
-    writeFileSync(appPath, 'export default function App() { return <main>Node add artifact</main>; }', 'utf-8');
-
-    const log = mock((..._args: unknown[]) => {});
-    const originalLog = console.log;
-    console.log = log;
-
-    try {
-      await runAgentCli([
-        'node',
-        'add',
-        '--type',
-        'web-artifact',
-        '--title',
-        'Node Add Artifact',
-        '--app-file',
-        appPath,
-      ]);
-    } finally {
-      console.log = originalLog;
-    }
-
-    const output = JSON.parse(log.mock.calls[0]?.[0] as string) as {
-      ok: boolean;
-      openedInCanvas: boolean;
-      nodeId?: string;
-      url?: string;
-      startedAt?: string;
-      completedAt?: string;
-      durationMs?: number;
-      timeoutMs?: number;
-    };
-    expect(output.ok).toBe(true);
-    expect(output.openedInCanvas).toBe(true);
-    expect(output.nodeId).toBeDefined();
-    expect(output.url).toContain('/artifact?path=');
-    expect(typeof output.startedAt).toBe('string');
-    expect(typeof output.completedAt).toBe('string');
-    expect(typeof output.durationMs).toBe('number');
-    expect(output.timeoutMs).toBe(600000);
-  });
-
   test('node schema and validate spec expose running-server schema/validation info', async () => {
     const specPath = join(workspaceRoot, 'validation-dashboard.json');
     writeFileSync(
@@ -2355,52 +2306,6 @@ describe('agent CLI node commands', () => {
     expect((output.results[0]?.data.graphConfig as Record<string, unknown>)?.graphType).toBe('bar');
   });
 
-  test('web-artifact build creates a bundled artifact and opens it on the canvas', async () => {
-    const appPath = join(workspaceRoot, 'App.tsx');
-    const cssPath = join(workspaceRoot, 'index.css');
-    writeFileSync(appPath, 'export default function App() { return <main>CLI Artifact</main>; }', 'utf-8');
-    writeFileSync(cssPath, 'body { background: #123456; }', 'utf-8');
-
-    const log = mock((..._args: unknown[]) => {});
-    const originalLog = console.log;
-    console.log = log;
-
-    try {
-      await runAgentCli([
-        'web-artifact',
-        'build',
-        '--title',
-        'CLI Artifact',
-        '--app-file',
-        appPath,
-        '--index-css-file',
-        cssPath,
-      ]);
-    } finally {
-      console.log = originalLog;
-    }
-
-    expect(log).toHaveBeenCalledTimes(1);
-    const output = JSON.parse(log.mock.calls[0]?.[0] as string) as {
-      ok: boolean;
-      path: string;
-      openedInCanvas: boolean;
-      nodeId?: string;
-      url?: string;
-    };
-    expect(output.ok).toBe(true);
-    expect(output.openedInCanvas).toBe(true);
-    expect(output.nodeId).toBeDefined();
-    expect(output.url).toContain('/artifact?path=');
-
-    const node = output.nodeId
-      ? await jsonRequest<{ type: string; data: Record<string, unknown> }>(`/api/canvas/node/${output.nodeId}`)
-      : null;
-    expect(node?.type).toBe('mcp-app');
-    expect(node?.data.title).toBe('CLI Artifact');
-    expect(node?.data.viewerType).toBe('web-artifact');
-  });
-
   test('external-app add uses a non-empty Excalidraw default scene', async () => {
     const fetchMock = mock(async (_url: string | URL | Request, init?: RequestInit) => {
       const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
@@ -2515,155 +2420,6 @@ describe('agent CLI node commands', () => {
     };
     expect(output.result?.title).toBe('Alias Diagram');
     expect(output.result?.elements).toEqual([expect.objectContaining({ type: 'rectangle', id: 'pmx-start' })]);
-  });
-
-  test('web-artifact build suppresses raw logs by default and includes them on demand', async () => {
-    const initScriptPath = join(workspaceRoot, 'emit-init.sh');
-    const bundleScriptPath = join(workspaceRoot, 'emit-bundle.sh');
-    writeFileSync(
-      initScriptPath,
-      `#!/bin/bash
-set -e
-PROJECT_NAME="$1"
-mkdir -p "$PROJECT_NAME/src"
-echo "init stdout"
-echo "init stderr" 1>&2
-cat > "$PROJECT_NAME/package.json" <<'EOF'
-{"name":"noisy-web-artifact"}
-EOF
-cat > "$PROJECT_NAME/index.html" <<'EOF'
-<!DOCTYPE html><html><body><div id="root"></div></body></html>
-EOF
-cat > "$PROJECT_NAME/src/main.tsx" <<'EOF'
-console.log("main");
-EOF
-cat > "$PROJECT_NAME/src/App.tsx" <<'EOF'
-export default function App() { return null; }
-EOF
-`,
-      'utf-8',
-    );
-    writeFileSync(
-      bundleScriptPath,
-      `#!/bin/bash
-set -e
-echo "bundle stdout"
-echo "bundle stderr" 1>&2
-echo '<!DOCTYPE html><html><body>artifact</body></html>' > bundle.html
-`,
-      'utf-8',
-    );
-    await Bun.$`chmod +x ${initScriptPath} ${bundleScriptPath}`;
-
-    const appPath = join(workspaceRoot, 'NoisyApp.tsx');
-    writeFileSync(appPath, 'export default function App() { return <main>Noisy Artifact</main>; }', 'utf-8');
-
-    const log = mock((..._args: unknown[]) => {});
-    const originalLog = console.log;
-    console.log = log;
-
-    try {
-      await runAgentCli([
-        'web-artifact',
-        'build',
-        '--title',
-        'Quiet Artifact',
-        '--app-file',
-        appPath,
-        '--init-script-path',
-        initScriptPath,
-        '--bundle-script-path',
-        bundleScriptPath,
-      ]);
-      await runAgentCli([
-        'web-artifact',
-        'build',
-        '--title',
-        'Verbose Artifact',
-        '--app-file',
-        appPath,
-        '--init-script-path',
-        initScriptPath,
-        '--bundle-script-path',
-        bundleScriptPath,
-        '--include-logs',
-      ]);
-    } finally {
-      console.log = originalLog;
-    }
-
-    expect(log).toHaveBeenCalledTimes(2);
-    const quietOutput = JSON.parse(log.mock.calls[0]?.[0] as string) as {
-      ok: boolean;
-      logs?: {
-        stdout?: { lineCount: number; excerpt: string[] };
-        stderr?: { lineCount: number; excerpt: string[] };
-      };
-      stdout?: string;
-      stderr?: string;
-    };
-    expect(quietOutput.ok).toBe(true);
-    expect(quietOutput.stdout).toBeUndefined();
-    expect(quietOutput.stderr).toBeUndefined();
-    expect(quietOutput.logs?.stdout?.lineCount).toBeGreaterThan(0);
-    expect(quietOutput.logs?.stderr?.excerpt).toContain('bundle stderr');
-
-    const verboseOutput = JSON.parse(log.mock.calls[1]?.[0] as string) as {
-      ok: boolean;
-      stdout?: string;
-      stderr?: string;
-    };
-    expect(verboseOutput.ok).toBe(true);
-    expect(verboseOutput.stdout).toContain('bundle stdout');
-    expect(verboseOutput.stderr).toContain('bundle stderr');
-  });
-
-  test('web-artifact build prints failure JSON and exits non-zero', async () => {
-    const bundleScriptPath = join(workspaceRoot, 'fail-bundle.sh');
-    writeFileSync(
-      bundleScriptPath,
-      `#!/bin/bash
-set -e
-exit 2
-`,
-      'utf-8',
-    );
-    await Bun.$`chmod +x ${bundleScriptPath}`;
-
-    const appPath = join(workspaceRoot, 'FailApp.tsx');
-    writeFileSync(appPath, 'export default function App() { return <main>Fail</main>; }', 'utf-8');
-
-    const log = mock((..._args: unknown[]) => {});
-    const originalLog = console.log;
-    const originalExit = process.exit;
-    console.log = log;
-    process.exit = ((code?: number) => {
-      throw new Error(`exit:${code}`);
-    }) as typeof process.exit;
-
-    try {
-      await expect(
-        runAgentCli([
-          'web-artifact',
-          'build',
-          '--title',
-          'Fail Artifact',
-          '--app-file',
-          appPath,
-          '--bundle-script-path',
-          bundleScriptPath,
-        ]),
-      ).rejects.toThrow('exit:1');
-    } finally {
-      console.log = originalLog;
-      process.exit = originalExit;
-    }
-
-    expect(log).toHaveBeenCalledTimes(1);
-    const output = JSON.parse(log.mock.calls[0]?.[0] as string) as { ok: boolean; error: string };
-    expect(output.ok).toBe(false);
-    expect(output.error).toContain('Command failed');
-    expect(canvasState.getLayout().nodes.find((node) => node.data.title === 'Fail Artifact')).toBeUndefined();
   });
 
   test('node list and node get expose the same normalized title/content fields', async () => {

@@ -2352,7 +2352,6 @@ describe('MCP parity with CLI', () => {
       markdown: 'canvas_node (action:"add")',
       'json-render': 'canvas_render (action:"add-json-render")',
       graph: 'canvas_render (action:"add-graph")',
-      'web-artifact': 'canvas_app (action:"build-artifact")',
       // plan-008 Wave 5: html/html-primitive routing now points at the canvas_node
       // composite (the standalone canvas_add_html_* tools are deprecated).
       html: 'canvas_node (action:"add", type:"html")',
@@ -2406,7 +2405,6 @@ describe('MCP parity with CLI', () => {
       (resource.contents?.find((item) => item.uri === 'canvas://schema') as { text?: string } | undefined)?.text ?? '';
     expect(schemaText).toContain('"source": "running-server"');
     expect(schemaText).toContain('"nodeTypeRouting"');
-    expect(schemaText).toContain('"web-artifact": "canvas_app (action:\\"build-artifact\\")"');
     expect(schemaText).toContain('"canvas_render"');
   });
 
@@ -2524,124 +2522,6 @@ describe('MCP parity with CLI', () => {
         lineColor: '#d7a83f',
       }),
     );
-  });
-
-  test('canvas_build_web_artifact matches CLI log behavior and keeps raw logs opt-in', async () => {
-    const session = await createMcpSession();
-    cleanup.push(async () => {
-      await closeTransportAndReapChild(session.transport);
-      removeTestWorkspace(session.workspaceRoot);
-    });
-
-    const tools = await session.client.listTools();
-    const artifactTool = tools.tools.find((tool) => tool.name === 'canvas_app');
-    expect(artifactTool?.inputSchema.properties).toHaveProperty('includeLogs');
-    // v0.3.0: canvas_app's own composite-level description is a fresh summary
-    // (not the folded webartifact.build op's description), so it paraphrases the
-    // timeout warning rather than repeating the op's exact "60s MCP client
-    // timeouts" wording — see the canvas_app entry in
-    // src/server/operations/composites.ts.
-    expect(artifactTool?.description).toContain('long-running (minutes) on cold workspaces');
-
-    const initScriptPath = join(session.workspaceRoot, 'emit-init.sh');
-    const bundleScriptPath = join(session.workspaceRoot, 'emit-bundle.sh');
-    writeFileSync(
-      initScriptPath,
-      `#!/bin/bash
-set -e
-PROJECT_NAME="$1"
-mkdir -p "$PROJECT_NAME/src"
-echo "init stdout"
-echo "init stderr" 1>&2
-cat > "$PROJECT_NAME/package.json" <<'EOF'
-{"name":"mcp-web-artifact"}
-EOF
-cat > "$PROJECT_NAME/index.html" <<'EOF'
-<!DOCTYPE html><html><body><div id="root"></div></body></html>
-EOF
-cat > "$PROJECT_NAME/src/main.tsx" <<'EOF'
-console.log("main");
-EOF
-cat > "$PROJECT_NAME/src/App.tsx" <<'EOF'
-export default function App() { return null; }
-EOF
-`,
-      'utf-8',
-    );
-    writeFileSync(
-      bundleScriptPath,
-      `#!/bin/bash
-set -e
-echo "bundle stdout"
-echo "bundle stderr" 1>&2
-echo '<!DOCTYPE html><html><body>artifact</body></html>' > bundle.html
-`,
-      'utf-8',
-    );
-    await Bun.$`chmod +x ${initScriptPath} ${bundleScriptPath}`;
-
-    const quiet = parseJsonText<{
-      id?: string;
-      nodeId?: string;
-      path: string;
-      metadata?: Record<string, unknown>;
-      logs?: { stdout?: { excerpt: string[] }; stderr?: { excerpt: string[] } };
-      stdout?: string;
-      stderr?: string;
-      completedAt?: string;
-    }>(
-      (await session.client.callTool({
-        name: 'canvas_app',
-        arguments: {
-          action: 'build-artifact',
-          title: 'Quiet MCP Artifact',
-          appTsx: 'export default function App() { return <main>Quiet MCP Artifact</main>; }',
-          initScriptPath,
-          bundleScriptPath,
-        },
-      })) as ToolResultShape,
-    );
-    expect(quiet.path).toContain('quiet-mcp-artifact.html');
-    expect(quiet.id).toBe(quiet.nodeId);
-    expect(quiet.stdout).toBeUndefined();
-    expect(quiet.stderr).toBeUndefined();
-    expect(quiet.completedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(quiet.logs?.stderr?.excerpt).toContain('bundle stderr');
-    expect(quiet.metadata?.sourcePreview).toContain('Quiet MCP Artifact');
-    expect(JSON.stringify(quiet.metadata)).not.toContain('<!DOCTYPE html>');
-
-    const compactLayout = parseJsonText<{
-      nodes: Array<{ id: string; kind: string; content: string | null }>;
-    }>(
-      (await session.client.callTool({
-        name: 'canvas_query',
-        arguments: { action: 'layout' },
-      })) as ToolResultShape,
-    );
-    const compactArtifact = compactLayout.nodes.find((node) => node.id === quiet.nodeId);
-    expect(compactArtifact?.kind).toBe('web-artifact');
-    expect(compactArtifact?.content).toContain('Web artifact: Quiet MCP Artifact');
-    expect(compactArtifact?.content).toContain('App source preview:');
-    expect(compactArtifact?.content).not.toContain('<!DOCTYPE html>');
-
-    const verbose = parseJsonText<{
-      stdout?: string;
-      stderr?: string;
-    }>(
-      (await session.client.callTool({
-        name: 'canvas_app',
-        arguments: {
-          action: 'build-artifact',
-          title: 'Verbose MCP Artifact',
-          appTsx: 'export default function App() { return <main>Verbose MCP Artifact</main>; }',
-          initScriptPath,
-          bundleScriptPath,
-          includeLogs: true,
-        },
-      })) as ToolResultShape,
-    );
-    expect(verbose.stdout).toContain('bundle stdout');
-    expect(verbose.stderr).toContain('bundle stderr');
   });
 
   test('canvas_evaluate exposes script and accepts it as input', async () => {

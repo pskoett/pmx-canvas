@@ -27,7 +27,7 @@ const playwrightPort = Number(process.env.PMX_PLAYWRIGHT_PORT ?? '4517');
 const WORKBENCH = { 'x-pmx-workbench': '1' };
 
 /** Schema create routes that produce one of the stored types below rather than a type of their own. */
-const CREATE_ONLY_ROUTES = ['html-primitive', 'external-app', 'web-artifact'];
+const CREATE_ONLY_ROUTES = ['html-primitive', 'external-app'];
 
 async function resetBoard(request: APIRequestContext): Promise<void> {
   await request.post('/api/canvas/ax/policy', { data: { scope: null }, headers: WORKBENCH });

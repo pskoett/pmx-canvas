@@ -8,11 +8,10 @@ Use this guide when creating reusable sandboxed HTML communication primitives th
 HTML primitives are generated `html` nodes. PMX Canvas stores the generated HTML in the normal
 sandboxed iframe node, plus metadata describing the primitive kind and source data.
 
-- Use them when markdown becomes too dense but a full React web artifact would be too heavy.
+- Use them when markdown becomes too dense.
 - Prefer them for communication artifacts: choices, plans, reviews, maps, explainers, reports,
   lightweight editors, and handoff boards.
 - Keep using `canvas_node { action: "add", type: "html", html }` for bespoke one-off HTML and JS.
-- Keep using `canvas_app { action: "build-artifact" }` for multi-component apps, routing, React state, or shadcn UI.
 
 The design language is inspired by high-density HTML communication patterns: strong hierarchy,
 metric cards, sticky context panels, annotated snippets, inline SVG figures, and copy/export actions.

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { loadStateFromDB } from '../../src/server/canvas-db.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { MARKDOWN_NODE_DEFAULT_SIZE, MCP_APP_NODE_DEFAULT_SIZE } from '../../src/server/canvas-operations.ts';
-import { createFakeWebArtifactScripts } from './helpers.ts';
+import { openWebArtifactInCanvas } from '../../src/server/web-artifacts.ts';
 import {
   resetServerApiState,
   startServerApiSuite,
@@ -2127,26 +2127,13 @@ describe('canvas server HTTP API: nodes', () => {
   });
 
   test('pinned-context returns bounded web artifact source context without bundled html', async () => {
-    const { initScriptPath, bundleScriptPath } = createFakeWebArtifactScripts(workspaceRoot);
-
-    const build = await jsonRequest<{
-      ok: boolean;
-      id?: string;
-      nodeId?: string;
-    }>('/api/canvas/web-artifact', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Pinned Artifact',
-        appTsx: 'export default function App() { return <main>Pinned artifact explains the release checklist</main>; }',
-        projectPath: '.pmx-canvas/artifacts/.web-artifacts/pinned-artifact',
-        outputPath: '.pmx-canvas/artifacts/pinned-artifact.html',
-        initScriptPath,
-        bundleScriptPath,
-      }),
+    const build = openWebArtifactInCanvas({
+      title: 'Pinned Artifact',
+      filePath: join(workspaceRoot, '.pmx-canvas', 'artifacts', 'pinned-artifact.html'),
+      content: 'Web artifact: Pinned Artifact\nApp source preview: release checklist',
+      sourceFiles: ['src/App.tsx'],
+      sourceFileCount: 1,
     });
-    expect(build.ok).toBe(true);
-    expect(build.nodeId).toBeDefined();
 
     const pins = await jsonRequest<{ ok: boolean; count: number }>('/api/canvas/context-pins', {
       method: 'POST',

@@ -101,7 +101,6 @@ Canvas commands:
   pmx-canvas webview resize           Resize automation viewport
   pmx-canvas webview screenshot       Save automation screenshot to disk
   pmx-canvas webview stop             Stop automation session
-  pmx-canvas web-artifact build       Build bundled web artifact HTML
   pmx-canvas clear --yes              Clear all nodes and edges
   pmx-canvas node schema              Describe running-server node schemas
 
@@ -147,7 +146,6 @@ Examples:
   pmx-canvas node add --type json-render --title "Dashboard" --spec-file ./dashboard.json
   pmx-canvas json-render --schema --summary
   pmx-canvas json-render --example --component Table
-  pmx-canvas node add --type web-artifact --title "Dashboard" --app-file ./App.tsx
   pmx-canvas node add --type graph --graph-type bar --data-file ./metrics.json --x-key label --y-key value
   pmx-canvas graph add --graph-type bar --data-file ./metrics.json --x-key label --y-key value
   pmx-canvas html primitive add --kind choice-grid --data-file ./options.json --title "Options"
@@ -171,9 +169,7 @@ Examples:
   pmx-canvas validate spec --type graph --graph-type bar --data-file ./metrics.json --x-key label --y-key value
   pmx-canvas validate spec --type json-render --spec-file ./dashboard.json --summary
   pmx-canvas history --summary
-  pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx
   pmx-canvas external-app add --kind excalidraw --title "Diagram"
-  pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx --include-logs
   pmx-canvas webview evaluate --script "const title = document.title; return title"
   pmx-canvas snapshot save --name "pre-refactor"
   pmx-canvas clear --dry-run

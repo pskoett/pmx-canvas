@@ -196,7 +196,7 @@ describe('Skills extension', () => {
         ).length,
       );
       expect(listed.skills.map((skill) => skill.frontmatter.name)).toContain('pmx-canvas');
-      expect(listed.skills.map((skill) => skill.frontmatter.name)).toContain('web-artifacts-builder');
+      expect(listed.skills.map((skill) => skill.frontmatter.name)).not.toContain('web-artifacts-builder');
       for (const skill of listed.skills) {
         const directory = join(sourceRoot, 'skills', skill.frontmatter.name);
         const expectedFiles = readdirSync(directory, { recursive: true, withFileTypes: true }).filter((file) =>

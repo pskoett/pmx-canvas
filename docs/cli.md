@@ -277,7 +277,6 @@ pmx-canvas serve stop                                 # Stop the daemon for this
 
 ```bash
 pmx-canvas node add --type webpage --url https://example.com/docs
-pmx-canvas node add --type web-artifact --title "Dashboard" --app-file ./App.tsx
 pmx-canvas node add --type graph --graph-type bar --data-file ./metrics.json --x-key label --y-key value
 pmx-canvas node add --type graph --graph-type bar --data '[{"x":"a","y":1}]' --x-key x --y-key y
 pmx-canvas graph add --graph-type bar --data '[{"x":"a","y":1}]' --x-key x --y-key y   # Alias
@@ -366,15 +365,6 @@ pmx-canvas batch --json '[{"op":"node.add","args":{"type":"status","data":{"work
 
 Do not send title, detail, work state or progress; these follow the task. Removing the card
 does not cancel work. Update the task through `ax work update`, not a card patch.
-
-## Web artifacts
-
-```bash
-pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx --deps recharts --include-logs
-```
-
-Failed or empty CLI bundles print `ok: false`, exit non-zero, and do not
-create a canvas node.
 
 ## Watch (semantic deltas)
 

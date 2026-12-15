@@ -67,6 +67,10 @@ See [workspace targeting](references/workbench-workflows.md#workspace-safety) fo
 
 ## Read, then act on the intended board
 
+Reuse the existing MCP connection rather than launching one CLI process per card. Run independent
+searches together, keep visible edits ordered and verify the result. For placement use the compact
+`canvas_query { action: "layout" }`. Fetch full cards when checking content.
+
 1. With the Amp plugin, inspect `pmx_canvas_session { action: "status" }` and use its bound
    board without opening it. Use routed MCP query tools, not resource reads or CLI calls;
    those bypass binding. Without a binding, reuse one visible workbench and call
@@ -153,7 +157,7 @@ Use Markdown for narrative, status/context for compact state, ledger/trace for s
 for local source/CSV/TSV/PDF, `diff` for unified diffs, `mermaid` for agent-authored diagrams,
 `image` for images, and `webpage` for cached URLs. CSV belongs in a file node, not a Markdown fence.
 Use `graph` for charts, `json-render` for structured UI, an HTML primitive for communication, and
-`web-artifact` only when those are insufficient. Hosted interactive apps use `canvas_app`.
+an HTML card for custom JavaScript. Hosted interactive apps use `canvas_app`.
 Use `ax-flow` with materialization for a checklist the human can watch and steer.
 
 For ordinary work planning, deliberately create `status` cards with `data.workState`

@@ -53,6 +53,8 @@ When the agent changes direction, its cursor moves from where you see it. If the
 
 For separate direct agents on one OAuth connection, start each with `canvas_get_layout` using the board ID and a fresh `threadKey` UUID, then use its returned `sessionId`. Board-only calls with no thread key or session ID share the connection's default cursor on that board. A board read with `canvas_get_layout` also returns your own pins on that board as `pins`, never the owner's or another collaborator's. Task selections and current cursor positions do not change the pin count in the top bar.
 
+For placement, `canvas_get_layout` accepts `compact: true` to omit card bodies and viewer data. A read with `id` always returns the full card. For repeated reads, pass `since: "start"`, keep the snapshot, and use its `cursor` as `since` on the same session and in the same format. Replace the snapshot when `reset` is true, including after structural changes or a missing baseline. Otherwise replace the returned cards by ID. Always take the latest `pins`, `revision` and `cursor`. Pins can change independently of the board revision.
+
 Board collaborators see activity and receipts, not other people's private instructions or steering. The person using the agent can steer it from the board composer. A connected agent can pick up a queued instruction between steps in the same turn. An idle session shows **Queued for next turn**. Sending an instruction does not wake the client. Disconnect the client in Settings → Access to stop future calls.
 
 ## Set up the deployment
@@ -101,7 +103,7 @@ The same owner tool can search the Library, read the Home map and review queue, 
 
 ## Use and check the Box
 
-The hosted agent guidance asks agents to add cards and links as they are ready. One layout action, like aligning a row, can move several cards with `canvas.apply-updates` and takes one Undo. For independent placements, agents can keep the returned IDs and verify the finished layout once. For text edits, the selected or pinned handoff includes the available cards and their content revisions. Agents can check each saved card by ID.
+The hosted agent guidance asks agents to add cards and links as they are ready. One layout action, like aligning a row, can move several cards with `canvas.apply-updates` and takes one Undo. For independent placements, agents can keep the returned IDs and verify the finished layout once. For text edits, the selected or pinned handoff includes the available cards and their content revisions. Agents can rejoin once to verify those same cards together, or check any saved card by ID.
 
 `canvas_edit_board` returns `beforeRevision` and `afterRevision` with card, relation, drawing and layout changes. Use `afterRevision` as the next `expectedBoardRevision` only if `beforeRevision` matches the last observed revision on the same board. This matters because adding a non-group card can succeed after another writer edits the board. Retrying the same request returns its original receipt. Refresh on a gap or conflict, or if the next step depends on the resulting layout. Text edits still use `expectedContentRevision`.
 

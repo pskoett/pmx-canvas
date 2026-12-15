@@ -102,11 +102,6 @@ import { serializeCanvasNode, type SerializedCanvasNode } from './canvas-seriali
 import { contextReadFromPayload } from './context-reads.js';
 import { buildHtmlPrimitive, getHtmlPrimitiveSemanticMetadata } from './html-primitives.js';
 import type { HtmlPrimitiveKind } from './html-primitives.js';
-import {
-  buildWebArtifactOnCanvas,
-  type WebArtifactBuildInput,
-  type WebArtifactCanvasBuildResult,
-} from './web-artifacts.js';
 import { closeMcpAppSession, type ExternalMcpTransportConfig } from './mcp-app-runtime.js';
 import type { DiagramPresetOpenInput } from './diagram-presets.js';
 import type { GraphNodeInput, JsonRenderNodeInput, JsonRenderSpec } from '../json-render/server.js';
@@ -1569,18 +1564,6 @@ export class PmxCanvas extends EventEmitter {
     return await runCanvasBatchOperation(operations);
   }
 
-  async buildWebArtifact(
-    input: WebArtifactBuildInput & { openInCanvas?: boolean; includeLogs?: boolean },
-  ): Promise<WebArtifactCanvasBuildResult> {
-    // The registry's webartifact.build op wraps buildWebArtifactOnCanvas and
-    // returns a wire ENVELOPE (path/bytes/…); the SDK's documented return is the
-    // full WebArtifactCanvasBuildResult, so the SDK calls the build runtime
-    // directly here (the op core is the same buildWebArtifactOnCanvas; the node
-    // creation emits its own canvas-layout-update). The op and the SDK share the
-    // single build runtime — no behavior divergence.
-    return buildWebArtifactOnCanvas(input);
-  }
-
   async openMcpApp(input: {
     transport: ExternalMcpTransportConfig;
     toolName: string;
@@ -1883,10 +1866,7 @@ export {
   listHtmlPrimitiveDescriptors,
 } from './html-primitives.js';
 export {
-  buildWebArtifactOnCanvas,
-  executeWebArtifactBuild,
   openWebArtifactInCanvas,
-  resolveWebArtifactScriptPath,
   resolveWorkspacePath,
 } from './web-artifacts.js';
 export {
@@ -1899,12 +1879,7 @@ export {
 } from '../json-render/server.js';
 export type { CodeGraphSummary, CodeGraphEdge } from './code-graph.js';
 export type { MutationEntry, MutationSummary, SnapshotDiffResult } from './mutation-history.js';
-export type {
-  WebArtifactBuildInput,
-  WebArtifactBuildOutput,
-  WebArtifactCanvasBuildResult,
-  WebArtifactCanvasOpenResult,
-} from './web-artifacts.js';
+export type { WebArtifactCanvasOpenResult } from './web-artifacts.js';
 export type { GraphNodeInput, JsonRenderNodeInput, JsonRenderSpec } from '../json-render/server.js';
 export type {
   HtmlPrimitiveKind,

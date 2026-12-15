@@ -417,7 +417,7 @@ its `action` to the same operation the legacy tool used, so results are identica
 | `canvas_view` | `arrange` · `focus` · `fit` · `clear` · `add-annotation` · `update-annotation` · `remove-annotation` · `get-tour` · `set-tour` · `tour-go` · `tour-exit` · `move` | `canvas_arrange`, `canvas_focus_node`, `canvas_fit_view`, `canvas_clear`, `canvas_remove_annotation` |
 | `canvas_query` | `context` · `graph` · `search` · `layout` · `validate` | Budgeted context and summary-only connected memory; the others replace `canvas_search`, `canvas_get_layout`, `canvas_validate` |
 | `canvas_webview` | `status` · `start` · `stop` · `resize` · `evaluate` | `canvas_webview_status`, `canvas_webview_start`, `canvas_webview_stop`, `canvas_resize`, `canvas_evaluate` |
-| `canvas_app` | `open-mcp-app` · `diagram` · `build-artifact` | `canvas_open_mcp_app`, `canvas_add_diagram`, `canvas_build_web_artifact` |
+| `canvas_app` | `open-mcp-app` · `diagram` | `canvas_open_mcp_app`, `canvas_add_diagram` |
 | `canvas_ax_state` | `get` · `set-focus` · `set-policy` · `report-capability` · `presence` · `set-presence` | `canvas_get_ax`, `canvas_set_ax_focus`, `canvas_set_ax_policy`, `canvas_report_host_capability` |
 | `canvas_ax_work` | `add` · `update` · `annotate` | `canvas_add_work_item`, `canvas_update_work_item`, `canvas_add_review_annotation` |
 | `canvas_ax_gate` | `request` · `resolve` · `await` × kind `approval` \| `elicitation` \| `mode` | `canvas_request_approval`, `canvas_resolve_approval`, `canvas_await_approval`, `canvas_request_elicitation`, `canvas_respond_elicitation`, `canvas_await_elicitation`, `canvas_request_mode`, `canvas_resolve_mode`, `canvas_await_mode` (9 → 1) |
@@ -612,11 +612,9 @@ Field names match the underlying operation (e.g. `canvas_view { action: "focus",
 `{ kind: "elicitation", action: "resolve", id, response }`,
 `{ kind: "mode", action: "await", id, timeoutMs }`. (The approval machine-readable
 action identifier is passed as `approvalAction`, since `action` is the lifecycle
-discriminator.) `canvas_app` folds the external / built-content tools:
-`{ action: "open-mcp-app", transport, toolName }`, `{ action: "diagram", elements }`
-(the hosted Excalidraw preset), and `{ action: "build-artifact", title, appTsx }`
-(build-artifact can run for minutes on a cold workspace — set a long client
-timeout). `canvas_ax_interaction`, `canvas_ingest_activity`, and
+discriminator.) `canvas_app` opens external apps with `{ action: "open-mcp-app", transport, toolName }`
+or the hosted Excalidraw preset with `{ action: "diagram", elements }`.
+`canvas_ax_interaction`, `canvas_ingest_activity`, and
 `canvas_invoke_command` stay standalone (trust-boundary / firehose / execution-intent
 tools). `canvas_screenshot` also stays standalone — it returns a binary image payload
 the composite/registry JSON wire shape does not model. (Wave 5 folded
@@ -702,7 +700,6 @@ migrating an older integration.
 | `canvas_validate` | `canvas_query { action: "validate" }` |
 | `canvas_open_mcp_app` | `canvas_app { action: "open-mcp-app" }` |
 | `canvas_add_diagram` | `canvas_app { action: "diagram" }` |
-| `canvas_build_web_artifact` | `canvas_app { action: "build-artifact" }` |
 | `canvas_webview_status` | `canvas_webview { action: "status" }` |
 | `canvas_webview_start` | `canvas_webview { action: "start" }` |
 | `canvas_webview_stop` | `canvas_webview { action: "stop" }` |
@@ -906,7 +903,6 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 - `graph` → `canvas_render { action: "add-graph" }`
 - `html-primitive` → `canvas_node { action: "add", type: "html", primitive: "<kind>" }`
 - `html` → `canvas_node { action: "add", type: "html" }`
-- `web-artifact` → `canvas_app { action: "build-artifact" }`
 - `mcp-app` → `canvas_app { action: "open-mcp-app" }`
 - `group` → `canvas_group { action: "create" }`
 - Basic nodes (`markdown`, `status`, `file`, `image`, `webpage`) →
@@ -915,7 +911,7 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 ## CLI/MCP alignment
 
 CLI and MCP are kept aligned for the main canvas operations: node and edge
-creation, graph/json-render/html/html-primitive nodes, web artifacts, external apps, groups,
+creation, graph/json-render/html/html-primitive nodes, external apps, groups,
 batch builds, layout validation, snapshots, search, focus, pins, undo/redo,
 semantic watch streams, WebView automation, and daemon/server control where
 it applies. A few agent-native capabilities — such as resource

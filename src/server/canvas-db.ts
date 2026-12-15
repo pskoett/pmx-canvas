@@ -970,8 +970,21 @@ export function saveNodeEditToDB(
   return boardStorageVersion(db, boardId);
 }
 
+type ChangedRows = Array<[string, unknown]>;
+
+function changedRows<T extends { id: string }>(rows: T[], inverse?: ChangedRows): T[] {
+  if (!inverse) return rows;
+  const ids = new Set(inverse.map(([id]) => id));
+  return rows.filter((row) => ids.has(row.id));
+}
+
 /** Save one board, returning its new baseline. Publish the baseline only after the outer transaction commits. */
-export function saveStateToDB(db: Database, boardId: string, state: PersistedCanvasState): number {
+export function saveStateToDB(
+  db: Database,
+  boardId: string,
+  state: PersistedCanvasState,
+  inverse?: { nodes: ChangedRows; edges: ChangedRows; annotations: ChangedRows },
+): number {
   const transaction = db.transaction(() => {
     assertBoardStorageVersion(db, boardId, state.storageVersion ?? 0);
     // Compare against SQLite itself so unchanged rows are no-ops even with multiple writers (#22).
@@ -993,7 +1006,7 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
       ],
     );
 
-    upsertNodes(db, boardId, state.nodes);
+    upsertNodes(db, boardId, changedRows(state.nodes, inverse?.nodes));
     deleteMissingRows(db, 'nodes', 'id', boardId, new Set(state.nodes.map((node) => node.id)));
 
     // Save edges
@@ -1011,7 +1024,7 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
           OR revision IS NOT excluded.revision OR attribution IS NOT excluded.attribution
           OR to_board_id IS NOT excluded.to_board_id OR kind IS NOT excluded.kind OR reason IS NOT excluded.reason`,
     );
-    for (const edge of state.edges) {
+    for (const edge of changedRows(state.edges, inverse?.edges)) {
       upsertEdge.run(
         boardId,
         edge.id,
@@ -1044,7 +1057,7 @@ export function saveStateToDB(db: Database, boardId: string, state: PersistedCan
           OR width IS NOT excluded.width OR text IS NOT excluded.text
           OR label IS NOT excluded.label OR created_at IS NOT excluded.created_at`,
     );
-    for (const annotation of annotations) {
+    for (const annotation of changedRows(annotations, inverse?.annotations)) {
       upsertAnnotation.run(
         boardId,
         annotation.id,

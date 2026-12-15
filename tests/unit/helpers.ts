@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,63 +41,6 @@ export async function getAvailablePort(): Promise<number> {
       });
     });
   });
-}
-
-function writeExecutable(path: string, content: string): void {
-  writeFileSync(path, content, 'utf-8');
-  chmodSync(path, 0o755);
-}
-
-export function createFakeWebArtifactScripts(root: string): {
-  initScriptPath: string;
-  bundleScriptPath: string;
-} {
-  const scriptsDir = join(root, 'skills', 'web-artifacts-builder', 'scripts');
-  mkdirSync(scriptsDir, { recursive: true });
-
-  const initScriptPath = join(scriptsDir, 'init-artifact.sh');
-  writeExecutable(
-    initScriptPath,
-    `#!/bin/bash
-set -e
-PROJECT_NAME="$1"
-mkdir -p "$PROJECT_NAME/src"
-cat > "$PROJECT_NAME/package.json" <<'EOF'
-{"name":"fake-web-artifact"}
-EOF
-cat > "$PROJECT_NAME/index.html" <<'EOF'
-<!DOCTYPE html>
-<html>
-  <body>
-    <div id="root"></div>
-  </body>
-</html>
-EOF
-cat > "$PROJECT_NAME/src/main.tsx" <<'EOF'
-console.log("main");
-EOF
-cat > "$PROJECT_NAME/src/App.tsx" <<'EOF'
-export default function App() { return null; }
-EOF
-`,
-  );
-
-  const bundleScriptPath = join(scriptsDir, 'bundle-artifact.sh');
-  writeExecutable(
-    bundleScriptPath,
-    `#!/bin/bash
-set -e
-{
-  echo '<!DOCTYPE html><html><body><style>'
-  if [ -f src/index.css ]; then cat src/index.css; fi
-  echo '</style><pre>'
-  cat src/App.tsx
-  echo '</pre></body></html>'
-} > bundle.html
-`,
-  );
-
-  return { initScriptPath, bundleScriptPath };
 }
 
 // Windows releases the SQLite WAL/db handles asynchronously after close(),

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { canvasState, type PersistedBlobRef } from '../../src/server/canvas-state.ts';
 import { emitPrimaryWorkbenchEvent, startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
-import { createFakeWebArtifactScripts, readPersistedCanvasState } from './helpers.ts';
+import { readPersistedCanvasState } from './helpers.ts';
+import { openWebArtifactInCanvas } from '../../src/server/web-artifacts.ts';
 import {
   fixtureMcpAppServerPath,
   isBlobReference,
@@ -1761,55 +1762,14 @@ describe('canvas server HTTP API: surfaces', () => {
     await jsonRequest<{ ok: boolean }>(`/api/canvas/node/${graph.id}`, { method: 'DELETE' });
   });
 
-  test('builds web artifacts over HTTP and serves the generated html route', async () => {
-    const { initScriptPath, bundleScriptPath } = createFakeWebArtifactScripts(workspaceRoot);
-
-    const build = await jsonRequest<{
-      ok: boolean;
-      path: string;
-      projectPath: string;
-      openedInCanvas: boolean;
-      startedAt?: string;
-      completedAt?: string;
-      durationMs?: number;
-      timeoutMs?: number;
-      id?: string;
-      nodeId?: string;
-      url?: string;
-      metadata?: Record<string, unknown>;
-      sizeAdjustment?: unknown;
-    }>('/api/canvas/web-artifact', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'HTTP Artifact',
-        appTsx: 'export default function App() { return <main>HTTP Artifact</main>; }',
-        projectPath: '.pmx-canvas/artifacts/.web-artifacts/http-artifact',
-        outputPath: '.pmx-canvas/artifacts/http-artifact.html',
-        initScriptPath,
-        bundleScriptPath,
-      }),
-    });
-
-    expect(build.openedInCanvas).toBe(true);
-    expect(build.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(build.completedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(typeof build.durationMs).toBe('number');
-    expect(build.timeoutMs).toBe(600000);
-    expect(build.nodeId).toBeDefined();
-    expect(build.id).toBe(build.nodeId);
-    expect(build.url).toContain('/artifact?path=');
-    // Separator-agnostic: build paths are OS-native (backslashes on Windows).
-    expect(build.path.replaceAll('\\', '/')).toContain('/.pmx-canvas/artifacts/http-artifact.html');
-    expect(build.projectPath.replaceAll('\\', '/')).toContain('/.pmx-canvas/artifacts/.web-artifacts/http-artifact');
-    expect(build.metadata?.sourcePreview).toContain('HTTP Artifact');
-    expect(JSON.stringify(build.metadata)).not.toContain('<!DOCTYPE html>');
-    expect(build.sizeAdjustment).toEqual({
-      requested: { width: null, height: null },
-      applied: { width: 960, height: 720 },
-      reason: 'defaulted',
-    });
-
+  test('retired builder leaves saved HTML apps readable', async () => {
+    const retired = await fetch(`${baseUrl}/api/canvas/web-artifact`, { method: 'POST' });
+    expect(retired.status).toBe(404);
+    const dir = join(workspaceRoot, '.pmx-canvas', 'artifacts');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, 'saved.html');
+    writeFileSync(path, '<!DOCTYPE html><h1>HTTP Artifact</h1>');
+    const build = openWebArtifactInCanvas({ title: 'HTTP Artifact', filePath: path });
     const artifactResponse = await fetch(`${baseUrl}${build.url}`);
     expect(artifactResponse.ok).toBe(true);
     expect(artifactResponse.headers.get('content-type')).toContain('text/html');
@@ -1820,13 +1780,7 @@ describe('canvas server HTTP API: surfaces', () => {
     const artifactNode = layout.nodes.find((node) => node.id === build.nodeId);
     expect(artifactNode?.type).toBe('mcp-app');
     expect(artifactNode?.kind).toBe('web-artifact');
-    expect(artifactNode?.data.path).toBe(build.path);
-    expect(artifactNode?.data.content).toContain('Web artifact: HTTP Artifact');
-    expect(artifactNode?.data.content).toContain('App source preview:');
-    expect(artifactNode?.data.content).not.toContain('<!DOCTYPE html>');
-    expect(artifactNode?.data.sourceFiles).toEqual(['src/App.tsx']);
-    expect(artifactNode?.data.sourceFileCount).toBe(1);
-    expect(artifactNode?.data.artifactBytes).toBeGreaterThan(0);
+    expect(artifactNode?.data.path).toBe(path);
   });
 
   test('creates json-render and graph nodes over HTTP and serves their viewer routes', async () => {

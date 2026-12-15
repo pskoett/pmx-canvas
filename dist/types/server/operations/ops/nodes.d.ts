@@ -26,7 +26,7 @@ export declare function agentSafeFullLayoutPayload(layout: CanvasLayout): Record
 /**
  * Node-create/update MCP payload: exposes both `id` and a `nodeId` alias so
  * agents using either key (or a cached schema) work — matching the
- * external-app / web-artifact responses that already return both.
+ * external-app responses that already return both.
  */
 export declare function createdNodePayloadFromNode(node: CanvasNodeState, options?: Record<string, unknown>, extras?: Record<string, unknown>): Record<string, unknown>;
 /**

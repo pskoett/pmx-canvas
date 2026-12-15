@@ -34,7 +34,7 @@ see [MCP tools](mcp.md), [HTTP API](http-api.md), and [SDK](sdk.md).
 | `json-render` | Structured UI from JSON specs (cards, tables, forms) |
 | `graph` | Charts (line, bar, pie, area, scatter, radar, stacked-bar, composed, plus Tufte primitives: sparkline, dot-plot, bullet, slopegraph) |
 | `html` | Self-contained HTML/JS in a sandboxed iframe |
-| `web-artifact` | Bundled React/Tailwind artifact (full single-file app) |
+| `web-artifact` | Saved single-file app |
 | `group` | Spatial container/frame around other nodes |
 | `board` | Lightweight thumbnail link to another board, with its README summary and navigation |
 
@@ -113,14 +113,12 @@ caller-supplied author fields are ignored.
 
 ## Choosing the right visual tier
 
-Three rendering tiers cover increasing levels of complexity. Pick the lowest
-that fits the work — each step adds capability and bundle weight.
+Use a spec for structured UI or HTML for custom JavaScript.
 
 | Tier | Type | Use when | Bundle weight |
 |------|------|----------|---------------|
 | 1 | `json-render` | You can describe the UI as a spec (forms, tables, dashboards from a component catalog) | None — runtime already loaded |
 | 2 | `html` | You have/can write self-contained HTML+JS (Chart.js, D3, custom widgets, interactive demos) | None — sandboxed iframe |
-| 3 | `web-artifact` | You need a full React/Tailwind app with shadcn components, routing, or shared state | Build step |
 
 ## Markdown tasks
 
@@ -483,9 +481,7 @@ See the [move contract](http-api.md#move-original-cards-to-a-new-board) for agen
 ## HTML nodes
 
 `html` nodes render a normal self-contained HTML/JS document in a sandboxed iframe.
-They sit between `json-render` (no custom JS) and `web-artifact` (full bundled
-React app) — perfect for Chart.js, D3, custom widgets, and any HTML you can
-write or paste.
+Use them for Chart.js, D3, custom widgets, or any HTML you can write or paste.
 
 The sandbox runs with `allow-scripts` only — no same-origin access, no
 top-level navigation, no form submission. Inline `<script>` and CDN
@@ -605,33 +601,11 @@ Arrow/Space/Page Up/Page Down slide navigation. Presentation data supports
 `bg`, `panel`, `surface`, `border`, `text`, `textSecondary`, `textMuted`,
 `accent`, and `colorScheme`.
 
-## Web artifacts
+## Saved web artifacts
 
-A **web artifact** is a single-file, fully bundled HTML app (React + Tailwind
-+ shadcn) the agent builds from TSX source. Use it when the work calls for a
-real interactive app — charts, forms, mini-dashboards — beyond what a static
-node or `html` snippet can express.
-
-`canvas_app { action: "build-artifact" }` takes source strings (`App.tsx`,
-optional `index.css`, `main.tsx`, `index.html`, plus extra files), runs the
-bundled web-artifacts-builder scripts, writes the self-contained HTML to
-`.pmx-canvas/artifacts/<slug>.html`, and (by default) opens it in the canvas.
-
-```bash
-pmx-canvas web-artifact build --title "Dashboard" --app-file ./App.tsx --deps recharts --include-logs
-```
-
-The scaffold includes `recharts`. Pass `--deps name,name2` for additional
-package dependencies. Failed or empty CLI bundles print `ok: false`, exit
-non-zero, and do not create a canvas node.
-
-Platform note: the artifact build pipeline runs through bundled bash scripts
-and requires a POSIX shell — it is not supported on native Windows yet.
-Already-built artifacts render fine on every platform; only the build step is
-POSIX-only.
-
-The matching agent skill is at
-[`skills/web-artifacts-builder/SKILL.md`](../skills/web-artifacts-builder/SKILL.md).
+Canvas still opens self-contained HTML apps saved in `.pmx-canvas/artifacts/`.
+Keep those files with the board. To open an externally built bundle, use the SDK's
+`openWebArtifactInCanvas`. For new interactive cards, use HTML or JSON Render.
 
 ## Groups
 
@@ -726,7 +700,6 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 `graph` → `canvas_render { action: "add-graph" }`,
 `html-primitive` → `canvas_node { action: "add", type: "html", primitive: "<kind>" }`,
 `html` → `canvas_node { action: "add", type: "html" }`,
-`web-artifact` → `canvas_app { action: "build-artifact" }`,
 `mcp-app` → `canvas_app { action: "open-mcp-app" }`,
 `group` → `canvas_group { action: "create" }`.
 Basic nodes (`markdown`, `status`, `file`, `image`, `webpage`) use

@@ -870,6 +870,55 @@ describe('connection changes are tracked apart from text', () => {
     expect(brief.entries.find((entry) => entry.nodeId === 'plan')?.text).toContain('Missing target');
   });
 
+  test('checked edits only upsert changed rows and Undo restores a deleted link on disk', async () => {
+    await twoCards();
+    canvasState.addEdge({ id: 'link', from: 'plan', to: 'risk', type: 'flow' });
+    canvasState.addAnnotation({
+      id: 'ink',
+      type: 'freehand',
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+      bounds: { x: 0, y: 0, width: 20, height: 20 },
+      color: '#000000',
+      width: 2,
+      createdAt: new Date().toISOString(),
+    });
+    canvasState.flushToDisk();
+    using db = new Database(canvasState.databasePath!);
+    db.exec('CREATE TABLE attempts(id TEXT)');
+    for (const table of ['nodes', 'edges', 'annotations']) {
+      db.exec(
+        `CREATE TRIGGER count_${table} BEFORE INSERT ON ${table} BEGIN INSERT INTO attempts VALUES (NEW.id); END`,
+      );
+    }
+    const request = crypto.randomUUID();
+    const checked = (op: string, edit: () => object, id = crypto.randomUUID()) =>
+      canvasState.withBoardWriter('editor', null, () => canvasState.commitEdit(id, op, op, edit));
+    const update = () =>
+      checked(
+        'node.update',
+        () => {
+          canvasState.updateNode('plan', { data: { content: 'Saved' } });
+          return { ok: true };
+        },
+        request,
+      );
+    update();
+    update();
+    expect(db.query('SELECT id FROM attempts').all()).toEqual([{ id: 'plan' }]);
+    checked('node.remove', () => {
+      canvasState.removeNode('plan');
+      return { ok: true };
+    });
+    expect(db.query('SELECT id FROM edges').all()).toEqual([]);
+    checked('canvas.undo', () => canvasState.replayJournalEdit('undo', 0));
+    canvasState.loadFromDisk({ clearExisting: true });
+    expect(node('plan').data.content).toBe('Saved');
+    expect(edge('link')).toMatchObject({ from: 'plan', to: 'risk' });
+  });
+
   test('a committed deletion invalidates a private backlink once, without attributing a private edit to the writer', async () => {
     await twoCards();
     const shared = canvasState.activeBoardId!;

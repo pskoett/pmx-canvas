@@ -7,9 +7,15 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
 - Agent summaries of json-render cards now follow visible rows in saved data and exclude unsaved viewer edits.
+- Hosted agents can check placement without loading card bodies and refresh only changed cards between edits.
+
+### Breaking
+
+- Removed the built-in React app builder from the CLI, MCP, HTTP API and SDK. Existing apps still open. Use HTML cards or build a standalone HTML file externally and open it with `openWebArtifactInCanvas`.
 
 ### Fixed
 
+- When several links arrive together, Updates names the cards they point to.
 - Local card edits survive an immediate restart after a successful save.
 - Saving a snapshot now keeps changes to drawings, pins, links and focus even when no card text changed.
 - Undo on a linked board can no longer point a moved card back to its old board.

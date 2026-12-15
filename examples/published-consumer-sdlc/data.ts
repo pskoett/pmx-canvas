@@ -94,8 +94,8 @@ export const contextCards = [
   },
   {
     key: 'artifact',
-    title: 'Artifact source',
-    summary: 'React-based SDLC control room bundled through the published package.',
+    title: 'Delivery Control Room example',
+    summary: 'Standalone React source example, separate from the saved SDLC Control Room app.',
     path: 'demo/web/App.tsx',
     pathDisplay: 'demo/web/App.tsx',
     category: 'workspace',
@@ -136,11 +136,11 @@ export const traceEvents: TraceEvent[] = [
   },
   {
     title: 'Trace: seed',
-    toolName: 'canvas.buildWebArtifact',
+    toolName: 'openWebArtifactInCanvas',
     category: 'mcp',
     status: 'success',
     duration: '11.8s',
-    resultSummary: 'Built the control-room artifact and opened it on the canvas.',
+    resultSummary: 'Opened the saved control-room app on the canvas.',
   },
   {
     title: 'Trace: verify',
@@ -160,7 +160,7 @@ export const artifactKpis = [
 ];
 
 export const releaseChecklist = [
-  'Artifact build succeeds from packaged install',
+  'Saved app opens from packaged install',
   'json-render dashboard renders in hosted viewer',
   'Line, bar, and pie graphs render from synthetic data',
   'Markdown, image, file, status, context, ledger, and trace nodes coexist cleanly',

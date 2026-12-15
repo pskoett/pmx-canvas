@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import { createHash } from 'node:crypto';
 import { loadCanvasSkills } from '../src/mcp/skills.js';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -17,11 +18,38 @@ import { assertAgentWriteAllowed, getOperation } from '../src/server/operations/
 import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
-import { boardName, commentInput, createHostedBoard, requestId } from './shared-board.js';
+import { boardName, commentInput, createHostedBoard, requestId, type SharedSnapshot } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 import { connectorInfo } from './connector-brand.js';
 
 let skills: ReturnType<typeof loadCanvasSkills> | undefined;
+
+// Keep only fingerprints of authorized replies. A changed frame (including card order,
+// membership or links) needs a replacement, never a partial merge into stale geometry.
+const baselines = new Map<string, { frame: string; cards: string[] }>();
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+function layoutReply({ board, pins }: SharedSnapshot, sessionId: string, compact: boolean, since?: string) {
+  const { nodes, readme, revision, ...rest } = board;
+  const spatial = ({ content: _, display, ...node }: (typeof nodes)[number]) => ({
+    ...node,
+    children: display.children,
+    parentGroup: display.parentGroup,
+  });
+  const cards = compact ? nodes.map(spatial) : nodes;
+  const header = { ...rest, readme: compact && readme ? spatial(readme) : readme };
+  const current = { sessionId, revision, pins };
+  if (!since) return { ...header, ...current, nodes: cards };
+
+  const frame = digest([sessionId, compact, header, cards.map((card) => card.id)]);
+  const hashes = cards.map(digest);
+  const cursor = digest([frame, current, hashes]);
+  const previous = baselines.get(since);
+  baselines.set(cursor, { frame, cards: hashes });
+  if (baselines.size > 64) baselines.delete(baselines.keys().next().value!);
+  if (previous?.frame !== frame) return { ...header, ...current, nodes: cards, cursor, reset: true };
+  return { ...current, cursor, reset: false, nodes: cards.filter((_, i) => previous.cards[i] !== hashes[i]) };
+}
 
 export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
@@ -264,7 +292,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_session',
     {
       description:
-        'Join the board task your account started, check it, or end it. For selected or pinned tasks, reuse the text and contentRevision returned in selected. Verify text edits with canvas_get_layout by id. For board scope, read the layout.',
+        'Join, check or end your task. Join returns current text and contentRevision for the original selection. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       inputSchema: z.strictObject({ sessionId, action: z.enum(['join', 'status', 'end']) }),
     },
@@ -288,11 +316,17 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_get_layout',
     {
       description:
-        'For direct work, read the board with boardId and a new threadKey UUID, then pass the returned sessionId on every board call so your cursor and steering stay separate from other agents on this connection. A handoff already has a sessionId. The board read includes the signed-in person’s pins. Use id to focus one card.',
+        'Start with boardId and a fresh threadKey UUID. Reuse sessionId on every call for independent cursors and steering. Use compact:true for placement, id for one full card. Board reads include personal pins. For repeated reads pass since:"start", then since:cursor. Replace on reset:true, otherwise replace returned nodes by ID. Always refresh pins and revision.',
       annotations: { readOnlyHint: true },
-      inputSchema: z.strictObject({ ...sessionTarget, id: z.string().optional(), threadKey: z.uuid().optional() }),
+      inputSchema: z.strictObject({
+        ...sessionTarget,
+        id: z.string().optional(),
+        threadKey: z.uuid().optional(),
+        compact: z.boolean().optional(),
+        since: z.string().min(1).optional(),
+      }),
     },
-    ({ id, ...scope }) =>
+    ({ id, compact = false, since, ...scope }) =>
       task(scope, 'read', ({ s, view }) => {
         if (id) {
           const focused = view.readCard(id);
@@ -300,9 +334,9 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
           store.activity(s, 'read', id, focused.title);
           return { ...focused.card, sessionId: s.id };
         }
-        const { board, pins } = view.snapshot();
+        const reply = layoutReply(view.snapshot(), s.id, compact, since);
         store.activity(s, 'read');
-        return { ...board, pins, sessionId: s.id };
+        return reply;
       }),
   );
   server.registerTool(

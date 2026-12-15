@@ -222,7 +222,6 @@ describe('describeCanvasSchema — node type create schemas', () => {
         'group',
         'json-render',
         'graph',
-        'web-artifact',
       ].sort(),
     );
   });
@@ -254,7 +253,6 @@ describe('describeCanvasSchema — node type create schemas', () => {
       group: [],
       'json-render': ['spec'],
       graph: ['data', 'graphType'],
-      'web-artifact': ['appTsx', 'title'],
     });
   });
 

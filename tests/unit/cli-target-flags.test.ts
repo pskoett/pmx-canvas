@@ -81,6 +81,7 @@ describe('agent CLI global target flags', () => {
 
   async function runRealCli(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
     const proc = Bun.spawn([process.execPath, 'run', cliEntry, ...args], {
+      timeout: 5000,
       env: { ...process.env, PMX_CANVAS_URL: 'http://127.0.0.1:9', PMX_CANVAS_PORT: '' },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -89,6 +90,12 @@ describe('agent CLI global target flags', () => {
     await proc.exited;
     return { code: proc.exitCode ?? -1, stdout, stderr };
   }
+
+  test('retired commands fail instead of starting a server', async () => {
+    const result = await runRealCli(['--port', String(serverPort), 'web-artifact', 'build']);
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stderr).error).toBe('Unknown command: web-artifact');
+  });
 
   test('--help lists watch once with its semantic stream options', async () => {
     const result = await runRealCli(['--help']);
