@@ -75,6 +75,18 @@ jobs:
           path: test-results/proof/media/structure*
           retention-days: 14
 
+      - name: Build the downloadable proof report
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/pr-proof.ts html test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" > test-results/proof/proof.html
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pr-proof-html
+          path: test-results/proof/proof.html
+          retention-days: 14
+
       - name: Fail when a proof test failed
         if: steps.proof.outcome == 'failure'
         run: |
