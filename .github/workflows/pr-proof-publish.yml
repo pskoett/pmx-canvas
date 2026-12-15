@@ -25,8 +25,8 @@ jobs:
     timeout-minutes: 10
     env:
       # Optional classic PAT (public_repo scope). GitHub plays only uploaded videos inline, and
-      # `gh --attach` cannot upload with GITHUB_TOKEN; without the secret the description keeps
-      # its GIF preview and WebM link.
+      # `gh --attach` cannot upload with GITHUB_TOKEN. Without the secret the Proof comment
+      # keeps its GIF preview and WebM link, but there is no native Recordings artifact.
       HAS_VIDEO_TOKEN: ${{ secrets.PR_PROOF_TOKEN != '' }}
 
     steps:
@@ -137,6 +137,7 @@ jobs:
           fi
 
       - name: Post the recordings as playable video
+        id: recordings
         if: steps.pr.outputs.number != '' && env.HAS_VIDEO_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ secrets.PR_PROOF_TOKEN }}
@@ -159,10 +160,25 @@ jobs:
             fi
           done
           if ((${#attach[@]})); then
-            gh pr comment "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$body" "${attach[@]}"
+            url=$(gh pr comment "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$body" "${attach[@]}")
+            [[ "$url" =~ /pull/$NUMBER#issuecomment-([0-9]+)$ ]]
+            echo "comment=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
           else
             echo 'No recordings to post.'
           fi
+
+      # The posted Markdown contains GitHub's video URLs instead of the local attachment paths.
+      - name: Publish the same videos in the Recordings artifact
+        if: steps.recordings.outputs.comment != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          COMMENT: ${{ steps.recordings.outputs.comment }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" --jq .body > "$RUNNER_TEMP/recordings.md"
+          gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/Recordings" \
+            -f type=generic -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/recordings.md"
 
       # Rebuild from data on the default branch. The PR's downloadable HTML is never promoted.
       - name: Publish the commit's interactive proof in the Artifacts tab
