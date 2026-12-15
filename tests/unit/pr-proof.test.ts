@@ -31,7 +31,9 @@ test('HTML proof embeds only local evidence and reports failures as text', () =>
   );
   writeFileSync(join(dir, 'a.png'), 'image');
   writeFileSync(join(dir, 'b.webm'), 'recording');
+  writeFileSync(join(dir, 'b.webp'), 'preview');
   writeFileSync(join(dir, 'structure-canvas-control-flow.webm'), 'diagram');
+  writeFileSync(join(dir, 'structure-canvas-control-flow.gif'), 'gif');
   symlinkSync(join(dir, 'a.png'), join(dir, 'link.png'));
   writeFileSync(join(dir, 'large.png'), '');
   truncateSync(join(dir, 'large.png'), 6_000_000);
@@ -42,6 +44,8 @@ test('HTML proof embeds only local evidence and reports failures as text', () =>
   expect(html.match(/0 of 1 passed/g)).toHaveLength(2);
   expect(html.match(/data:image\/png;base64,aW1hZ2U=/g)).toHaveLength(1);
   expect(html.match(/data:video\/webm;base64,/g)).toHaveLength(2);
+  expect(html).toContain('data:image/webp;base64,cHJldmlldw==');
+  expect(html).toContain('data:image/gif;base64,Z2lm');
   expect(html.match(/Preview unavailable/g)).toHaveLength(4);
 });
 

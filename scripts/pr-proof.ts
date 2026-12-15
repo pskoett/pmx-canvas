@@ -54,6 +54,34 @@ function slug(text: string): string {
   );
 }
 
+// Some embedded viewers allow inline images but not video. Encode only in the read-only job.
+function animatedPreview(video: string): void {
+  const preview = video.replace(/\.webm$/, '.webp');
+  const result = spawnSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      video,
+      '-t',
+      '60',
+      '-vf',
+      'fps=5,scale=640:-2',
+      '-c:v',
+      'libwebp_anim',
+      '-quality',
+      '65',
+      '-loop',
+      '0',
+      preview,
+    ],
+    { stdio: 'inherit' },
+  );
+  if (result.status !== 0) rmSync(preview, { force: true });
+}
+
 function collect(): void {
   const media = join(ROOT, 'media');
   rmSync(media, { recursive: true, force: true });
@@ -89,6 +117,7 @@ function collect(): void {
           } else if (attachment.name === 'video' && attachment.path && existsSync(attachment.path)) {
             test.video = `${prefix}-recording.webm`;
             writeFileSync(join(media, test.video), readFileSync(attachment.path));
+            animatedPreview(join(media, test.video));
             // GitHub plays only uploaded videos inline, so the comment shows an animated GIF.
             const gif = `${prefix}-recording.gif`;
             const ffmpeg = spawnSync('ffmpeg', [
@@ -177,27 +206,14 @@ function animateControlFlow(compare: string[], id: string, output: string): void
   );
   if (encoded.status !== 0) throw new Error('Could not encode the control flow animation');
   // Keep the looping GIF in the comment. The report can use a smaller, seekable video.
+  const video = output.replace(/\.gif$/, '.webm');
   const player = spawnSync(
     'ffmpeg',
-    [
-      '-v',
-      'error',
-      '-y',
-      '-i',
-      output,
-      '-pix_fmt',
-      'yuv420p',
-      '-c:v',
-      'libvpx-vp9',
-      '-crf',
-      '24',
-      '-b:v',
-      '0',
-      output.replace(/\.gif$/, '.webm'),
-    ],
+    ['-v', 'error', '-y', '-i', output, '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-crf', '24', '-b:v', '0', video],
     { stdio: 'inherit' },
   );
-  if (player.status !== 0) rmSync(output.replace(/\.gif$/, '.webm'), { force: true });
+  if (player.status !== 0) rmSync(video, { force: true });
+  else animatedPreview(video);
 }
 
 function structure(baseRef: string): void {
@@ -457,16 +473,22 @@ function html(manifestPath: string, number: string, sha: string): string {
   let remaining = 5_500_000;
   const missing = '<p>Preview unavailable. Check the Proof comment or run for the original.</p>';
   function media(file: string | undefined, label: string): string | undefined {
-    if (!file || !MEDIA_NAME.test(file)) return;
+    if (!file || !/^[a-z0-9-]+\.(png|gif|webm|webp)$/.test(file)) return;
     const path = join(dirname(manifestPath), file);
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (!stat?.isFile() || 4 * Math.ceil(stat.size / 3) > remaining) return;
     const data = readFileSync(path).toString('base64');
     remaining -= data.length;
     if (file.endsWith('.webm'))
-      return `<video controls playsinline preload="metadata" src="data:video/webm;base64,${data}"></video>`;
-    const type = file.endsWith('.gif') ? 'gif' : 'png';
+      return `<video controls playsinline preload="auto" src="data:video/webm;base64,${data}"></video>`;
+    const type = file.split('.')[1];
     return `<img alt="${attribute(label)}" src="data:image/${type};base64,${data}">`;
+  }
+  function playback(video: string | undefined, gif: string | undefined, title: string): string {
+    const preview = video?.endsWith('.webm') ? media(video.replace(/\.webm$/, '.webp'), title) : undefined;
+    const player = media(video, title);
+    const fallback = preview ?? media(gif, title);
+    return `<div class="playback">${player ?? ''}${fallback ? `${fallback}<p>Animated preview · up to 60 seconds</p>` : missing}</div>`;
   }
   const rules = structure?.rules ?? [];
   const changed = structure?.projections.filter((p) => p.changes) ?? [];
@@ -476,12 +498,12 @@ function html(manifestPath: string, number: string, sha: string): string {
   };
   const diagrams = changed
     .map((p) => {
-      const player =
+      const diagram =
         p.image === 'structure-canvas-control-flow.gif'
-          ? media('structure-canvas-control-flow.webm', p.title)
-          : undefined;
+          ? playback('structure-canvas-control-flow.webm', p.image, p.title)
+          : media(p.image, p.title);
       return `<details open><summary>${attribute(p.title)} · ${p.changes} ${p.changes === 1 ? 'change' : 'changes'}</summary>
-    ${p.image ? (player ?? media(p.image, p.title) ?? missing) : '<p>No diagram captured.</p>'}</details>`;
+    ${p.image ? (diagram ?? missing) : '<p>No diagram captured.</p>'}</details>`;
     })
     .join('');
   const cases = tests
@@ -489,7 +511,7 @@ function html(manifestPath: string, number: string, sha: string): string {
       (test, index) => `<details name="case" ${index === 0 ? 'open' : ''}>
     <summary><strong class="${test.status}">${test.status}</strong> ${attribute(test.title)}</summary>
     <p>${attribute(test.project)} · ${attribute(test.file)}</p>
-    ${test.video || test.gif ? (media(test.video, test.title) ?? media(test.gif, test.title) ?? missing) : ''}
+    ${test.video || test.gif ? playback(test.video, test.gif, test.title) : ''}
     <div class="shots">${test.screenshots.map((shot) => `<figure>${media(shot.file, shot.caption) ?? missing}<figcaption>${attribute(shot.caption)}</figcaption></figure>`).join('')}</div>
   </details>`,
     )
@@ -503,6 +525,7 @@ function html(manifestPath: string, number: string, sha: string): string {
   summary::marker{color:#687b96}strong{font-size:13px;margin-right:6px}p,figcaption{color:#526276;font-size:13px;margin:0 0 12px}
   .pass,.passed{color:#0e7150}.fail,.failed{color:#b42936}img,video{display:block;width:100%;max-height:65vh;object-fit:contain;margin:0 auto 12px;border-radius:6px;background:#eff2f7}
   .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}figure{margin:0}img{cursor:zoom-in}figure:has(.large){grid-column:1/-1}img.large{max-height:none;cursor:zoom-out}
+  .playback video:not(.ready),.playback video.ready ~ *{display:none}
   </style><body><header>PMX Canvas <code>PR #${attribute(number)} · ${attribute(sha.slice(0, 8))}</code></header>
   <h1>Pull request proof</h1>
   <h2>Structure ${rules.length ? verdict(rules.map((r) => r.passed)) : ''}</h2>
@@ -516,7 +539,12 @@ function html(manifestPath: string, number: string, sha: string): string {
   }
   <h2>Browser tests ${tests.length ? verdict(tests.map((t) => t.status === 'passed')) : ''}</h2>
   ${cases || '<p>No changed @proof tests were recorded.</p>'}
-  <script>document.querySelectorAll('img').forEach(img=>{img.onclick=()=>img.classList.toggle('large')});
+  <script>document.querySelectorAll('video').forEach(video=>{
+    const update=()=>video.classList.toggle('ready',!video.error && video.readyState>=2);
+    video.onloadeddata=video.onerror=update;
+    update();
+  });
+  document.querySelectorAll('img').forEach(img=>{img.onclick=()=>img.classList.toggle('large')});
   document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{if(!d.open)d.querySelector('video')?.pause()})</script></body></html>`;
 }
 
