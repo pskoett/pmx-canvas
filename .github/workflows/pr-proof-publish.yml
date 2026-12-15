@@ -54,6 +54,7 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
       - name: Download the proof artifact
+        id: behavior
         if: steps.pr.outputs.number != ''
         uses: actions/download-artifact@v5
         with:
@@ -64,6 +65,7 @@ jobs:
 
       # A timed-out comparison may leave only the completed Playwright artifact.
       - name: Download structural proof when available
+        id: structure
         if: steps.pr.outputs.number != ''
         uses: actions/download-artifact@v5
         with:
@@ -147,7 +149,7 @@ jobs:
           body="$RUNNER_TEMP/video-comment.md"
           printf 'Recordings from [the PR proof run](%s) at %s:\n' "$RUN_URL" "${HEAD_SHA:0:8}" > "$body"
           attach=()
-          for file in "$ARTIFACT"/*.webm; do
+          for file in "$ARTIFACT"/*-recording.webm; do
             name=$(basename "$file")
             # Same untrusted-artifact rules as the media branch; 10 MB is the Free plan video limit.
             if [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-z0-9-]+\.webm$ ]] \
@@ -161,3 +163,16 @@ jobs:
           else
             echo 'No recordings to post.'
           fi
+
+      # Rebuild from data on the default branch. The PR's downloadable HTML is never promoted.
+      - name: Publish the commit's interactive proof in the Artifacts tab
+        if: ${{ !cancelled() && steps.behavior.outcome == 'success' && steps.structure.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
+        run: |
+          bun scripts/pr-proof.ts html "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" > "$RUNNER_TEMP/proof.html"
+          gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/PR%20proof" \
+            -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/proof.html"

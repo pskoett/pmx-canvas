@@ -15,9 +15,12 @@
 //     Replaces (or appends) the marked Proof section of a Markdown body; the publish workflow passes an
 //     empty body and posts the result as the PR's Proof comment. It runs
 //     this from the default branch and treats the manifest as untrusted data.
+//
+//   bun scripts/pr-proof.ts html <manifest.json> <pr-number> <head-sha> > proof.html
+//     Embeds the same evidence for offline review and GitHub's PR Artifacts tab.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const ROOT = 'test-results/proof';
@@ -173,6 +176,28 @@ function animateControlFlow(compare: string[], id: string, output: string): void
     { cwd: framesDir, stdio: 'inherit' },
   );
   if (encoded.status !== 0) throw new Error('Could not encode the control flow animation');
+  // Keep the looping GIF in the comment. The report can use a smaller, seekable video.
+  const player = spawnSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      output,
+      '-pix_fmt',
+      'yuv420p',
+      '-c:v',
+      'libvpx-vp9',
+      '-crf',
+      '24',
+      '-b:v',
+      '0',
+      output.replace(/\.gif$/, '.webm'),
+    ],
+    { stdio: 'inherit' },
+  );
+  if (player.status !== 0) rmSync(output.replace(/\.gif$/, '.webm'), { force: true });
 }
 
 function structure(baseRef: string): void {
@@ -356,7 +381,7 @@ function section(tests: ProofTest[], base: string, runUrl: string, structure?: S
   return lines.join('\n');
 }
 
-function body(manifestPath: string, base: string, runUrl: string): void {
+function readProof(manifestPath: string) {
   // The manifest comes from a run of PR code: keep only expected shapes and single-line text.
   const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as { tests?: unknown };
   const text = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').slice(0, 200) : '');
@@ -409,6 +434,11 @@ function body(manifestPath: string, base: string, runUrl: string): void {
       console.error('Invalid structure.json; publishing behavior without a structural verdict');
     }
   }
+  return { tests, structure };
+}
+
+function body(manifestPath: string, base: string, runUrl: string): void {
+  const { tests, structure } = readProof(manifestPath);
   const current = readFileSync(0, 'utf8');
   const proof = section(tests, base, runUrl, structure);
   const start = current.indexOf(START);
@@ -420,11 +450,84 @@ function body(manifestPath: string, base: string, runUrl: string): void {
   process.stdout.write(next);
 }
 
+// The privileged publisher builds its own document. Only escaped text and bounded, inline
+// media cross from the PR run. Never publish HTML supplied by the pull request.
+function html(manifestPath: string, number: string, sha: string): string {
+  const { tests, structure } = readProof(manifestPath);
+  let remaining = 5_500_000;
+  const missing = '<p>Preview unavailable. Check the Proof comment or run for the original.</p>';
+  function media(file: string | undefined, label: string): string | undefined {
+    if (!file || !MEDIA_NAME.test(file)) return;
+    const path = join(dirname(manifestPath), file);
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat?.isFile() || 4 * Math.ceil(stat.size / 3) > remaining) return;
+    const data = readFileSync(path).toString('base64');
+    remaining -= data.length;
+    if (file.endsWith('.webm'))
+      return `<video controls playsinline preload="metadata" src="data:video/webm;base64,${data}"></video>`;
+    const type = file.endsWith('.gif') ? 'gif' : 'png';
+    return `<img alt="${attribute(label)}" src="data:image/${type};base64,${data}">`;
+  }
+  const rules = structure?.rules ?? [];
+  const changed = structure?.projections.filter((p) => p.changes) ?? [];
+  const verdict = (items: boolean[]) => {
+    const passed = items.filter(Boolean).length;
+    return `<strong class="${passed === items.length ? 'pass' : 'fail'}">${passed} of ${items.length} passed</strong>`;
+  };
+  const diagrams = changed
+    .map((p) => {
+      const player =
+        p.image === 'structure-canvas-control-flow.gif'
+          ? media('structure-canvas-control-flow.webm', p.title)
+          : undefined;
+      return `<details open><summary>${attribute(p.title)} · ${p.changes} ${p.changes === 1 ? 'change' : 'changes'}</summary>
+    ${p.image ? (player ?? media(p.image, p.title) ?? missing) : '<p>No diagram captured.</p>'}</details>`;
+    })
+    .join('');
+  const cases = tests
+    .map(
+      (test, index) => `<details name="case" ${index === 0 ? 'open' : ''}>
+    <summary><strong class="${test.status}">${test.status}</strong> ${attribute(test.title)}</summary>
+    <p>${attribute(test.project)} · ${attribute(test.file)}</p>
+    ${test.video || test.gif ? (media(test.video, test.title) ?? media(test.gif, test.title) ?? missing) : ''}
+    <div class="shots">${test.screenshots.map((shot) => `<figure>${media(shot.file, shot.caption) ?? missing}<figcaption>${attribute(shot.caption)}</figcaption></figure>`).join('')}</div>
+  </details>`,
+    )
+    .join('');
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PMX Canvas · Proof #${attribute(number)}</title><style>
+  *{box-sizing:border-box}body{margin:0 auto;padding:clamp(14px,4vw,36px);max-width:1000px;background:#f5f7fa;color:#1d2a3c;font:15px/1.5 system-ui;overflow-wrap:anywhere}
+  header,h2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{font-weight:600;color:#526276}
+  h1{font-size:28px;margin:8px 0}h2{font-size:18px;margin:24px 0 10px}code{font-size:13px}
+  details{background:white;border:1px solid #d9dfe8;border-radius:10px;margin:6px 0;padding:0 16px}summary{cursor:pointer;padding:14px 0;font-weight:600}
+  summary::marker{color:#687b96}strong{font-size:13px;margin-right:6px}p,figcaption{color:#526276;font-size:13px;margin:0 0 12px}
+  .pass,.passed{color:#0e7150}.fail,.failed{color:#b42936}img,video{display:block;width:100%;max-height:65vh;object-fit:contain;margin:0 auto 12px;border-radius:6px;background:#eff2f7}
+  .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}figure{margin:0}img{cursor:zoom-in}figure:has(.large){grid-column:1/-1}img.large{max-height:none;cursor:zoom-out}
+  </style><body><header>PMX Canvas <code>PR #${attribute(number)} · ${attribute(sha.slice(0, 8))}</code></header>
+  <h1>Pull request proof</h1>
+  <h2>Structure ${rules.length ? verdict(rules.map((r) => r.passed)) : ''}</h2>
+  ${structure ? diagrams || '<p>Projections found no structural changes.</p>' : '<p>No structural verdict available. Check the proof run.</p>'}
+  ${
+    structure
+      ? `<details ${rules.some((r) => !r.passed) ? 'open' : ''}><summary>Structural rules and projections</summary>
+    ${rules.map((r) => `<p><strong class="${r.passed ? 'pass' : 'fail'}">${r.passed ? 'Passed' : 'Failed'}</strong> ${attribute(r.description || r.rule)} ${attribute(r.detail || '')}</p>`).join('')}
+    <p>Compared: ${structure.projections.map((p) => attribute(p.title)).join(', ')}</p></details>`
+      : ''
+  }
+  <h2>Browser tests ${tests.length ? verdict(tests.map((t) => t.status === 'passed')) : ''}</h2>
+  ${cases || '<p>No changed @proof tests were recorded.</p>'}
+  <script>document.querySelectorAll('img').forEach(img=>{img.onclick=()=>img.classList.toggle('large')});
+  document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{if(!d.open)d.querySelector('video')?.pause()})</script></body></html>`;
+}
+
 const [command, ...args] = process.argv.slice(2);
 if (command === 'collect') collect();
 else if (command === 'structure' && args.length === 1) structure(args[0]);
 else if (command === 'body' && args.length === 3) body(args[0], args[1], args[2]);
+else if (command === 'html' && args.length === 3) process.stdout.write(html(args[0], args[1], args[2]));
 else {
-  console.error('usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url>');
+  console.error(
+    'usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url> | html <manifest.json> <pr-number> <head-sha>',
+  );
   process.exit(2);
 }
