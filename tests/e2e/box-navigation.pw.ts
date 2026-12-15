@@ -108,6 +108,61 @@ test('Box tabs keep their boards and cameras through navigation and reload', asy
   });
 });
 
+test('Hosted cursor stays on a new link destination and redirects an unfinished trail from its visible tip', async ({
+  page,
+}) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    // Control the arrival of presence packets independently of the board poll.
+    let next = Promise.withResolvers<object>();
+    await page.route('**/agent/presence?*', async (route) => {
+      const cursor = await next.promise;
+      next = Promise.withResolvers<object>();
+      await route.fulfill({ json: { version: crypto.randomUUID(), cursors: [cursor] } });
+    });
+    const send = (fields: object) =>
+      next.resolve({ sessionId: 'motion', provider: 'Amp', ownerLabel: 'River', ...fields });
+    await page.goto(`${origin}/?board=${board}`);
+    await expect(page.locator('[data-node-id="reference-card"]').first()).toBeVisible();
+    const tip = page.locator('.agent-cursor[data-session-id="motion"]');
+    send({ focusNodeId: 'reference-card', action: 'Reading' });
+    await expect(tip).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 457, 356)');
+    const points = [
+      { x: 740, y: 180 },
+      { x: 292.5, y: 455 },
+    ];
+    send({ action: 'Editing', trail: { id: 'link', relationTargetId: 'reference-card', points } });
+    await expect(tip).toContainText('Editing');
+    expect(await tip.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 457, 356)');
+    // Freeze each new move in the browser, before a slow test runner can miss its first frame.
+    await tip.evaluate((el) => {
+      new MutationObserver(() => {
+        for (const move of el.getAnimations()) {
+          move.pause();
+          move.currentTime = 0;
+        }
+      }).observe(el, { attributeFilter: ['style'] });
+    });
+    // A two-card alignment must still visit both centers. Interrupt it halfway through its final leg.
+    send({ action: 'Reading', trail: { id: 'align', points } });
+    await expect(tip).toContainText('Reading');
+    const paused = await tip.evaluate((el) => {
+      const move = el.getAnimations()[0]!;
+      move.currentTime = Number(move.effect!.getTiming().duration) * 0.75;
+      return getComputedStyle(el).transform;
+    });
+    expect(paused).toBe('matrix(1, 0, 0, 1, 516.25, 317.5)');
+    send({ focusNodeId: 'reference-card', action: 'Editing' });
+    await expect(tip).toContainText('Editing');
+    expect(await tip.evaluate((el) => getComputedStyle(el).transform)).toBe(paused);
+    await tip.evaluate((el) => el.getAnimations()[0]!.play());
+    await expect(tip).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 457, 356)');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    send({ action: 'Reading', trail: { id: 'reduced', points } });
+    await expect(tip).toContainText('Reading');
+    expect(await tip.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 292.5, 455)');
+  }, 'sessions');
+});
+
 test('Hosted editing cursors use the signed-in names in both directions', async ({ browser, page }) => {
   await withBox(async ({ origin, boards: [board] }) => {
     const other = await browser.newContext();

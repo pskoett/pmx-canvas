@@ -97,7 +97,8 @@ See [workspace targeting](references/workbench-workflows.md#workspace-safety) fo
 7. Reuse an adapter-owned session. Inspect `canvas_ax_state { action: "presence" }` first.
    Copilot's `copilot` identity is not a new task-named agent. Put task descriptions in `detail`.
    Attach only if needed, and detach only sessions you own when finished.
-8. Create/update in place, validate layout, and focus the new node or fit exactly the new cluster.
+8. Create or update in place as each card is ready so the human can follow and steer.
+   Use `canvas_batch` when the changes should appear together. Validate layout and focus the new node or fit exactly the new cluster.
    Inspect rendered content, sizes and relations before reporting success. A stored payload or
    `panned: true` is not evidence of what the human sees.
 9. Read steering as your own consumer, act, verify the visible result, then mark that message

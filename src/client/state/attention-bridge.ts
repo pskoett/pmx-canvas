@@ -320,6 +320,15 @@ function flushToastQueue(): void {
 }
 
 function enqueueToast(entry: AttentionEntry): void {
+  // Keep the latest connection live, but never extend it ahead of waiting feedback.
+  if (entry.tone === 'relationship' && !localEntries.has(entry)) {
+    toastQueue = toastQueue.filter((item) => item.tone !== 'relationship' || localEntries.has(item));
+    const current = attentionToast.value;
+    if (!toastQueue.length && current?.tone === 'relationship' && !localEntries.has(current)) {
+      cancelTimer(toastTimer);
+      toastTimer = null;
+    }
+  }
   toastQueue.push(entry);
   // A burst of writes must not replay as a minute of stale toasts — keep the
   // newest few; the history drawer still has every entry.

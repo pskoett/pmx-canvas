@@ -272,7 +272,7 @@ export function registerBoardOperations(
       'canvas_edit_board',
       {
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-        description: `${boardMarkupInstructions} For edge.add, pass from and to card IDs and type (flow, depends-on, relation or references). For a stroke, pass points and label; change it with annotation.update, id and the fields to replace. Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size. Move with canvas.apply-updates and updates: [{id, position: {x,y}}]. Pass the layout revision for structure or geometry, or the card content revision for text.`,
+        description: `Edit the board one visible step at a time. For independent node.add calls at known clear positions, keep each nodeId and verify the final layout together. For one layout action, use canvas.apply-updates with args {updates: [{id, position: {x,y}}]} in visual order (one Undo). For structure or geometry, pass the layout revision as expectedBoardRevision. Advance it to afterRevision only when beforeRevision matches it on this board. Refresh on gaps or conflicts. For text, pass the card’s contentRevision as expectedContentRevision. ${boardMarkupInstructions} For edge.add, pass from and to card IDs and type (flow, depends-on, relation or references). For a stroke, pass points and label; change it with annotation.update, id and the fields to replace. Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size.`,
         inputSchema: z.object({
           ...writeTarget(target),
           operation: z.enum(editorOps),

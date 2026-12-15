@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { agentPhaseLabel, type CursorTrail } from '../../shared/agent-presence.js';
+import { agentPhaseLabel, type CursorPoint, type CursorTrail } from '../../shared/agent-presence.js';
 import { activeBoardId } from '../state/boards-store';
 import { boardCursors, watchBoardCursors } from '../state/box-agents';
 import { isBoxWorkbench } from '../state/workbench-transport';
@@ -51,7 +51,7 @@ function placeLabels(layer: HTMLElement, area: Element) {
     r.right > bounds.left && r.left < bounds.right && r.bottom > bounds.top && r.top < bounds.bottom;
   const blocked = Array.from(
     area.querySelectorAll(
-      '.canvas-node, .annotation-layer text, .minimap, .command-bar, .context-pin-bar, .lifecycle-filters, .relation-legend, .group-breadcrumbs',
+      '.canvas-node, .annotation-layer text, .minimap, .command-bar, .context-pin-bar, .lifecycle-filters, .relation-legend, .group-breadcrumbs, .attention-history-tab, .attention-toast',
     ),
     (el) => el.getBoundingClientRect(),
   ).filter(visible);
@@ -84,12 +84,22 @@ function placeLabels(layer: HTMLElement, area: Element) {
     chip.style.visibility = clear ? '' : 'hidden';
     if (spot) {
       if (clear) blocked.push(spot);
+      // When the label has to switch sides, fade it in rather than gliding across card text.
+      if (
+        clear &&
+        !docked &&
+        chip.style.transform &&
+        Math.hypot(spot.x - size.x, spot.y - size.y) > size.height * 2 &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        chip.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
+      }
       chip.style.transform = `translate(${spot.x - tip.x}px, ${spot.y - tip.y}px)`;
     }
   }
 }
 
-const playing = new WeakMap<HTMLElement, { id: string; animation: Animation }>();
+const playing = new WeakMap<HTMLElement, { id?: string; destination: string; animation?: Animation }>();
 type Stroke = {
   points: CursorTrail['points'];
   start: number;
@@ -121,18 +131,42 @@ function strokePlayback(
   return { points, start, duration, from, shown: from, length };
 }
 
-function followTrail(el: HTMLElement | null, trail?: CursorTrail) {
+function translate({ x, y }: CursorPoint) {
+  return `translate(${x}px, ${y}px)`;
+}
+
+function moveCursor(el: HTMLElement | null, position: CursorPoint | undefined, trail?: CursorTrail) {
   if (!el) return;
+  const camera = viewport.peek();
+  const destination = position
+    ? translate(position)
+    : `translate(${(32 - camera.x) / camera.scale}px, ${(32 - camera.y) / camera.scale}px)`;
   const prior = playing.get(el);
-  if (prior?.id === trail?.id) return;
-  prior?.animation.cancel();
-  playing.delete(el);
-  if (!trail || trail.points.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const frames = trail.points.map(({ x, y }) => ({ transform: `translate(${x}px, ${y}px)` }));
-  playing.set(el, {
-    id: trail.id,
-    animation: el.animate(frames, { duration: Math.min(1200, Math.max(450, frames.length * 60)) }),
-  });
+  if (prior?.destination === destination && prior.id === trail?.id) return;
+  // Read the painted position before cancelling. The previous destination may still be a board away.
+  const interrupted = prior?.animation && prior.animation.playState !== 'finished';
+  const glide = position && !trail?.annotationId && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const from = glide && prior ? getComputedStyle(el).transform : null;
+  prior?.animation?.cancel();
+  el.style.transform = trail?.annotationId ? `var(--ink-tip, ${destination})` : destination;
+  let animation: Animation | undefined;
+  if (glide && trail && trail.points.length > 1) {
+    const path = trail.points.map(translate);
+    if (from && (interrupted || prior?.destination !== path[0])) path.unshift(from);
+    animation = el.animate(
+      { transform: path },
+      {
+        duration: Math.min(1200, Math.max(450, trail.points.length * 60)),
+        fill: 'backwards',
+      },
+    );
+  } else if (from && (interrupted || prior?.destination !== destination)) {
+    animation = el.animate(
+      { transform: [from, destination] },
+      { duration: 220, easing: 'cubic-bezier(0.3, 0.4, 0.4, 1)', fill: 'backwards' },
+    );
+  }
+  playing.set(el, { id: trail?.id, destination, animation });
 }
 
 /**
@@ -148,7 +182,7 @@ function followTrail(el: HTMLElement | null, trail?: CursorTrail) {
 export function AgentPresenceLayer() {
   // Remember the last resolved position per writer so a cursor parked on a
   // node that was just removed stays where it was instead of vanishing.
-  const lastPositions = useRef(new Map<string, { x: number; y: number }>());
+  const lastPositions = useRef(new Map<string, CursorPoint & { focusNodeId: string | null }>());
   const layerRef = useRef<HTMLDivElement>(null);
   const strokes = useRef(new Map<SVGPathElement, Stroke>());
 
@@ -185,18 +219,20 @@ export function AgentPresenceLayer() {
     : agentPresences.value.map((p) => ({ ...p, action: agentPhaseLabel(p) }));
   const occupied = new Map<string, number>();
   const cursors = writers.flatMap((presence) => {
+    const last = lastPositions.current.get(presence.sessionId);
+    // Creating a card then linking to it is one visit. Don't fly back to the source and repeat it.
+    const alreadyThere = presence.trail?.relationTargetId && presence.trail.relationTargetId === last?.focusNodeId;
+    const trail = alreadyThere ? undefined : presence.trail;
     // Presence can arrive before the geometry. Wait at the first sample, not the far end of the unseen curve.
-    const tip = presence.trail?.annotationId
-      ? (ink.get(presence.trail.annotationId)?.points.at(-1) ?? presence.trail.points[0])
-      : undefined;
-    const resolved = tip ?? presence.trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
-    if (resolved) lastPositions.current.set(presence.sessionId, resolved);
-    const position = resolved ?? lastPositions.current.get(presence.sessionId);
+    const tip = trail?.annotationId ? (ink.get(trail.annotationId)?.points.at(-1) ?? trail.points[0]) : undefined;
+    const resolved = tip ?? trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
+    if (resolved) lastPositions.current.set(presence.sessionId, { ...resolved, focusNodeId: presence.focusNodeId });
+    const position = resolved ?? last;
     if (!position && !box) return [];
     const anchor = position ? `${position.x}:${position.y}` : 'corner';
     const slot = occupied.get(anchor) ?? 0;
     occupied.set(anchor, slot + 1);
-    return [{ presence, position, slot }];
+    return [{ presence, position, slot, trail }];
   });
   for (const id of lastPositions.current.keys())
     if (!writers.some((w) => w.sessionId === id)) lastPositions.current.delete(id);
@@ -210,8 +246,7 @@ export function AgentPresenceLayer() {
     }
     const drawings = new Map<SVGPathElement, HTMLElement[]>();
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const [i, { presence }] of cursors.entries()) {
-        const trail = presence.trail;
+      for (const [i, { trail }] of cursors.entries()) {
         if (!trail?.annotationId) continue;
         const points = ink.get(trail.annotationId)?.points;
         const path = area.querySelector<SVGPathElement>(`path[data-annotation-id="${CSS.escape(trail.annotationId)}"]`);
@@ -267,21 +302,15 @@ export function AgentPresenceLayer() {
 
   return (
     <div ref={layerRef} class="agent-presence-layer" aria-hidden="true">
-      {cursors.map(({ presence, position, slot }) => (
+      {cursors.map(({ presence, position, slot, trail }) => (
         <div
           key={presence.sessionId}
-          ref={(el) => followTrail(el, presence.trail?.annotationId ? undefined : presence.trail)}
+          ref={(el) => moveCursor(el, position, trail)}
           class={`agent-cursor phase-${presence.phase}${presence.cursor ? ' has-explicit-cursor' : ''}${presence.attached ? '' : ' is-external'}${presence.parentAgentId ? ' is-worker' : ''}`}
           data-session-id={presence.sessionId}
           data-corner={position ? undefined : ''}
           style={{
-            // Only changes of board position glide. Project the fixed corner immediately with the camera.
-            transform: position
-              ? presence.trail?.annotationId
-                ? `var(--ink-tip, translate(${position.x}px, ${position.y}px))`
-                : `translate(${position.x}px, ${position.y}px)`
-              : `translate(${(32 - viewport.value.x) * counterScale}px, ${(32 - viewport.value.y) * counterScale}px)`,
-            transition: !position || presence.trail?.annotationId ? 'none' : undefined,
+            transition: !position || trail?.annotationId ? 'none' : undefined,
             '--identity-color': writerColor(presence.sessionId),
           }}
         >

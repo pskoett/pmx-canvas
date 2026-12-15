@@ -650,7 +650,12 @@ The legend stays below the lifecycle filters, outside the
 scrollable canvas. Relation categories wrap instead of using a horizontal scrollbar, including
 long custom names; Fit reserves the legend's rendered height as well as the lifecycle filters.
 When the legend shares a row with Updates, its chips wrap before the Updates button.
-In narrow board panes, temporary change notifications appear below both the button and the wrapped filters.
+Temporary change notifications appear below both the button and the wrapped filters at every width.
+Successive connections update the same notice. Updates keeps the individual entries.
+Agent cursors glide from their current position when a new target interrupts a move. A link to the
+card under the agent's cursor leaves it there. Direct moves take 220 ms. A label that needs to
+switch sides fades in over 120 ms rather than crossing card text. The cursor follows the camera
+and drawing tip without an extra glide. Reduced motion skips both the glide and the fade.
 Parallel links
 receive separate endpoint slots. Hover explains endpoints, kind and reason; the expanded
 card's Relations view uses the same qualified graph as agents, with navigable targets and a

@@ -17,6 +17,7 @@ export type CursorTrail = {
     id: string;
     points: CursorPoint[];
     annotationId?: string;
+    relationTargetId?: string;
 };
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {

@@ -8,7 +8,7 @@ import { strokeTrail } from '../src/shared/annotation-stroke.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
 import type { boardGrants } from './grants.js';
-import { sharedBoard } from './shared-board.js';
+import { sharedBoard, type SharedSnapshot } from './shared-board.js';
 import type { BoardActivity } from './mcp.js';
 import { clients, clientName, copilotLauncher, type ClientName } from './oauth/clients.js';
 
@@ -185,25 +185,25 @@ export function boardSessions(
       s: Session,
       action: BoardActivity,
       result?: unknown,
-    ): { key: string; title?: string; points?: CursorPoint[]; annotationId?: string }[] {
+    ): { key: string; title?: string; points?: CursorPoint[]; annotationId?: string; relationTargetId?: string }[] {
       // Persist only what any reader of this board can see, never a linked board's private title.
-      const board = sharedBoard(s.subject, owner, grants, s.board, true).snapshot().board;
+      const view = sharedBoard(s.subject, owner, grants, s.board, true);
       const record = z.record(z.string(), z.unknown()).safeParse(result).data ?? {};
       const { operation: op, args = {} } = action;
       const id = action.node ?? record.nodeId ?? record.groupId ?? record.id ?? args.id ?? args.edge_id ?? args.groupId;
-      const center = (n: (typeof board.nodes)[number]) => ({
+      const center = (n: SharedSnapshot['board']['nodes'][number]) => ({
         x: n.position.x + n.size.width / 2,
         y: n.position.y + n.size.height / 2,
       });
       if (op === 'canvas.apply-updates' && Array.isArray(args.updates)) {
-        const nodes = new Map(board.nodes.map((n) => [n.id, n]));
+        const nodes = new Map(view.snapshot().board.nodes.map((n) => [n.id, n]));
         return args.updates.flatMap((u) => {
           const n = nodes.get(u.id);
           return n ? [{ key: n.id, title: n.title, points: [center(n)] }] : [];
         });
       }
       if (op?.startsWith('annotation.')) {
-        const a = board.annotations.find((a) => a.id === id);
+        const a = view.snapshot().board.annotations.find((a) => a.id === id);
         return a
           ? [
               {
@@ -216,11 +216,13 @@ export function boardSessions(
           : [];
       }
       if (op?.startsWith('edge.')) {
+        const { board } = view.snapshot();
         const e = board.edges.find((e) => e.id === id);
         return e && !e.locked
           ? [
               {
                 key: `edge:${e.id}`,
+                relationTargetId: e.board === s.board ? e.to : undefined,
                 points: [e.from, ...(e.board === s.board ? [e.to] : [])].flatMap((id) => {
                   const n = board.nodes.find((n) => n.id === id);
                   return n ? [center(n)] : [];
@@ -231,6 +233,7 @@ export function boardSessions(
           : [];
       }
       if (op?.startsWith('import.')) {
+        const { board } = view.snapshot();
         const jobs = op === 'import.list' ? (Array.isArray(result) ? result : []) : [record.import];
         const touches = jobs.flatMap((job) => {
           const n = board.nodes.find((n) => n.attachmentId && n.attachmentId === job?.attachmentId);
@@ -245,8 +248,12 @@ export function boardSessions(
         });
         return touches.length ? touches : [{ key: 'import:list', title: 'Requested imports' }];
       }
-      const n = board.nodes.find((n) => n.id === id);
-      return n ? [{ key: n.id, title: n.title }] : [];
+      if (typeof id !== 'string') {
+        view.requireBoard();
+        return [];
+      }
+      const focused = view.readCard(id);
+      return focused ? [{ key: id, title: focused.title }] : [];
     },
     async waitForCursor(board: string, version: string | null, signal: AbortSignal) {
       if (!changes.has(board)) changed(board);
@@ -355,7 +362,8 @@ export function boardSessions(
       contact(id);
       changed(s.board);
       const ids = z.array(z.string()).parse(JSON.parse(s.selection));
-      const nodes = view.snapshot().board.nodes;
+      if (!ids.length) view.requireBoard();
+      const nodes = ids.length > 1 ? view.snapshot().board.nodes : null;
       return {
         sessionId: id,
         boardId: s.board,
@@ -365,7 +373,7 @@ export function boardSessions(
         scope:
           start.shape.scope.safeParse(s.body && JSON.parse(s.body).scope).data ?? (ids.length ? 'selected' : 'board'),
         selected: ids.map((id) => {
-          const node = nodes.find((n) => n.id === id);
+          const node = nodes ? nodes.find((n) => n.id === id) : view.readCard(id)?.card;
           if (node) activity(s, 'read', id);
           return node ?? { id, unavailable: true };
         }),

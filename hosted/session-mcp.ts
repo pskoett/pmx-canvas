@@ -116,7 +116,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
               ? {
                   id: crypto.randomUUID(),
                   points,
-                  ...(target.annotationId ? { annotationId: target.annotationId } : {}),
+                  annotationId: target.annotationId,
+                  relationTargetId: target.relationTargetId,
                 }
               : undefined,
           );
@@ -262,7 +263,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   server.registerTool(
     'canvas_session',
     {
-      description: 'Join the board task your account started, check it, or end it.',
+      description:
+        'Join the board task your account started, check it, or end it. For selected or pinned tasks, reuse the text and contentRevision returned in selected. Verify text edits with canvas_get_layout by id. For board scope, read the layout.',
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       inputSchema: z.strictObject({ sessionId, action: z.enum(['join', 'status', 'end']) }),
     },

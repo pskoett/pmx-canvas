@@ -88,6 +88,7 @@ describe('connection changes are tracked apart from text', () => {
         });
     }
     canvasState.switchBoard(targetBoard);
+    canvasState.setContextPins(['plan']);
     for (let r = 0; r < 8; r++)
       canvasState.knowledge.record(targetBoard, 'plan', {
         outcome: 'unresolved',
@@ -104,8 +105,7 @@ describe('connection changes are tracked apart from text', () => {
       const result = (await executeOperation('node.lifecycle-get', { id: 'plan' })) as LifecycleResults['get'];
       expect(result.qualification).toEqual(expected);
       expect(result.records).toHaveLength(8);
-      expect(new Set(read.mock.calls.map(([id]) => id))).toEqual(new Set([targetBoard, sourceBoard.id]));
-      expect(read).toHaveBeenCalledTimes(2);
+      expect(read.mock.calls).toEqual([[sourceBoard.id, false]]);
       expect(history.mock.calls).toEqual([[targetBoard, 'plan']]);
       read.mockClear();
       history.mockClear();
@@ -114,8 +114,8 @@ describe('connection changes are tracked apart from text', () => {
         qualification: LifecycleResults['get']['qualification'];
       };
       expect(node.qualification).toEqual(expected);
-      expect(new Set(read.mock.calls.map(([id]) => id))).toEqual(new Set([targetBoard, sourceBoard.id]));
-      expect(read).toHaveBeenCalledTimes(2);
+      expect(node.qualification.relevance).toBe('card-pinned');
+      expect(read.mock.calls).toEqual([[sourceBoard.id, false]]);
       expect(history).not.toHaveBeenCalled();
       read.mockClear();
       summaries.mockClear();

@@ -47,7 +47,9 @@ Standalone Canvas launches `amp`, `claude` or `copilot` from your PATH with this
 
 Each active board session has a cursor labeled with the agent, the signed-in person's name and a short session ID. Everyone on the board sees it move when the agent reads, creates or edits a card, whether it arrived directly or through a handoff. Before its first position is known, the cursor stays in the upper-left corner as you pan or zoom. Its label stays beside it and hides if it would cover a card or control. Cursors on the same card stack with fixed spacing. Ending a session removes its cursor without disconnecting the reusable OAuth connection.
 
-An agent can submit a whole stroke or extend it in several edits. The ink grows along the curve with the cursor at its tip. With reduced motion enabled, the complete update appears immediately. Your own pen draws directly under the pointer. Relations visit the connected cards on this board; batch moves visit the updated cards in order.
+An agent can submit a whole stroke or extend it in several edits. The ink grows along the curve with the cursor at its tip. With reduced motion enabled, the complete update appears immediately. Your own pen draws directly under the pointer.
+
+When the agent changes direction, its cursor moves from where you see it. If the agent links to the card it just created, the cursor stays on that card. Other links visit the connected cards on this board. Batch moves visit the updated cards in order. The notification shows the latest connection; open **Updates** to see recent changes.
 
 For separate direct agents on one OAuth connection, start each with `canvas_get_layout` using the board ID and a fresh `threadKey` UUID, then use its returned `sessionId`. Board-only calls with no thread key or session ID share the connection's default cursor on that board. A board read with `canvas_get_layout` also returns your own pins on that board as `pins`, never the owner's or another collaborator's. Task selections and current cursor positions do not change the pin count in the top bar.
 
@@ -98,6 +100,10 @@ The same owner tool can search the Library, read the Home map and review queue, 
 `canvas_list_boards` lists accessible boards and current roles. For direct work, address the board by `boardId`. For a handoff, pass the joined `sessionId` on every board tool, including attachments and imports. Any supplied `boardId` or `expectedBoardId` must match. A board ID alone never selects an open handoff: two threads can use the same OAuth connection without sharing private steering or activity. Board resources are direct reads at `canvas://boards/{boardId}/pinned-context`, `canvas://boards/{boardId}/history`, or, with edit permission, `canvas://boards/{boardId}/snapshots`. There is no default board. Calls do not change the board open in a browser.
 
 ## Use and check the Box
+
+The hosted agent guidance asks agents to add cards and links as they are ready. One layout action, like aligning a row, can move several cards with `canvas.apply-updates` and takes one Undo. For independent placements, agents can keep the returned IDs and verify the finished layout once. For text edits, the selected or pinned handoff includes the available cards and their content revisions. Agents can check each saved card by ID.
+
+`canvas_edit_board` returns `beforeRevision` and `afterRevision` with card, relation, drawing and layout changes. Use `afterRevision` as the next `expectedBoardRevision` only if `beforeRevision` matches the last observed revision on the same board. This matters because adding a non-group card can succeed after another writer edits the board. Retrying the same request returns its original receipt. Refresh on a gap or conflict, or if the next step depends on the resulting layout. Text edits still use `expectedContentRevision`.
 
 Sponsored editors, including the owner's agent, can create native public webpage cards with `canvas_edit_board` (`node.add`, `type: webpage`, `url`). The Box checks each outbound address and redirect before fetching. A site that blocks embedding can still show a text snapshot.
 

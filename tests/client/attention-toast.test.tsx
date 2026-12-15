@@ -107,6 +107,53 @@ test('queued notices stay in history without covering the open panel', () => {
   expect(view.getByRole('complementary', { name: 'Recent semantic changes' }).textContent).toContain('Second reason');
 });
 
+test('new links update one live notice without losing history or replacing local feedback', () => {
+  jest.useFakeTimers();
+  const nodes = ['A', 'B', 'C', 'D', 'E'].map((id, i) => ({
+    id,
+    type: 'markdown',
+    position: { x: i * 500, y: 0 },
+    size: { width: 200, height: 100 },
+    zIndex: i,
+    collapsed: false,
+    pinned: false,
+    data: { title: id },
+  }));
+  const send = (count: number) => {
+    const edges = nodes.slice(1, count + 1).map(({ id }) => ({ id, from: 'A', to: id, type: 'flow' }));
+    syncAttentionFromSse({ event: 'canvas-layout-update', data: { layout: { nodes, edges } } });
+  };
+  send(0);
+  send(1);
+  const view = render(<AttentionToast />);
+  const notice = view.getByRole('button');
+  act(() => {
+    jest.advanceTimersByTime(1500);
+    send(2);
+  });
+  expect(view.getByRole('button', { name: /A linked to C/ })).toBe(notice);
+  act(() => {
+    jest.advanceTimersByTime(500);
+  });
+  expect(view.getByText('A linked to C')).toBeTruthy();
+  act(() => {
+    showToast('remove', 'Change refused');
+    send(3);
+    send(4);
+    jest.advanceTimersByTime(1600);
+  });
+  expect(view.getByText('Change refused')).toBeTruthy();
+  act(() => {
+    jest.advanceTimersByTime(1800);
+  });
+  expect(view.getByText('A linked to E')).toBeTruthy();
+  expect(attentionHistory.value.filter((e) => e.tone === 'relationship')).toHaveLength(4);
+  act(() => {
+    jest.advanceTimersByTime(2800);
+  });
+  expect(attentionToast.value).toBeNull();
+});
+
 test.each([undefined, 'A', 'B'])('relationship attention qualifies duplicate target ids (%s)', (toBoardId) => {
   activeBoardId.value = 'A';
   const nodes = ['s', 'x'].map((id) => ({

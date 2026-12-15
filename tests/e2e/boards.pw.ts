@@ -2518,25 +2518,30 @@ test('wiki navigation and human remote-card connections survive renames and reta
   expect((await boards(request)).activeBoardId).toBe(source.id);
 });
 
-test('narrow board relation filters remain reachable alongside Updates', async ({ page, request }) => {
-  const from = await note(request, 'Claim');
-  const to = await note(request, 'Evidence', 550);
-  const kinds = ['flow', 'loop', 'supports', 'depends-on', 'cites', 'related'];
-  for (const kind of kinds) {
-    expect((await request.post('/api/canvas/edge', { data: { from, to, type: 'relation', kind } })).ok()).toBe(true);
-  }
-  await page.goto('/workbench');
-  const updates = page.getByRole('button', { name: /^Recent updates/ });
-  const toast = page.locator('.attention-toast');
-  for (const width of [390, 600]) {
+for (const width of [390, 600, 1024, 1920]) {
+  test(`Board relation filters remain reachable alongside Updates at ${width}px`, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 844 });
-    expect(
-      (await request.post('/api/canvas/context-pins', { data: { nodeIds: width === 390 ? [from] : [to] } })).ok(),
-    ).toBe(true);
-    await expect(toast).toBeVisible();
-    const legend = (await page.getByLabel('Relation legend').boundingBox())!;
-    const tab = (await updates.boundingBox())!;
-    expect((await toast.boundingBox())!.y).toBeGreaterThan(Math.max(legend.y + legend.height, tab.y + tab.height));
+    const from = await note(request, 'Claim');
+    const to = await note(request, 'Evidence', 550);
+    const kinds = ['flow', 'loop', 'supports', 'depends-on', 'cites', 'related'];
+    for (const kind of kinds) {
+      expect((await request.post('/api/canvas/edge', { data: { from, to, type: 'relation', kind } })).ok()).toBe(true);
+    }
+    await page.goto('/workbench');
+    const updates = page.getByRole('button', { name: /^Recent updates/ });
+    const toast = page.locator('.attention-toast');
+    await expect(page.getByLabel('Relation legend')).toBeVisible();
+    expect((await request.post('/api/canvas/context-pins', { data: { nodeIds: [from] } })).ok()).toBe(true);
+    await expect
+      .poll(() =>
+        toast.evaluate((el) => {
+          const bottom = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().bottom;
+          return (
+            el.getBoundingClientRect().top - Math.max(bottom('.relation-legend'), bottom('.attention-history-tab'))
+          );
+        }),
+      )
+      .toBeGreaterThan(0);
     const loop = page.getByRole('button', { name: 'loop 1', exact: true });
     await loop.click();
     await expect(loop).toHaveAttribute('aria-pressed', 'true');
@@ -2550,8 +2555,8 @@ test('narrow board relation filters remain reachable alongside Updates', async (
     }
     await updates.click();
     await page.getByRole('button', { name: 'Collapse changes panel' }).click();
-  }
-});
+  });
+}
 
 test('narrow library filters remain reachable alongside retained Updates', async ({ page, request }) => {
   const id = await note(request, 'Retained update probe');

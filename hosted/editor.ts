@@ -319,8 +319,10 @@ export async function editOperation(
     typeof record.annotation === 'object' &&
     record.annotation &&
     'id' in record.annotation
-  )
-    return { ok: true, id: record.annotation.id };
+  ) {
+    record.ok = true;
+    record.id = record.annotation.id;
+  }
   if (name === 'snapshot.save') return record;
   return Object.fromEntries(
     Object.entries(record).filter(

@@ -35,14 +35,19 @@ export function lifecycleQualification(target: MemoryTarget, now = Date.now()): 
 
 /** Read closure boards once; never activate them or flush the active board to discover edges. */
 function dependencyClosure(target: MemoryTarget) {
-  const reads = new Map<string, ReturnType<typeof canvasState.readBoard>>();
+  const activeBoardId = canvasState.activeBoardId;
+  const active = {
+    layout: { nodes: [] as CanvasNodeState[], edges: canvasState.getEdges() },
+    state: { contextPins: [...canvasState.contextPinnedNodeIds] },
+  };
+  const reads = new Map<string, typeof active | null>();
   const nodes = new Map<string, CanvasNodeState>();
   const dependencies = new Map<string, MemoryTarget[]>();
   const selected = new Set<string>();
   const queue: MemoryTarget[] = [target];
   const read = (boardId: string) => {
     if (!reads.has(boardId)) {
-      const board = canvasState.readBoard(boardId, false);
+      const board = boardId === activeBoardId ? active : canvasState.readBoard(boardId, false);
       reads.set(boardId, board);
       for (const node of board?.layout.nodes ?? []) nodes.set(memoryKey({ boardId, cardId: node.id }), node);
       for (const edge of board?.layout.edges ?? []) {
@@ -58,15 +63,12 @@ function dependencyClosure(target: MemoryTarget) {
     }
     return reads.get(boardId);
   };
-  const activeBoardId = canvasState.activeBoardId;
   const incomingActive = new Set(
-    canvasState
-      .getEdges()
-      .flatMap((edge) =>
-        edge.toBoardId && relationSourceEnd(edge) === 'from'
-          ? [memoryKey({ boardId: edge.toBoardId, cardId: edge.to })]
-          : [],
-      ),
+    active.layout.edges.flatMap((edge) =>
+      edge.toBoardId && relationSourceEnd(edge) === 'from'
+        ? [memoryKey({ boardId: edge.toBoardId, cardId: edge.to })]
+        : [],
+    ),
   );
   for (const current of queue) {
     const key = memoryKey(current);
@@ -74,10 +76,20 @@ function dependencyClosure(target: MemoryTarget) {
     selected.add(key);
     const board = read(current.boardId);
     if (!current.cardId) {
-      for (const node of board?.layout.nodes ?? []) queue.push({ boardId: current.boardId, cardId: node.id });
+      // A portal requires the whole board in layout order, even after a partial read.
+      if (board === active) active.layout.nodes = canvasState.getLayoutForPersistence().nodes;
+      for (const node of board?.layout.nodes ?? []) {
+        const card = { boardId: current.boardId, cardId: node.id };
+        if (board === active) nodes.set(memoryKey(card), node);
+        queue.push(card);
+      }
       continue;
     }
-    const node = nodes.get(key);
+    let node = nodes.get(key);
+    if (!node && board === active) {
+      node = canvasState.getNodeForPersistence(current.cardId);
+      if (node) active.layout.nodes.push(node);
+    }
     if (!node) continue;
     const provenance = normalizeCanvasNodeData(node.type, node.data).provenance as CanvasNodeProvenance | undefined;
     queue.push(...(provenance?.sources ?? []).map(({ boardId, cardId }) => ({ boardId, cardId })));

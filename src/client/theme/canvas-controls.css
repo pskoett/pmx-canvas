@@ -1565,11 +1565,9 @@ html.is-node-resizing .ext-app-preview-catcher {
   box-shadow: 0 10px 28px var(--c-shadow-heavy);
 }
 
-@container canvas (max-width: 980px) {
-  .canvas-region:has(> .canvas-viewport):has(> .attention-history-tab) > .attention-toast {
-    /* Clear the wrapped legend or the 30px Updates tab at top: 7px, whichever ends lower. */
-    top: calc(max(37px, var(--relation-legend-top, 8px) + var(--relation-legend-height, 0px)) + 8px);
-  }
+.canvas-region:has(> .canvas-viewport):has(> .attention-history-tab) > .attention-toast {
+  /* Clear the wrapped legend or the 30px Updates tab at top: 7px, whichever ends lower. */
+  top: calc(max(37px, var(--relation-legend-top, 8px) + var(--relation-legend-height, 0px)) + 8px);
 }
 
 .attention-toast:focus-visible {

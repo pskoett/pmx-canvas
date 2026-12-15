@@ -426,6 +426,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       inspector.exec('DROP TRIGGER reject_receipt');
       const first = await client.callTool({ name: 'canvas_add_node', arguments: args });
       expect(first.isError).not.toBe(true);
+      expect(JSON.parse(mcpText(first.content)).afterRevision).toBe(
+        canvasState.readBoard(boardId)!.state.storageVersion,
+      );
       const retry = await client.callTool({ name: 'canvas_add_node', arguments: args });
       expect(retry.content).toEqual(first.content);
       expect(
@@ -683,21 +686,70 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         grants.set('verified-guest', scope, 'edit');
         await connectEditor();
         expect(await (await asGuest('/api/canvas/imports')).json()).toEqual({ ok: true, imports: [] });
+        const write = async (command: Record<string, unknown>) => {
+          const result = await editorClient.callTool({ name: 'canvas_edit_board', arguments: command });
+          expect(result.isError).not.toBe(true);
+          return JSON.parse(mcpText(result.content));
+        };
         const edit = {
           operation: 'node.add',
           requestId: crypto.randomUUID(),
           args: { type: 'markdown', content: 'Agent proposal' },
         };
-        const response = await editorClient.callTool({ name: 'canvas_edit_board', arguments: edit });
-        expect(response.isError).not.toBe(true);
-        expect((await editorClient.callTool({ name: 'canvas_edit_board', arguments: edit })).content).toEqual(
-          response.content,
-        );
+        const added = await write(edit);
+        expect(await write(edit)).toEqual(added);
+        const id = added.nodeId;
+        const next = await write({
+          ...edit,
+          requestId: crypto.randomUUID(),
+          args: { type: 'markdown', content: 'Next' },
+        });
         const snapshot = await (await asGuest(shared('snapshot'))).json();
-        const id = snapshot.board.nodes.findLast((n: { content: string }) => n.content === 'Agent proposal').id;
+        expect(next).toMatchObject({ beforeRevision: added.afterRevision, afterRevision: snapshot.board.revision });
+        const draw = {
+          operation: 'annotation.add',
+          args: {
+            points: [
+              { x: 20, y: 30 },
+              { x: 35, y: 70 },
+            ],
+            label: 'Review',
+          },
+          expectedBoardRevision: next.afterRevision,
+          requestId: crypto.randomUUID(),
+        };
+        const mark = await write(draw);
+        expect(mark).toEqual({
+          ok: true,
+          id: expect.any(String),
+          beforeRevision: next.afterRevision,
+          afterRevision: expect.any(Number),
+        });
+        const updates = [id, next.nodeId].map((id, i) => ({ id, position: { x: 50 + i * 600, y: 70 } }));
+        const moved = await write({
+          operation: 'canvas.apply-updates',
+          expectedBoardRevision: mark.afterRevision,
+          args: { updates },
+          requestId: crypto.randomUUID(),
+        });
+        expect(moved).toMatchObject({ applied: 2, beforeRevision: mark.afterRevision });
+        const arranged = await (await asGuest(shared('snapshot'))).json();
+        for (const update of updates) expect(arranged.board.nodes).toContainEqual(expect.objectContaining(update));
+        const undone = await write({
+          operation: 'canvas.undo',
+          expectedBoardRevision: moved.afterRevision,
+          args: {},
+          requestId: crypto.randomUUID(),
+        });
+        const restored = await (await asGuest(shared('snapshot'))).json();
+        expect(restored.board.annotations).toContainEqual(expect.objectContaining({ id: mark.id }));
+        for (const { id } of updates) {
+          const { position } = snapshot.board.nodes.find((n: { id: string }) => n.id === id);
+          expect(restored.board.nodes).toContainEqual(expect.objectContaining({ id, position }));
+        }
         const move = {
           updates: [{ id, position: { x: 14, y: 89 } }],
-          expectedBoardRevision: snapshot.board.revision,
+          expectedBoardRevision: undone.afterRevision,
           requestId: crypto.randomUUID(),
         };
         expect(
@@ -709,6 +761,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
             })
           ).status,
         ).toBe(200);
+        expect(await write(draw)).toEqual(mark);
         const stale = await editorClient.callTool({
           name: 'canvas_edit_board',
           arguments: {
@@ -735,9 +788,22 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
           });
         if (scope === 'canvas') {
           expect(JSON.stringify((await link(target - 1)).content)).toContain('Target board changed');
-          expect((await link(target)).isError).not.toBe(true);
+          const linked = await link(target);
+          expect(linked.isError).not.toBe(true);
+          expect(JSON.parse(mcpText(linked.content))).toMatchObject({
+            beforeRevision: result.board.revision,
+            afterRevision: (await (await asGuest(shared('snapshot'))).json()).board.revision,
+          });
         } else {
           expect(JSON.stringify((await link(target)).content)).toContain('Target board unavailable');
+          // Appends can succeed despite the human move. The receipt must reveal that gap.
+          const appended = await write({
+            ...edit,
+            requestId: crypto.randomUUID(),
+            expectedBoardRevision: undone.afterRevision,
+          });
+          expect(appended.beforeRevision).toBe(result.board.revision);
+          expect(appended.beforeRevision).not.toBe(undone.afterRevision);
         }
         grants.revoke('verified-guest', scope);
         await editorClient.close();
@@ -1159,10 +1225,8 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     expect(joined.scope).toBe('pinned');
     expect(joined.selected.map((n) => ('title' in n ? n.title : n.id))).toEqual(['Finance ceiling', 'Offer']);
     const picked = sessions.start('Editor', task('selected', ['notes'])).sessionId;
-    expect(sessions.join(picked, connectionId)).toMatchObject({ scope: 'selected', selected: [{ id: 'notes' }] });
     const whole = sessions.start('Editor', task('board', [])).sessionId;
-    expect(sessions.join(whole, connectionId)).toMatchObject({ scope: 'board', selected: [] });
-    const layout = async (args: object) => {
+    const call = async (name: string, args: object) => {
       const req = new Request('https://canvas.example/mcp', {
         method: 'POST',
         headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
@@ -1170,11 +1234,12 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'canvas_get_layout', arguments: args },
+          params: { name, arguments: args },
         }),
       });
       return JSON.parse(mcpText((await (await sessionMcp(req, sessions, connectionId)).json()).result.content));
     };
+    const layout = (args: object) => call('canvas_get_layout', args);
     canvasState.flushToDisk();
     const direct = await layout({ boardId, threadKey: crypto.randomUUID() });
     expect(direct.pins).toEqual({ boardPinned: false, nodeIds: ['offer', 'ceiling'] });
@@ -1182,9 +1247,15 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     expect(await layout({ sessionId: pinned })).toMatchObject({ pins: { nodeIds: ['offer', 'ceiling'] } });
     const cursor = editor.delivery(null).tag;
     const reads = spyOn(canvasState, 'readBoard');
+    let note: { id: string; contentRevision: number };
     try {
       expect(editor.delivery(cursor).data).toBeNull();
       expect(reads).not.toHaveBeenCalled();
+      expect(sessions.join(whole, connectionId)).toMatchObject({ scope: 'board', selected: [] });
+      const selection = await call('canvas_session', { action: 'join', sessionId: picked });
+      expect(selection.scope).toBe('selected');
+      expect(selection.selected).toEqual([direct.nodes.find((n: { id: string }) => n.id === 'notes')]);
+      [note] = selection.selected;
       expect(await layout({ sessionId: pinned, id: 'offer' })).toEqual({
         ...direct.nodes.find((n: { id: string }) => n.id === 'offer'),
         sessionId: pinned,
@@ -1202,6 +1273,34 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     });
     editor.replacePins(['notes']);
     expect(editor.delivery(cursor).data?.pins.nodeIds).toEqual(['notes']);
+    const edit = {
+      sessionId: picked,
+      operation: 'node.update',
+      args: { id: note.id, title: 'Revised notes' },
+      expectedContentRevision: note.contentRevision,
+      requestId: crypto.randomUUID(),
+    };
+    const editReads = spyOn(canvasState, 'readBoard');
+    try {
+      expect(await call('canvas_edit_board', edit)).toMatchObject({ ok: true });
+      expect(db.query("SELECT title FROM session_touches WHERE session=? AND kind='edit'").get(picked)).toEqual({
+        title: 'Revised notes',
+      });
+      expect(editReads).not.toHaveBeenCalled();
+    } finally {
+      editReads.mockRestore();
+    }
+    expect(await layout({ sessionId: picked, id: note.id })).toMatchObject({ title: 'Revised notes' });
+    await call('canvas_edit_board', {
+      sessionId: picked,
+      operation: 'edge.add',
+      args: { from: 'offer', to: note.id, type: 'flow' },
+      expectedBoardRevision: (await layout({ sessionId: picked })).revision,
+      requestId: crypto.randomUUID(),
+    });
+    const link = sessions.cursors(boardId).cursors.find((c) => c.sessionId === picked);
+    expect(link?.trail?.relationTargetId).toBe(note.id);
+    expect(link?.trail?.points).toHaveLength(2);
     const privateId = canvasState.createBoard('Other library')!.id;
     grants.set('Editor', `board:${privateId}`, 'read');
     canvasState.withBoard(boardId, () =>
@@ -1214,6 +1313,10 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     );
     const portal = await layout({ boardId, threadKey: crypto.randomUUID(), id: 'portal' });
     expect(portal.title).toBe('Other library');
+    const { s } = sessions.access(portal.sessionId, connectionId);
+    expect(sessions.receiptTargets(s, { kind: 'delete', operation: 'node.remove', node: 'portal' })).toEqual([
+      { key: 'portal', title: 'Locked board' },
+    ]);
     expect(
       db.query("SELECT title FROM session_touches WHERE session=? AND node='portal'").get(portal.sessionId),
     ).toEqual({ title: 'Locked board' });
