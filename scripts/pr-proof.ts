@@ -18,6 +18,8 @@
 //
 //   bun scripts/pr-proof.ts html <manifest.json> <pr-number> <head-sha> > proof.html
 //     Embeds the same evidence for offline review and GitHub's PR Artifacts tab.
+//   bun scripts/pr-proof.ts timeline <manifest.json> <pr-number> <head-sha> <base-ref> > decisions.html
+//     See docs/pr-decisions.md for the two optional public Git trailers.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -548,14 +550,137 @@ function html(manifestPath: string, number: string, sha: string): string {
   document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{if(!d.open)d.querySelector('video')?.pause()})</script></body></html>`;
 }
 
+function history(base: string, head: string) {
+  // Git quotes line breaks in paths. NUL separates fields, including empty trailers.
+  const format =
+    '%x00%H%x00%cI%x00%s%x00%(trailers:key=Decision-By,valueonly,unfold)%x00%(trailers:key=Decision-Why,valueonly,unfold)%x00';
+  const result = spawnSync(
+    'git',
+    [
+      'log',
+      '--no-merges',
+      '--topo-order',
+      '--reverse',
+      '--no-renames',
+      '--name-only',
+      `--format=${format}`,
+      '--end-of-options',
+      `${base}..${head}`,
+      '--',
+    ],
+    { encoding: 'utf8', maxBuffer: 8_000_000 },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`Could not read PR history: ${result.stderr}`);
+  return result.stdout.split('\0');
+}
+
+function timeline(manifestPath: string, number: string, sha: string, base: string) {
+  const { tests, structure } = readProof(manifestPath);
+  const fields = history(base, sha);
+  if (fields[0] || (fields.length - 1) % 6) throw new Error('Incomplete PR history');
+  const repo = `https://github.com/${attribute(process.env.GITHUB_REPOSITORY ?? 'pskoett/pmx-canvas')}`;
+  const roles = new Map([
+    ['author', 'Author request'],
+    ['agent', 'Agent choice'],
+    ['approved', 'Author approved'],
+    ['correction', 'Author correction'],
+  ]);
+  const rows: string[] = [];
+  const available = new Set(['all']);
+  const total = (fields.length - 1) / 6;
+  for (let i = 1; i < fields.length && rows.length < 200; i += 6) {
+    const [oid, time, subject, by, why, paths] = fields.slice(i, i + 6).map((value) => value.trim());
+    if (!/^[a-f0-9]{40}$/.test(oid)) throw new Error('Invalid commit ID');
+    const role = roles.has(by) ? by : 'unknown';
+    available.add(role);
+    if (!why) available.add('missing');
+    const files = paths ? paths.split('\n') : [];
+    const text = (value: string, limit: number) =>
+      attribute(value.length > limit ? `${value.slice(0, limit)}…` : value);
+    rows.push(`<li class="${role} ${why ? '' : 'missing'}" data-step="${rows.length + 1}"><details>
+      <summary><span class="meta"><b>${roles.get(role) ?? 'Unattributed'}</b> ${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${oid.slice(0, 8)}</span>
+      <strong>${text(subject, 240) || 'Untitled commit'}</strong>${text(why, 700) || 'No rationale recorded.'}</summary>
+      <div class="files"><a href="${repo}/commit/${oid}">View commit</a> · ${files.length} changed ${files.length === 1 ? 'file' : 'files'}
+      ${files
+        .slice(0, 10)
+        .map((file) => `<code>${text(file, 160)}</code>`)
+        .join('')}${files.length > 10 ? 'See commit for all files.' : ''}</div>
+    </details></li>`);
+  }
+  const filters = [['all', 'All'], ...roles, ['unknown', 'Unattributed'], ['missing', 'Missing rationale']];
+  const verdict = (checks: boolean[], empty: string) =>
+    checks.length ? `${checks.filter(Boolean).length}/${checks.length} passed` : empty;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Decision timeline · PR #${attribute(number)}</title><style>
+  *{box-sizing:border-box}body{margin:0;background:#f6f8fa;color:#162338;font:15px/1.5 system-ui,sans-serif;--card:white;--line:#ced8e3;--muted:#526379;--blue:#145eb6;--violet:#7746b0}
+  @media(prefers-color-scheme:dark){body{background:#0b1421;color:#edf4ff;--card:#111f31;--line:#354962;--muted:#adbed3;--blue:#82c2ff;--violet:#c5a4ff}}
+  main{max-width:920px;margin:auto;padding:clamp(14px,4vw,36px)}h1{letter-spacing:-.04em;margin:12px 0 0}a,b{color:var(--blue)}.agent b{color:var(--violet)}p{margin:6px 0 16px}
+  header,.meta,.tools,footer,.files{font-size:13px;color:var(--muted)}header,.tools,nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between}nav{justify-content:flex-start;margin:12px 0}
+  label,button,input,details{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px}input[type=search]{width:100%;padding:12px}label,button{cursor:pointer;padding:7px 11px;border-radius:20px;font-size:13px;font-weight:600;position:relative}
+  label input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}label:has(:checked){background:var(--blue);color:var(--card)}label:has(:focus-visible),:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+  ol{list-style:none;padding-left:34px}li{position:relative;padding-bottom:12px}li:before{position:absolute;content:'';left:-20px;top:0;bottom:0;border-left:2px solid var(--line)}li:after{content:attr(data-step);position:absolute;left:-34px;top:14px;border:1px solid var(--line);background:var(--card);color:var(--blue);width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font:600 12px monospace}
+  summary{padding:14px 34px 14px 16px;cursor:pointer;position:relative;list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:'+';position:absolute;right:12px;top:10px;font-size:22px}details[open] summary:after{content:'−'}summary strong,code{display:block;margin:4px 0}summary strong{font-size:17px}b{margin-right:8px}details,footer{overflow-wrap:anywhere}.files,footer{border-top:1px solid var(--line);padding:12px 16px}
+  ${filters
+    .slice(1)
+    .map(([id]) => `main:has(#${id}:checked) li:not(.${id})`)
+    .join(',')}{display:none}
+  </style><main><header><a href="${repo}/pull/${attribute(number)}">PR #${attribute(number)}</a> ${attribute(sha.slice(0, 8))}</header>
+  <h1>Decision timeline</h1><p>Attribution and reasons come from commit messages. Expand a commit to see its files.</p>
+  <form><input hidden type="search" placeholder="Search decisions, reasons, files or commits…" aria-label="Search timeline"><span id="hint">Use Find in page to search.</span>
+  <nav aria-label="Filter commits">${filters
+    .filter(([id]) => available.has(id))
+    .map(
+      ([id, label]) =>
+        `<label><input type="radio" name="filter" id="${id}" ${id === 'all' ? 'checked' : ''}>${label}</label>`,
+    )
+    .join('')}</nav>
+  <div class="tools"><output aria-live="polite">${rows.length} commits in timeline</output><button type="reset">Clear filters</button></div></form>
+  ${total > rows.length ? `<p>Showing the first ${rows.length} of ${total} commits.</p>` : ''}
+  <ol>${rows.join('')}</ol><p id="empty" ${total ? 'hidden' : ''}>${total ? 'No matching commits. Clear filters to see all entries.' : 'No non-merge commits in this range.'}</p>
+  <footer><strong>Proof at this head</strong> · Playwright: ${verdict(
+    tests.map((t) => t.status === 'passed'),
+    'No changed @proof tests',
+  )} · Projections: ${verdict(structure?.rules.map((r) => r.passed) ?? [], 'No verdict')}
+  ${tests
+    .filter((t) => t.status !== 'passed')
+    .map((t) => `<div>Failed: ${attribute(t.title)}</div>`)
+    .join('')}
+  ${
+    structure?.projections
+      .filter((p) => p.changes)
+      .map((p) => `<div>${attribute(p.title)}: ${p.changes} changes</div>`)
+      .join('') ?? ''
+  }
+  <p>Commit order excludes merges. Labels are self-reported. CI reads no session transcript and makes no model calls.</p></footer></main>
+  <script>
+  const form=document.querySelector('form'),query=form.querySelector('input'),rows=[...document.querySelectorAll('li')];
+  const index=rows.map(row=>(row.textContent+' '+row.querySelector('a').pathname).toLowerCase());
+  function filter(){
+    const words=query.value.toLowerCase().trim().split(/\\s+/).filter(Boolean);
+    let count=0;
+    rows.forEach((row,i)=>{
+      row.hidden=!words.every(word=>index[i].includes(word));
+      if(row.getClientRects().length)count++;
+      row.firstElementChild.open=words.length>0&&!row.hidden;
+    });
+    document.querySelector('output').textContent=count+' of '+rows.length+' commits';
+    document.querySelector('#empty').hidden=count>0;
+  }
+  form.oninput=filter;form.onreset=()=>requestAnimationFrame(filter);form.onsubmit=e=>e.preventDefault();
+  document.querySelector('#hint').hidden=true;query.hidden=false;filter();
+  </script></html>`;
+}
+
 const [command, ...args] = process.argv.slice(2);
 if (command === 'collect') collect();
 else if (command === 'structure' && args.length === 1) structure(args[0]);
 else if (command === 'body' && args.length === 3) body(args[0], args[1], args[2]);
 else if (command === 'html' && args.length === 3) process.stdout.write(html(args[0], args[1], args[2]));
+else if (command === 'timeline' && args.length === 4) process.stdout.write(timeline(args[0], args[1], args[2], args[3]));
 else {
   console.error(
-    'usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url> | html <manifest.json> <pr-number> <head-sha>',
+    'usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url> | html <manifest.json> <pr-number> <head-sha> | timeline <manifest.json> <pr-number> <head-sha> <base-ref>',
   );
   process.exit(2);
 }

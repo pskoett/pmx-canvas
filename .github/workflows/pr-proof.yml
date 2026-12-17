@@ -81,10 +81,21 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bun scripts/pr-proof.ts html test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" > test-results/proof/proof.html
 
+      - name: Build the optional decision timeline
+        continue-on-error: true
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bun scripts/pr-proof.ts timeline test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" HEAD^1 > "$RUNNER_TEMP/decisions.html"
+          mv "$RUNNER_TEMP/decisions.html" test-results/proof/decisions.html
+
       - uses: actions/upload-artifact@v5
         with:
           name: pr-proof-html
-          path: test-results/proof/proof.html
+          path: |
+            test-results/proof/proof.html
+            test-results/proof/decisions.html
           retention-days: 14
 
       - name: Fail when a proof test failed
