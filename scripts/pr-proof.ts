@@ -18,8 +18,7 @@
 //
 //   bun scripts/pr-proof.ts html <manifest.json> <pr-number> <head-sha> > proof.html
 //     Embeds the same evidence for offline review and GitHub's PR Artifacts tab.
-//   bun scripts/pr-proof.ts history <base> <head> > media/history.txt
-//   bun scripts/pr-proof.ts timeline <manifest.json> <pr-number> <head-sha> > decisions.html
+//   bun scripts/pr-proof.ts timeline <manifest.json> <pr-number> <head-sha> <base-ref> > decisions.html
 //     See docs/pr-decisions.md for the two optional public Git trailers.
 
 import { spawnSync } from 'node:child_process';
@@ -562,23 +561,23 @@ function history(base: string, head: string) {
       '--no-merges',
       '--topo-order',
       '--reverse',
+      '--no-renames',
       '--name-only',
       `--format=${format}`,
       '--end-of-options',
       `${base}..${head}`,
       '--',
     ],
-    { stdio: 'inherit' },
+    { encoding: 'utf8', maxBuffer: 8_000_000 },
   );
-  if (result.status !== 0) throw new Error('Could not read PR history');
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`Could not read PR history: ${result.stderr}`);
+  return result.stdout.split('\0');
 }
 
-function timeline(manifestPath: string, number: string, sha: string) {
+function timeline(manifestPath: string, number: string, sha: string, base: string) {
   const { tests, structure } = readProof(manifestPath);
-  const path = join(dirname(manifestPath), 'history.txt');
-  const stat = lstatSync(path);
-  if (!stat.isFile() || stat.size > 8_000_000) throw new Error('Invalid PR history');
-  const fields = readFileSync(path, 'utf8').split('\0');
+  const fields = history(base, sha);
   if (fields[0] || (fields.length - 1) % 6) throw new Error('Incomplete PR history');
   const repo = `https://github.com/${attribute(process.env.GITHUB_REPOSITORY ?? 'pskoett/pmx-canvas')}`;
   const roles = new Map([
@@ -600,7 +599,7 @@ function timeline(manifestPath: string, number: string, sha: string) {
     const text = (value: string, limit: number) =>
       attribute(value.length > limit ? `${value.slice(0, limit)}…` : value);
     rows.push(`<li class="${role} ${why ? '' : 'missing'}" data-step="${rows.length + 1}"><details>
-      <summary><span class="meta"><b>${roles.get(role) ?? 'Unattributed'}</b> ${text(time, 32)} · ${oid.slice(0, 8)}</span>
+      <summary><span class="meta"><b>${roles.get(role) ?? 'Unattributed'}</b> ${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${oid.slice(0, 8)}</span>
       <strong>${text(subject, 240) || 'Untitled commit'}</strong>${text(why, 700) || 'No rationale recorded.'}</summary>
       <div class="files"><a href="${repo}/commit/${oid}">View commit</a> · ${files.length} changed ${files.length === 1 ? 'file' : 'files'}
       ${files
@@ -627,7 +626,7 @@ function timeline(manifestPath: string, number: string, sha: string) {
     .map(([id]) => `main:has(#${id}:checked) li:not(.${id})`)
     .join(',')}{display:none}
   </style><main><header><a href="${repo}/pull/${attribute(number)}">PR #${attribute(number)}</a> ${attribute(sha.slice(0, 8))}</header>
-  <h1>Decision timeline</h1><p>Attribution and reasons come from commit notes. Expand a commit to see its files.</p>
+  <h1>Decision timeline</h1><p>Attribution and reasons come from commit messages. Expand a commit to see its files.</p>
   <form><input hidden type="search" placeholder="Search decisions, reasons, files or commits…" aria-label="Search timeline"><span id="hint">Use Find in page to search.</span>
   <nav aria-label="Filter commits">${filters
     .filter(([id]) => available.has(id))
@@ -678,11 +677,10 @@ if (command === 'collect') collect();
 else if (command === 'structure' && args.length === 1) structure(args[0]);
 else if (command === 'body' && args.length === 3) body(args[0], args[1], args[2]);
 else if (command === 'html' && args.length === 3) process.stdout.write(html(args[0], args[1], args[2]));
-else if (command === 'history' && args.length === 2) history(args[0], args[1]);
-else if (command === 'timeline' && args.length === 3) process.stdout.write(timeline(args[0], args[1], args[2]));
+else if (command === 'timeline' && args.length === 4) process.stdout.write(timeline(args[0], args[1], args[2], args[3]));
 else {
   console.error(
-    'usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url> | history <base> <head> | html|timeline <manifest.json> <pr-number> <head-sha>',
+    'usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url> | html <manifest.json> <pr-number> <head-sha> | timeline <manifest.json> <pr-number> <head-sha> <base-ref>',
   );
   process.exit(2);
 }

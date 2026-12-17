@@ -37,11 +37,6 @@ jobs:
       - name: Collect screenshots and recordings
         run: bun scripts/pr-proof.ts collect
 
-      - name: Collect public decision notes from PR commits
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/pr-proof.ts history HEAD^1 "$HEAD_SHA" > test-results/proof/media/history.txt
-
       - uses: actions/upload-artifact@v5
         with:
           name: pr-proof
@@ -84,9 +79,16 @@ jobs:
         env:
           NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/pr-proof.ts html test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" > test-results/proof/proof.html
+
+      - name: Build the optional decision timeline
+        continue-on-error: true
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          bun scripts/pr-proof.ts html test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" > test-results/proof/proof.html
-          bun scripts/pr-proof.ts timeline test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" > test-results/proof/decisions.html
+          bun scripts/pr-proof.ts timeline test-results/proof/media/manifest.json "$NUMBER" "$HEAD_SHA" HEAD^1 > "$RUNNER_TEMP/decisions.html"
+          mv "$RUNNER_TEMP/decisions.html" test-results/proof/decisions.html
 
       - uses: actions/upload-artifact@v5
         with:

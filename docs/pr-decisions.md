@@ -15,4 +15,6 @@ Decision-Why: Reviewers need to pause and seek through individual steps.
 
 Use `author` for a request, `agent` for an agent choice, `approved` for explicit author approval or `correction` for an author correction. These labels are self-reported. Leave out anything unknown or private. The timeline ignores the rest of the commit body, including unrelated trailers.
 
-The report shows the first 200 non-merge commits unique to the PR in topological order, up to ten paths per commit and up to 700 characters per reason. Follow the commit link for the full change. The read-only job collects the data. The publisher rebuilds the page from the default branch and updates the same artifact on each push.
+The report shows the first 200 non-merge commits unique to the PR in topological order, up to ten paths per commit and up to 700 characters per reason. Follow the commit link for the full change.
+
+The download works on the PR that adds this workflow. Automatic publication starts once the publisher reaches the default branch. It reads commit metadata directly from GitHub without checking out PR code and updates the same artifact on each push. If Git history is unavailable or exceeds the 8 MB log budget, the timeline step can fail independently of the proof report.
