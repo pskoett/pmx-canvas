@@ -192,3 +192,6 @@ jobs:
           bun scripts/pr-proof.ts html "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" > "$RUNNER_TEMP/proof.html"
           gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/PR%20proof" \
             -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/proof.html"
+          bun scripts/pr-proof.ts timeline "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" > "$RUNNER_TEMP/decisions.html"
+          gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/Decision%20timeline" \
+            -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/decisions.html"
