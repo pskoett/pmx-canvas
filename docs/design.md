@@ -64,6 +64,21 @@ independent zoom controls. Existing board keyboard shortcuts remain inactive on 
 except Cmd/Ctrl+K, which opens the same library search as the rail's Search button;
 Escape still clears a Home selection or returns through Map drill-down.
 
+## Annotation ink
+
+**Decision (2026-12-11, issue #32).** With Draw or Text note active, a small
+ink swatch follows that tool in the rail. No new artboard is needed for this control:
+reuse the fixed side menu from Chrome's rail and the labeled two-column group-colour
+swatches from `ContextMenu.tsx`, including their active outline. The menu is headed
+“Annotation ink”; the choices are Theme ink (the default), Red `#c45252`,
+Rose `#b65f80`, Teal `#398782`, Green `#64834e`, and Graphite `#767676`.
+These authored inks avoid blue, violet and amber and remain fixed across themes;
+Theme ink follows `--c-annotation`. One in-memory choice serves both tools until
+the workbench reloads. New marks, their live preview and text draft use that ink;
+existing marks are never recoloured. Labels and pressed state identify the choice
+without relying on colour. Escape and outside clicks dismiss the menu; keyboard
+selection returns focus to the swatch. No native picker or tooltip is used.
+
 ## Startup theme
 
 The startup screen keeps its existing layout and uses the canvas background, panel,

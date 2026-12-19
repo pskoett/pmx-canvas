@@ -21,6 +21,7 @@ import {
 } from '../icons';
 import {
   autoArrange,
+  annotationColor,
   canvasTheme,
   canvasTool,
   edges,
@@ -115,6 +116,102 @@ function RailButton({
 
 function railButton(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('[data-rail-hint]') : null;
+}
+
+const ANNOTATION_INKS = [
+  { label: 'Theme ink', value: 'currentColor' },
+  { label: 'Red', value: '#c45252' },
+  { label: 'Rose', value: '#b65f80' },
+  { label: 'Teal', value: '#398782' },
+  { label: 'Green', value: '#64834e' },
+  { label: 'Graphite', value: '#767676' },
+];
+
+function AnnotationInkPicker() {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const root = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const color = annotationColor.value;
+  const swatch = color === 'currentColor' ? 'var(--c-annotation)' : color;
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setAnchor(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setAnchor(null);
+      button.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [anchor]);
+  return (
+    <span
+      ref={root}
+      onKeyDown={(event) => {
+        if (anchor || event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        class="rail-btn"
+        aria-label="Annotation ink"
+        aria-expanded={anchor !== null}
+        data-rail-hint={anchor ? undefined : 'Annotation ink'}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget.getBoundingClientRect())}
+      >
+        <span class="context-menu-color-dot" style={{ '--swatch-color': swatch }} />
+      </button>
+      {anchor && (
+        <div
+          class="toolbar-menu"
+          role="group"
+          aria-label="Annotation ink"
+          ref={(menu) => {
+            if (!menu) return;
+            menu.style.left = `${Math.max(10, Math.min(anchor.right + 8, window.innerWidth - menu.offsetWidth - 10))}px`;
+            menu.style.top = `${Math.max(10, Math.min(anchor.bottom - menu.offsetHeight, window.innerHeight - menu.offsetHeight - 10))}px`;
+          }}
+          style={{
+            position: 'fixed',
+            minWidth: 'min(224px, calc(100vw - 20px))',
+            maxHeight: 'calc(100vh - 20px)',
+            bottom: 'auto',
+            right: 'auto',
+          }}
+        >
+          <div class="toolbar-menu-heading">Annotation ink</div>
+          <div class="context-menu-color-grid">
+            {ANNOTATION_INKS.map((ink) => (
+              <button
+                key={ink.value}
+                type="button"
+                class={`context-menu-color-swatch${color === ink.value ? ' active' : ''}`}
+                aria-pressed={color === ink.value}
+                style={{ '--swatch-color': ink.value === 'currentColor' ? 'var(--c-annotation)' : ink.value }}
+                onClick={() => {
+                  annotationColor.value = ink.value;
+                  setAnchor(null);
+                  button.current?.focus({ preventScroll: true });
+                }}
+              >
+                <span class="context-menu-color-dot" aria-hidden="true" />
+                <span>{ink.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </span>
+  );
 }
 
 /** Menu descriptions escape its scrolling container and also work with keyboard focus. */
@@ -495,6 +592,7 @@ export function ToolRail({
                 >
                   <IconPen />
                 </RailButton>
+                {annotationTool === 'pen' && <AnnotationInkPicker />}
                 <RailButton
                   label="Text note"
                   active={annotationTool === 'text'}
@@ -502,6 +600,7 @@ export function ToolRail({
                 >
                   <IconTextAnnotation />
                 </RailButton>
+                {annotationTool === 'text' && <AnnotationInkPicker />}
                 <RailButton
                   label="Eraser"
                   active={annotationTool === 'eraser'}
