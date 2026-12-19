@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4 AS build
+FROM oven/bun:1.5.0 AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -8,7 +8,7 @@ COPY hosted ./hosted
 COPY docs/design/PluginLogo.svg ./docs/design/PluginLogo.svg
 RUN bun run build:hosted
 
-FROM oven/bun:1.4.4
+FROM oven/bun:1.5.0
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile && ln -s /app/src/cli/index.ts /usr/local/bin/pmx-canvas && mkdir /data && chown bun:bun /data

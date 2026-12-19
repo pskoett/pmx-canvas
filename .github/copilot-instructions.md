@@ -23,7 +23,7 @@ for review on any change to behavior or UI:
    `bun run lint`, `bun run typecheck` and `bun run test`; for anything under `src/client/` or a
    user-visible flow, also `bun run test:web-canvas` (it rebuilds the bundle first). On GitHub
    Actions the setup steps already installed Bun, Node, dependencies, ffmpeg and Playwright
-   Chromium. In a cloud sandbox session they did not run: if `bun --version` is not 1.4.4 or
+   Chromium. In a cloud sandbox session they did not run: if `bun --version` is not 1.5.0 or
    Chromium is missing, run `bash scripts/agent-setup.sh` first.
 2. Add or extend a Playwright test under `tests/e2e/` that drives the changed behavior through the
    real UI and fails without your change. Tag it as proof and attach a screenshot of each state a

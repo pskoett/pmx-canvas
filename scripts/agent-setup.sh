@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-BUN_VERSION=1.4.4
+BUN_VERSION=1.5.0
 
 if [[ "$(bun --version 2>/dev/null || true)" != "$BUN_VERSION" ]]; then
   echo "[agent-setup] Installing Bun $BUN_VERSION from npm"
