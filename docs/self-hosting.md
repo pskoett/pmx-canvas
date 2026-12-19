@@ -1,12 +1,36 @@
-# Self-host PMX Canvas
+# Optional: self-host PMX Canvas for sharing
 
-Run one Bun process and one SQLite workspace per data directory. A plain `pmx-canvas` or `pmx-canvas serve` without hosted settings still starts the local, offline workbench. **Do not publish that listener.** The hosted command below requires sign-in and disables local-only operations.
+**Start locally with `pmx-canvas`.** The default workbench runs offline without a login, domain or server setup. `pmx-canvas serve` without hosted settings also runs locally. Keep that listener private.
+
+Follow this guide only if you want to share boards on your own domain. Run one Bun process and one SQLite workspace per data directory. Hosted mode requires sign-in and disables local-only operations.
 
 ## Configure sign-in
 
 The one-process Bun and Docker hosts described here use writer tokens for remote MCP. The personal Amp Box uses a separate Node issuer and OAuth connections. The offline workbench needs neither.
 
-Choose a public HTTPS origin, for example `https://canvas.example.org`. Register `<origin>/auth/callback` as the exact redirect URI of a confidential web client. Put the following settings in the service's private environment. Keep secrets out of shell history, Docker images and source control.
+Choose **one login provider per installation**: GitHub, Amp or custom OpenID Connect (OIDC). Choose a public HTTPS origin, for example `https://canvas.example.org`. Register `<origin>/auth/callback` as the exact redirect URI. Keep secrets out of shell history, Docker images and source control.
+
+### GitHub preset
+
+1. [Register a dedicated GitHub OAuth App](https://github.com/settings/applications/new) for your installation. Set Homepage URL to `https://canvas.example.org` and Authorization callback URL to `https://canvas.example.org/auth/callback`, replacing the domain in both. Leave device flow off. Copy the client ID and generate a client secret.
+2. Find the owner's numeric account ID with `gh api user --jq .id` while signed in as that person, or check the `id` field at `https://api.github.com/users/USERNAME`. Verify the account before granting ownership. Use `github:123456` for ID `123456`, never a handle or email.
+3. Generate a session secret with `openssl rand -hex 32`. Replace all example values below. Set them in the Bun service's private environment or in `canvas.env` for Docker Compose. Leave `AMP_OAUTH_*` and `PMX_OIDC_*` unset.
+
+```dotenv
+PMX_CANVAS_PUBLIC_URL=https://canvas.example.org
+PMX_GITHUB_CLIENT_ID=your-client-id
+PMX_GITHUB_CLIENT_SECRET=your-client-secret
+PMX_OWNER_ID=github:123456
+APP_SESSION_SECRET=replace-with-generated-secret
+```
+
+Start Bun or Docker as described below. Open your domain and sign in as the owner, then invite other people from Share. GitHub login requests [no OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) and needs no Amp account. Canvas reads the public profile and discards the GitHub token. Use a dedicated app because GitHub can return previously granted scopes for a reused app, which Canvas rejects.
+
+Signing in alone grants no board access to guests. Use `github:<numeric ID>` for direct grants. Agents still need separate MCP authorization. Switching providers does not transfer access. Reissue invitations and agent credentials when switching.
+
+### Amp preset or custom OIDC
+
+Register a confidential web client with the same callback path. Set `PMX_CANVAS_PUBLIC_URL` to your HTTPS origin and use one column below. Leave `PMX_GITHUB_*` unset.
 
 | Setting | Standard OpenID Connect | Sign in with Amp |
 | --- | --- | --- |

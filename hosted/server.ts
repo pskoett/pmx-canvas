@@ -14,7 +14,7 @@ import { ownerAccess } from './owner-access.js';
 import { interstitial } from './interstitial.js';
 import { bundleAccess } from './build-access' with { type: 'macro' };
 import accessCss from './access.css.txt' with { type: 'text' };
-import { acceptsPrincipal, type OwnerConfig, ownerConfig } from './oidc.js';
+import { acceptsPrincipal, loginIssuer, type OwnerConfig, ownerConfig } from './oidc.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
 import { agentLaunches } from './agent-launch.js';
@@ -102,7 +102,8 @@ export function boxGate(
 ) {
   const directory = 'oauthDirectory' in agentAuth ? agentAuth.oauthDirectory : null;
   const writers = 'oauthDirectory' in agentAuth ? null : agentAuth;
-  const provider = JSON.stringify([config?.oidc?.issuer ?? 'Amp', config?.clientId]);
+  const identityIssuer = config ? loginIssuer(config) : undefined;
+  const provider = JSON.stringify([identityIssuer ?? 'Amp', config?.clientId]);
   const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
   const auth =
@@ -251,7 +252,7 @@ export function boxGate(
       const writer = connect.writers.identify(req.headers.get('authorization'));
       if (
         !writer ||
-        !acceptsPrincipal(config.oidc?.issuer, writer.sponsor) ||
+        !acceptsPrincipal(identityIssuer, writer.sponsor) ||
         connect.generation(writer.sponsor) !== writer.generation
       )
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });

@@ -29,28 +29,38 @@ export interface OwnerConfig {
   clientId: string;
   clientSecret: string;
   sessionSecret: string;
+  github?: boolean;
   oidc?: { issuer: string; userinfo: boolean };
+}
+
+export function loginIssuer(config: OwnerConfig) {
+  return config.github ? 'GitHub' : config.oidc?.issuer;
 }
 
 // Existing operator records use bare Amp IDs. OIDC issuers cannot contain fragments.
 export function acceptsPrincipal(issuer: string | undefined, id: string) {
+  if (issuer === 'GitHub') return /^github:[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id.slice(7)));
   const prefix = issuer ? `oidc:${issuer}#` : '';
-  return issuer ? id.startsWith(prefix) && id.length > prefix.length : !!id && !id.startsWith('oidc:');
+  return issuer ? id.startsWith(prefix) && id.length > prefix.length : !!id && !/^(oidc|github):/.test(id);
 }
 
 export function ownerConfig(origin: string, env: Record<string, string | undefined>): OwnerConfig | null {
   const { PMX_OWNER_ID: owner, APP_SESSION_SECRET: sessionSecret, PMX_OIDC_ISSUER: issuer } = env;
   const standard = Object.keys(env).some((name) => name.startsWith('PMX_OIDC_'));
-  const clientId = standard ? env.PMX_OIDC_CLIENT_ID : env.AMP_OAUTH_CLIENT_ID;
-  const clientSecret = standard ? env.PMX_OIDC_CLIENT_SECRET : env.AMP_OAUTH_CLIENT_SECRET;
+  const github = Object.keys(env).some((name) => name.startsWith('PMX_GITHUB_'));
+  if (github && (standard || env.AMP_OAUTH_CLIENT_ID || env.AMP_OAUTH_CLIENT_SECRET)) return null;
+  const prefix = github ? 'PMX_GITHUB' : standard ? 'PMX_OIDC' : 'AMP_OAUTH';
+  const clientId = env[`${prefix}_CLIENT_ID`];
+  const clientSecret = env[`${prefix}_CLIENT_SECRET`];
   if (!owner || !clientId || !clientSecret || !sessionSecret || sessionSecret.length < 32) return null;
   if (standard) {
     if (!issuer || !URL.canParse(issuer) || !['true', 'false'].includes(env.PMX_OIDC_USERINFO ?? 'false')) return null;
     const url = new URL(issuer);
     if (url.protocol !== 'https:' || url.username || url.password || /[?#]/.test(issuer)) return null;
   }
-  if (!acceptsPrincipal(issuer, owner)) return null;
+  if (!acceptsPrincipal(github ? 'GitHub' : issuer, owner)) return null;
   return {
+    github,
     origin,
     owner,
     clientId,
@@ -80,6 +90,43 @@ const fetchJson = async (url: string, init?: RequestInit) => {
 export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
   const issuer = config.oidc?.issuer ?? presetIssuer;
   const callback = `${config.origin}/auth/callback`;
+  if (config.github) {
+    const client = { client_id: config.clientId, redirect_uri: callback };
+    return {
+      async authorize(state: string, _nonce: string, verifier: string) {
+        const params = new URLSearchParams({
+          ...client,
+          state,
+          code_challenge_method: 'S256',
+          code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        });
+        return `https://github.com/login/oauth/authorize?${params}`;
+      },
+      async identify(code: string, _nonce: string, verifier: string) {
+        const token = await fetchJson('https://github.com/login/oauth/access_token', {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          body: new URLSearchParams({ ...client, client_secret: config.clientSecret, code, code_verifier: verifier }),
+        });
+        const { access_token } = z.object({ access_token: z.string().min(1), scope: z.literal('') }).parse(token);
+        const user = await fetchJson('https://api.github.com/user', {
+          headers: { Authorization: `Bearer ${access_token}`, 'User-Agent': 'PMX-Canvas' },
+        });
+        const { id, login, name, avatar_url } = z
+          .object({
+            id: z.int().positive(),
+            login: z.string(),
+            name: z.string().nullish(),
+            avatar_url: z.string().optional(),
+          })
+          .parse(user);
+        return {
+          subject: `github:${id}`,
+          profile: displayProfile({ name, preferred_username: login, picture: avatar_url }),
+        };
+      },
+    };
+  }
   async function discover() {
     const doc = config.oidc
       ? metadata.parse(await fetchJson(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`))

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import { acceptsPrincipal, loginProvider, type LoginProfile, type OwnerConfig } from './oidc.js';
+import { acceptsPrincipal, loginIssuer, loginProvider, type LoginProfile, type OwnerConfig } from './oidc.js';
 import { interstitial } from './interstitial.js';
 import { oauthPage } from './oauth/page.js';
 
@@ -19,7 +19,8 @@ export function boxAuth(
   saveProfile?: (subject: string, profile: LoginProfile) => void,
 ) {
   const provider = loginProvider(config, presetIssuer);
-  const audience = (name: string) => (config.oidc ? JSON.stringify([name, config.oidc.issuer, config.clientId]) : name);
+  const issuer = loginIssuer(config);
+  const audience = (name: string) => (issuer ? JSON.stringify([name, issuer, config.clientId]) : name);
   const key = createHash('sha256').update(config.sessionSecret).digest();
   const seal = (claims: Record<string, string>, purpose: string, seconds: number) =>
     new EncryptJWT(claims)
@@ -47,7 +48,7 @@ export function boxAuth(
   }
   async function sessionSubject(req: Request) {
     const sub = (await read(req, session))?.sub;
-    return typeof sub === 'string' && acceptsPrincipal(config.oidc?.issuer, sub) ? sub : null;
+    return typeof sub === 'string' && acceptsPrincipal(issuer, sub) ? sub : null;
   }
   function retryPage(title: string, message: string, status = 200, headers = new Headers()) {
     const page = oauthPage(title, message, '<a class="primary" href="/auth/signin">Sign in again</a>');

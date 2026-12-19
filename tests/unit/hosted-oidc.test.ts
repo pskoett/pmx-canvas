@@ -42,6 +42,136 @@ test('Amp configuration needs no new settings; incomplete OIDC never falls back 
     expect(ownerConfig(origin, { ...standard, ...bad })).toBeNull();
 });
 
+test('GitHub alone uses the numeric account ID, board invitations and separately sponsored MCP writers', async () => {
+  const env = {
+    PMX_GITHUB_CLIENT_ID: 'canvas',
+    PMX_GITHUB_CLIENT_SECRET: 'fixture',
+    PMX_OWNER_ID: 'github:42',
+    APP_SESSION_SECRET: amp.APP_SESSION_SECRET,
+  };
+  for (const bad of ['42', 'github:owner', 'github:042', 'github:0', 'github:9007199254740993'])
+    expect(ownerConfig(origin, { ...env, PMX_OWNER_ID: bad })).toBeNull();
+  expect(ownerConfig(origin, { ...env, PMX_GITHUB_CLIENT_SECRET: '' })).toBeNull();
+  expect(ownerConfig(origin, { ...amp, ...env })).toBeNull();
+  expect(ownerConfig(origin, { ...env, PMX_OIDC_ISSUER: 'https://issuer.example' })).toBeNull();
+  expect(ownerConfig(origin, { ...amp, PMX_OWNER_ID: env.PMX_OWNER_ID })).toBeNull();
+  const config = ownerConfig(origin, env)!;
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-github-'));
+  const grants = boardGrants(directory),
+    writers = writerStore(directory);
+  let gate = boxGate(config, writers, grants);
+  stopCanvasServer();
+  const base = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
+  const http = globalThis.fetch;
+  const request = (path: string, cookie = '') => http(base + path, { redirect: 'manual', headers: { cookie } });
+  let id: number | string = 42,
+    scope = '',
+    challenge = '',
+    exchanges = 0;
+  const simulate = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).startsWith(base)) return http(input, init);
+    const req = new Request(input, init);
+    if (req.url === 'https://github.com/login/oauth/access_token') {
+      exchanges++;
+      const form = await req.formData();
+      if (
+        req.method !== 'POST' ||
+        req.headers.get('accept') !== 'application/json' ||
+        form.get('client_id') !== config.clientId ||
+        form.get('client_secret') !== config.clientSecret ||
+        form.get('redirect_uri') !== `${origin}/auth/callback` ||
+        form.get('code') !== 'fixture-code' ||
+        createHash('sha256')
+          .update(String(form.get('code_verifier')))
+          .digest('base64url') !== challenge
+      )
+        return new Response(null, { status: 400 });
+      return Response.json({ access_token: 'fixture-token', scope });
+    }
+    if (req.url === 'https://api.github.com/user' && req.headers.get('authorization') === 'Bearer fixture-token')
+      return Response.json({ id, login: 'owner', email: 'owner@example.org' });
+    throw Error('Unexpected provider request');
+  };
+  const provider = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(simulate, { preconnect: http.preconnect }),
+  );
+  const client = new Client({ name: 'test', version: '1' });
+  try {
+    const board = canvasState.createBoard('Shared')!.id;
+    async function login(path = `/auth/signin?board=${board}`, stale = false) {
+      const signin = await request(path);
+      const url = new URL(signin.headers.get('location')!);
+      expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+      const params = url.searchParams;
+      expect(params.has('scope')).toBe(false);
+      expect(params.has('client_secret')).toBe(false);
+      expect(params.get('redirect_uri')).toBe(`${origin}/auth/callback`);
+      expect(params.get('client_id')).toBe('canvas');
+      expect(params.get('code_challenge_method')).toBe('S256');
+      challenge = params.get('code_challenge')!;
+      return request(
+        `/auth/callback?code=fixture-code&state=${stale ? 'wrong' : params.get('state')}`,
+        signin.headers.getSetCookie()[0].split(';')[0],
+      );
+    }
+    const session = (r: Response) =>
+      r.headers
+        .getSetCookie()
+        .find((v) => v.startsWith('__Host-pmx-session='))!
+        .split(';')[0];
+    expect((await login(undefined, true)).headers.get('location')).toBe('/auth/retry');
+    expect(exchanges).toBe(0);
+    scope = 'repo';
+    expect((await login()).status).toBe(403);
+    scope = '';
+    id = '42';
+    expect((await login()).status).toBe(403);
+    id = 42;
+    const owner = session(await login());
+    expect((await request('/owner/access?format=json', owner)).status).toBe(200);
+    expect((await request('/mcp', owner)).status).toBe(401);
+    const manage = (body: unknown) =>
+      http(`${base}/owner/access`, {
+        method: 'POST',
+        headers: { cookie: owner, origin, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    id = 73;
+    expect((await login()).status).toBe(403);
+    expect((await manage({ action: 'grant', subject: '73', scope: `board:${board}`, level: 'read' })).status).toBe(400);
+    const invite = new URL(
+      (
+        await (
+          await manage({ action: 'invite', scope: `board:${board}`, level: 'read', days: '7', agents: 'yes' })
+        ).json()
+      ).url,
+    );
+    const guest = session(await login(invite.pathname + invite.search));
+    expect((await login(invite.pathname + invite.search)).status).toBe(403);
+    expect((await request(`/?board=${board}`, guest)).status).toBe(200);
+    expect((await request('/api/canvas/boards', guest)).status).toBe(403);
+    expect(grants.permission('github:73', board)).toBe('read');
+    const token = writers.issue('reader', 'github:73', grants.policy('github:73').version);
+    const headers = { authorization: `Bearer ${token}` };
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp?board=${board}`), { requestInit: { headers } }),
+    );
+    const tools = (await client.listTools()).tools.map((t) => t.name);
+    expect(tools).toContain('canvas_get_layout');
+    expect(tools).not.toContain('canvas_edit_board');
+    gate = boxGate(ownerConfig(origin, amp)!, writers, grants);
+    expect((await request('/api/canvas/boards', owner)).status).toBe(401);
+    expect((await http(`${base}/mcp?board=${board}`, { headers })).status).toBe(401);
+  } finally {
+    provider.mockRestore();
+    await client.close();
+    stopCanvasServer();
+    writers.close();
+    grants.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('a browser session issued by the original Amp preset survives an upgrade, but not an issuer switch', async () => {
   const config = ownerConfig(origin, amp)!;
   const cookie = await new EncryptJWT({ sub: config.owner })

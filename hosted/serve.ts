@@ -25,6 +25,10 @@ export function serve(args: string[]) {
     throw Error('Set --public-url or PMX_CANVAS_PUBLIC_URL to the public HTTPS origin, without credentials or path.');
   const config = ownerConfig(url.origin, process.env);
   if (!config) {
+    if (Object.keys(process.env).some((key) => key.startsWith('PMX_GITHUB_')))
+      throw Error(
+        'Invalid GitHub configuration. Set PMX_GITHUB_CLIENT_ID, PMX_GITHUB_CLIENT_SECRET, PMX_OWNER_ID (github:<numeric ID>) and APP_SESSION_SECRET (at least 32 characters). Remove Amp and OIDC credentials.',
+      );
     const oidc = Object.keys(process.env).some((key) => key.startsWith('PMX_OIDC_'));
     throw Error(
       `Invalid ${oidc ? 'OIDC' : 'Sign in with Amp'} configuration. Check ${oidc ? 'PMX_OIDC_ISSUER (HTTPS), PMX_OIDC_CLIENT_ID, PMX_OIDC_CLIENT_SECRET, PMX_OIDC_USERINFO (true/false), PMX_OWNER_ID (oidc:<issuer>#<sub>)' : 'AMP_OAUTH_CLIENT_ID, AMP_OAUTH_CLIENT_SECRET, PMX_OWNER_ID (Amp subject)'} and APP_SESSION_SECRET (at least 32 characters).`,
@@ -33,5 +37,7 @@ export function serve(args: string[]) {
   const directory = resolve(data);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   startHosted(directory, +port, config, host);
-  console.log(`Serving ${url.origin} on ${host}:${port}; data: ${directory}; login: ${config.oidc ? 'OIDC' : 'Amp'}`);
+  console.log(
+    `Serving ${url.origin} on ${host}:${port}; data: ${directory}; login: ${config.github ? 'GitHub' : config.oidc ? 'OIDC' : 'Amp'}`,
+  );
 }

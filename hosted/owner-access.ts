@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
 import { type boardGrants, isScope } from './grants.js';
-import { acceptsPrincipal, type OwnerConfig } from './oidc.js';
+import { acceptsPrincipal, loginIssuer, type OwnerConfig } from './oidc.js';
 import { WriterExists } from './writers.js';
 import type { agentConnect } from './agent-connect.js';
 
@@ -51,7 +51,7 @@ export async function ownerAccess(
 ) {
   const url = new URL(req.url);
   const json = (body: unknown, status = 200) => Response.json(body, { headers, status });
-  const issuer = config.oidc?.issuer;
+  const issuer = loginIssuer(config);
   const owner = principal === config.owner;
   if (url.pathname !== '/owner/access' && url.pathname !== '/access')
     return json({ error: 'Method unavailable.' }, 405);
