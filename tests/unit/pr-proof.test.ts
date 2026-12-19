@@ -66,3 +66,36 @@ test('empty behavior and missing structure do not imply a pass', () => {
   expect(html).toContain('No changed @proof tests');
   expect(html).not.toContain('0 of 0 passed');
 });
+
+test('decision timeline uses only explicit public notes from the PR range and the head proof', () => {
+  dir = mkdtempSync(join(tmpdir(), 'proof-'));
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], {
+      cwd: dir,
+    });
+    expect(result.exitCode).toBe(0);
+  };
+  git('init', '-q');
+  git('commit', '--allow-empty', '-m', 'Outside range');
+  writeFileSync(join(dir, 'report.ts'), '');
+  git('add', 'report.ts');
+  git('commit', '-m', 'Show <report>\n\nUnrelated body\n\nDecision-By: agent\nDecision-Why: A & B\nOther: omitted');
+  git('commit', '--allow-empty', '-m', 'Ordinary commit');
+  const script = join(process.cwd(), 'scripts/pr-proof.ts');
+  writeFileSync(join(dir, 'manifest.json'), '{"tests":[{"title":"<failed>","status":"failed"}]}');
+  const renderTimeline = () => {
+    const result = Bun.spawnSync(['bun', script, 'timeline', 'manifest.json', '42', 'HEAD', 'HEAD~2'], { cwd: dir });
+    expect(result.exitCode).toBe(0);
+    return result.stdout.toString();
+  };
+  const html = renderTimeline();
+  expect(html).not.toMatch(/Outside range|Unrelated body|omitted|test@example/);
+  writeFileSync(join(dir, 'history.txt'), 'Decision-By: approved');
+  truncateSync(join(dir, 'history.txt'), 8_000_001);
+  expect(renderTimeline()).toBe(html);
+  expect(html).toMatch(
+    /Agent choice.*Show &lt;report&gt;.*A &amp; B.*report.ts.*Unattributed.*Ordinary commit.*No rationale recorded/s,
+  );
+  expect(html).toContain('Failed: &lt;failed&gt;');
+  expect(html).toContain('Projections: No verdict');
+});

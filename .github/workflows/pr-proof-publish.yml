@@ -192,3 +192,22 @@ jobs:
           bun scripts/pr-proof.ts html "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" > "$RUNNER_TEMP/proof.html"
           gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/PR%20proof" \
             -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/proof.html"
+
+      # Read commit messages from GitHub, never from the PR's artifact or working tree.
+      - name: Publish the optional decision timeline
+        if: ${{ !cancelled() && steps.behavior.outcome == 'success' && steps.structure.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
+        run: |
+          base=$(gh pr view "$NUMBER" --json baseRefOid,headRefOid --jq "select(.headRefOid == \"$HEAD_SHA\") | .baseRefOid")
+          if [ -z "$base" ]; then exit 0; fi
+          history="$RUNNER_TEMP/decision-history.git"
+          git init -q --bare "$history"
+          git -C "$history" fetch -q --no-tags --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$base" "$HEAD_SHA"
+          GIT_DIR="$history" bun scripts/pr-proof.ts timeline "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" "$base" > "$RUNNER_TEMP/decisions.html"
+          gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/Decision%20timeline" \
+            -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/decisions.html"
