@@ -3316,7 +3316,15 @@ test('Map explores the wiki hub without duplicating its twelve portal destinatio
   const hub = (await (await request.post('/api/canvas/boards', { data: { name: 'Wiki', folder: 'Wiki' } })).json())
     .board.id;
   await request.post('/api/canvas/boards/open', { headers: HUMAN, data: { id: hub } });
-  for (const title of ['Index', 'Wiki System', 'Tasks', 'Knowledge Log']) await note(request, title);
+  const index = await note(request, 'Index');
+  for (const title of ['Wiki System', 'Tasks', 'Knowledge Log']) {
+    const to = await note(request, title);
+    const edge = await request.post('/api/canvas/edge', {
+      headers: HUMAN,
+      data: { from: index, to, type: 'relation', kind: 'cites' },
+    });
+    expect(edge.ok()).toBe(true);
+  }
   for (let i = 0; i < 12; i++) {
     const name = `Topic ${i + 1}`;
     const peer = (await (await request.post('/api/canvas/boards', { data: { name, folder: `Wiki/${name}` } })).json())
@@ -3342,6 +3350,19 @@ test('Map explores the wiki hub without duplicating its twelve portal destinatio
   await expect(page.locator('.home-memory-node.is-card')).toHaveCount(4);
   await expect(page.locator('.home-memory-node.is-board')).toHaveCount(12);
   await expect(page.getByRole('button', { name: 'board: Topic 1', exact: true })).toBeInViewport();
+  const tile = (title: string) =>
+    page.getByRole('article').filter({ has: page.getByRole('button', { name: `card: ${title}` }) });
+  await tile('Index').dblclick();
+  await expect(page.locator('.home-memory-select[aria-current="location"]')).toHaveAccessibleName('card: Index');
+  await tile('Tasks').hover();
+  await expect(page.locator('.memory-edge.is-emphasized')).toHaveCount(1);
+  await expect(tile('Knowledge Log')).toHaveCSS('opacity', '1');
+  await tile('Tasks').click();
+  await expect(tile('Knowledge Log')).toHaveCSS('opacity', '0.6');
+  await tile('Wiki System').hover();
+  for (const title of ['Index', 'Tasks', 'Wiki System']) await expect(tile(title)).toHaveCSS('opacity', '1');
+  await expect(tile('Knowledge Log')).toHaveCSS('opacity', '0.6');
+  await page.getByRole('button', { name: '← Back' }).click();
   await page.getByRole('button', { name: '← Back' }).click();
   await expect(hubTile).toHaveAttribute('aria-pressed', 'true');
   await expect(world).toHaveAttribute('style', camera!);

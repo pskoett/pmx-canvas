@@ -424,6 +424,8 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'A board shows local cards and unique portal destinations. A card shows its direct, qualified neighbors.',
       'Selecting traces connections. Explore or Enter drills down without opening content; Back restores the camera and selection.',
+      'The current card stays marked when a neighbor is selected. Following a connection and going Back restores the correct current card.',
+      'Hover traces one neighbor without fading other tiles. Selection dims unrelated tiles to 60% and stays visible while hovering another neighbor.',
       'Search reaches cards in large boards. Narrow filters stay usable alongside Updates.',
       'No horizontal page scroll at narrow widths.',
     ],

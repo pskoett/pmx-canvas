@@ -9660,6 +9660,10 @@ html.is-node-dragging .intent-line-layer {
   background: color-mix(in srgb, var(--c-pin) 8%, var(--c-panel));
 }
 .home-memory-node.is-dimmed { opacity: .3; }
+.home-memory-node.is-muted { opacity: .6; }
+.home-memory-node.is-previewed {
+  box-shadow: inset 0 0 0 clamp(1px, calc(1.5px / var(--memory-zoom)), 4px) var(--c-text-soft);
+}
 .home-memory-node.is-emphasized,
 .home-memory-node:focus-within { z-index: 2; }
 .home-memory-node.is-selected {
@@ -9918,6 +9922,13 @@ html.is-node-dragging .intent-line-layer {
 .map-compact .home-memory-region > button { font-size: clamp(12px, calc(12px / var(--memory-zoom)), 25px); }
 .map-compact .home-memory-node.is-card .home-memory-select { padding: 6px 10px; }
 .map-compact .home-memory-node.is-card strong { font-size: clamp(15px, calc(12px / var(--memory-zoom)), 22px); }
+.home-memory-node.is-current-card { background: var(--c-text-soft); color: var(--c-bg); }
+.is-map .is-current-card .home-memory-select { padding: 5px 12px; gap: 1px; overflow: hidden; }
+.is-map .is-current-card .home-memory-select strong { font-size: clamp(18px, calc(17px / var(--memory-zoom)), 40px); line-height: 1.1; white-space: nowrap; }
+.is-current-card small { font-size: clamp(11px, calc(11px / var(--memory-zoom)), 27px); line-height: 1.2; font-weight: 500; }
+.is-current-card .home-memory-context { background: var(--c-panel); padding-inline: 4px; border-radius: var(--r-control); }
+.home-memory-inspector .map-current-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 180px 16px 16px; color: var(--c-text-soft); }
+.map-current-actions .home-button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-map .home-memory-region > button { z-index: 1; }
 .is-map .memory-edge:not(.is-emphasized, .is-missing, .is-dimmed) { opacity: .22; }
 .map-region-connection { stroke: var(--c-muted); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; }

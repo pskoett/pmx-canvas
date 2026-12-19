@@ -566,6 +566,12 @@ undirected neighbors grouped under Related. Select a tile to trace its connectio
 Double-click, Enter or Explore connections drills down; Open board/card enters the canvas.
 Back and breadcrumbs restore the earlier camera and selection. Only overview drags save board positions.
 
+In the card-view preview, a neutral reversed fill and a “Current card” label mark the
+card whose neighbors the Map shows. The marker stays on that tile while another is
+hovered or selected. Hover outlines a neighbor and traces its connection without dimming
+the rest. Selecting a neighbor lowers unrelated tiles to 60% opacity. The current card,
+selection and hovered tile stay at full contrast. The empty selection dock offers to open the current card.
+
 **Reference-footer correction (2026-10-18).** Chrome's footer keeps every remote
 connection inside one keyboard-focusable scroll region, capped at 40% of the card
 body and 132 world pixels. Short lists retain their natural height; long lists

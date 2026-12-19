@@ -197,7 +197,10 @@ function MapLevel({
   const keys = new Set(visible.map((node) => node.key));
   const position = (key: string) => moved[key] ?? generated.positions.get(key);
   const selected = nodes.find((node) => node.key === selectedKey);
-  const emphasized = nodes.find((node) => node.key === (hoverKey ?? selectedKey));
+  const currentCard = scope?.kind === 'card' ? nodes.find((node) => node.key === scope.key) : undefined;
+  const hovered = nodes.find((node) => node.key === hoverKey);
+  const emphasized = hovered === currentCard ? selected : (hovered ?? selected);
+  const tileFocus = currentCard ? selected : emphasized;
   const bundles = new Map<string, { from: string; to: string; edges: MemoryGraphEdge[] }>();
   for (const edge of edges) {
     if (edge.kind === 'member' || hiddenLinks.has(edge.kind)) continue;
@@ -209,9 +212,9 @@ function MapLevel({
     if (old) old.edges.push(edge);
     else bundles.set(key, { from, to, edges: [edge] });
   }
-  const neighbors = new Set<string>(emphasized ? [emphasized.key] : []);
+  const neighbors = new Set<string>(tileFocus ? [tileFocus.key] : []);
   for (const { from, to } of bundles.values())
-    if (emphasized && (from === emphasized.key || to === emphasized.key)) {
+    if (tileFocus && (from === tileFocus.key || to === tileFocus.key)) {
       neighbors.add(from);
       neighbors.add(to);
     }
@@ -472,6 +475,11 @@ function MapLevel({
                 if (scope && !hi && !edge.missing) return null;
                 const side = end.x > a.x ? 1 : -1;
                 const across = Math.abs(a.x - end.x) > Math.abs(a.y - end.y);
+                // Trace the Related column from the outside so intervening tiles don't hide the link.
+                const stacked = currentCard && b && a.x === b.x;
+                const traceSide = from === currentCard?.key ? 1 : -1;
+                const outerX = a.x + traceSide * (MAP_CARD.width / 2);
+                const bendX = outerX + traceSide * 60;
                 const definition = relationDefinition(
                   { kind: edge.relationKind, type: edge.type },
                   boards.find((board) => board.id === edge.source.boardId)?.relationVocabulary,
@@ -492,9 +500,11 @@ function MapLevel({
                   >
                     <path
                       d={
-                        across && b
-                          ? `M ${a.x + side * 110} ${a.y} C ${(a.x + end.x) / 2} ${a.y}, ${(a.x + end.x) / 2} ${end.y}, ${end.x - side * 110} ${end.y}`
-                          : `M ${a.x} ${startY} C ${a.x} ${(startY + endY) / 2}, ${end.x} ${(startY + endY) / 2}, ${end.x} ${endY}`
+                        stacked
+                          ? `M ${outerX} ${a.y} C ${bendX} ${a.y}, ${bendX} ${end.y}, ${outerX} ${end.y}`
+                          : across && b
+                            ? `M ${a.x + side * 110} ${a.y} C ${(a.x + end.x) / 2} ${a.y}, ${(a.x + end.x) / 2} ${end.y}, ${end.x - side * 110} ${end.y}`
+                            : `M ${a.x} ${startY} C ${a.x} ${(startY + endY) / 2}, ${end.x} ${(startY + endY) / 2}, ${end.x} ${endY}`
                       }
                     />
                     {!scope && hi && edges.length > 1 && zoom >= 0.8 && (
@@ -515,11 +525,25 @@ function MapLevel({
               const p = position(node.key);
               if (!p) return null;
               const board = boards.find((entry) => entry.id === node.boardId);
+              const current = node === currentCard;
+              const preview = currentCard && node === hovered && !current;
+              const highlight = preview || neighbors.has(node.key);
+              const dimmed = tileFocus && !highlight && !current;
               return (
                 <article
                   key={node.key}
                   data-key={node.key}
-                  class={`home-memory-node is-${node.kind}${node.inContext ? ' in-context' : ''}${selectedKey === node.key ? ' is-selected' : ''}${neighbors.has(node.key) ? ' is-emphasized' : emphasized ? ' is-dimmed' : ''}`}
+                  class={[
+                    `home-memory-node is-${node.kind}`,
+                    current && 'is-current-card',
+                    node.inContext && 'in-context',
+                    node === selected && 'is-selected',
+                    highlight && 'is-emphasized',
+                    preview && 'is-previewed',
+                    dimmed && (currentCard ? 'is-muted' : 'is-dimmed'),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   style={{ left: p.x, top: p.y }}
                   onPointerEnter={() => {
                     if (!gesture.current) setHoverKey(node.key);
@@ -530,6 +554,7 @@ function MapLevel({
                     type="button"
                     class="home-memory-select"
                     aria-label={`${node.kind}: ${node.title}`}
+                    aria-current={current ? 'location' : undefined}
                     aria-pressed={selectedKey === node.key}
                     onFocus={(event) => {
                       if (!restoring.current && !gesture.current && event.currentTarget.matches(':focus-visible'))
@@ -574,13 +599,16 @@ function MapLevel({
                       }
                     }}
                   >
+                    {current && <small>Current card</small>}
                     <strong>{node.title}</strong>
-                    <span>
-                      {node.kind === 'card'
-                        ? `${board?.name ?? node.boardId} · ${node.type ?? 'Card'}`
-                        : `${node.nodeCount ?? 0} cards · ${connectionCount(node)} connected boards`}
-                    </span>
-                    <span class="home-memory-summary">{node.summary || 'No summary yet'}</span>
+                    {!current && (
+                      <span>
+                        {node.kind === 'card'
+                          ? `${board?.name ?? node.boardId} · ${node.type ?? 'Card'}`
+                          : `${node.nodeCount ?? 0} cards · ${connectionCount(node)} connected boards`}
+                      </span>
+                    )}
+                    {!current && <span class="home-memory-summary">{node.summary || 'No summary yet'}</span>}
                     {node.inContext && <span class="home-memory-context">⌖ In context</span>}
                   </button>
                   {node.kind === 'board' && board && <BoardPinButton board={board} />}
@@ -818,6 +846,13 @@ function MapLevel({
               </details>
             </div>
           </section>
+        ) : currentCard ? (
+          <div class="home-memory-empty-details map-current-actions">
+            <button class="home-button" onClick={() => void openMemoryTarget(currentCard)}>
+              Open {currentCard.title}
+            </button>
+            <span>Select a neighbor to trace its connection.</span>
+          </div>
         ) : (
           <div class="home-memory-empty-details">
             <h3>{scope ? 'Select a tile to trace its connections' : 'Select a board to explore or open it'}</h3>

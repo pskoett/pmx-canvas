@@ -169,6 +169,15 @@ describe('Home memory views', () => {
     fireEvent.keyDown(index, { key: 'Enter' });
     await findByRole('button', { name: 'card: Index' });
     expect(getByRole('navigation', { name: 'Map path' }).textContent).toContain('Index');
+    const current = () => getByRole('button', { current: 'location' });
+    expect(current().getAttribute('aria-label')).toBe('card: Index');
+    fireEvent.click(getByRole('button', { name: 'card: Tasks' }));
+    expect(current().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(getByRole('button', { name: 'Explore connections' }));
+    expect(current().getAttribute('aria-label')).toBe('card: Tasks');
+    fireEvent.click(getByRole('button', { name: '← Back' }));
+    expect(current().getAttribute('aria-label')).toBe('card: Index');
+    expect(getByRole('button', { name: 'card: Tasks' }).getAttribute('aria-pressed')).toBe('true');
     const focus = memoryGraph.nodes.find((n) => n.key === memoryKey(source))!;
     focus.title = 'Renamed index';
     boardList.value = [...boardList.value];
