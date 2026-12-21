@@ -337,7 +337,13 @@ for (const all of [false, true])
               if (decision === 'Approve') await page.getByLabel('Approve as').selectOption('comment');
               await btn(page, decision).click();
               await expect(page.getByText('No pending requests.')).toBeVisible();
-              await guestPage.goto(`${origin}/access?board=${boards[0]}`);
+              if (decision === 'Deny') {
+                await guestPage.goto(`${origin}/access?board=${boards[0]}`);
+              } else {
+                // Approval reloads the guest board with its new role and closes the access dialog.
+                await expect(guestPage.locator('html')).toHaveAttribute('data-board-role', 'comment');
+                await btn(guestPage, 'Share').click();
+              }
               await expect(
                 guestPage.getByText(decision === 'Deny' ? 'denied' : 'approved', { exact: true }),
               ).toBeVisible();
