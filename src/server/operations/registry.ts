@@ -282,7 +282,7 @@ function heldByHuman(name: string, rawInput: unknown): { nodeId: string; name: s
     // the automatic parent frames re-fitted by a child write.
     ids.push(...(describeOpTarget(getOperation(name), rawInput).nodeIds ?? []));
   }
-  if (MEMBERSHIP_OPS.has(name)) {
+  if (MEMBERSHIP_OPS.has(name) || (canvasState.boardWriter && name === 'node.add' && input.type === 'group')) {
     for (const key of ['childIds', 'children']) {
       const list = input[key];
       if (Array.isArray(list)) ids.push(...list.filter(isString));

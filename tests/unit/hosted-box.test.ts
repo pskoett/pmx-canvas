@@ -1241,6 +1241,8 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     canvasState.withBoard(a, () => humanPresence.set({ clientId, grabbingNodeId: first!.id }));
     try {
       expect(await refuse({})).toContain('being edited');
+      const reparent = { operation: 'node.add', args: { type: 'group', children: [first!.id] } };
+      expect(await refuse({ args: { operations: [add, reparent] } })).toContain('being edited');
       expect(await refuse({ args: { operations: [add, { operation: 'arrange', args: {} }] } })).toContain(
         'being edited',
       );
@@ -1336,6 +1338,28 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
       }),
     ).toContain('operations[1]');
     expect(snapshot()).toEqual(grouped);
+    const source = sharedBoard(config.owner, config.owner, grants, b).snapshot().board;
+    const incoming = await call(owner, 'canvas_edit_board', {
+      operation: 'edge.add',
+      expectedBoardId: b,
+      expectedBoardRevision: source.revision,
+      expectedTargetRevisions: { [a]: grouped.revision },
+      requestId: crypto.randomUUID(),
+      args: { from: source.nodes[0]!.id, to: first!.id, toBoardId: a, type: 'references' },
+    });
+    expect(incoming.isError, mcpText(incoming.content)).not.toBe(true);
+    const remove = { operation: 'node.remove', args: { id: first!.id } };
+    const deletion = { expectedBoardRevision: snapshot().revision, requestId: crypto.randomUUID() };
+    const forbidden = {
+      operation: 'edge.add',
+      args: { from: second!.id, to: source.nodes[0]!.id, toBoardId: b, type: 'references' },
+    };
+    expect(await refuse({ ...deletion, args: { operations: [remove, forbidden] } })).toContain(
+      'Target board unavailable',
+    );
+    const removed = await send({ ...deletion, args: { operations: [remove, add] } });
+    expect(removed.isError, mcpText(removed.content)).not.toBe(true);
+    expect(snapshot().nodes.some((n) => n.id === first!.id)).toBe(false);
     grants.revoke('guest', `board:${a}`);
     await expect(history(a)).rejects.toThrow('Board unavailable');
     grants.revoke('guest', `board:${b}`);

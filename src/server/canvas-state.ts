@@ -235,6 +235,7 @@ class CanvasStateManager {
     changes: Set<CanvasChangeType>;
     mutations: MutationRecordInfo[];
     backlinks: Map<string, Set<string>>;
+    checkedTargets: Set<string>;
   } | null = null;
 
   withBoardWriter<T>(
@@ -2597,7 +2598,8 @@ class CanvasStateManager {
     if (writer.mayEdit && !writer.mayEdit(board)) throw new OperationError('Edit permission required.', 403);
     const changes = new Set<CanvasChangeType>(),
       mutations: MutationRecordInfo[] = [],
-      backlinks = new Map<string, Set<string>>();
+      backlinks = new Map<string, Set<string>>(),
+      checkedTargets = new Set<string>();
     let applied = false,
       inverse: string | null = null;
     const result = commitBoardChange(
@@ -2625,7 +2627,7 @@ class CanvasStateManager {
         const draft = this.createBoardState();
         draft.id = board;
         return this.boardExecution.run(draft, () => {
-          this.pendingCommit = { changes, mutations, backlinks };
+          this.pendingCommit = { changes, mutations, backlinks, checkedTargets };
           try {
             this.applyPersistedState(state, false, false);
             const receipt = edit();
@@ -2649,7 +2651,7 @@ class CanvasStateManager {
                 this.boardExecution.run(live, () => saveStateToDB(db, source, this.persistedState()));
               // Removing a card can invalidate incoming links from boards the writer cannot see.
               // Other authored relationship changes require current edit rights and a target revision.
-              if (operation !== 'node.remove' && operation !== 'card.delete') {
+              if (operation !== 'node.remove' && operation !== 'card.delete' && checkedTargets.has(source)) {
                 if (writer.mayEdit?.(source) === false) throw new OperationError('Target board unavailable.', 403);
                 const currentRevision = boardStorageVersion(db, source);
                 if (expectedTargets[source] !== currentRevision)
@@ -2730,7 +2732,7 @@ class CanvasStateManager {
 
     if (existing) {
       this.touchWikiRelations(existing, undefined);
-      this.invalidateIncomingRelations(id);
+      this.invalidateIncomingRelations(id, true);
     }
     this.nodes.delete(id);
     this.removeEdgesForNode(id);
@@ -2890,8 +2892,10 @@ class CanvasStateManager {
     return { revision, changedBy: currentActor(), changedAt: new Date().toISOString() };
   }
 
-  private invalidateRelationTarget(boardId: string, nodeId: string): void {
+  private invalidateRelationTarget(boardId: string, nodeId: string, incomingDeletion = false): void {
     if (this.pendingCommit && boardId !== this.activeBoardId) {
+      // A batch can also author a link to this same board. Deletion never waives that check.
+      if (!incomingDeletion) this.pendingCommit.checkedTargets.add(boardId);
       const ids = this.pendingCommit.backlinks.get(boardId) ?? new Set<string>();
       ids.add(nodeId);
       this.pendingCommit.backlinks.set(boardId, ids);
@@ -2926,7 +2930,7 @@ class CanvasStateManager {
     for (const target of targets.values()) this.invalidateRelationTarget(target.boardId, target.cardId!);
   }
 
-  private invalidateIncomingRelations(nodeId: string): void {
+  private invalidateIncomingRelations(nodeId: string, deleting = false): void {
     for (const source of this.nodes.values()) {
       if (
         source.type === 'markdown' &&
@@ -2938,7 +2942,7 @@ class CanvasStateManager {
     }
     if (this._db && this._activeBoardId)
       invalidateIncomingLinksInDB(this._db, this._activeBoardId, nodeId, (boardId, sourceId) =>
-        this.invalidateRelationTarget(boardId, sourceId),
+        this.invalidateRelationTarget(boardId, sourceId, deleting),
       );
   }
 
