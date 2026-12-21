@@ -29,6 +29,7 @@ import {
   edges,
   expandedNodeId,
   annotations,
+  annotationColor,
   nodes,
   selectNodes,
   setViewport,
@@ -189,9 +190,9 @@ interface TextAnnotationDraft {
   x: number;
   y: number;
   value: string;
+  color: string;
 }
 
-const ANNOTATION_COLOR = 'currentColor';
 const ANNOTATION_WIDTH = 4;
 const TEXT_ANNOTATION_WIDTH = 24;
 const ERASER_HIT_RADIUS = 14;
@@ -293,10 +294,11 @@ export function CanvasViewport({
   const lastPointerScreen = useRef<{ x: number; y: number } | null>(null);
   const isAnnotating = useRef(false);
   const annotationPoints = useRef<Array<{ x: number; y: number }>>([]);
+  const penColor = useRef('currentColor');
   const [lasso, setLasso] = useState<LassoRect | null>(null);
   const penPath = useRef<SVGPathElement>(null);
   const penPrefix = useRef('');
-  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number }>>([]);
+  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number; color: string }>>([]);
   const waitingForLayout = (stroke: (typeof pendingInk)[number]) =>
     stroke.board === boardIncarnation && !annotations.peek().has(stroke.id);
   useLayoutEffect(() => {
@@ -368,7 +370,7 @@ export function CanvasViewport({
     void createAnnotationFromClient({
       type: 'text',
       points: [{ x: draft.x, y: draft.y }],
-      color: ANNOTATION_COLOR,
+      color: draft.color,
       width: TEXT_ANNOTATION_WIDTH,
       text,
     });
@@ -440,6 +442,7 @@ export function CanvasViewport({
           x: (e.clientX - rect.left - vp.x) / vp.scale,
           y: (e.clientY - rect.top - vp.y) / vp.scale,
           value: '',
+          color: annotationColor.value,
         });
         return;
       }
@@ -459,6 +462,11 @@ export function CanvasViewport({
           y: (e.clientY - rect.top - vp.y) / vp.scale,
         };
         annotationPoints.current = [point];
+        penColor.current = annotationColor.value;
+        penPath.current?.setAttribute(
+          'stroke',
+          penColor.current === 'currentColor' ? 'var(--c-annotation)' : penColor.current,
+        );
         penPrefix.current = annotationPath([point]);
         penPath.current?.setAttribute('d', `${penPrefix.current} l 0 0`);
         container.setPointerCapture(e.pointerId);
@@ -578,13 +586,11 @@ export function CanvasViewport({
         // Round caps render a zero-length segment as a handwriting dot.
         if (points.length === 1 || last.x !== end.x || last.y !== end.y) points.push(end);
         const id = crypto.randomUUID();
-        const stroke = { id, path: annotationPath(points), board: boardIncarnation };
+        const stroke = { id, path: annotationPath(points), board: boardIncarnation, color: penColor.current };
         setPendingInk((ink) => [...ink, stroke]);
-        void createAnnotationFromClient({ id, points, color: ANNOTATION_COLOR, width: ANNOTATION_WIDTH }).then(
-          ({ ok }) => {
-            if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
-          },
-        );
+        void createAnnotationFromClient({ id, points, color: stroke.color, width: ANNOTATION_WIDTH }).then(({ ok }) => {
+          if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
+        });
       }
       penPath.current?.removeAttribute('d');
       if (container?.hasPointerCapture(e.pointerId)) {
@@ -1003,7 +1009,7 @@ export function CanvasViewport({
           >
             <path ref={penPath} />
             {pendingInk.filter(waitingForLayout).map((s) => (
-              <path key={s.id} d={s.path} />
+              <path key={s.id} d={s.path} stroke={s.color === 'currentColor' ? 'var(--c-annotation)' : s.color} />
             ))}
           </svg>
         )}
@@ -1054,6 +1060,7 @@ export function CanvasViewport({
             left: `${textDraft.x * v.scale + v.x}px`,
             top: `${textDraft.y * v.scale + v.y}px`,
             fontSize: `${TEXT_ANNOTATION_WIDTH * v.scale}px`,
+            color: textDraft.color === 'currentColor' ? 'var(--c-annotation)' : textDraft.color,
           }}
           onInput={(e) => setTextDraft({ ...textDraft, value: (e.target as HTMLInputElement).value })}
           onBlur={commitTextDraft}
