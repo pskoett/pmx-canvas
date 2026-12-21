@@ -1302,7 +1302,7 @@ export const GUIDE: GuideRow[] = [
       'Five concurrent OAuth or standalone stdio labels clear neighboring cards, each other and the right viewport edge at 390, 1440 and 2560px.',
       'Home and boards offer personal MCP setup before consent. Connected boards copy the canonical board link or open one private Amp task for the selected cards, the person’s pinned cards or the whole board; the joined agent receives that scope with its cards, a stale pinned scope is refused, and a direct board read carries only the person’s own pins. With multiple personal connections the composer preselects Amp web, allows switching, and only the selected OAuth connection can join the handoff.',
       'Hosted MCP offers compact placement reads and session-specific refreshes. Pins refresh without a revision change, structure changes reset the snapshot, and rejoining returns current selected text.',
-      'Hosted avatars and comment authors show signed-in profile labels on desktop and mobile; the local guest nickname cannot change a hosted identity.',
+      'Hosted avatars, comments, editing cursors and live agent attribution use signed-in profile labels. Local guest nicknames cannot change hosted identities.',
       'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
       'Back after sign-in skips the callback. Reloading a used or expired sign-in link opens Home with a session, or offers a fresh sign-in without one, without exchanging the old code.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent. Reloading during a guest’s zoom animation restores the requested zoom.',

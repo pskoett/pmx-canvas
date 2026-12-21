@@ -233,6 +233,11 @@ test('Hosted editing cursors use the signed-in names in both directions', async 
       await expect(page.locator('.human-cursor-tag', { hasText: 'Morgan Lee' })).toBeVisible();
       await expect(editor.locator('.human-cursor-tag', { hasText: 'Morgan Lee' })).toHaveCount(0);
       await expect(page.locator('.human-cursor-tag', { hasText: 'River Lin' })).toHaveCount(0);
+      await expect(editor.locator('.agent-cursor:visible')).toContainText('Amp · River Lin');
+      await expect(editor.locator('.agent-cursor-id')).toHaveCount(0);
+      const who = editor.locator('.agent-cursor-who');
+      expect(await who.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath('editor-name.png') });
       await test.info().attach('Editor sees owner cursor', {
         body: await editor.screenshot({ path: test.info().outputPath('cursor.png') }),
         contentType: 'image/png',

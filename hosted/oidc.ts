@@ -241,6 +241,8 @@ export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
       ) {
         if (!bearer) throw new Error('Expected bearer token');
         const lookup = fetchJson(doc.userinfo_endpoint, {
+          // WorkOS Connect documents POST for the Amp preset.
+          method: config.oidc ? 'GET' : 'POST',
           headers: { Authorization: `Bearer ${tokens.access_token}` },
         });
         // Optional Amp profile enrichment must not turn a profile outage into a sign-in outage.

@@ -330,7 +330,9 @@ export function AgentPresenceLayer() {
               <span class="agent-cursor-dot" />
               <span class="agent-cursor-label">{presence.action}</span>
               <span class="agent-cursor-who">{presence.label}</span>
-              {box && <span class="agent-cursor-id">{presence.sessionId.slice(0, 6)}</span>}
+              {box && writers.some((w) => w !== presence && w.label === presence.label) && (
+                <span class="agent-cursor-id">{presence.sessionId.slice(0, 6)}</span>
+              )}
             </span>
           </div>
         </div>

@@ -140,18 +140,22 @@ export function boardSessions(
         .all(s.id);
     const last = touches[0],
       active = live && last && last.stamp >= since && Date.now() - last.stamp < 15000;
-    return {
-      sessionId: s.id,
-      boardId: s.board,
-      provider: s.provider,
-      starterLabel: mine
-        ? 'you'
+    // Match live cursor attribution without identifying people on past receipts.
+    const starterLabel = mine
+      ? 'you'
+      : live
+        ? grants.profile(s.subject).label
         : s.subject === owner
           ? 'the owner'
           : `Member ${createHash('sha256')
               .update(s.board + s.subject)
               .digest('hex')
-              .slice(0, 6)}`,
+              .slice(0, 6)}`;
+    return {
+      sessionId: s.id,
+      boardId: s.board,
+      provider: s.provider,
+      starterLabel,
       mine,
       state: live && idle(s) ? 'idle' : s.state,
       lastSeenAt: s.seen,

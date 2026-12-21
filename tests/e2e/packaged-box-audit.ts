@@ -797,7 +797,7 @@ try {
   await expect(node).toHaveAttribute('data-task-focus', 'Amp · Reading');
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
-  await expect(owner.getByText(/Started by Member/)).toBeVisible();
+  await expect(owner.getByText(/Started by Audit Guest/)).toBeVisible();
   await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
   await guest.getByLabel('Steer the agent').fill('Private guest instruction');
   await guest.getByLabel('Steer the agent').press('Enter');

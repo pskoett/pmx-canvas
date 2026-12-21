@@ -23,8 +23,12 @@ const issuer = Bun.serve({
   async fetch(req): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/oauth2/jwks') return Response.json({ keys: [key] });
-    if (url.pathname === '/oauth2/userinfo' && req.headers.get('authorization') === 'Bearer fixture-editor')
-      return Response.json({ sub: 'Editor', preferred_username: 'Morgan Lee' });
+    if (
+      req.method === 'POST' &&
+      url.pathname === '/oauth2/userinfo' &&
+      req.headers.get('authorization') === 'Bearer fixture-editor'
+    )
+      return Response.json({ sub: 'Editor', given_name: 'Morgan', family_name: 'Lee' });
     if (url.pathname === '/oauth2/authorize') {
       const code = crypto.randomUUID();
       codes.set(code, {

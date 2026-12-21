@@ -536,7 +536,9 @@ test(
       expect((await (await alex('/agent/sessions?board=' + b)).json()).sessions).toEqual([]);
       expect((await claude.call('canvas_get_layout', { boardId: b })).data.id).toBe(b);
       const direct = (await (await alex('/agent/sessions?board=' + b)).json()).sessions[0];
-      expect(direct).toMatchObject({ mine: true, activity: 'read' });
+      expect(direct).toMatchObject({ mine: true, activity: 'read', starterLabel: 'you' });
+      const otherView = (await (await owner(`/agent/sessions?board=${b}`)).json()).sessions[0];
+      expect(otherView.starterLabel).toBe('Alex West');
       expect((await claude.call('canvas_get_layout', { boardId: b })).data.id).toBe(b);
       expect((await (await alex('/agent/sessions?board=' + b)).json()).sessions).toHaveLength(1);
       const threadKey = crypto.randomUUID();
@@ -545,9 +547,15 @@ test(
       expect(parallel).not.toBe(direct.sessionId);
       expect((await claude.call('canvas_get_layout', args)).data.sessionId).toBe(parallel);
       const live = (await (await owner('/agent/presence?board=' + b)).json()).cursors;
+      expect(live[0].ownerLabel).toBe(otherView.starterLabel);
       expect(live.map((c: { sessionId: string }) => c.sessionId).sort()).toEqual([direct.sessionId, parallel].sort());
       for (const cursor of live)
         expect(Object.keys(cursor).sort()).toEqual(['action', 'focusNodeId', 'ownerLabel', 'provider', 'sessionId']);
+      grants.saveProfile('Alex', { label: null, picture: null });
+      const anonymous = (await (await owner(`/agent/presence?board=${b}`)).json()).cursors;
+      expect(anonymous[0].ownerLabel).toMatch(/^Member [a-f0-9]{6}$/);
+      expect(anonymous[1].ownerLabel).toBe(anonymous[0].ownerLabel);
+      grants.saveProfile('Alex', { label: 'Alex West', picture: null });
       expect((await claude.call('canvas_session', { action: 'end', sessionId: parallel })).data.ok).toBe(true);
       grants.revoke('Alex', `board:${b}`);
       expect((await claude.call('canvas_get_layout', { boardId: b })).data).toBeFalsy();
