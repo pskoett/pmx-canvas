@@ -56,7 +56,7 @@ const issuer = Bun.serve({
     });
   },
 });
-const writers = process.argv[3] ? null : writerStore(directory);
+const writers = !process.argv[3] || process.argv[3] === 'writer' ? writerStore(directory) : null;
 const grants = boardGrants(directory);
 const origin: string = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
 const gate = boxGate(
@@ -229,7 +229,8 @@ if (process.argv[3] === 'sessions') {
   db.close();
 }
 canvasState.flushToDisk();
-console.log(JSON.stringify({ origin, boards }));
+const writer = process.argv[3] === 'writer' ? writers!.issue('fixture-agent', 'owner') : undefined;
+console.log(JSON.stringify({ origin, boards, writer }));
 process.on('SIGTERM', () => {
   stopCanvasServer();
   writers?.close();

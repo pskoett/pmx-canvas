@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { beginLayoutUpdate } from '../src/server/canvas-layout-events.js';
 import { canvasState, type CanvasNodeState, type CanvasEdge } from '../src/server/canvas-state.js';
 import { renderSharedBoardPage } from '../src/server/board-export.js';
 import { OperationError } from '../src/server/operations/types.js';
@@ -414,12 +415,15 @@ export function sharedBoard(
         canvasState.withBoard(board, () =>
           withCurrentActor(
             agent ? { actor: 'agent', source: 'mcp', agentId: agent } : { actor: 'human', source: 'browser' },
-            () =>
-              canvasState.commitEdit(
+            () => {
+              const publish = input.action === 'text' ? beginLayoutUpdate(emitPrimaryWorkbenchEvent, input.id) : null;
+              let applied = false;
+              const receipt = canvasState.commitEdit(
                 input.requestId,
                 `card.${input.action}`,
                 snapshotTag(JSON.stringify(editInput.parse(input))),
                 () => {
+                  applied = true;
                   if (agent)
                     assertAgentWriteAllowed(input.action === 'delete' ? 'node.remove' : 'node.update', input, agent);
                   const node = canvasState.getNode(input.id);
@@ -443,7 +447,11 @@ export function sharedBoard(
                   }
                   return { ok: true, id: node.id };
                 },
-              ),
+              );
+              // Owner tabs follow workbench events. A replay returns its receipt without running the edit.
+              if (applied) publish?.();
+              return receipt;
+            },
           ),
         ),
       mayEdit,
