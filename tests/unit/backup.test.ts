@@ -88,6 +88,29 @@ describe('library backup', () => {
     writeFileSync(join(bundle, 'manifest.json'), JSON.stringify({ format: 'pmx-content-v1', sha256: 'incorrect' }));
     expect(restore('invalid').exitCode).not.toBe(0);
     expect(existsSync(join(root, 'invalid'))).toBe(false);
+
+    // A matching manifest alone cannot make a raw snapshot safe to run.
+    const file = join(bundle, 'canvas.db');
+    const refuse = async (sql: string, reason: string) => {
+      const db = new Database(file);
+      try {
+        db.exec(sql);
+      } finally {
+        db.close(true);
+      }
+      const sha256 = new Bun.CryptoHasher('sha256').update(await Bun.file(file).arrayBuffer()).digest('hex');
+      writeFileSync(join(bundle, 'manifest.json'), JSON.stringify({ format: 'pmx-content-v1', sha256 }));
+      const result = restore('invalid');
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(reason);
+      expect(existsSync(join(root, 'invalid'))).toBe(false);
+    };
+    await refuse("INSERT INTO meta VALUES ('backup_every_ms', '60000')", 'live settings');
+    await refuse(
+      "DELETE FROM meta WHERE key='backup_every_ms'; INSERT INTO attachment_bytes VALUES ('wrong', x'01', 1)",
+      'Attachment checksum mismatch',
+    );
+    expect(readdirSync(root).some((name) => name.startsWith('.pmx-restore-'))).toBe(false);
   });
 
   test('workspace settings default off, merge boolean patches, and survive board changes and restart without a writer', async () => {

@@ -1198,6 +1198,64 @@ html.is-node-resizing .ext-app-preview-catcher {
   z-index: 9998;
 }
 
+.annotation-inks {
+  position: absolute;
+  z-index: 9998;
+  top: 50%;
+  left: var(--space-3);
+  transform: translateY(-50%);
+  padding: var(--space-1);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-pill);
+  box-shadow: var(--e-2);
+  font: 600 var(--fs-ui) var(--font-ui);
+}
+.annotation-inks label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+@media (pointer: coarse) {
+  .annotation-inks label { width: 44px; height: 44px; }
+}
+.annotation-inks input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.annotation-inks input + span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--c-bg);
+  text-align: center;
+  line-height: 18px;
+}
+.annotation-inks input:checked + span { outline: 2px solid var(--c-text); outline-offset: 3px; }
+.annotation-inks label:hover { background: var(--c-surface-hover); }
+.annotation-inks .ink-name {
+  display: none;
+  position: absolute;
+  left: calc(100% + 12px);
+  padding: 4px 8px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--c-line);
+  background: var(--c-panel);
+  color: var(--c-text);
+  box-shadow: var(--e-1);
+  pointer-events: none;
+}
+.annotation-inks label:hover .ink-name,
+.annotation-inks input:focus-visible ~ .ink-name { display: block; }
+
 .annotation-layer,
 .pen-preview {
   position: absolute;

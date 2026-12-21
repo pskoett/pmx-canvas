@@ -1,4 +1,5 @@
 import { isAbsolute, join } from 'node:path';
+import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
@@ -93,6 +94,20 @@ const edit = z.strictObject({
   persistFile: z.literal(false).optional(),
 });
 
+// Probe the database volume, not the release directory. Keep paths, SQLite
+// messages and capacity figures out of the unauthenticated response.
+function storageWarning() {
+  const path = canvasState.databasePath;
+  if (!path) return 'storage-unavailable';
+  try {
+    const { bavail, bsize } = fs.statfsSync(path);
+    if (bavail <= 0) return 'disk-full';
+    if (bavail * bsize <= 1024 ** 3) return 'low-disk-space';
+  } catch {
+    return 'storage-unavailable';
+  }
+}
+
 /** Only reviewed requests reach the workbench, already bound to their board. */
 export function boxGate(
   config: OwnerConfig | null,
@@ -144,9 +159,11 @@ export function boxGate(
     if (path === iconPath && (req.method === 'GET' || req.method === 'HEAD'))
       return new Response(req.method === 'GET' ? iconBytes : null, { headers: { 'content-type': 'image/png' } });
     if (path === '/health' && req.method === 'GET') {
-      const ok = canvasState.persistenceHealth.ok && (!oauth || (await oauth.ready()));
+      const warning = storageWarning();
+      const persisted = canvasState.persistenceHealth.ok;
+      const ok = persisted && (!warning || warning === 'low-disk-space') && (!oauth || (await oauth.ready()));
       return Response.json(
-        { ok, configured: !!auth },
+        { ok, configured: !!auth, warning, ...(!persisted && { persistence: 'degraded' }) },
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
@@ -608,6 +625,14 @@ export function startHosted(
   if (!startBoxCanvasServer(directory, port, boxGate(config, writers ?? { oauthDirectory: directory }, grants), host))
     throw new Error('Could not start hosted canvas.');
   if (!canvasState.databasePath) throw new Error('Hosted workspace requires a writable canvas database.');
+  let previous: ReturnType<typeof storageWarning>;
+  const checkStorage = () => {
+    const warning = storageWarning();
+    if (warning && warning !== previous) console.warn(`[canvas] ${warning}: check the data volume`);
+    previous = warning;
+  };
+  checkStorage();
+  setInterval(checkStorage, 60_000).unref();
   const stop = () => {
     stopCanvasServer();
     writers?.close();

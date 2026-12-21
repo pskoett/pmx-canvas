@@ -1,5 +1,14 @@
 /** Canvas design tokens — reads from CSS custom properties for theme support. */
 
+// Fixed inks are saved on the mark, so every viewer sees the same hue.
+export const ANNOTATION_INKS = {
+  Auto: 'currentColor',
+  Rose: '#e45166',
+  Orange: '#cf702a',
+  Green: '#15945d',
+  Teal: '#078ba9',
+};
+
 export interface CanvasTokens {
   bg: string;
   panel: string;

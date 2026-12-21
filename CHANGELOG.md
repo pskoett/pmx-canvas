@@ -5,6 +5,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ## Unreleased
 
+- Choose a colour for drawings and text notes, or use Auto to follow the board theme.
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
 - Agent summaries of json-render cards now follow visible rows in saved data and exclude unsaved viewer edits.
 - Hosted agents can check placement without loading card bodies and refresh only changed cards between edits.

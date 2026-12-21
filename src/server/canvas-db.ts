@@ -5,7 +5,7 @@
  * WAL-mode persistence. Replaces the previous JSON file-based approach.
  */
 
-import { Database } from 'bun:sqlite';
+import { Database, SQLiteError } from 'bun:sqlite';
 import type { ActorAttribution } from './attribution.js';
 import { CONTEXT_READS_SCHEMA_SQL } from './context-reads.js';
 import { OperationError } from './operations/types.js';
@@ -774,6 +774,7 @@ export function gcBlobsInDB(db: Database): number {
 }
 
 export function finalizeCanvasDbForClose(db: Database): void {
+  journalErrors.delete(db.filename);
   checkpointCanvasDb(db);
   // The WAL→DELETE switch takes an exclusive lock, so it succeeds only when no
   // other connection has the DB open — and that makes it the GC gate. GC deletes
@@ -843,6 +844,12 @@ export function assertBoardStorageVersion(db: Database, boardId: string, expecte
     );
 }
 
+// Comments and edits use separate connections to the same content file.
+const journalErrors = new Map<string, { message: string; at: string }>();
+export function journalWriteError(db: Database) {
+  return journalErrors.get(db.filename);
+}
+
 /** The caller authorizes before lookup. The mutation uses this connection and publishes only after return. */
 export function commitBoardChange<T extends object>(
   db: Database,
@@ -856,48 +863,55 @@ export function commitBoardChange<T extends object>(
   historyFloor?: () => number,
   inverse?: () => string | null,
 ): T {
-  return db
-    .transaction(() => {
-      const floor = historyFloor?.() ?? 0;
-      const previous = db
-        .query<
-          { seq: number; operation: string; fingerprint: string; result: string },
-          [string, string, string, string]
-        >(
-          'SELECT seq, operation, fingerprint, result FROM board_changes WHERE board_id=? AND subject=? AND agent=? AND request_id=?',
-        )
-        .get(board, subject, agent ?? '', requestId);
-      if (previous) {
-        if (historyFloor && previous.seq <= floor)
-          throw new OperationError('Request predates current board access.', 409);
-        if (previous.operation !== operation || previous.fingerprint !== fingerprint)
-          throw new OperationError('Request ID already used with different input.', 409);
-        return JSON.parse(previous.result) as T;
-      }
-      const before =
-        db.query<{ storage_version: number }, [string]>('SELECT storage_version FROM boards WHERE id=?').get(board)
-          ?.storage_version ?? null;
-      const result = mutate();
-      db.run(
-        `INSERT INTO board_changes (board_id,seq,subject,agent,request_id,operation,fingerprint,result,inverse,before_revision,after_revision)
+  let wrote = false;
+  const commit = db.transaction(() => {
+    const floor = historyFloor?.() ?? 0;
+    const previous = db
+      .query<{ seq: number; operation: string; fingerprint: string; result: string }, [string, string, string, string]>(
+        'SELECT seq, operation, fingerprint, result FROM board_changes WHERE board_id=? AND subject=? AND agent=? AND request_id=?',
+      )
+      .get(board, subject, agent ?? '', requestId);
+    if (previous) {
+      if (historyFloor && previous.seq <= floor)
+        throw new OperationError('Request predates current board access.', 409);
+      if (previous.operation !== operation || previous.fingerprint !== fingerprint)
+        throw new OperationError('Request ID already used with different input.', 409);
+      return JSON.parse(previous.result) as T;
+    }
+    const before =
+      db.query<{ storage_version: number }, [string]>('SELECT storage_version FROM boards WHERE id=?').get(board)
+        ?.storage_version ?? null;
+    const result = mutate();
+    db.run(
+      `INSERT INTO board_changes (board_id,seq,subject,agent,request_id,operation,fingerprint,result,inverse,before_revision,after_revision)
       SELECT ?,MAX(COALESCE(MAX(seq),0),0)+1,?,?,?,?,?,?,?,?,(SELECT storage_version FROM boards WHERE id=?) FROM board_changes WHERE board_id=?`,
-        [
-          board,
-          subject,
-          agent ?? '',
-          requestId,
-          operation,
-          fingerprint,
-          JSON.stringify(result),
-          inverse?.() ?? null,
-          before,
-          board,
-          board,
-        ],
-      );
-      return result;
-    })
-    .immediate();
+      [
+        board,
+        subject,
+        agent ?? '',
+        requestId,
+        operation,
+        fingerprint,
+        JSON.stringify(result),
+        inverse?.() ?? null,
+        before,
+        board,
+        board,
+      ],
+    );
+    wrote = true;
+    return result;
+  });
+  try {
+    const result = commit.immediate();
+    if (wrote && !db.inTransaction) journalErrors.delete(db.filename);
+    return result;
+  } catch (error) {
+    // Permission, validation and stale-revision errors are application refusals.
+    if (error instanceof SQLiteError)
+      journalErrors.set(db.filename, { message: error.message, at: new Date().toISOString() });
+    throw error;
+  }
 }
 
 function upsertNodes(db: Database, boardId: string, nodes: CanvasNodeState[]) {

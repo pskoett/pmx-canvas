@@ -56,7 +56,7 @@ import { CanvasNode } from './CanvasNode';
 import { BoardNode } from '../nodes/BoardNode';
 import { EdgeLayer } from './EdgeLayer';
 import { GroupOutsideLinks } from './GroupNavigation';
-import { AnnotationLayer } from './AnnotationLayer';
+import { AnnotationLayer, annotationPaint } from './AnnotationLayer';
 import { annotationPath } from '../../shared/annotation-stroke.js';
 import { activeGuides } from './snap-guides';
 import { usePanZoom } from './use-pan-zoom';
@@ -189,9 +189,9 @@ interface TextAnnotationDraft {
   x: number;
   y: number;
   value: string;
+  color: string;
 }
 
-const ANNOTATION_COLOR = 'currentColor';
 const ANNOTATION_WIDTH = 4;
 const TEXT_ANNOTATION_WIDTH = 24;
 const ERASER_HIT_RADIUS = 14;
@@ -202,6 +202,7 @@ interface CanvasViewportProps {
   onCanvasContextMenu?: (e: MouseEvent, canvasX: number, canvasY: number) => void;
   annotationMode?: boolean;
   annotationTool?: AnnotationTool;
+  ink?: string;
 }
 
 const WEBPAGE_NODE_SIZE = { width: 520, height: 420 };
@@ -284,6 +285,7 @@ export function CanvasViewport({
   onCanvasContextMenu,
   annotationMode = false,
   annotationTool = null,
+  ink = 'currentColor',
 }: CanvasViewportProps) {
   const v = viewport.value;
   // The layer subscribes to its own signals. Rendering a card must not also
@@ -296,7 +298,8 @@ export function CanvasViewport({
   const [lasso, setLasso] = useState<LassoRect | null>(null);
   const penPath = useRef<SVGPathElement>(null);
   const penPrefix = useRef('');
-  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number }>>([]);
+  const penInk = useRef(ink);
+  const [pendingInk, setPendingInk] = useState<Array<{ id: string; path: string; board: number; color: string }>>([]);
   const waitingForLayout = (stroke: (typeof pendingInk)[number]) =>
     stroke.board === boardIncarnation && !annotations.peek().has(stroke.id);
   useLayoutEffect(() => {
@@ -368,7 +371,7 @@ export function CanvasViewport({
     void createAnnotationFromClient({
       type: 'text',
       points: [{ x: draft.x, y: draft.y }],
-      color: ANNOTATION_COLOR,
+      color: draft.color,
       width: TEXT_ANNOTATION_WIDTH,
       text,
     });
@@ -440,6 +443,7 @@ export function CanvasViewport({
           x: (e.clientX - rect.left - vp.x) / vp.scale,
           y: (e.clientY - rect.top - vp.y) / vp.scale,
           value: '',
+          color: ink,
         });
         return;
       }
@@ -449,9 +453,12 @@ export function CanvasViewport({
         if (target?.closest('.tool-rail, .top-bar, .snapshot-panel, .context-menu, .command-palette')) return;
         e.preventDefault();
         e.stopPropagation();
+        // Pointer capture skips native focus transfer. Give shortcuts back to the board.
+        container.focus({ preventScroll: true });
         activeNodeId.value = null;
         clearSelection();
         isAnnotating.current = true;
+        penInk.current = ink;
         const rect = container.getBoundingClientRect();
         const vp = viewport.value;
         const point = {
@@ -489,7 +496,7 @@ export function CanvasViewport({
       setLasso(initial);
       container.setPointerCapture(e.pointerId);
     },
-    [annotationTool, containerRef, commitTextDraft, setTextDraft],
+    [annotationTool, ink, containerRef, commitTextDraft, setTextDraft],
   );
 
   // Trackpad pans and zooms move the world under a motionless pointer — no
@@ -578,13 +585,11 @@ export function CanvasViewport({
         // Round caps render a zero-length segment as a handwriting dot.
         if (points.length === 1 || last.x !== end.x || last.y !== end.y) points.push(end);
         const id = crypto.randomUUID();
-        const stroke = { id, path: annotationPath(points), board: boardIncarnation };
+        const stroke = { id, path: annotationPath(points), board: boardIncarnation, color: penInk.current };
         setPendingInk((ink) => [...ink, stroke]);
-        void createAnnotationFromClient({ id, points, color: ANNOTATION_COLOR, width: ANNOTATION_WIDTH }).then(
-          ({ ok }) => {
-            if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
-          },
-        );
+        void createAnnotationFromClient({ id, points, color: stroke.color, width: ANNOTATION_WIDTH }).then(({ ok }) => {
+          if (!ok) setPendingInk((ink) => ink.filter((s) => s.id !== id));
+        });
       }
       penPath.current?.removeAttribute('d');
       if (container?.hasPointerCapture(e.pointerId)) {
@@ -995,7 +1000,7 @@ export function CanvasViewport({
             class="pen-preview"
             aria-hidden="true"
             fill="none"
-            stroke="var(--c-annotation)"
+            stroke={annotationPaint(isAnnotating.current ? penInk.current : ink)}
             stroke-width={ANNOTATION_WIDTH}
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -1003,7 +1008,7 @@ export function CanvasViewport({
           >
             <path ref={penPath} />
             {pendingInk.filter(waitingForLayout).map((s) => (
-              <path key={s.id} d={s.path} />
+              <path key={s.id} d={s.path} stroke={annotationPaint(s.color)} />
             ))}
           </svg>
         )}
@@ -1054,6 +1059,7 @@ export function CanvasViewport({
             left: `${textDraft.x * v.scale + v.x}px`,
             top: `${textDraft.y * v.scale + v.y}px`,
             fontSize: `${TEXT_ANNOTATION_WIDTH * v.scale}px`,
+            color: annotationPaint(textDraft.color),
           }}
           onInput={(e) => setTextDraft({ ...textDraft, value: (e.target as HTMLInputElement).value })}
           onBlur={commitTextDraft}

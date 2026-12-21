@@ -76,6 +76,10 @@ export declare function saveThemeToDB(db: Database, theme: CanvasTheme | undefin
 export declare function readThemeFromDB(db: Database): CanvasTheme | undefined;
 export declare function boardStorageVersion(db: Database, boardId: string): number;
 export declare function assertBoardStorageVersion(db: Database, boardId: string, expected: number): void;
+export declare function journalWriteError(db: Database): {
+    message: string;
+    at: string;
+} | undefined;
 /** The caller authorizes before lookup. The mutation uses this connection and publishes only after return. */
 export declare function commitBoardChange<T extends object>(db: Database, board: string, subject: string, agent: string | null, requestId: string, operation: string, fingerprint: string, mutate: () => T & {
     then?: never;

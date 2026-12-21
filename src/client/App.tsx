@@ -6,6 +6,7 @@ import { AttentionHistory } from './canvas/AttentionHistory';
 import { AttentionToast } from './canvas/AttentionToast';
 import { registerCanvasArea, canvasArea } from './canvas/canvas-area';
 import { CanvasViewport } from './canvas/CanvasViewport';
+import { InkPicker } from './canvas/AnnotationLayer';
 import { CommandBar } from './canvas/CommandBar';
 import { ContextPinBar } from './canvas/ContextChip';
 import { ConnectionBanner } from './canvas/ConnectionBanner';
@@ -153,6 +154,7 @@ function Workbench() {
   const [boardLinkSource, setBoardLinkSource] = useState<{ sourceNodeId?: string; wikiRef?: string }>({});
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [annotationTool, setAnnotationTool] = useState<AnnotationTool>(null);
+  const [ink, setInk] = useState('currentColor');
   const snapshotBtnRef = useRef<HTMLButtonElement>(null);
   const canvasRegionRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState(canvasArea);
@@ -505,6 +507,9 @@ function Workbench() {
         <ConnectionBanner />
         <div class={`workspace${reviewOpen ? ' is-reviewing' : ''}`}>
           <div class="canvas-region" ref={handleCanvasRegion}>
+            {!onHome && !isReadOnlyBoard() && (annotationTool === 'pen' || annotationTool === 'text') && (
+              <InkPicker color={ink} onChange={setInk} />
+            )}
             {!browsingMemory.value && (
               <CanvasViewport
                 onNodeContextMenu={isReadOnlyBoard() ? undefined : openNodeMenu}
@@ -512,6 +517,7 @@ function Workbench() {
                 onEdgeContextMenu={isReadOnlyBoard() ? undefined : openEdgeMenu}
                 annotationMode={annotationTool !== null}
                 annotationTool={annotationTool}
+                ink={ink}
               />
             )}
             {(onHome || !expandedNodeId.value) && <AttentionToast />}

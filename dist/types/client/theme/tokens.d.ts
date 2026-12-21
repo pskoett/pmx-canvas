@@ -1,4 +1,11 @@
 /** Canvas design tokens — reads from CSS custom properties for theme support. */
+export declare const ANNOTATION_INKS: {
+    Auto: string;
+    Rose: string;
+    Orange: string;
+    Green: string;
+    Teal: string;
+};
 export interface CanvasTokens {
     bg: string;
     panel: string;

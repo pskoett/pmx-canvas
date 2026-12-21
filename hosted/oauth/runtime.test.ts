@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -72,7 +72,7 @@ test(
     const grants = boardGrants(directory),
       writers = writerStore(directory);
     initializeLocalWorkbench();
-    const base = startBoxCanvasServer(directory, 0, boxGate(config, { oauthDirectory: directory }, grants))!;
+    let base = startBoxCanvasServer(directory, 0, boxGate(config, { oauthDirectory: directory }, grants))!;
     const built = await Bun.build({
       entrypoints: [join(import.meta.dir, 'issuer.mjs')],
       target: 'node',
@@ -80,17 +80,26 @@ test(
       naming: 'issuer.mjs',
     });
     expect(built.success).toBe(true);
-    const issuer = Bun.spawn([Bun.which('node')!, join(directory, 'issuer.mjs')], {
-      env: {
-        AMP_DEPLOYMENT_URL: origin,
-        AMP_DEPLOYMENT_DATA_DIRECTORY: directory,
-        APP_SESSION_SECRET: config.sessionSecret,
-        PMX_OWNER_ID: config.owner,
-        AMP_OAUTH_CLIENT_ID: config.clientId,
-      },
-      stderr: 'inherit',
-    });
+    const startIssuer = (data: string) =>
+      Bun.spawn([Bun.which('node')!, join(directory, 'issuer.mjs')], {
+        env: {
+          AMP_DEPLOYMENT_URL: origin,
+          AMP_DEPLOYMENT_DATA_DIRECTORY: data,
+          APP_SESSION_SECRET: config.sessionSecret,
+          PMX_OWNER_ID: config.owner,
+          AMP_OAUTH_CLIENT_ID: config.clientId,
+        },
+        stderr: 'inherit',
+      });
+    let issuer = startIssuer(directory);
     const send = (path: string, init: RequestInit = {}) => fetch(base + path, { redirect: 'manual', ...init });
+    async function ready() {
+      for (let i = 0; i < 100; i++) {
+        if ((await send('/health')).ok) return;
+        await Bun.sleep(20);
+      }
+      throw Error('OAuth host did not become ready.');
+    }
     async function browser(sub: string) {
       const cookie =
         '__Host-pmx-session=' +
@@ -220,7 +229,7 @@ test(
       };
     }
     try {
-      for (let i = 0; i < 100 && !(await send('/health').then((r) => r.ok)); i++) await Bun.sleep(20);
+      await ready();
       const a = canvasState.createBoard('Research')!.id,
         b = canvasState.createBoard('Private')!.id;
       grants.saveProfile('Alex', { label: 'Alex West', picture: null });
@@ -732,7 +741,8 @@ test(
           .text,
       ).toContain('owner');
       expect(canvasState.listBoards().find((board) => board.id === boardId)?.mapPosition).toBeNull();
-      expect((await call('canvas_upload_file', cases.canvas_upload_file)).data.import.status).toBe('attached');
+      const upload = (await call('canvas_upload_file', cases.canvas_upload_file)).data;
+      expect(upload.import.status).toBe('attached');
       const listed = await call('canvas_list_imports', {});
       expect(listed.data).toHaveLength(2);
       const bytes = await call('canvas_read_attachment', cases.canvas_read_attachment);
@@ -791,6 +801,16 @@ test(
         if (memberTools.includes(name))
           expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).status).toBe(403);
       }
+      // Run the same isolated entrypoint shipped in box-runtime, before revoking access.
+      const tool = join(directory, 'recovery.ts');
+      copyFileSync(join(import.meta.dir, '../../src/cli/content-backup.ts'), tool);
+      const recover = (...args: string[]) => {
+        const result = Bun.spawnSync([process.execPath, tool, ...args], { cwd: directory });
+        expect(result.exitCode, result.stderr.toString()).toBe(0);
+        return JSON.parse(result.stdout.toString());
+      };
+      const { bundle, sha256 } = recover('backup', directory, join(directory, 'copies'));
+      expect(readdirSync(bundle).sort()).toEqual(['canvas.db', 'manifest.json']);
       const p = grants.policy(config.owner);
       expect(
         (await owner('/owner/access', { action: 'toggleAgents', subject: config.owner, version: p.version })).status,
@@ -803,6 +823,35 @@ test(
       await issuer.exited;
       expect((await send('/health')).status).toBe(503);
       expect((await editorAmp.call('canvas_get_layout', { boardId: a })).status).toBe(503);
+
+      stopCanvasServer();
+      const restored = join(directory, 'recovered');
+      expect(recover('restore', bundle, restored).sha256).toBe(sha256);
+      expect(readdirSync(restored)).toEqual(['.pmx-canvas']);
+      const fresh = boardGrants(restored);
+      try {
+        config.sessionSecret = randomBytes(32).toString('hex');
+        base = startBoxCanvasServer(restored, 0, boxGate(config, { oauthDirectory: restored }, fresh))!;
+        issuer = startIssuer(restored);
+        await ready();
+        expect(fresh.permission('Alex', boardId)).toBeNull();
+        expect((await amp.call('canvas_get_layout', { boardId, id: note })).status).toBe(401);
+        expect((await amp.refresh()).status).toBe(400);
+        const replacement = await connect(config.owner, 'amp-cli');
+        expect((await replacement.call('canvas_get_layout', { boardId, id: note })).data.display.content).toBe(
+          'Updated',
+        );
+        const pins = await replacement.modern('resources/read', { uri: `canvas://boards/${boardId}/pinned-context` });
+        expect((await pins.json()).result.contents).toHaveLength(1);
+        const download = await (await browser(config.owner))(
+          `/shared/bytes?board=${boardId}&id=${upload.attachment.id}`,
+        );
+        expect(download.status).toBe(200);
+        expect(Buffer.from(await download.arrayBuffer()).toString('base64')).toBe(cases.canvas_upload_file.base64);
+      } finally {
+        stopCanvasServer();
+        fresh.close();
+      }
     } finally {
       issuer.kill();
       await issuer.exited;

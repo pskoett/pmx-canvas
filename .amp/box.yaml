@@ -4,6 +4,7 @@ build: >-
   && bun run build:json-render
   && mkdir -p box-runtime/server && cp "$(command -v bun)" box-runtime/bun && cp "$(node -p 'process.execPath')" box-runtime/node
   && bun build hosted/server.ts --target=bun --outfile=box-runtime/server/index.js
+  && cp src/cli/content-backup.ts box-runtime/recovery.ts
   && bun build hosted/oauth/issuer.mjs --target=node --outfile=box-runtime/server/issuer.mjs && cp hosted/grants.ts box-runtime/
   && cp -R hosted/skills box-runtime/server/
 source: false

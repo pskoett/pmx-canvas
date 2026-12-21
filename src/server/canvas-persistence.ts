@@ -5,6 +5,7 @@ import { basename, isAbsolute, join, dirname, relative } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import {
   openCanvasDb,
+  journalWriteError,
   saveStateToDB,
   writeBlobToDB,
   readBlobFromDB,
@@ -460,7 +461,11 @@ export class CanvasPersistence {
   }
   /** Health view of state persistence: not ok while the database is unopened or the last save failed. */
   health(boards: LiveBoardState[]): { ok: boolean; lastError: { message: string; at: string } | null } {
-    const lastError = this.dbOpenError ?? boards.find((board) => board.save.error)?.save.error ?? null;
+    const lastError =
+      this.dbOpenError ??
+      (this.db && journalWriteError(this.db)) ??
+      boards.find((board) => board.save.error)?.save.error ??
+      null;
     return { ok: lastError === null, lastError };
   }
   /** The SQLite file holding every board, or null without a workspace database. */

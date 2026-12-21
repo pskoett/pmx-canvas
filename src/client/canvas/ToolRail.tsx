@@ -491,6 +491,7 @@ export function ToolRail({
                   label="Draw"
                   shortcut="A"
                   active={annotationTool === 'pen'}
+                  menuOpen={annotationTool === 'pen'}
                   onClick={() => onSetAnnotationTool(annotationTool === 'pen' ? null : 'pen')}
                 >
                   <IconPen />
@@ -498,6 +499,7 @@ export function ToolRail({
                 <RailButton
                   label="Text note"
                   active={annotationTool === 'text'}
+                  menuOpen={annotationTool === 'text'}
                   onClick={() => onSetAnnotationTool(annotationTool === 'text' ? null : 'text')}
                 >
                   <IconTextAnnotation />

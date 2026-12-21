@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import fs, { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -16,6 +16,88 @@ import { writerStore } from '../../hosted/writers.js';
 import { createBoardInDB, openCanvasDb } from '../../src/server/canvas-db.js';
 import { canvasState } from '../../src/server/canvas-state.js';
 import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
+
+test('hosted health warns before exhaustion and requires a committed write after SQLITE_FULL', async () => {
+  stopCanvasServer();
+  const root = mkdtempSync(join(tmpdir(), 'pmx-storage-'));
+  const writers = writerStore(root),
+    grants = boardGrants(root);
+  try {
+    const base = startBoxCanvasServer(root, 0, boxGate(null, writers, grants), '127.0.0.1')!;
+    const health = () => fetch(`${base}/health`);
+    const db = canvasState['_db']!; // max_page_count is connection-local.
+    const stats = fs.statfsSync(db.filename);
+    const probe = spyOn(fs, 'statfsSync');
+    try {
+      probe.mockReturnValue({ ...stats, bsize: 4096, bavail: 262144 });
+      expect(await (await health()).json()).toEqual({ ok: true, configured: false, warning: 'low-disk-space' });
+      expect(probe).toHaveBeenCalledWith(db.filename);
+      probe.mockReturnValue({ ...stats, bavail: 0 });
+      expect((await health()).status).toBe(503);
+      probe.mockImplementationOnce(() => {
+        throw Error('private volume path');
+      });
+      const unavailable = await health();
+      expect(unavailable.status).toBe(503);
+      expect(await unavailable.json()).toEqual({ ok: false, configured: false, warning: 'storage-unavailable' });
+      probe.mockReturnValue({ ...stats, bsize: 4096, bavail: 262145 });
+      expect(await (await health()).json()).toEqual({ ok: true, configured: false });
+    } finally {
+      probe.mockRestore();
+    }
+    const board = canvasState.createBoard('Disposable')!.id;
+    const write = (id: string, content: string) =>
+      canvasState.withBoard(board, () =>
+        canvasState.withBoardWriter('owner', null, () =>
+          canvasState.commitEdit(id, 'node.add', content, () => {
+            canvasState.addNode({
+              id,
+              type: 'markdown',
+              data: { content },
+              position: { x: 0, y: 0 },
+              size: { width: 320, height: 180 },
+              zIndex: 0,
+              collapsed: false,
+              pinned: false,
+            });
+            return { id };
+          }),
+        ),
+      );
+    write('saved', 'first');
+    const content = 'x'.repeat(256_000);
+    db.exec(`PRAGMA max_page_count=${db.query('PRAGMA page_count').values()[0][0]}`);
+    expect(() => write('retry', content)).toThrow(/full/);
+    expect(db.query("SELECT 1 FROM board_changes WHERE request_id='retry'").get()).toBeNull();
+    expect(canvasState.withBoard(board, () => canvasState.getNode('retry'))).toBeUndefined();
+    expect(canvasState.persistenceHealth.lastError?.message).toContain('full');
+    const degraded = await health();
+    expect(degraded.status).toBe(503);
+    expect(await degraded.json()).toMatchObject({ ok: false, persistence: 'degraded' });
+    db.exec('PRAGMA max_page_count=1000000');
+    write('saved', 'first');
+    expect((await health()).status).toBe(503);
+    write('retry', content);
+    write('retry', content);
+    expect(db.query("SELECT count(*) FROM board_changes WHERE request_id='retry'").values()).toEqual([[1]]);
+    expect((await health()).status).toBe(200);
+    expect(() => write('retry', 'different')).toThrow(/different input/);
+    expect((await health()).status).toBe(200);
+    stopCanvasServer();
+    startBoxCanvasServer(root, 0, boxGate(null, writers, grants), '127.0.0.1');
+    expect(
+      canvasState
+        .readBoard(board)
+        ?.layout.nodes.map((node) => node.id)
+        .sort(),
+    ).toEqual(['retry', 'saved']);
+  } finally {
+    stopCanvasServer();
+    writers.close();
+    grants.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('owner uploads and pins; a named MCP writer reads bytes and edits; restart retains both and revocation', async () => {
   // A prior SDK test can leave a local workbench initialized without a listening server.
@@ -415,6 +497,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       inspector.exec(`CREATE TRIGGER reject_receipt BEFORE INSERT ON board_changes
         BEGIN SELECT RAISE(ABORT, 'receipt unavailable'); END`);
       expect((await client.callTool({ name: 'canvas_add_node', arguments: args })).isError).toBe(true);
+      expect((await request('/health')).status).toBe(503);
       expect(
         canvasState.withBoard(boardId, () => canvasState.getLayout().nodes.some((n) => n.data.title === args.title)),
       ).toBe(false);
@@ -429,6 +512,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       expect(JSON.parse(mcpText(first.content)).afterRevision).toBe(
         canvasState.readBoard(boardId)!.state.storageVersion,
       );
+      expect((await request('/health')).status).toBe(200);
       const retry = await client.callTool({ name: 'canvas_add_node', arguments: args });
       expect(retry.content).toEqual(first.content);
       expect(

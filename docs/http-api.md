@@ -885,6 +885,10 @@ Retyping an edge onto a from/to/type triple that already exists is refused
 
 ## Annotations
 
+In the workbench, choose **Draw** or **Text note** to see the ink strip beside the rail.
+**A (Auto)** follows the theme using `currentColor`. The other swatches save a fixed hex
+colour. The tools share your choice until reload. Changing ink affects only new marks.
+
 ```bash
 # Add a freehand annotation. The default/currentColor stroke follows the active theme.
 curl -X POST http://localhost:4313/api/canvas/annotation \

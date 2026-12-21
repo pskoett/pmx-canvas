@@ -399,6 +399,11 @@ Standalone viewers and HTML/artifact viewers retain their existing load path; no
   Theme and Trace open in place with a "‹ Settings" row). The
   Eraser stays beside Text note — it is the only way to remove an annotation — so the rail
   has 13 tools (Chrome.dc.html §7, updated to match).
+  Draw and Text note share a vertical ink strip 12 px inside the canvas, centred beside
+  the rail at both narrow and full widths. Use 18 px wells on 32 px targets (44 px for
+  touch). A means Auto, the theme's contrast ink. Rose, Orange, Green and Teal are
+  fixed annotation content, not status colours. A ring marks the choice. Hover or
+  keyboard focus names the ink. Eraser and Escape hide the strip.
 - **Kinds and knowledge categories carry no colour** (categories confirmed with the
   maintainer 2026-10-07). A node kind and a folder's category are told by glyph and word
   only; no hue is spent on them, so every colour on the board keeps a meaning. This
