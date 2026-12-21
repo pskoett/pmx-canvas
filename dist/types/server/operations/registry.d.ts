@@ -1,4 +1,4 @@
-import { type Operation, type OperationExecutionOptions } from './types.js';
+import { type Operation, type OperationContext, type OperationExecutionOptions } from './types.js';
 export declare function registerOperation(op: Operation): void;
 export declare function getOperation(name: string): Operation;
 export declare function listOperations(): Operation[];
@@ -15,6 +15,10 @@ export declare function runWithSuppressedEmits<T>(fn: () => Promise<T>): Promise
 export interface ExecuteOperationMeta extends OperationExecutionOptions {
     /** Apply hosted projection rules to a new command, never to a replayed receipt. */
     prepareBoardEdit?: (input: Record<string, unknown>) => Record<string, unknown>;
+    /** Hosted batches run synchronously on the checked draft, never via the local partial-success handler. */
+    boardBatch?: (ctx: OperationContext) => object & {
+        then?: never;
+    };
     /**
      * Skip the synthesized auto-ghost: set by the workbench's own HTTP calls
      * (a human dragging a node is not agent activity) and by canvas.batch for
