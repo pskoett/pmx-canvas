@@ -339,20 +339,21 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         return reply;
       }),
   );
-  server.registerTool(
-    'canvas_comment',
-    {
-      description: 'Comment on the addressed board. Visible to people with board access.',
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      inputSchema: commentInput.extend(sessionTarget),
-    },
-    ({ sessionId, boardId, ...input }) =>
-      task({ sessionId, boardId }, 'comment', ({ s, view }) => {
-        const result = view.comment(input, s.id);
-        store.activity(s, 'comment');
-        return result;
-      }),
-  );
+  if (client.level !== 'read')
+    server.registerTool(
+      'canvas_comment',
+      {
+        description: 'Comment on the addressed board. Visible to people with board access.',
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        inputSchema: commentInput.extend(sessionTarget),
+      },
+      ({ sessionId, boardId, ...input }) =>
+        task({ sessionId, boardId }, 'comment', ({ s, view }) => {
+          const result = view.comment(input, s.id);
+          store.activity(s, 'comment');
+          return result;
+        }),
+    );
   server.registerTool(
     'canvas_steering',
     {

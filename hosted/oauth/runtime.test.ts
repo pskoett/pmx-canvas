@@ -257,6 +257,50 @@ test(
       const createTool = 'canvas_create_board';
       const ownerTools = (await (await amp.rpc('tools/list', {})).json()).result.tools;
       expect(ownerTools).toContainEqual(expect.objectContaining({ name: createTool }));
+      {
+        // One personal Amp connection, including a session opened before promotion.
+        const subject = 'Sam';
+        const a = canvasState.createBoard('Promotion')!.id;
+        const b = canvasState.createBoard('Viewer only')!.id;
+        grants.set(subject, `board:${a}`, 'comment');
+        grants.set(subject, `board:${b}`, 'read');
+        const guest = await connect(subject, 'amp-cli');
+        const tools = async () =>
+          (await (await guest.rpc('tools/list', {})).json()).result.tools.map((t: { name: string }) => t.name);
+        const initial = await tools();
+        expect(initial).toContain('canvas_comment');
+        expect(initial).not.toContain('canvas_edit_board');
+        const sessionId = (await guest.call('canvas_get_layout', { boardId: a })).data.sessionId;
+        const add = () => ({
+          sessionId,
+          operation: 'node.add',
+          args: { type: 'markdown', content: 'Promotion check' },
+          requestId: crypto.randomUUID(),
+        });
+        expect((await guest.call('canvas_edit_board', add())).data).toBeFalsy();
+        const change = (previous: string, level: string) =>
+          owner('/owner/access', { action: 'grant', subject, scope: `board:${a}`, previous, level });
+        expect((await change('comment', 'edit')).ok).toBe(true);
+        expect((await guest.call('canvas_list_boards', {})).data).toContainEqual(
+          expect.objectContaining({ id: a, permission: 'edit' }),
+        );
+        expect(await tools()).toContain('canvas_edit_board');
+        expect((await guest.call('canvas_edit_board', add())).data.ok).toBe(true);
+        const other = (await guest.call('canvas_get_layout', { boardId: b })).data.sessionId;
+        expect((await guest.call('canvas_edit_board', { ...add(), sessionId: other })).status).toBe(403);
+        expect((await change('edit', 'read')).ok).toBe(true);
+        expect((await guest.call('canvas_edit_board', add())).data).toBeFalsy();
+        const readOnly = await tools();
+        expect(readOnly).not.toContain('canvas_edit_board');
+        expect(readOnly).not.toContain('canvas_comment');
+        const post = { sessionId, body: 'Denied', requestId: crypto.randomUUID() };
+        expect((await guest.call('canvas_comment', post)).data).toBeFalsy();
+        for (const enabled of [false, true]) {
+          grants.toggleAgents(subject, enabled, grants.policy(subject).version, config.owner);
+          expect((await guest.rpc('tools/list', {})).status).toBe(401);
+          expect(grants.permission(subject, a)).toBe('read');
+        }
+      }
       const editorTools = (await (await editorAmp.rpc('tools/list', {})).json()).result.tools;
       expect(editorTools).not.toContainEqual(expect.objectContaining({ name: createTool }));
       expect(editorTools).not.toContainEqual(expect.objectContaining({ name: 'canvas_manage_library' }));
@@ -621,7 +665,10 @@ test(
       );
       expect(afterComment.steering).toEqual({ queued: 0, received: 1 });
       grants.set('Alex', `board:${a}`, 'read');
+      // Keep the tool discoverable on B so the retry exercises A's live role check.
+      grants.set('Alex', `board:${b}`, 'comment');
       expect((await claude.call('canvas_comment', comment)).status).toBe(403);
+      grants.set('Alex', `board:${b}`, 'read');
       const second = await (await alex('/agent/sessions', { ...body, requestId: crypto.randomUUID() })).json();
       expect((await claude.call('canvas_session', { sessionId: second.sessionId, action: 'join' })).data.role).toBe(
         'read',
