@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { withBox } from './with-box.js';
@@ -8,6 +10,55 @@ async function action(page: Page, name: 'Comments' | 'Export') {
   await page.getByRole('button', { name: /^More: export/ }).click();
   await page.getByRole('menuitem', { name: name === 'Export' ? 'Export board' : name, exact: true }).click();
 }
+test('Box owner sees MCP card edits live and keeps an unsaved draft', async ({ page }) => {
+  await withBox(async ({ origin, boards: [board], writer }) => {
+    await page.goto(`${origin}/?board=${board}`);
+    const card = page.locator('.canvas-node').filter({ hasText: 'Research note' });
+    await expect(card).toContainText('Reading Research');
+    const opened = await page.evaluate(() => performance.timeOrigin);
+    const id = await card.getAttribute('data-node-id');
+    const client = new Client({ name: 'fixture', version: '1' });
+    const transport = new StreamableHTTPClientTransport(new URL('/mcp', origin), {
+      requestInit: { headers: { authorization: `Bearer ${writer}` } },
+    });
+    const update = async (content: string) => {
+      const snapshot = await page.evaluate(
+        async (board) => (await fetch(`/shared/snapshot?board=${board}`)).json(),
+        board,
+      );
+      const note = snapshot.board.nodes.find((n: { id: string }) => n.id === id);
+      const result = await client.callTool({
+        name: 'canvas_update_node',
+        arguments: {
+          expectedBoardId: board,
+          id,
+          content,
+          expectedContentRevision: note.contentRevision,
+          requestId: crypto.randomUUID(),
+        },
+      });
+      expect(result.isError).not.toBe(true);
+    };
+    try {
+      await client.connect(transport);
+      await update('New findings');
+      await expect(card.locator('.md-card-content')).toHaveText('New findings');
+      await card.screenshot({ path: test.info().outputPath('live-card.png') });
+      await card.getByRole('button', { name: 'Expand (focus mode)', exact: true }).click();
+      await page.locator('.md-reader-editable').fill('My local draft');
+      await update('Another revision');
+      const conflict = page.getByTestId('expanded-node');
+      await expect(conflict.getByLabel('Your draft')).toHaveValue(/My local draft/);
+      await expect(conflict.getByLabel('Committed text')).toHaveValue('Another revision');
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+      await conflict.screenshot({ path: test.info().outputPath('preserved-draft.png') });
+    } finally {
+      await client.close();
+      await transport.close();
+    }
+  }, 'writer');
+});
+
 test('Box tabs keep their boards and cameras through navigation and reload', async ({ context, page }) => {
   test.setTimeout(60_000);
   await withBox(async ({ origin, boards }) => {
