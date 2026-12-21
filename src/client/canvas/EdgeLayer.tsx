@@ -195,6 +195,67 @@ interface Anchor {
   side: Side;
 }
 
+interface EdgeRoute {
+  start: Anchor;
+  end: Anchor;
+  track?: { x1: number; x2: number; y: number };
+}
+
+// Only sibling columns have predictable exit corridors. Keep the ordinary
+// curve inside a group, across overlapping frames and for collapsed chips.
+function columnRouter(nodes: Map<string, CanvasNodeState>) {
+  const frames = [...nodes.values()].filter((node) => node.type === 'group' && !node.collapsed);
+  const lanes: Array<{ left: number; right: number; y: number }> = [];
+  const right = (node: CanvasNodeState) => node.position.x + node.size.width;
+  const bottom = (node: CanvasNodeState) => node.position.y + node.size.height;
+  return (from: CanvasNodeState, to: CanvasNodeState): EdgeRoute | undefined => {
+    if (from.type === 'group' || to.type === 'group') return;
+    const a = typeof from.data.parentGroup === 'string' && nodes.get(from.data.parentGroup);
+    const b = typeof to.data.parentGroup === 'string' && nodes.get(to.data.parentGroup);
+    if (!a || !b || a === b || a.collapsed || b.collapsed || a.data.parentGroup !== b.data.parentGroup) return;
+    const forward = a.position.x < b.position.x;
+    const [first, last] = forward ? [a, b] : [b, a];
+    const low = right(first);
+    const high = last.position.x;
+    if (low >= high || bottom(first) <= last.position.y || bottom(last) <= first.position.y) return;
+
+    const port = (node: CanvasNodeState, atRight: boolean): Anchor => ({
+      x: atRight ? right(node) : node.position.x,
+      y: node.position.y + node.size.height / 2,
+      side: atRight ? 'right' : 'left',
+    });
+    const start = port(from, forward);
+    const end = port(to, !forward);
+    const middle = frames.filter(
+      (frame) =>
+        frame.data.parentGroup === a.data.parentGroup &&
+        frame.position.x < high &&
+        right(frame) > low &&
+        frame.position.y - 12 < Math.max(start.y, end.y) &&
+        bottom(frame) > Math.min(start.y, end.y),
+    );
+    if (!middle.length) return { start, end };
+    // Hug the bypassed frame so routes around neighbouring columns don't
+    // merge in their shared gap. Short links still use its centre.
+    const left = low + (Math.min(...middle.map((frame) => frame.position.x)) - low) * 0.75;
+    const rightX = high - (high - Math.max(...middle.map(right))) * 0.75;
+    if (left <= low || rightX >= high) return;
+
+    // Reserve separate tracks only where horizontal runs overlap. Leave
+    // room for the header and a zoom-compensated pill on the outside run.
+    let top = Math.min(...middle.map((frame) => frame.position.y)) - 48;
+    let below = Math.max(...middle.map(bottom)) + 36;
+    for (const lane of lanes) {
+      if (lane.left >= rightX || lane.right <= left) continue;
+      if (Math.abs(lane.y - top) < 48) top = lane.y - 48;
+      if (Math.abs(lane.y - below) < 48) below = lane.y + 48;
+    }
+    const y = start.y + end.y <= top + below ? top : below;
+    lanes.push({ left, right: rightX, y });
+    return { start, end, track: { x1: forward ? left : rightX, x2: forward ? rightX : left, y } };
+  };
+}
+
 function computeAnchor(node: CanvasNodeState, target: CanvasNodeState): Anchor {
   const cx = node.position.x + node.size.width / 2;
   const cy = node.position.y + node.size.height / 2;
@@ -335,8 +396,7 @@ export type EdgeLayerPart = 'lines' | 'pills' | 'pill-hits';
 
 function edgeLayout(
   edge: CanvasEdge,
-  start: Anchor,
-  end: Anchor,
+  { start, end, track }: EdgeRoute,
   scale: number,
   obstacles: LabelObstacle[],
   textWidth: (text: string, weight?: number) => number,
@@ -350,7 +410,9 @@ function edgeLayout(
   const cp1 = sideControlPoint(start, curvature);
   const cp2 = sideControlPoint(end, curvature);
 
-  const d = `M ${start.x} ${start.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${end.x} ${end.y}`;
+  const d = track
+    ? `M ${start.x} ${start.y} H ${track.x1} V ${track.y} H ${track.x2} V ${end.y} H ${end.x}`
+    : `M ${start.x} ${start.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${end.x} ${end.y}`;
   const definition = relationDefinition(edge, activeBoard()?.relationVocabulary);
   const color = `var(--c-rel-${definition.ink})`;
   const directed = definition.directed;
@@ -388,7 +450,9 @@ function edgeLayout(
   const labelX = -pillWidth / 2 + pad;
   const notSeenX = labelX + labelWidth + (labelWidth ? 12 : 0);
   const hasPill = showLabel || marks.notSeen || warningWidth > 0;
-  const curveMid = bezierMidpoint(start.x, start.y, cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y);
+  const curveMid = track
+    ? { x: (track.x1 + track.x2) / 2, y: track.y }
+    : bezierMidpoint(start.x, start.y, cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y);
   const mid = hasPill ? placeLabel(curveMid, pillWidth * labelScale, 20 * labelScale, obstacles, 4 * scale) : null;
   if (mid) {
     obstacles.push({
@@ -716,16 +780,17 @@ export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
         const scale = edgeChromeScale(edgeZoom.value);
 
         // Allocate a port to every incident link, including parallel and reverse links.
-        const ports = new Map<string, { start: Anchor; end: Anchor }>();
+        const route = columnRouter(nodeMap);
+        const ports = new Map<string, EdgeRoute>();
         const sides = new Map<string, Array<{ anchor: Anchor; node: CanvasNodeState; order: number; id: string }>>();
         for (const edge of edgeList) {
           if (edge.toBoardId) continue;
           const from = resolve(edge.from);
           const to = resolve(edge.to);
           if (!from || !to || from.id === to.id) continue;
-          const start = computeAnchor(from, to);
-          const end = computeAnchor(to, from);
-          ports.set(edge.id, { start, end });
+          const anchors = route(from, to) ?? { start: computeAnchor(from, to), end: computeAnchor(to, from) };
+          const { start, end } = anchors;
+          ports.set(edge.id, anchors);
           for (const [anchor, node, other] of [
             [start, from, to],
             [end, to, from],
@@ -779,10 +844,7 @@ export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
         for (const edge of edgeList) {
           const anchors = ports.get(edge.id);
           if (anchors)
-            layouts.set(
-              edge.id,
-              edgeLayout(edge, anchors.start, anchors.end, scale, obstacles, textWidth, pairs.get(pairKey(edge)) ?? 1),
-            );
+            layouts.set(edge.id, edgeLayout(edge, anchors, scale, obstacles, textWidth, pairs.get(pairKey(edge)) ?? 1));
         }
         return { nodeMap, edgeList, layouts, scale, resolve };
       }),

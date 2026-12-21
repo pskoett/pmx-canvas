@@ -104,6 +104,29 @@ function handles(node: CanvasNodeState): Bounds[] {
 }
 
 describe('relation label placement', () => {
+  test('cross-column links skirt the middle frame and carry their label and hit path with them', () => {
+    const a = card('a', 40, 80);
+    const b = card('b', 840, 80);
+    a.data.parentGroup = 'left';
+    b.data.parentGroup = 'right';
+    const frames = ['left', 'middle', 'right'].map((id, i) => ({
+      ...card(id, i * 400, 0, 'group'),
+      size: { width: 360, height: 900 },
+    }));
+    const links: CanvasEdge[] = [{ id: 'across', from: 'b', to: 'a', type: 'flow', label: 'uses' }];
+    draw([a, b, ...frames], links);
+    const line = host.querySelector('.edge-line')!.getAttribute('d');
+    expect(host.querySelector('path[data-edge-id="across"]')!.getAttribute('d')).toBe(line);
+    const [pill] = assertClearLabels([a, b, ...frames], links);
+    expect(pill.y + pill.height).toBeLessThan(0);
+    const [, , exit, y, entry] = line!.match(/-?[\d.]+/g)!.map(Number);
+    expect(exit).toBeGreaterThan(760);
+    expect(exit).toBeLessThan(800);
+    expect(entry).toBeGreaterThan(360);
+    expect(entry).toBeLessThan(400);
+    expect(y).toBe(pill.y + pill.height / 2);
+  });
+
   test('paint and hit bounds use measured glyph widths and update when the font finishes loading', async () => {
     let fontMultiplier = 1;
     const context = {
