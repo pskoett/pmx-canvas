@@ -235,8 +235,13 @@ test(
       grants.saveProfile('Alex', { label: 'Alex West', picture: null });
       grants.set('Alex', `board:${a}`, 'edit');
       grants.set('Alex', `board:${b}`, 'edit');
+      const alex = await browser('Alex');
+      const missingCookie = await alex('/oauth/interaction/fixture');
+      expect(missingCookie.status).toBe(400);
+      expect(missingCookie.headers.get('content-type')).toContain('text/html');
+      expect(missingCookie.headers.get('cache-control')).toContain('no-store');
+      expect(await missingCookie.text()).toContain('Start again');
       const owner = await browser(config.owner),
-        alex = await browser('Alex'),
         amp = await connect(config.owner, 'amp-cli'),
         claude = await connect('Alex', 'claude-code'),
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,

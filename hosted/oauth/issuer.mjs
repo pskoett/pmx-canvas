@@ -230,6 +230,14 @@ const server = createServer(async (req, res) => {
     }
     await handle(req, res);
   } catch {
+    if (!res.headersSent && req.url.startsWith('/oauth/interaction/')) {
+      const page = oauthPage(
+        'Connection request unavailable',
+        'Start again from the app you want to connect to PMX Canvas.',
+      );
+      res.writeHead(400, page.headers).end(page.html);
+      return;
+    }
     if (!res.headersSent) res.writeHead(400);
     res.end('OAuth request unavailable.');
   }
