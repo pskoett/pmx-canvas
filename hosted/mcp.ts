@@ -11,6 +11,7 @@ import { extname } from 'node:path';
 import { attachBoardFile } from '../src/server/canvas-operations.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
+import { OperationError } from '../src/server/operations/types.js';
 import { fetchWebpageSnapshot, UnsafeWebpageUrl } from '../src/server/webpage-node.js';
 import { agentPresence } from '../src/server/agent-presence.js';
 import { waitForAxCondition } from '../src/server/ax-wait.js';
@@ -64,6 +65,16 @@ type BoardCall = <T>(
   activity?: BoardActivity,
 ) => T | Promise<T>;
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
+
+async function editReply(run: () => unknown) {
+  try {
+    return text(await run());
+  } catch (error) {
+    if (!(error instanceof OperationError && error.status === 409 && error.details?.currentRevision !== undefined))
+      throw error;
+    return { isError: true, ...text({ ok: false, error: error.message, ...error.details }) };
+  }
+}
 
 export const boardMarkupInstructions =
   'Import documents, notes and wiki pages as editable Markdown cards containing the full text. A source URL or path may accompany the content, never replace it. Hosted Canvas cannot read workspace files. Convert internal page links to [[board-id#card-id|label]] and references edges; use board cards as portals to subboards. ' +
@@ -255,8 +266,8 @@ export function registerBoardOperations(
       },
       async (input) => {
         const [scope, card] = splitTarget(input);
-        return text(
-          await onBoard(scope, 'edit', (view) => view.edit({ ...card, action: 'text' }, writer.name), {
+        return editReply(() =>
+          onBoard(scope, 'edit', (view) => view.edit({ ...card, action: 'text' }, writer.name), {
             kind: 'edit',
             node: card.id,
           }),
@@ -275,7 +286,7 @@ export function registerBoardOperations(
         description: `Edit the board one visible step at a time. For independent node.add calls at known clear positions, keep each nodeId and verify the final layout together. For one layout action, use canvas.apply-updates with args {updates: [{id, position: {x,y}}]} in visual order (one Undo). For structure or geometry, pass the layout revision as expectedBoardRevision. Advance it to afterRevision only when beforeRevision matches it on this board. Refresh on gaps or conflicts. For text, pass the card’s contentRevision as expectedContentRevision. ${boardMarkupInstructions} For edge.add, pass from and to card IDs and type (flow, depends-on, relation or references). For a stroke, pass points and label; change it with annotation.update, id and the fields to replace. Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size.`,
         inputSchema: z.object({
           ...writeTarget(target),
-          operation: z.enum(editorOps),
+          operation: z.enum([...editorOps, 'batch']),
           requestId,
           expectedBoardRevision: z.number().int().optional(),
           expectedContentRevision: z.number().int().optional(),
@@ -285,6 +296,10 @@ export function registerBoardOperations(
       },
       async (input) => {
         const [scope, { operation, args, ...preconditions }] = splitTarget(input);
+        if (operation === 'batch' && Object.keys(args).some((key) => key !== 'operations'))
+          throw new OperationError(
+            'Batch args accept only operations. Pass expectedBoardRevision and requestId at the top level.',
+          );
         const edit = (webpage?: Record<string, unknown>) =>
           onBoard(
             scope,
@@ -301,7 +316,7 @@ export function registerBoardOperations(
             },
           );
         try {
-          return text(await edit());
+          return await editReply(edit);
         } catch (pending) {
           if (!(pending instanceof WebpageSnapshotRequired)) throw pending;
           const url = pending.message;
@@ -316,7 +331,7 @@ export function registerBoardOperations(
             if (error instanceof UnsafeWebpageUrl) throw error;
             webpage = { url, status: 'error', error: 'Could not load the public page snapshot.' };
           }
-          return text(await edit(webpage));
+          return editReply(() => edit(webpage));
         }
       },
     );

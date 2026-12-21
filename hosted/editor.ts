@@ -4,6 +4,7 @@ import { humanPresence } from '../src/server/human-presence.js';
 import { boardCatalogEpoch, canvasState } from '../src/server/canvas-state.js';
 import { canvasBundleStamp, serverPackageVersion } from '../src/server/canvas-assets.js';
 import { executeOperation, getOperation } from '../src/server/operations/index.js';
+import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
 import { matchOperationPath, readOperationInput } from '../src/server/operations/http.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { workbenchToken } from '../src/server/workbench-auth.js';
@@ -190,42 +191,50 @@ function guestUpdate(current: ReturnType<typeof layout>, tag: string, since: str
   return { event: 'canvas-layout-update', layout: current };
 }
 
-/** Only board-authoring fields enter the registry. Raw nodes and catalogs never leave it. */
-export async function editOperation(
-  view: SharedBoard,
-  board: string,
-  subject: string,
-  agent: string | null,
-  name: (typeof editorOps)[number],
-  raw: Record<string, unknown>,
-  webpage?: Record<string, unknown>,
-) {
-  if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
-  const {
-    requestId,
-    expectedBoardRevision,
-    expectedBoardId,
-    expectedContentRevision,
-    expectedTargetRevisions,
-    ...body
-  } = raw;
-  if (expectedBoardId !== undefined && expectedBoardId !== board) throw new OperationError('Board changed.', 409);
+type EditorOp = (typeof editorOps)[number];
+export const batchOps = [
+  'node.add',
+  'node.remove',
+  'edge.add',
+  'edge.update',
+  'edge.remove',
+  'group.create',
+  'group.add',
+  'group.remove',
+  'annotation.add',
+  'annotation.update',
+  'annotation.remove',
+  'canvas.apply-updates',
+  'arrange',
+  'graph.add',
+  'jsonrender.add',
+] as const satisfies readonly EditorOp[];
+const batchArgs = z.strictObject({
+  operations: z
+    .array(z.strictObject({ operation: z.enum(batchOps), args: z.record(z.string(), z.unknown()) }))
+    .min(1)
+    .max(100),
+});
+
+export function editorArgs(name: EditorOp) {
   const op = getOperation(name);
-  const schema =
-    name === 'node.add'
-      ? nodeCreate
-      : name === 'node.update'
-        ? nodePatch
-        : name === 'canvas.apply-updates'
-          ? batch
-          : z.strictObject(
-              Object.fromEntries(
-                Object.entries(op.inputShape).filter(
-                  ([k]) => !['intentId', 'destinationBoardId', 'fromSearch', 'toSearch'].includes(k),
-                ),
+  return name === 'node.add'
+    ? nodeCreate
+    : name === 'node.update'
+      ? nodePatch
+      : name === 'canvas.apply-updates'
+        ? batch
+        : z.strictObject(
+            Object.fromEntries(
+              Object.entries(op.inputShape).filter(
+                ([k]) => !['intentId', 'requestId', 'destinationBoardId', 'fromSearch', 'toSearch'].includes(k),
               ),
-            );
-  const parsed = schema.safeParse(body);
+            ),
+          );
+}
+
+function parseEdit(name: EditorOp, body: Record<string, unknown>) {
+  const parsed = editorArgs(name).safeParse(body);
   if (!parsed.success) {
     const hint =
       name === 'node.add' && body.type === 'checklist'
@@ -239,11 +248,88 @@ export async function editOperation(
       `${name}: ${parsed.error.issues.map((i) => `args${i.path.length ? `.${i.path.join('.')}` : ''}: ${i.message}`).join('; ')}.${hint}`,
     );
   }
-  if (name === 'board.update' && ('folder' in parsed.data || 'mapPosition' in parsed.data) && !view.mayManageLibrary)
-    throw new OperationError('Library management requires the owner’s direct connection.', 403);
-  if (!op.executeInTransaction) throw new OperationError(`${name} is not available as a board edit.`);
-  const command = {
-    ...parsed.data,
+  if (!getOperation(name).executeInTransaction) throw new OperationError(`${name} is not available as a board edit.`);
+  return parsed.data;
+}
+
+function batchInput(operation: (typeof batchOps)[number], args: Record<string, unknown>, agentId: string) {
+  const input = { ...parseEdit(operation, args), agentId };
+  if (operation === 'node.add' && args.type === 'webpage') throw new OperationError('Add webpages separately.');
+  assertAgentWriteAllowed(operation, input, agentId);
+  // Local group.add accepts a valid subset. A checked batch must apply every requested child.
+  if (
+    operation === 'group.add' &&
+    Array.isArray(args.childIds) &&
+    args.childIds.some((id) => typeof id !== 'string' || id === args.groupId || !canvasState.getNode(id))
+  )
+    throw new OperationError('Invalid group child.');
+  return input;
+}
+
+/** Only board-authoring fields enter the registry. Raw nodes and catalogs never leave it. */
+export async function editOperation(
+  view: SharedBoard,
+  board: string,
+  subject: string,
+  agent: string | null,
+  name: EditorOp | 'batch',
+  raw: Record<string, unknown>,
+  webpage?: Record<string, unknown>,
+) {
+  if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
+  const {
+    requestId,
+    expectedBoardRevision,
+    expectedBoardId,
+    expectedContentRevision,
+    expectedTargetRevisions,
+    ...body
+  } = raw;
+  if (expectedBoardId !== undefined && expectedBoardId !== board) throw new OperationError('Board changed.', 409);
+  function prepare(name: EditorOp, input: Record<string, unknown>) {
+    if (name === 'node.add' && input.type === 'webpage') {
+      const url = normalizeWebpageUrl(String(input.url ?? input.content ?? ''));
+      if (agent && !webpage) throw new WebpageSnapshotRequired(url);
+      return {
+        ...input,
+        content: url,
+        data: webpage,
+      };
+    }
+    if (name === 'board.update' && input.id !== board)
+      throw new OperationError('Use the board bound to this request.', 403);
+    const node = typeof input.id === 'string' ? canvasState.getNode(input.id) : undefined;
+    if (name === 'node.update' && typeof input.url === 'string') {
+      if (node?.type !== 'webpage') throw new OperationError('Only webpage cards have a URL.');
+      const url = normalizeWebpageUrl(input.url);
+      if (agent && !webpage) throw new WebpageSnapshotRequired(url);
+      return { ...input, url: webpage?.url ?? url, data: webpage };
+    }
+    const data = z.record(z.string(), z.unknown()).safeParse(input.data);
+    const edge =
+      name === 'edge.update' || name === 'edge.remove'
+        ? canvasState.getEdges().find((e) => e.id === (input.edge_id ?? input.id))
+        : undefined;
+    const target =
+      name === 'edge.add' ? input.toBoardId : (edge?.toBoardId ?? (data.success ? data.data.boardId : undefined));
+    if (typeof target === 'string' && target !== board) {
+      if (!view.mayEdit(target)) throw new OperationError('Target board unavailable.', 403);
+      const currentRevision = canvasState.readBoard(target, false)?.state.storageVersion;
+      if (currentRevision === undefined) throw new OperationError('Target board unavailable.', 403);
+      if (currentRevision !== z.record(z.string(), z.number()).parse(expectedTargetRevisions ?? {})[target])
+        throw new OperationError('Target board changed.', 409, { currentRevision, targetBoardId: target });
+    }
+    if (input.type === 'image' && !/^(https?:\/\/|data:image\/)/i.test(String(input.content ?? '')))
+      throw new OperationError('Use an uploaded image or URL.');
+    if (
+      (input.type === 'mcp-app' || (node?.type === 'mcp-app' && input.content !== undefined)) &&
+      !String(input.content ?? '').trim()
+    )
+      throw new OperationError('Supply the self-contained MCP app viewer document in content.');
+    if (node && typeof input.content === 'string') return { ...input, content: view.editableText(node, input.content) };
+    return input;
+  }
+  const preconditions = {
     requestId,
     expectedBoardRevision,
     expectedBoardId,
@@ -251,68 +337,65 @@ export async function editOperation(
     expectedTargetRevisions,
     ...(agent ? { agentId: agent } : {}),
   };
+  function run() {
+    if (name === 'batch') {
+      if (!agent) throw new OperationError('Agent required.', 403);
+      if (expectedBoardRevision === undefined || expectedContentRevision !== undefined)
+        throw new OperationError('Use one expectedBoardRevision for the batch.');
+      const { operations } = batchArgs.parse(body);
+      return executeOperation(
+        'canvas.batch',
+        { operations, ...preconditions },
+        {
+          source: 'mcp',
+          boardBatch(ctx) {
+            const results = operations.map(({ operation, args }, index) => {
+              try {
+                const input = batchInput(operation, args, agent);
+                const output = getOperation(operation).executeInTransaction!(prepare(operation, input), ctx);
+                const result = editReceipt(operation, output);
+                if (result.ok === false || result.skipped) throw new OperationError('Edit was not fully applied.');
+                return result;
+              } catch (error) {
+                if (!(error instanceof OperationError)) throw error;
+                throw new OperationError(
+                  `operations[${index}] ${operation}: ${error.message}`,
+                  error.status,
+                  error.details,
+                );
+              }
+            });
+            return { ok: true, results };
+          },
+        },
+      );
+    }
+    const data = parseEdit(name, body);
+    if (name === 'board.update' && ('folder' in data || 'mapPosition' in data) && !view.mayManageLibrary)
+      throw new OperationError('Library management requires the owner’s direct connection.', 403);
+    return executeOperation(
+      name,
+      { ...data, ...preconditions },
+      {
+        source: agent ? 'mcp' : 'browser',
+        humanAuthor: !agent,
+        fromWorkbench: !agent,
+        prepareBoardEdit: (input) => prepare(name, input),
+      },
+    );
+  }
   const result = await canvasState.withBoardWriter(
     subject,
     agent,
-    () =>
-      canvasState.withBoard(board, () =>
-        executeOperation(name, command, {
-          source: agent ? 'mcp' : 'browser',
-          humanAuthor: !agent,
-          fromWorkbench: !agent,
-          prepareBoardEdit(input) {
-            if (name === 'node.add' && input.type === 'webpage') {
-              const url = normalizeWebpageUrl(String(input.url ?? input.content ?? ''));
-              if (agent && !webpage) throw new WebpageSnapshotRequired(url);
-              return {
-                ...input,
-                content: url,
-                data: webpage,
-              };
-            }
-            if (name === 'board.update' && input.id !== board)
-              throw new OperationError('Use the board bound to this request.', 403);
-            const node = typeof input.id === 'string' ? canvasState.getNode(input.id) : undefined;
-            if (name === 'node.update' && typeof input.url === 'string') {
-              if (node?.type !== 'webpage') throw new OperationError('Only webpage cards have a URL.');
-              const url = normalizeWebpageUrl(input.url);
-              if (agent && !webpage) throw new WebpageSnapshotRequired(url);
-              return { ...input, url: webpage?.url ?? url, data: webpage };
-            }
-            const data = z.record(z.string(), z.unknown()).safeParse(input.data);
-            const edge =
-              name === 'edge.update' || name === 'edge.remove'
-                ? canvasState.getEdges().find((e) => e.id === (input.edge_id ?? input.id))
-                : undefined;
-            const target =
-              name === 'edge.add'
-                ? input.toBoardId
-                : (edge?.toBoardId ?? (data.success ? data.data.boardId : undefined));
-            if (typeof target === 'string' && target !== board) {
-              if (!view.mayEdit(target)) throw new OperationError('Target board unavailable.', 403);
-              if (
-                canvasState.readBoard(target, false)?.state.storageVersion !==
-                z.record(z.string(), z.number()).parse(input.expectedTargetRevisions ?? {})[target]
-              )
-                throw new OperationError('Target board changed.', 409);
-            }
-            if (input.type === 'image' && !/^(https?:\/\/|data:image\/)/i.test(String(input.content ?? '')))
-              throw new OperationError('Use an uploaded image or URL.');
-            if (
-              (input.type === 'mcp-app' || (node?.type === 'mcp-app' && input.content !== undefined)) &&
-              !String(input.content ?? '').trim()
-            )
-              throw new OperationError('Supply the self-contained MCP app viewer document in content.');
-            if (node && typeof input.content === 'string')
-              return { ...input, content: view.editableText(node, input.content) };
-            return input;
-          },
-        }),
-      ),
+    () => canvasState.withBoard(board, run),
     view.mayEdit,
     view.editFloor,
   );
   if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
+  return name === 'batch' ? z.record(z.string(), z.unknown()).parse(result) : editReceipt(name, result);
+}
+
+function editReceipt(name: EditorOp, result: unknown) {
   const record = z.record(z.string(), z.unknown()).parse(result);
   if (
     (name === 'annotation.add' || name === 'annotation.update') &&

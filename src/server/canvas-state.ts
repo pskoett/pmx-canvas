@@ -2612,7 +2612,7 @@ class CanvasStateManager {
         if (this.boardState.save.dirty) saveStateToDB(db, board, this.persistedState());
         const state = loadStateFromDB(db, board)!;
         const undoable =
-          /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|undo|redo)$|jsonrender\.add$|graph\.add$|snapshot\.restore$)/.test(
+          /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|batch|undo|redo)$|jsonrender\.add$|graph\.add$|snapshot\.restore$)/.test(
             operation,
           );
         const before = undoable
@@ -2651,8 +2651,9 @@ class CanvasStateManager {
               // Other authored relationship changes require current edit rights and a target revision.
               if (operation !== 'node.remove' && operation !== 'card.delete') {
                 if (writer.mayEdit?.(source) === false) throw new OperationError('Target board unavailable.', 403);
-                if (expectedTargets[source] !== boardStorageVersion(db, source))
-                  throw new OperationError('Target board changed.', 409);
+                const currentRevision = boardStorageVersion(db, source);
+                if (expectedTargets[source] !== currentRevision)
+                  throw new OperationError('Target board changed.', 409, { currentRevision, targetBoardId: source });
               }
               const affected = [...ids].filter((id) => invalidateLinksInDB(db, source, id) !== undefined);
               if (affected.length)

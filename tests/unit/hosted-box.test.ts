@@ -15,6 +15,7 @@ import { boardNotes } from '../../hosted/board-notes.js';
 import { writerStore } from '../../hosted/writers.js';
 import { createBoardInDB, openCanvasDb } from '../../src/server/canvas-db.js';
 import { canvasState } from '../../src/server/canvas-state.js';
+import { humanPresence } from '../../src/server/human-presence.js';
 import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 
 test('hosted health warns before exhaustion and requires a committed write after SQLITE_FULL', async () => {
@@ -407,6 +408,10 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     };
     expect((await post('/api/canvas/context-pins', pin)).ok).toBe(true);
     expect((await post('/api/canvas/context-pins', pin)).ok).toBe(true);
+    // The owner's context set lives in board storage, unlike a guest's personal pins.
+    expect((await (await request(shared('snapshot'))).json()).board.revision).toBeGreaterThan(
+      pin.expectedBoardRevision,
+    );
     expect(
       (await post('/api/canvas/context-pins', { ...pin, nodeIds: [], requestId: crypto.randomUUID() })).status,
     ).toBe(409);
@@ -1157,6 +1162,127 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     const denied = await call(guest, 'canvas_get_layout', { boardId: c });
     expect(denied.isError).toBe(true);
     expect(denied.content).toEqual((await call(guest, 'canvas_get_layout', { boardId: 'nonexistent' })).content);
+    const view = sharedBoard('guest', config.owner, grants, a);
+    const snapshot = () => view.snapshot().board;
+    const before = snapshot();
+    const [first, second] = before.nodes;
+    const edge = { operation: 'edge.add', args: { from: first!.id, to: second!.id, type: 'flow' } };
+    const add = { operation: 'node.add', args: { type: 'markdown', content: 'Batch card' } };
+    const batch = {
+      expectedBoardId: a,
+      requestId: crypto.randomUUID(),
+      expectedBoardRevision: before.revision,
+      operation: 'batch',
+      args: { operations: [add, edge] },
+    };
+    const send = (args: object) => call(guest, 'canvas_edit_board', { ...batch, ...args });
+    const refuse = async (args: object) => {
+      const result = await send(args);
+      expect(result.isError).toBe(true);
+      return mcpText(result.content);
+    };
+    expect(await refuse({ expectedBoardId: b })).not.toContain('currentRevision');
+    expect(await refuse({ expectedBoardRevision: undefined })).toContain('expectedBoardRevision');
+    const journal = await history(a);
+    const clientId = crypto.randomUUID();
+    canvasState.withBoard(a, () => humanPresence.set({ clientId, grabbingNodeId: first!.id }));
+    try {
+      expect(await refuse({})).toContain('being edited');
+      expect(await refuse({ args: { operations: [add, { operation: 'arrange', args: {} }] } })).toContain(
+        'being edited',
+      );
+      expect(snapshot()).toEqual(before);
+    } finally {
+      humanPresence.set({ clientId, left: true });
+    }
+    for (const last of [
+      { operation: 'node.remove', args: { id: 'missing' } },
+      { operation: 'node.add', args: { type: 'board', data: { boardId: b } } },
+      { operation: 'batch', args: batch.args },
+      { ...edge, args: { ...edge.args, requestId: crypto.randomUUID() } },
+    ]) {
+      expect(await refuse({ args: { operations: [add, edge, last] } })).not.toContain('currentRevision');
+      expect(snapshot()).toEqual(before);
+      expect(await history(a)).toEqual(journal);
+    }
+    view.replacePins([first!.id]);
+    view.replacePins([]);
+    expect(snapshot().revision).toBe(before.revision);
+    const receipt = JSON.parse(mcpText((await send({})).content));
+    const after = snapshot();
+    expect(receipt).toMatchObject({
+      ok: true,
+      beforeRevision: before.revision,
+      afterRevision: after.revision,
+      results: [{ nodeId: expect.any(String) }, { id: after.edges[0]!.id }],
+    });
+    expect(after.nodes).toHaveLength(3);
+    expect(after.revision - before.revision).toBeGreaterThan(1);
+    const undo = {
+      operation: 'canvas.undo',
+      args: {},
+      expectedBoardRevision: after.revision,
+      requestId: crypto.randomUUID(),
+    };
+    expect((await send(undo)).isError).not.toBe(true);
+    expect(snapshot().edges).toHaveLength(0);
+    expect(snapshot().nodes).toHaveLength(2);
+    const baseline = snapshot().revision;
+    // The human saves while the agent's request is in flight.
+    const pending = refuse({ requestId: crypto.randomUUID(), expectedBoardRevision: baseline });
+    view.edit(
+      {
+        action: 'text',
+        id: first!.id,
+        content: 'Human draft',
+        expectedContentRevision: first!.contentRevision,
+        requestId: crypto.randomUUID(),
+      },
+      null,
+    );
+    const human = snapshot();
+    expect(human.revision).toBeGreaterThan(baseline);
+    expect(JSON.parse(await pending)).toMatchObject({ currentRevision: human.revision });
+    const stale = await refuse({
+      operation: 'node.remove',
+      args: { id: first!.id },
+      requestId: crypto.randomUUID(),
+      expectedBoardRevision: baseline,
+    });
+    expect(JSON.parse(stale)).toMatchObject({ currentRevision: human.revision });
+    const conflict = await refuse({
+      operation: 'node.update',
+      args: { id: first!.id, content: 'Agent draft' },
+      requestId: crypto.randomUUID(),
+      expectedContentRevision: first!.contentRevision,
+    });
+    expect(JSON.parse(conflict)).toMatchObject({
+      currentRevision: human.nodes.find((n) => n.id === first!.id)!.contentRevision,
+    });
+    expect(JSON.parse(mcpText((await send({})).content))).toEqual(receipt);
+    expect(snapshot()).toEqual(human);
+    const group = JSON.parse(
+      mcpText(
+        (
+          await send({
+            operation: 'group.create',
+            args: { title: 'Scope' },
+            expectedBoardRevision: human.revision,
+            requestId: crypto.randomUUID(),
+          })
+        ).content,
+      ),
+    );
+    const grouped = snapshot();
+    const membership = { operation: 'group.add', args: { groupId: group.nodeId, childIds: [first!.id, 'missing'] } };
+    expect(
+      await refuse({
+        args: { operations: [add, membership] },
+        requestId: crypto.randomUUID(),
+        expectedBoardRevision: grouped.revision,
+      }),
+    ).toContain('operations[1]');
+    expect(snapshot()).toEqual(grouped);
     grants.revoke('guest', `board:${a}`);
     await expect(history(a)).rejects.toThrow('Board unavailable');
     grants.revoke('guest', `board:${b}`);
@@ -1446,6 +1572,34 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     const refreshed = editor.delivery(changed.tag);
     expect((refreshed.data ?? changed.data)!.board.nodeCount).toBe(3);
     expect(await refresh(withPortal.cursor)).toMatchObject({ reset: true, nodeCount: 3 });
+    const revision = (await layout({ sessionId: picked })).revision;
+    const receipt = await call('canvas_edit_board', {
+      sessionId: picked,
+      operation: 'batch',
+      requestId: crypto.randomUUID(),
+      expectedBoardRevision: revision,
+      args: {
+        operations: [
+          { operation: 'graph.add', args: { graphType: 'bar', data: [{ x: 'a', y: 3 }], xKey: 'x', yKey: 'y' } },
+          {
+            operation: 'annotation.add',
+            args: {
+              points: [
+                { x: 1, y: 2 },
+                { x: 30, y: 40 },
+              ],
+              label: 'Check',
+            },
+          },
+        ],
+      },
+    });
+    expect(receipt).toMatchObject({
+      ok: true,
+      beforeRevision: revision,
+      afterRevision: (await layout({ sessionId: picked })).revision,
+      results: [{ ok: true }, { id: expect.any(String) }],
+    });
   } finally {
     db.close();
     sessions.close();

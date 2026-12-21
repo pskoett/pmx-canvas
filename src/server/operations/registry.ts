@@ -218,6 +218,8 @@ function autoGhostInput(name: string, rawInput: unknown, kind: string): Record<s
 export interface ExecuteOperationMeta extends OperationExecutionOptions {
   /** Apply hosted projection rules to a new command, never to a replayed receipt. */
   prepareBoardEdit?: (input: Record<string, unknown>) => Record<string, unknown>;
+  /** Hosted batches run synchronously on the checked draft, never via the local partial-success handler. */
+  boardBatch?: (ctx: OperationContext) => object & { then?: never };
   /**
    * Skip the synthesized auto-ghost: set by the workbench's own HTTP calls
    * (a human dragging a node is not agent activity) and by canvas.batch for
@@ -579,7 +581,7 @@ export function assertAgentWriteAllowed(name: string, rawInput: unknown, writerK
   const op = getOperation(name);
   const historyWrite =
     !!canvasState.boardWriter && (name === 'canvas.undo' || name === 'canvas.redo' || name === 'snapshot.restore');
-  if (historyWrite && humanPresence.lockedNodes().size)
+  if ((historyWrite || (canvasState.boardWriter && name === 'arrange')) && humanPresence.lockedNodes().size)
     throw new OperationError('A card is being edited. Retry after the gesture ends.', 409);
   const refusal =
     op.mutates ||
@@ -633,7 +635,9 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     throw new OperationError('This action requires trusted human authority.', 403);
   }
   const writer = canvasState.boardWriter;
-  if (writer && op.executeInTransaction) {
+  const batch = name === 'canvas.batch' && meta.boardBatch;
+  if (batch && !writer?.agent) throw new OperationError('Authenticated board writer required.', 403);
+  if (writer && (op.executeInTransaction || batch)) {
     const input = asRecord(rawInput);
     const key = z.uuid().safeParse(input.requestId);
     if (!key.success) throw new OperationError('A UUID requestId is required.');
@@ -692,20 +696,24 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
               actual: canvasState.boardStorageRevision,
             }),
           );
-          throw new OperationError('Board changed. Refresh before retrying.', 409);
+          throw new OperationError('Board changed. Refresh before retrying.', 409, {
+            currentRevision: canvasState.boardStorageRevision,
+          });
         }
         if (input.destinationBoardId !== undefined) throw new OperationError('Use the board bound to this request.');
-        const { requestId: _, ...command } = meta.prepareBoardEdit?.(input) ?? input;
         changed = true;
-        return op.executeInTransaction!(command, {
+        const ctx: OperationContext = {
           ...operationContext,
           emit: (event, payload = {}) => events.push([event, payload]),
-        });
+        };
+        if (batch) return batch(ctx);
+        const { requestId: _, ...command } = meta.prepareBoardEdit?.(input) ?? input;
+        return op.executeInTransaction!(command, ctx);
       },
       z.record(z.string(), z.number().int().nonnegative()).parse(input.expectedTargetRevisions ?? {}),
     );
     for (const [event, payload] of events) emitOperationEvent(event, payload);
-    if (changed && op.mutates) emitLayout();
+    if (changed && (op.mutates || batch)) emitLayout();
     return result;
   }
   // Embedded clients carry their captured board through the transport. Refuse
