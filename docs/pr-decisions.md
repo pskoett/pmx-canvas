@@ -4,6 +4,8 @@ Open **Decision timeline** in the PR’s Artifacts tab or download `pr-proof-htm
 
 Search by subject, reason, commit or displayed file. If the viewer disables scripts, use the filters, expand commits and use Find in page.
 
+Open **PR proof** or `proof.html` in the same download for the evidence behind those results. Jump to **Structure** for diagrams and rules or **Browser tests** for recordings and screenshots. The first failing case opens by default. Select a screenshot or press Enter on it to enlarge it. Viewers that block scripts show animated previews instead of video controls when previews are available.
+
 CI reads public Git history and existing proof results. It makes no model calls and never reads chat sessions. GitHub Actions compute still applies. A commit without notes shows **Unattributed** and **No rationale recorded**.
 
 To record a decision, put these optional Git trailers after a blank line at the end of the commit message:

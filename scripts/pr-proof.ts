@@ -468,12 +468,30 @@ function body(manifestPath: string, base: string, runUrl: string): void {
   process.stdout.write(next);
 }
 
+const repo = `https://github.com/${attribute(process.env.GITHUB_REPOSITORY ?? 'pskoett/pmx-canvas')}`;
+
+function reviewHeader(number: string, sha: string, title: string, summary: string, tests: ProofTest[], structure?: Structure) {
+  const verdict = (checks: boolean[], empty: string) => {
+    if (!checks.length) return empty;
+    const passed = checks.filter(Boolean).length;
+    const ok = passed === checks.length;
+    return `<span class="${ok ? 'pass' : 'fail'}">${ok ? '✓' : '✕'} ${passed}/${checks.length} passed</span>`;
+  };
+  return `<header>${readFileSync(join(import.meta.dir, '../docs/design/PluginLogo.svg'), 'utf8')}
+  PMX Canvas <span>/</span> <a href="${repo}/pull/${attribute(number)}">PR #${attribute(number)}</a><code>${attribute(sha.slice(0, 8))}</code></header>
+  <section><div><h1>${title}</h1>${summary}</div>
+  <aside aria-label="Proof at this head">
+    <div><b>Playwright</b> ${verdict(tests.map((t) => t.status === 'passed'), 'No changed @proof tests')}</div>
+    <div><b>Projections</b> ${verdict(structure?.rules.map((r) => r.passed) ?? [], 'No verdict')}</div>
+  </aside></section>`;
+}
+
 // The privileged publisher builds its own document. Only escaped text and bounded, inline
 // media cross from the PR run. Never publish HTML supplied by the pull request.
 function html(manifestPath: string, number: string, sha: string): string {
   const { tests, structure } = readProof(manifestPath);
   let remaining = 5_500_000;
-  const missing = '<p>Preview unavailable. Check the Proof comment or run for the original.</p>';
+  const missing = '<p class="missing-note">⚠ Preview unavailable. Check the Proof comment or run for the original.</p>';
   function media(file: string | undefined, label: string): string | undefined {
     if (!file || !/^[a-z0-9-]+\.(png|gif|webm|webp)$/.test(file)) return;
     const path = join(dirname(manifestPath), file);
@@ -494,25 +512,26 @@ function html(manifestPath: string, number: string, sha: string): string {
   }
   const rules = structure?.rules ?? [];
   const changed = structure?.projections.filter((p) => p.changes) ?? [];
-  const verdict = (items: boolean[]) => {
-    const passed = items.filter(Boolean).length;
-    return `<strong class="${passed === items.length ? 'pass' : 'fail'}">${passed} of ${items.length} passed</strong>`;
-  };
+  const count = (n: number, name: string) => `${n} ${name}${n === 1 ? '' : 's'}`;
+  const status = (ok: boolean) => ok ? '<b class="pass">✓ Passed</b>' : '<b class="fail">✕ Failed</b>';
+  const summary = [structure && count(changed.length, 'changed projection'), count(tests.length, 'browser test')]
+    .filter(Boolean).join(' · ');
   const diagrams = changed
     .map((p) => {
       const diagram =
         p.image === 'structure-canvas-control-flow.gif'
           ? playback('structure-canvas-control-flow.webm', p.image, p.title)
           : media(p.image, p.title);
-      return `<details open><summary>${attribute(p.title)} · ${p.changes} ${p.changes === 1 ? 'change' : 'changes'}</summary>
+      return `<details open><summary>${attribute(p.title)} <span class="more">${count(p.changes, 'change')}</span></summary>
     ${p.image ? (diagram ?? missing) : '<p>No diagram captured.</p>'}</details>`;
     })
     .join('');
+  const initial = Math.max(0, tests.findIndex((test) => test.status !== 'passed'));
   const cases = tests
     .map(
-      (test, index) => `<details name="case" ${index === 0 ? 'open' : ''}>
-    <summary><strong class="${test.status}">${test.status}</strong> ${attribute(test.title)}</summary>
-    <p>${attribute(test.project)} · ${attribute(test.file)}</p>
+      (test, index) => `<details name="case" ${index === initial ? 'open' : ''}>
+    <summary>${status(test.status === 'passed')} ${attribute(test.title)} <span class="more">${count(test.screenshots.length, 'screenshot')}</span></summary>
+    <code>${attribute(test.project)} · ${attribute(test.file)}</code>
     ${test.video || test.gif ? playback(test.video, test.gif, test.title) : ''}
     <div class="shots">${test.screenshots.map((shot) => `<figure>${media(shot.file, shot.caption) ?? missing}<figcaption>${attribute(shot.caption)}</figcaption></figure>`).join('')}</div>
   </details>`,
@@ -520,33 +539,34 @@ function html(manifestPath: string, number: string, sha: string): string {
     .join('');
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PMX Canvas · Proof #${attribute(number)}</title><style>
-  *{box-sizing:border-box}body{margin:0 auto;padding:clamp(14px,4vw,36px);max-width:1000px;background:#f5f7fa;color:#1d2a3c;font:15px/1.5 system-ui;overflow-wrap:anywhere}
-  header,h2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{font-weight:600;color:#526276}
-  h1{font-size:28px;margin:8px 0}h2{font-size:18px;margin:24px 0 10px}code{font-size:13px}
-  details{background:white;border:1px solid #d9dfe8;border-radius:10px;margin:6px 0;padding:0 16px}summary{cursor:pointer;padding:14px 0;font-weight:600}
-  summary::marker{color:#687b96}strong{font-size:13px;margin-right:6px}p,figcaption{color:#526276;font-size:13px;margin:0 0 12px}
-  .pass,.passed{color:#0e7150}.fail,.failed{color:#b42936}img,video{display:block;width:100%;max-height:65vh;object-fit:contain;margin:0 auto 12px;border-radius:6px;background:#eff2f7}
-  .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}figure{margin:0}img{cursor:zoom-in}figure:has(.large){grid-column:1/-1}img.large{max-height:none;cursor:zoom-out}
-  .playback video:not(.ready),.playback video.ready ~ *{display:none}
-  </style><body><header>PMX Canvas <code>PR #${attribute(number)} · ${attribute(sha.slice(0, 8))}</code></header>
-  <h1>Pull request proof</h1>
-  <h2>Structure ${rules.length ? verdict(rules.map((r) => r.passed)) : ''}</h2>
+  ${readFileSync(join(import.meta.dir, 'pr-review.css'), 'utf8')}
+  </style><main class="proof">
+  ${reviewHeader(number, sha, 'Pull request proof', summary, tests, structure)}
+  <nav aria-label="Jump to evidence"><a href="#structure">Structure</a><a href="#browser">Browser tests</a></nav>
+  <h2 id="structure">Structure</h2>
   ${structure ? diagrams || '<p>Projections found no structural changes.</p>' : '<p>No structural verdict available. Check the proof run.</p>'}
   ${
     structure
-      ? `<details ${rules.some((r) => !r.passed) ? 'open' : ''}><summary>Structural rules and projections</summary>
-    ${rules.map((r) => `<p><strong class="${r.passed ? 'pass' : 'fail'}">${r.passed ? 'Passed' : 'Failed'}</strong> ${attribute(r.description || r.rule)} ${attribute(r.detail || '')}</p>`).join('')}
+      ? `<details ${rules.some((r) => !r.passed) ? 'open' : ''}><summary>Structural rules and projections <span class="more">${count(rules.length, 'rule')}</span></summary>
+    ${rules.map((r) => `<p>${status(r.passed)} ${attribute(r.description || r.rule)} ${attribute(r.detail || '')}</p>`).join('')}
     <p>Compared: ${structure.projections.map((p) => attribute(p.title)).join(', ')}</p></details>`
       : ''
   }
-  <h2>Browser tests ${tests.length ? verdict(tests.map((t) => t.status === 'passed')) : ''}</h2>
+  <h2 id="browser">Browser tests</h2>
   ${cases || '<p>No changed @proof tests were recorded.</p>'}
+  </main>
   <script>document.querySelectorAll('video').forEach(video=>{
     const update=()=>video.classList.toggle('ready',!video.error && video.readyState>=2);
     video.onloadeddata=video.onerror=update;
     update();
   });
-  document.querySelectorAll('img').forEach(img=>{img.onclick=()=>img.classList.toggle('large')});
+  document.querySelectorAll('img').forEach(img=>{
+    img.tabIndex=0;
+    img.setAttribute('role','button');
+    img.setAttribute('aria-pressed','false');
+    img.onclick=()=>img.setAttribute('aria-pressed',String(img.classList.toggle('large')));
+    img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click()}};
+  });
   document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{if(!d.open)d.querySelector('video')?.pause()})</script></body></html>`;
 }
 
@@ -579,7 +599,6 @@ function timeline(manifestPath: string, number: string, sha: string, base: strin
   const { tests, structure } = readProof(manifestPath);
   const fields = history(base, sha);
   if (fields[0] || (fields.length - 1) % 6) throw new Error('Incomplete PR history');
-  const repo = `https://github.com/${attribute(process.env.GITHUB_REPOSITORY ?? 'pskoett/pmx-canvas')}`;
   const roles = new Map([
     ['author', 'Author request'],
     ['agent', 'Agent choice'],
@@ -621,26 +640,15 @@ function timeline(manifestPath: string, number: string, sha: string, base: strin
   }
   const filters = [['all', 'All'], ...roles, ['unknown', 'Unattributed'], ['missing', 'Missing rationale']];
   counts.set('all', rows.length);
-  const verdict = (checks: boolean[], empty: string) => {
-    if (!checks.length) return empty;
-    const passed = checks.filter(Boolean).length;
-    const ok = passed === checks.length;
-    return `<span class="${ok ? 'pass' : 'fail'}">${ok ? '✓' : '✕'} ${passed}/${checks.length} passed</span>`;
-  };
+  const summary = `${rows.length} ${rows.length === 1 ? 'commit' : 'commits'} · ${rows.length - (counts.get('missing') ?? 0)} with rationale`;
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Decision timeline · PR #${attribute(number)}</title><style>
-  ${readFileSync(join(import.meta.dir, 'decision-timeline.css'), 'utf8')}
+  ${readFileSync(join(import.meta.dir, 'pr-review.css'), 'utf8')}
   ${filters
     .slice(1)
     .map(([id]) => `main:has(#${id}:checked) li:not(.${id})`)
     .join(',')}{display:none}
-  </style><main><header>${readFileSync(join(import.meta.dir, '../docs/design/PluginLogo.svg'), 'utf8')}
-  PMX Canvas <span>/</span> <a href="${repo}/pull/${attribute(number)}">PR #${attribute(number)}</a><code>${attribute(sha.slice(0, 8))}</code></header>
-  <section><div><h1>Decision timeline</h1>${rows.length} ${rows.length === 1 ? 'commit' : 'commits'} · ${rows.length - (counts.get('missing') ?? 0)} with rationale</div>
-  <aside aria-label="Proof at this head">
-    <div><b>Playwright</b> ${verdict(tests.map((t) => t.status === 'passed'), 'No changed @proof tests')}</div>
-    <div><b>Projections</b> ${verdict(structure?.rules.map((r) => r.passed) ?? [], 'No verdict')}</div>
-  </aside></section>
+  </style><main>${reviewHeader(number, sha, 'Decision timeline', summary, tests, structure)}
   ${tests.filter((t) => t.status !== 'passed').map((t) => `<p class="fail">Failed: ${attribute(t.title)}</p>`).join('')}
   <form id="filters">
   <nav aria-label="Filter commits">${filters

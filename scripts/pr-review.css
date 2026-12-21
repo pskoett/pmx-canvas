@@ -70,7 +70,30 @@ details[open] .more:before { transform: translateY(-2px) rotate(45deg) }
 #empty { text-align: center; padding: 36px 0 }
 footer, #hint { font-size: 13px; color: var(--muted) }
 footer { padding: 16px 0 0 48px }
+.proof nav { margin: 0; padding-bottom: 14px; gap: 8px; border-bottom: 1px solid var(--line) }
+.proof nav a { background: var(--wash); border-radius: 7px; padding: 8px 12px; font-size: 13px; font-weight: 600; text-decoration: none }
+.proof nav a:hover { background: var(--ink); color: var(--paper) }
+.proof h2 { margin: 28px 0 0; color: var(--ink); font-size: 22px; letter-spacing: -.035em; scroll-margin: 12px }
+.proof summary { display: flex; align-items: center; gap: 8px 16px; padding: 16px 0; font-size: 16px; line-height: 1.4; font-weight: 600; color: var(--ink) }
+.proof .more { flex-shrink: 0; margin: 0 0 0 auto; font-weight: 400 }
+.proof .more:before { order: 1; margin-right: 4px }
+.proof b { font-size: 13px; white-space: nowrap }
+.proof details[open] { padding-bottom: 16px }
+.proof details > code { display: block; margin: -6px 0 14px }
+.proof p, figcaption { color: var(--muted); font-size: 13px; margin: 8px 0 0 }
+.proof .missing-note { color: var(--amber); padding: 12px; background: var(--wash); border-radius: 8px }
+.proof details img, .proof video { display: block; width: 100%; max-height: 65vh; object-fit: contain; background: var(--wash); border-radius: 10px; border: 1px solid var(--line) }
+.proof video { background: #081524 }
+.playback video:not(.ready), .playback video.ready ~ * { display: none }
+.shots { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 16px; margin-top: 16px }
+figure { margin: 0; min-width: 0 }
+figure:has(.large) { grid-column: 1/-1 }
+.proof [role=button] { cursor: zoom-in }
+.proof details img.large { max-height: none; cursor: zoom-out }
 @media (max-width: 670px) {
+  .proof summary { display: grid; gap: 5px; font-size: 15px }
+  .proof .more { margin: 0; padding-left: 0 }
+  .proof .more:before { order: 0 }
   section { padding: 20px 0; gap: 16px }
   aside, input[type=search] { width: 100%; min-width: 0 }
   input[type=search] { order: -1; font-size: 16px }

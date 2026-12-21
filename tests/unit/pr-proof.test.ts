@@ -38,10 +38,11 @@ test('HTML proof embeds only local evidence and reports failures as text', () =>
   writeFileSync(join(dir, 'large.png'), '');
   truncateSync(join(dir, 'large.png'), 6_000_000);
   const html = render();
-  expect(html).toContain('PR #42 · abcdef12');
+  expect(html).toContain('/pull/42">PR #42</a><code>abcdef12');
+  expect(html).toContain('1 changed projection · 1 browser test');
   expect(html).toContain('&lt;b&gt;failure&lt;/b&gt;');
   expect(html).not.toContain('<script>bad');
-  expect(html.match(/0 of 1 passed/g)).toHaveLength(2);
+  expect(html.match(/✕ 0\/1 passed/g)).toHaveLength(2);
   expect(html.match(/data:image\/png;base64,aW1hZ2U=/g)).toHaveLength(1);
   expect(html.match(/data:video\/webm;base64,/g)).toHaveLength(2);
   expect(html).toContain('data:image/webp;base64,cHJldmlldw==');
@@ -64,7 +65,17 @@ test('empty behavior and missing structure do not imply a pass', () => {
   const html = render();
   expect(html).toContain('No structural verdict');
   expect(html).toContain('No changed @proof tests');
-  expect(html).not.toContain('0 of 0 passed');
+  expect(html).not.toContain('0/0 passed');
+});
+
+test('proof opens the first failure while preserving the order of the recorded cases', () => {
+  dir = mkdtempSync(join(tmpdir(), 'proof-'));
+  const tests = ['passed', 'failed', 'failed'].map((status, i) => ({ status, title: `Case ${i}` }));
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ tests }));
+  const html = render();
+  expect(html).toContain('✕ 1/3 passed');
+  expect(html.match(/<details name="case" open>/g)).toHaveLength(1);
+  expect(html).toMatch(/Case 0.*<details name="case" open>.*Case 1.*Case 2/s);
 });
 
 test('decision timeline uses only explicit public notes from the PR range and the head proof', () => {
