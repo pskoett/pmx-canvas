@@ -587,74 +587,83 @@ function timeline(manifestPath: string, number: string, sha: string, base: strin
     ['correction', 'Author correction'],
   ]);
   const rows: string[] = [];
-  const available = new Set(['all']);
+  const icons = new Map([
+    ['author', 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5 20a7 6 0 0 1 14 0'],
+    ['agent', 'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6'],
+    ['approved', 'M4 12l5 5L20 6'],
+    ['correction', 'M9 4L3 10l6 6M4 10h11a5 5 0 0 1 0 10h-3'],
+    ['unknown', 'M8 8a4 4 0 1 1 6 3q-2 1-2 4m0 4v.2'],
+  ]);
+  const counts = new Map<string, number>();
   const total = (fields.length - 1) / 6;
   for (let i = 1; i < fields.length && rows.length < 200; i += 6) {
     const [oid, time, subject, by, why, paths] = fields.slice(i, i + 6).map((value) => value.trim());
     if (!/^[a-f0-9]{40}$/.test(oid)) throw new Error('Invalid commit ID');
     const role = roles.has(by) ? by : 'unknown';
-    available.add(role);
-    if (!why) available.add('missing');
+    counts.set(role, (counts.get(role) ?? 0) + 1);
+    if (!why) counts.set('missing', (counts.get('missing') ?? 0) + 1);
     const files = paths ? paths.split('\n') : [];
     const text = (value: string, limit: number) =>
       attribute(value.length > limit ? `${value.slice(0, limit)}…` : value);
-    rows.push(`<li class="${role} ${why ? '' : 'missing'}" data-step="${rows.length + 1}"><details>
-      <summary><span class="meta"><b>${roles.get(role) ?? 'Unattributed'}</b> ${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${oid.slice(0, 8)}</span>
-      <strong>${text(subject, 240) || 'Untitled commit'}</strong>${text(why, 700) || 'No rationale recorded.'}</summary>
-      <div class="files"><a href="${repo}/commit/${oid}">View commit</a> · ${files.length} changed ${files.length === 1 ? 'file' : 'files'}
+    const date = new Date(time).toISOString();
+    rows.push(`<li class="${role}${why ? '' : ' missing'}"><details>
+      <summary><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${icons.get(role)}"/></svg></span>
+      <span class="meta"><b>${roles.get(role) ?? 'Unattributed'}</b><time datetime="${date}">${date.slice(0, 10)} · ${date.slice(11, 16)} UTC</time></span>
+      <strong>${text(subject, 240) || 'Untitled commit'}</strong>
+      ${why ? `<span class="reason">${text(why, 700)}</span>` : '<span class="missing-note">⚠ No rationale recorded.</span>'}
+      <span class="more">${files.length} ${files.length === 1 ? 'file' : 'files'} <code>${oid.slice(0, 8)}</code></span></summary>
+      <div class="files">
       ${files
         .slice(0, 10)
         .map((file) => `<code>${text(file, 160)}</code>`)
-        .join('')}${files.length > 10 ? 'See commit for all files.' : ''}</div>
+        .join('')}<a href="${repo}/commit/${oid}">${files.length > 10 ? `View all ${files.length} files in commit` : 'View commit'} ↗</a></div>
     </details></li>`);
   }
   const filters = [['all', 'All'], ...roles, ['unknown', 'Unattributed'], ['missing', 'Missing rationale']];
-  const verdict = (checks: boolean[], empty: string) =>
-    checks.length ? `${checks.filter(Boolean).length}/${checks.length} passed` : empty;
+  counts.set('all', rows.length);
+  const verdict = (checks: boolean[], empty: string) => {
+    if (!checks.length) return empty;
+    const passed = checks.filter(Boolean).length;
+    const ok = passed === checks.length;
+    return `<span class="${ok ? 'pass' : 'fail'}">${ok ? '✓' : '✕'} ${passed}/${checks.length} passed</span>`;
+  };
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Decision timeline · PR #${attribute(number)}</title><style>
-  *{box-sizing:border-box}body{margin:0;background:#f6f8fa;color:#162338;font:15px/1.5 system-ui,sans-serif;--card:white;--line:#ced8e3;--muted:#526379;--blue:#145eb6;--violet:#7746b0}
-  @media(prefers-color-scheme:dark){body{background:#0b1421;color:#edf4ff;--card:#111f31;--line:#354962;--muted:#adbed3;--blue:#82c2ff;--violet:#c5a4ff}}
-  main{max-width:920px;margin:auto;padding:clamp(14px,4vw,36px)}h1{letter-spacing:-.04em;margin:12px 0 0}a,b{color:var(--blue)}.agent b{color:var(--violet)}p{margin:6px 0 16px}
-  header,.meta,.tools,footer,.files{font-size:13px;color:var(--muted)}header,.tools,nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between}nav{justify-content:flex-start;margin:12px 0}
-  label,button,input,details{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px}input[type=search]{width:100%;padding:12px}label,button{cursor:pointer;padding:7px 11px;border-radius:20px;font-size:13px;font-weight:600;position:relative}
-  label input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}label:has(:checked){background:var(--blue);color:var(--card)}label:has(:focus-visible),:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-  ol{list-style:none;padding-left:34px}li{position:relative;padding-bottom:12px}li:before{position:absolute;content:'';left:-20px;top:0;bottom:0;border-left:2px solid var(--line)}li:after{content:attr(data-step);position:absolute;left:-34px;top:14px;border:1px solid var(--line);background:var(--card);color:var(--blue);width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font:600 12px monospace}
-  summary{padding:14px 34px 14px 16px;cursor:pointer;position:relative;list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:'+';position:absolute;right:12px;top:10px;font-size:22px}details[open] summary:after{content:'−'}summary strong,code{display:block;margin:4px 0}summary strong{font-size:17px}b{margin-right:8px}details,footer{overflow-wrap:anywhere}.files,footer{border-top:1px solid var(--line);padding:12px 16px}
+  ${readFileSync(join(import.meta.dir, 'decision-timeline.css'), 'utf8')}
   ${filters
     .slice(1)
     .map(([id]) => `main:has(#${id}:checked) li:not(.${id})`)
     .join(',')}{display:none}
-  </style><main><header><a href="${repo}/pull/${attribute(number)}">PR #${attribute(number)}</a> ${attribute(sha.slice(0, 8))}</header>
-  <h1>Decision timeline</h1><p>Attribution and reasons come from commit messages. Expand a commit to see its files.</p>
-  <form><input hidden type="search" placeholder="Search decisions, reasons, files or commits…" aria-label="Search timeline"><span id="hint">Use Find in page to search.</span>
+  </style><main><header>${readFileSync(join(import.meta.dir, '../docs/design/PluginLogo.svg'), 'utf8')}
+  PMX Canvas <span>/</span> <a href="${repo}/pull/${attribute(number)}">PR #${attribute(number)}</a><code>${attribute(sha.slice(0, 8))}</code></header>
+  <section><div><h1>Decision timeline</h1>${rows.length} ${rows.length === 1 ? 'commit' : 'commits'} · ${rows.length - (counts.get('missing') ?? 0)} with rationale</div>
+  <aside aria-label="Proof at this head">
+    <div><b>Playwright</b> ${verdict(tests.map((t) => t.status === 'passed'), 'No changed @proof tests')}</div>
+    <div><b>Projections</b> ${verdict(structure?.rules.map((r) => r.passed) ?? [], 'No verdict')}</div>
+  </aside></section>
+  ${tests.filter((t) => t.status !== 'passed').map((t) => `<p class="fail">Failed: ${attribute(t.title)}</p>`).join('')}
+  <form id="filters">
   <nav aria-label="Filter commits">${filters
-    .filter(([id]) => available.has(id))
+    .filter(([id]) => counts.has(id))
     .map(
       ([id, label]) =>
-        `<label><input type="radio" name="filter" id="${id}" ${id === 'all' ? 'checked' : ''}>${label}</label>`,
+        `<label><input type="radio" name="filter" id="${id}" ${id === 'all' ? 'checked' : ''}>${label}<small>${counts.get(id)}</small></label>`,
     )
     .join('')}</nav>
-  <div class="tools"><output aria-live="polite">${rows.length} commits in timeline</output><button type="reset">Clear filters</button></div></form>
+  <input hidden type="search" placeholder="Search timeline" aria-label="Search decisions, reasons, files or commits"><span id="hint">Use Find in page to search.</span></form>
+  <div class="tools"><output aria-live="polite"></output><button form="filters" type="reset">Clear filters</button></div>
   ${total > rows.length ? `<p>Showing the first ${rows.length} of ${total} commits.</p>` : ''}
   <ol>${rows.join('')}</ol><p id="empty" ${total ? 'hidden' : ''}>${total ? 'No matching commits. Clear filters to see all entries.' : 'No non-merge commits in this range.'}</p>
-  <footer><strong>Proof at this head</strong> · Playwright: ${verdict(
-    tests.map((t) => t.status === 'passed'),
-    'No changed @proof tests',
-  )} · Projections: ${verdict(structure?.rules.map((r) => r.passed) ?? [], 'No verdict')}
-  ${tests
-    .filter((t) => t.status !== 'passed')
-    .map((t) => `<div>Failed: ${attribute(t.title)}</div>`)
-    .join('')}
+  <footer>
   ${
     structure?.projections
       .filter((p) => p.changes)
       .map((p) => `<div>${attribute(p.title)}: ${p.changes} changes</div>`)
       .join('') ?? ''
   }
-  <p>Commit order excludes merges. Labels are self-reported. CI reads no session transcript and makes no model calls.</p></footer></main>
+  <p>Labels and reasons are self-reported in non-merge commits. CI reads no private sessions and makes no model calls.</p></footer></main>
   <script>
-  const form=document.querySelector('form'),query=form.querySelector('input'),rows=[...document.querySelectorAll('li')];
+  const form=document.querySelector('form'),query=form.querySelector('[type=search]'),rows=[...document.querySelectorAll('li')];
   const index=rows.map(row=>(row.textContent+' '+row.querySelector('a').pathname).toLowerCase());
   function filter(){
     const words=query.value.toLowerCase().trim().split(/\\s+/).filter(Boolean);
@@ -664,7 +673,8 @@ function timeline(manifestPath: string, number: string, sha: string, base: strin
       if(row.getClientRects().length)count++;
       row.firstElementChild.open=words.length>0&&!row.hidden;
     });
-    document.querySelector('output').textContent=count+' of '+rows.length+' commits';
+    document.querySelector('.tools').classList.toggle('searching',words.length>0);
+    document.querySelector('output').textContent=count+' of '+rows.length+(rows.length===1?' commit':' commits');
     document.querySelector('#empty').hidden=count>0;
   }
   form.oninput=filter;form.onreset=()=>requestAnimationFrame(filter);form.onsubmit=e=>e.preventDefault();

@@ -97,5 +97,9 @@ test('decision timeline uses only explicit public notes from the PR range and th
     /Agent choice.*Show &lt;report&gt;.*A &amp; B.*report.ts.*Unattributed.*Ordinary commit.*No rationale recorded/s,
   );
   expect(html).toContain('Failed: &lt;failed&gt;');
-  expect(html).toContain('Projections: No verdict');
+  expect(html).toContain('2 commits · 1 with rationale');
+  expect(html).toContain('Missing rationale<small>1</small>');
+  expect(html).toContain('✕ 0/1 passed');
+  expect(html).toContain('Projections</b> No verdict');
+  expect(html).not.toMatch(/<link |<script src=|<img src=/);
 });

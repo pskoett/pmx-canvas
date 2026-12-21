@@ -1,6 +1,8 @@
 # Decision timeline
 
-Open **Decision timeline** in the PR’s Artifacts tab or download `pr-proof-html` from the PR proof run and open `decisions.html`. Search by subject, reason, commit or displayed file. If the viewer disables scripts, use the filters, expand commits and use Find in page. The proof summary describes the PR head, not individual commits.
+Open **Decision timeline** in the PR’s Artifacts tab or download `pr-proof-html` from the PR proof run and open `decisions.html`. The header shows how many commits include a reason and the proof results for the PR head. Choose **Missing rationale** to find gaps. Expand a row for changed files and a link to the commit.
+
+Search by subject, reason, commit or displayed file. If the viewer disables scripts, use the filters, expand commits and use Find in page.
 
 CI reads public Git history and existing proof results. It makes no model calls and never reads chat sessions. GitHub Actions compute still applies. A commit without notes shows **Unattributed** and **No rationale recorded**.
 
