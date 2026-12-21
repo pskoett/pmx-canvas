@@ -1,13 +1,13 @@
 import { isAbsolute, join } from 'node:path';
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { executeOperation } from '../src/server/operations/index.js';
-import { startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
+import { type BoxSocket, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
+import { cursorSocket, presenceClient } from './cursor-socket.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
 import { agentConnect } from './agent-connect.js';
@@ -21,7 +21,7 @@ import { hostedMcp } from './mcp.js';
 import { agentLaunches } from './agent-launch.js';
 import { agentPresence } from '../src/server/agent-presence.js';
 import { agentTaskInput } from '../src/server/agent-launch.js';
-import { boardName, createHostedBoard, sharedBoard } from './shared-board.js';
+import { boardName, createHostedBoard, notifyPresence, sharedBoard } from './shared-board.js';
 import { editorHttp } from './editor.js';
 import { sharedHttp } from './shared-http.js';
 import { writerStore } from './writers.js';
@@ -153,7 +153,11 @@ export function boxGate(
       (sponsor, board) => sponsor === config.owner || grants.permission(sponsor, board) !== null,
       connect.generation,
     );
-  return async (req: Request, serve: () => Promise<Response>): Promise<Response> => {
+  return async (
+    req: Request,
+    serve: () => Promise<Response>,
+    upgrade?: (data: BoxSocket) => boolean,
+  ): Promise<Response | undefined> => {
     const url = new URL(req.url),
       path = url.pathname;
     if (path === iconPath && (req.method === 'GET' || req.method === 'HEAD'))
@@ -290,6 +294,35 @@ export function boxGate(
         );
       return Response.json(claimed.response, { status: 201, headers: { 'Cache-Control': 'no-store' } });
     }
+    if (path === '/api/canvas/cursor-socket') {
+      const board = url.searchParams.get('board');
+      const tab = HUMAN_PRESENCE_SHAPE.clientId.safeParse(url.searchParams.get('tab'));
+      const denied = () => new Response('Board unavailable.', { status: 403 });
+      if (
+        !sessions ||
+        !board ||
+        !tab.success ||
+        req.method !== 'GET' ||
+        origin !== config.origin ||
+        req.headers.has('authorization')
+      )
+        return denied();
+      let expires = 0;
+      const user = await auth(req, (seconds) => {
+        expires = seconds * 1000;
+      });
+      if (user instanceof Response) return user;
+      const view = sharedBoard(user, config.owner, grants, board);
+      try {
+        if (view.requireBoard() !== 'edit') return denied();
+      } catch (error) {
+        if (error instanceof OperationError) return denied();
+        throw error;
+      }
+      if (upgrade?.(cursorSocket(board, view, expires, presenceClient(user, tab.data), grants.profile(user).label)))
+        return;
+      return new Response('WebSocket required', { status: 426 });
+    }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
     if (req.method === 'POST' && path === '/api/canvas/human-presence') {
@@ -311,11 +344,10 @@ export function boxGate(
           grants.permission(principal, board) !== 'edit')
       )
         return new Response('Edit permission required.', { status: 403 });
-      const clientId = createHash('sha256')
-        .update(JSON.stringify([principal, input.data.clientId]))
-        .digest('hex');
+      const clientId = presenceClient(principal, input.data.clientId);
       const update = async () => {
         humanPresence.set({ ...input.data, clientId, name: grants.profile(principal).label });
+        if (board) notifyPresence(board, clientId);
         return Response.json({ ok: true, clientId });
       };
       return board ? onBoard(board, update) : update();

@@ -7,7 +7,7 @@ import {
 } from '../../shared/human-presence.js';
 import { requestBestEffort, requestJson, tabAgentKey, vetoGhostIntent } from './intent-bridge';
 import { intents, removeIntent } from './intent-store';
-import { isHostedWorkbench, isReadOnlyBoard } from './workbench-transport';
+import { boxBoard, isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard } from './workbench-transport';
 
 /**
  * Human collaborator presence (rail-chrome-v2 phase 8). This tab reports its
@@ -51,7 +51,7 @@ function resolveName(): string {
 export const accountName = globalThis.document?.documentElement?.dataset?.accountName;
 export const humanName = signal<string>(accountName ?? resolveName());
 export const humans = signal<HumanPresence[]>([]);
-const presenceId = signal(humanClientId);
+export const presenceId = signal(humanClientId);
 export const otherHumans = computed(() => humans.value.filter((human) => human.clientId !== presenceId.value));
 
 /** Change the display label, never the per-tab identity or anyone's access. */
@@ -77,14 +77,72 @@ export function setHumanName(name: string): void {
 export const yieldedNodes = signal<Map<string, string>>(new Map());
 
 export function applyHumanSnapshot(snapshot: Partial<HumanPresenceSnapshot> | null | undefined): void {
-  if (!snapshot || !Array.isArray(snapshot.humans)) return;
+  if (socketActive() || !snapshot || !Array.isArray(snapshot.humans)) return;
   humans.value = snapshot.humans;
 }
 
 export const grabbingNodeId = signal<string | null>(null);
+export const BOX_CURSOR_INTERVAL_MS = 50;
 let lastCursor: { x: number; y: number } | null = null;
 let lastSentAt = 0;
 let pending: ReturnType<typeof setTimeout> | null = null;
+let socket: WebSocket | null = null;
+let disconnect: (() => void) | undefined;
+
+export function socketActive() {
+  return socket?.readyState === 1;
+}
+
+// Keep polling until the first authenticated snapshot, including on reconnect.
+function connectCursor(board: string, token: string, delay = 1000): void {
+  const url = new URL('/api/canvas/cursor-socket', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.search = new URLSearchParams({ board, tab: humanClientId }).toString();
+  let ws: WebSocket;
+  try {
+    ws = new WebSocket(url);
+  } catch {
+    return;
+  }
+  let timer = setTimeout(fallback, 8000);
+  disconnect = () => {
+    clearTimeout(timer);
+    ws.onopen = ws.onmessage = ws.onclose = null;
+    ws.close();
+    socket = null;
+    document.documentElement.removeAttribute('data-cursor-stream');
+  };
+  function fallback() {
+    const wasLive = socket === ws;
+    disconnect?.();
+    if (wasLive) {
+      post({ cursor: lastCursor });
+      // The outstanding poll deliberately skipped motion. Recover a peer's final stop too.
+      void requestJson<HumanPresenceSnapshot | null>('fetchHumanPresence', '/api/canvas/human-presence', null).then(
+        (snapshot) => {
+          if (boxBoard() === board) applyHumanSnapshot(snapshot);
+        },
+      );
+    }
+    timer = setTimeout(() => connectCursor(board, token, Math.min(delay * 2, 30000)), delay);
+    disconnect = () => clearTimeout(timer);
+  }
+  ws.onclose = fallback;
+  ws.onopen = () => ws.send(token);
+  ws.onmessage = (event) => {
+    const snapshot = JSON.parse(event.data);
+    clearTimeout(timer);
+    timer = setTimeout(fallback, 8000);
+    if (!socket) {
+      delay = 1000;
+      socket = ws;
+      document.documentElement.setAttribute('data-cursor-stream', '');
+      presenceId.value = snapshot.clientId;
+      ws.send(JSON.stringify({ cursor: lastCursor }));
+    }
+    humans.value = snapshot.humans;
+  };
+}
 
 function post(body: Record<string, unknown>): void {
   // An `?agent=<key>` tab is the agent's view: its pointer is not a human cursor
@@ -105,25 +163,27 @@ function post(body: Record<string, unknown>): void {
 function flushCursor(): void {
   pending = null;
   lastSentAt = Date.now();
-  post({ cursor: lastCursor, grabbingNodeId: grabbingNodeId.value });
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ cursor: lastCursor }));
+  else post({ cursor: lastCursor, grabbingNodeId: grabbingNodeId.value });
 }
 
 /** Report the pointer in world coordinates (throttled); null when it leaves the canvas. */
 export function reportHumanCursor(cursor: { x: number; y: number } | null): void {
   lastCursor = cursor;
   const elapsed = Date.now() - lastSentAt;
-  if (elapsed >= HUMAN_CURSOR_THROTTLE_MS) {
+  const interval = socketActive() ? 16 : isBoxWorkbench() ? BOX_CURSOR_INTERVAL_MS : HUMAN_CURSOR_THROTTLE_MS;
+  if (elapsed >= interval) {
     if (pending) clearTimeout(pending);
     flushCursor();
   } else if (!pending) {
-    pending = setTimeout(flushCursor, HUMAN_CURSOR_THROTTLE_MS - elapsed);
+    pending = setTimeout(flushCursor, interval - elapsed);
   }
 }
 
 /** Hold / release a node (drag, rename): the edit lock agents must respect. */
 export function reportHumanGrab(nodeId: string | null): void {
   grabbingNodeId.value = nodeId;
-  post({ cursor: lastCursor, grabbingNodeId: nodeId });
+  post({ cursor: socketActive() ? undefined : lastCursor, grabbingNodeId: nodeId });
 }
 
 export function markYielded(nodeId: string, name: string): void {
@@ -179,6 +239,8 @@ let heartbeat: ReturnType<typeof setInterval> | null = null;
 let leave: (() => void) | null = null;
 
 export function stopHumanPresence(): void {
+  disconnect?.();
+  disconnect = undefined;
   if (heartbeat) clearInterval(heartbeat);
   heartbeat = null;
   if (pending) clearTimeout(pending);
@@ -188,9 +250,11 @@ export function stopHumanPresence(): void {
 }
 
 /** Announce this tab and keep it alive; renews a held grab. Call once per connection. */
-export function startHumanPresence(): void {
+export function startHumanPresence(token?: string): void {
   stopHumanPresence();
-  post({ cursor: lastCursor, grabbingNodeId: grabbingNodeId.value });
+  const board = isBoxWorkbench() && !isReadOnlyBoard() && !tabAgentKey && boxBoard();
+  if (board && token) connectCursor(board, token);
+  post({ cursor: board && token ? undefined : lastCursor, grabbingNodeId: grabbingNodeId.value });
   heartbeat = setInterval(() => post({ grabbingNodeId: grabbingNodeId.value }), 3000);
   leave = () => {
     try {

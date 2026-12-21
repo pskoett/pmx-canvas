@@ -196,6 +196,9 @@ test('Hosted cursor stays on a new link destination and redirects an unfinished 
     // A two-card alignment must still visit both centers. Interrupt it halfway through its final leg.
     send({ action: 'Reading', trail: { id: 'align', points } });
     await expect(tip).toContainText('Reading');
+    expect(await tip.evaluate((el) => Number(el.getAnimations()[0]!.effect!.getTiming().duration))).toBeLessThanOrEqual(
+      100,
+    );
     const paused = await tip.evaluate((el) => {
       const move = el.getAnimations()[0]!;
       move.currentTime = Number(move.effect!.getTiming().duration) * 0.75;
@@ -205,12 +208,144 @@ test('Hosted cursor stays on a new link destination and redirects an unfinished 
     send({ focusNodeId: 'reference-card', action: 'Editing' });
     await expect(tip).toContainText('Editing');
     expect(await tip.evaluate((el) => getComputedStyle(el).transform)).toBe(paused);
+    expect(await tip.evaluate((el) => Number(el.getAnimations()[0]!.effect!.getTiming().duration))).toBeLessThanOrEqual(
+      100,
+    );
     await tip.evaluate((el) => el.getAnimations()[0]!.play());
     await expect(tip).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 457, 356)');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     send({ action: 'Reading', trail: { id: 'reduced', points } });
     await expect(tip).toContainText('Reading');
     expect(await tip.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 292.5, 455)');
+  }, 'sessions');
+});
+
+test('Hosted editors receive continuous cursor motion on an otherwise quiet board', async ({ browser, page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const editor = await browser.newPage({ viewport: page.viewportSize() });
+    try {
+      await editor.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+      for (const tab of [page, editor]) {
+        await tab.goto(`${origin}/?board=${board}`);
+        await expect(tab.locator('.canvas-node').first()).toBeVisible();
+        await expect(tab.locator('html[data-cursor-stream]')).toHaveCount(1);
+      }
+      await page.mouse.move(250, 320);
+      const cursor = editor.locator('.human-cursor');
+      await expect(cursor).toBeVisible();
+      const samples = cursor.evaluate(async (el) => {
+        const positions = new Set<string>();
+        const start = performance.now();
+        while (performance.now() - start < 2000) {
+          positions.add(el.style.transform);
+          await new Promise(requestAnimationFrame);
+        }
+        return positions.size;
+      });
+      const start = Date.now();
+      while (Date.now() - start < 2000) await page.mouse.move(250 + Math.floor((Date.now() - start) * 0.3), 320);
+      await page.mouse.move(850, 320);
+      // Count distinct server targets, not CSS frames interpolated between stale positions.
+      expect(await samples).toBeGreaterThan(6);
+      await expect.poll(async () => (await cursor.boundingBox())?.x).toBeCloseTo(850, 0);
+      await editor.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(cursor).toHaveCSS('transition-duration', '0s');
+    } finally {
+      await editor.close();
+    }
+  }, 'sessions');
+});
+
+test('Hosted cursor reconnects after polling alongside a blocked peer', async ({ browser, page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const editor = await browser.newPage({ viewport: page.viewportSize() });
+    try {
+      await editor.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+      await editor.routeWebSocket('**/cursor-socket*', (route) => route.close());
+      const connected = page.waitForEvent('websocket');
+      await page.addInitScript(() => {
+        window.WebSocket = class extends WebSocket {
+          constructor(url: string | URL) {
+            super(url);
+            window.addEventListener('drop-stream', () => this.close(), { once: true });
+          }
+        };
+      });
+      for (const tab of [page, editor]) {
+        await tab.goto(`${origin}/?board=${board}`);
+        await expect(tab.locator('.canvas-node').first()).toBeVisible();
+      }
+      await connected;
+      const live = page.locator('html[data-cursor-stream]');
+      await expect(live).toHaveCount(1);
+      await editor.mouse.move(420, 320);
+      const x = async (tab: Page) => (await tab.locator('.human-cursor').boundingBox({ timeout: 2000 }))?.x;
+      await expect.poll(() => x(page)).toBeCloseTo(420, 0);
+      await page.mouse.move(610, 320);
+      await expect.poll(() => x(editor)).toBeCloseTo(610, 0);
+      await page.evaluate(() => window.dispatchEvent(new Event('drop-stream')));
+      await expect(live).toHaveCount(0);
+      const posted = page.waitForRequest(
+        (req) => req.url().endsWith('/human-presence') && req.postDataJSON()?.cursor?.x != null,
+      );
+      await page.mouse.move(740, 320);
+      await posted;
+      await expect.poll(() => x(editor)).toBeCloseTo(740, 0);
+      await expect(live).toHaveCount(1);
+      await editor.mouse.move(530, 320);
+      await expect.poll(() => x(page)).toBeCloseTo(530, 0);
+      await expect(editor.locator('html[data-cursor-stream]')).toHaveCount(0);
+    } finally {
+      await editor.close();
+    }
+  }, 'sessions');
+});
+
+test('Hosted cursor stream isolates boards and closes on live revocation', async ({ browser, page, context }) => {
+  await withBox(async ({ origin, boards: [board, other] }) => {
+    const editor = await browser.newPage({ viewport: page.viewportSize() });
+    const second = await context.newPage();
+    try {
+      await editor.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+      const stream = editor.waitForEvent('websocket', { predicate: (ws) => ws.url().includes('/cursor-socket') });
+      for (const tab of [page, editor, second]) {
+        await tab.goto(`${origin}/?board=${tab === second ? other : board}`);
+        await expect(tab.locator('html[data-cursor-stream]')).toHaveCount(1);
+      }
+      const socket = await stream;
+      const closed = socket.waitForEvent('close');
+      await second.mouse.move(800, 320);
+      await page.mouse.move(500, 320);
+      await expect(editor.locator('.human-cursor')).toBeVisible();
+      await expect(second.locator('.human-cursor')).toHaveCount(0);
+      await expect(editor.locator('.human-cursor')).toHaveCount(1);
+      const frames: string[] = [];
+      socket.on('framereceived', (frame) => frames.push(String(frame.payload)));
+      const status = await page.evaluate(
+        async (board) =>
+          (
+            await fetch('/owner/access', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'revokeGrant',
+                subject: 'Editor',
+                scope: `board:${board}`,
+                previous: 'edit',
+              }),
+            })
+          ).status,
+        board,
+      );
+      expect(status).toBe(200);
+      const count = frames.length;
+      await page.mouse.move(700, 320);
+      await closed;
+      expect(frames).toHaveLength(count);
+    } finally {
+      await editor.close();
+      await second.close();
+    }
   }, 'sessions');
 });
 

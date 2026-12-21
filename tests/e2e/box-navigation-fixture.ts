@@ -62,7 +62,7 @@ const issuer = Bun.serve({
 });
 const writers = !process.argv[3] || process.argv[3] === 'writer' ? writerStore(directory) : null;
 const grants = boardGrants(directory);
-const origin: string = startBoxCanvasServer(directory, 0, (req, serve) => gate(req, serve))!;
+const origin: string = startBoxCanvasServer(directory, 0, (req, serve, upgrade) => gate(req, serve, upgrade))!;
 const gate = boxGate(
   {
     origin,

@@ -68,7 +68,15 @@ import {
   updateViewportFromClient,
 } from './intent-bridge';
 import { agentActivity, applyPresenceSnapshot, sessionActive } from './presence-store';
-import { applyHumanSnapshot, humanClientId, startHumanPresence, stopHumanPresence } from './human-store';
+import {
+  applyHumanSnapshot,
+  BOX_CURSOR_INTERVAL_MS,
+  humanClientId,
+  socketActive,
+  presenceId,
+  startHumanPresence,
+  stopHumanPresence,
+} from './human-store';
 import type { HumanPresenceSnapshot } from '../../shared/human-presence.js';
 import { activityLens, applySessionReceipt, dismissSessionReceipt, refreshTimeline } from './session-store';
 import { initSessionThemeOverride, themeOverrideActive } from './theme-override';
@@ -596,7 +604,8 @@ function handleConnected(data: Record<string, unknown>): void {
   // An `?agent=<key>` tab is an AGENT's view — it must not heartbeat a human
   // guest cursor (its writes already book as the agent).
   stopHumanPresence();
-  if (!tabAgentKey && !isHostedWorkbench()) startHumanPresence();
+  if (!tabAgentKey && !isHostedWorkbench())
+    startHumanPresence(typeof data.workbenchToken === 'string' ? data.workbenchToken : undefined);
   void requestJson<Partial<HumanPresenceSnapshot> | null>(
     'fetchHumanPresence',
     '/api/canvas/human-presence',
@@ -1416,6 +1425,7 @@ function startPollingTransport(): () => void {
   // restarts at 0 on every server boot, so a cursor from a previous run can
   // look "usable" to a new run and silently skip its earlier events.
   let lastPollSessionId: string | null = null;
+  let presenceVersion: string | undefined;
   let dispatchedOnce = false;
   let refreshGeneration = 0;
   if (isBoxWorkbench())
@@ -1434,8 +1444,10 @@ function startPollingTransport(): () => void {
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
       const params = new URLSearchParams();
+      if (socketActive()) params.set('cursorStream', '1');
       if (pollSeq !== null) {
         params.set('since', String(pollSeq));
+        if (presenceVersion) params.set('presence', presenceVersion);
         if (longPolling) params.set('waitMs', String(POLL_WAIT_MS));
       }
       const sid = sessionId.value;
@@ -1444,10 +1456,15 @@ function startPollingTransport(): () => void {
       const refreshAtRequest = refreshGeneration;
       const viewAtRequest = boardIncarnation;
       const pinsAtRequest = contextPinsRevision;
+      const started = performance.now();
       const body = await Promise.race([
         (async () => {
           const response = await workbenchFetch(`/api/workbench/poll${query ? `?${query}` : ''}`, {
-            headers: { 'X-PMX-Images': [...images.entries.keys()].join(',') },
+            headers: {
+              'X-PMX-Images': [...images.entries.keys()].join(','),
+              ...(presenceVersion &&
+                presenceId.peek() !== humanClientId && { 'X-PMX-Presence-Client': presenceId.peek() }),
+            },
             signal: AbortSignal.any([controller.signal, requestController.signal]),
           });
           const role = response.headers.get('X-PMX-Board-Role');
@@ -1464,6 +1481,7 @@ function startPollingTransport(): () => void {
           return (await response.json()) as {
             ok: boolean;
             seq: number | string;
+            presence?: string;
             snapshot: boolean;
             sessionId?: string;
             events: Array<{ event: string; payload: unknown }>;
@@ -1552,11 +1570,21 @@ function startPollingTransport(): () => void {
       }
       dispatchedOnce = true;
       pollSeq = body.seq;
+      // Count network time toward the send interval during Box cursor movement.
+      // Editors get a snapshot every poll; owners get events only on changes.
+      const presenceChanged = body.presence
+        ? body.presence !== presenceVersion
+        : isBoxWorkbench() && body.events.some((entry) => entry.event === 'human-presence');
+      presenceVersion = body.presence;
       reconnectAttempt.value = 0;
       reconnectDelay.value = 0;
       connectionStatus.value = 'connected';
-      // Bound busy-stream request rate without imposing a two-second cursor gap.
-      pollTimer = setTimeout(() => void pollOnce(), longPolling ? POLL_LIVE_INTERVAL_MS : POLL_INTERVAL_MS);
+      const delay = presenceChanged
+        ? Math.max(0, BOX_CURSOR_INTERVAL_MS - (performance.now() - started))
+        : longPolling
+          ? POLL_LIVE_INTERVAL_MS
+          : POLL_INTERVAL_MS;
+      pollTimer = setTimeout(() => void pollOnce(), delay);
     } catch (err) {
       if (generation !== pollGeneration) return;
       console.warn('[sse-bridge] poll transport error:', err);

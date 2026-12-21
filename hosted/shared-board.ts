@@ -92,6 +92,18 @@ const displayFields = {
 // Only cache proofs of unchanged delivery, never a person's board or permissions.
 const deliveries = new WeakMap<ReturnType<typeof boardGrants>, Map<string, string>>();
 const notesChanged = new EventTarget();
+const presenceChanged = new EventTarget();
+
+export function notifyPresence(board: string, clientId: string) {
+  presenceChanged.dispatchEvent(new CustomEvent(board, { detail: clientId }));
+}
+
+export function watchPresence(board: string, listener: (event: Event) => void) {
+  presenceChanged.addEventListener(board, listener);
+  return () => presenceChanged.removeEventListener(board, listener);
+}
+
+type PeerWatch = { clientId: string | null; changed: () => boolean };
 
 /** All hosted guest transports consume this projection, never the raw workbench layout or its event ring. */
 export function sharedBoard(
@@ -311,11 +323,15 @@ export function sharedBoard(
     return historyWindow().floor;
   }
   const pinEvent = JSON.stringify([board, subject]);
-  function waitForChange(signal: AbortSignal) {
+  function waitForChange(signal: AbortSignal, peers?: PeerWatch) {
     return new Promise<void>((resolve) => {
+      const onPresence = (event: Event) => {
+        if ((event as CustomEvent<string>).detail !== peers?.clientId) finish();
+      };
       const finish = () => {
         clearTimeout(timer);
         unsubscribe();
+        presenceChanged.removeEventListener(board, onPresence);
         notesChanged.removeEventListener(board, finish);
         notesChanged.removeEventListener(pinEvent, finish);
         signal.removeEventListener('abort', finish);
@@ -327,6 +343,7 @@ export function sharedBoard(
       });
       // Other processes and access changes need a bounded recheck even without a local wakeup.
       const timer = setTimeout(finish, 500);
+      if (peers) presenceChanged.addEventListener(board, onPresence);
       notesChanged.addEventListener(board, finish);
       notesChanged.addEventListener(pinEvent, finish);
       signal.addEventListener('abort', finish, { once: true });
@@ -376,11 +393,16 @@ export function sharedBoard(
       data: tag === cursor ? null : data,
     };
   }
-  async function poll(cursor: string | null, signal: AbortSignal, authenticated: () => Promise<boolean>) {
+  async function poll(
+    cursor: string | null,
+    signal: AbortSignal,
+    authenticated: () => Promise<boolean>,
+    peers?: PeerWatch,
+  ) {
     if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
     const update = delivery(cursor);
-    if (update.data) return update;
-    await waitForChange(signal);
+    if (update.data || peers?.changed()) return update;
+    await waitForChange(signal, peers);
     if (!(await authenticated())) throw new OperationError('Board unavailable.', 403);
     return delivery(cursor);
   }

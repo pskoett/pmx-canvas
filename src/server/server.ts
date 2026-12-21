@@ -252,9 +252,23 @@ export function startBoxCanvasServer(workspaceRoot: string, port: number, gate: 
   );
 }
 
-type BoxGate = (request: Request, serve: () => Promise<Response>) => Promise<Response>;
+export interface BoxSocket {
+  message(socket: Bun.ServerWebSocket<BoxSocket>, text: string): void;
+  close(): void;
+}
+type BoxGate = (
+  request: Request,
+  serve: () => Promise<Response>,
+  upgrade: (data: BoxSocket) => boolean,
+) => Promise<Response | undefined>;
 function gated(gate: BoxGate | undefined, serve: (req: Request) => Promise<Response>) {
-  if (gate) return (req: Request) => gate(req, () => serve(req));
+  if (gate)
+    return (req: Request, listener: Bun.Server<BoxSocket>) =>
+      gate(
+        req,
+        () => serve(req),
+        (data) => listener.upgrade(req, { data }),
+      );
   return async (req: Request) => {
     const board = req.headers.get('x-pmx-visit');
     if (!board) return serve(req);
@@ -351,10 +365,23 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
 
   for (const portCandidate of portCandidates) {
     try {
-      server = Bun.serve({
+      server = Bun.serve<BoxSocket>({
         hostname: host,
         port: portCandidate,
         idleTimeout: 0,
+        websocket: {
+          maxPayloadLength: 1024,
+          backpressureLimit: 32768,
+          closeOnBackpressureLimit: true,
+          idleTimeout: 15,
+          message(ws, message) {
+            if (typeof message !== 'string') return ws.close(1003);
+            ws.data.message(ws, message);
+          },
+          close(ws) {
+            ws.data.close();
+          },
+        },
         // Last-resort boundary: any throw that escapes the fetch handler must NOT
         // render Bun's default dev error overlay (HTTP 500 text/html disclosing the
         // absolute server source path + stack). Return a clean JSON 500 and log the

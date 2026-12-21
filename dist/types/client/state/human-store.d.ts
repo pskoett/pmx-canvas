@@ -3,6 +3,7 @@ export declare const humanClientId: string;
 export declare const accountName: string | undefined;
 export declare const humanName: import("@preact/signals-core").Signal<string>;
 export declare const humans: import("@preact/signals-core").Signal<HumanPresence[]>;
+export declare const presenceId: import("@preact/signals-core").Signal<string>;
 export declare const otherHumans: import("@preact/signals-core").ReadonlySignal<HumanPresence[]>;
 /** Change the display label, never the per-tab identity or anyone's access. */
 export declare function setHumanName(name: string): void;
@@ -10,6 +11,8 @@ export declare function setHumanName(name: string): void;
 export declare const yieldedNodes: import("@preact/signals-core").Signal<Map<string, string>>;
 export declare function applyHumanSnapshot(snapshot: Partial<HumanPresenceSnapshot> | null | undefined): void;
 export declare const grabbingNodeId: import("@preact/signals-core").Signal<string | null>;
+export declare const BOX_CURSOR_INTERVAL_MS = 50;
+export declare function socketActive(): boolean;
 /** Report the pointer in world coordinates (throttled); null when it leaves the canvas. */
 export declare function reportHumanCursor(cursor: {
     x: number;
@@ -27,5 +30,5 @@ export declare function markYielded(nodeId: string, name: string): void;
 export declare function takeOverNode(nodeId: string, title: string): void;
 export declare function stopHumanPresence(): void;
 /** Announce this tab and keep it alive; renews a held grab. Call once per connection. */
-export declare function startHumanPresence(): void;
+export declare function startHumanPresence(token?: string): void;
 export declare function resetHumanPresence(): void;

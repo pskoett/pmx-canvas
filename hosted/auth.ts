@@ -46,8 +46,10 @@ export function boxAuth(
       return null;
     }
   }
-  async function sessionSubject(req: Request) {
-    const sub = (await read(req, session))?.sub;
+  async function sessionSubject(req: Request, expires?: (seconds: number) => void) {
+    const payload = await read(req, session);
+    if (payload?.exp) expires?.(payload.exp);
+    const sub = payload?.sub;
     return typeof sub === 'string' && acceptsPrincipal(issuer, sub) ? sub : null;
   }
   function retryPage(title: string, message: string, status = 200, headers = new Headers()) {
@@ -56,7 +58,7 @@ export function boxAuth(
     headers.set('Referrer-Policy', 'no-referrer');
     return new Response(page.html, { status, headers });
   }
-  return async (req: Request): Promise<Response | string> => {
+  return async (req: Request, expires?: (seconds: number) => void): Promise<Response | string> => {
     const url = new URL(req.url);
     if (url.pathname === '/auth/retry' && req.method === 'GET')
       return retryPage(
@@ -164,7 +166,7 @@ export function boxAuth(
         return retryPage('Sign-in refused', 'Sign in with an account that has access to this workbench.', 403, headers);
       }
     }
-    const subject = await sessionSubject(req);
+    const subject = await sessionSubject(req, expires);
     if (subject) return subject;
     if (
       req.method === 'GET' &&

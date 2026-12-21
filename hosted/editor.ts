@@ -442,7 +442,20 @@ export async function editorHttp(
   if (req.method === 'GET') {
     if (path === '/api/workbench/poll') {
       const since = url.searchParams.get('since');
-      const update = await view.poll(since, req.signal, authenticated);
+      const clientId = req.headers.get('x-pmx-presence-client');
+      const presence = () => canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board));
+      // A move (including the final stop) can land between polls. Keep this cursor
+      // separate from the layout tag so motion never invalidates a board projection.
+      const version = ({ humans }: ReturnType<typeof presence>) =>
+        createHash('sha256')
+          .update(JSON.stringify(humans.filter((h) => h.clientId !== clientId)))
+          .digest('base64url');
+      const previous = url.searchParams.get('presence');
+      const peers =
+        editable && url.searchParams.get('cursorStream') !== '1'
+          ? { clientId, changed: () => previous !== null && previous !== version(presence()) }
+          : undefined;
+      const update = await view.poll(since, req.signal, authenticated, peers);
       const events: Array<{ event: string; payload: Record<string, unknown> }> = [];
       if (update.data) {
         const data = update.data;
@@ -476,13 +489,11 @@ export async function editorHttp(
         );
       }
       const role = view.requireBoard();
-      if (role === 'edit')
-        events.push({
-          event: 'human-presence',
-          payload: { ...canvasState.withBoard(board, () => humanPresence.snapshot(Date.now(), board)) },
-        });
+      const snapshot = peers && role === 'edit' ? presence() : null;
+      if (snapshot) events.push({ event: 'human-presence', payload: { ...snapshot } });
       const response = json({
         ok: true,
+        presence: snapshot ? version(snapshot) : undefined,
         seq: update.tag,
         sessionId: boardCatalogEpoch,
         snapshot: update.snapshot,

@@ -19,7 +19,11 @@ export interface CanvasServerOptions {
 export declare function startCanvasServer(options?: CanvasServerOptions): string | null;
 /** Only the hosted entrypoint binds publicly. Its gate runs before every route, including assets and SSE. */
 export declare function startBoxCanvasServer(workspaceRoot: string, port: number, gate: BoxGate, host?: string): string | null;
-type BoxGate = (request: Request, serve: () => Promise<Response>) => Promise<Response>;
+export interface BoxSocket {
+    message(socket: Bun.ServerWebSocket<BoxSocket>, text: string): void;
+    close(): void;
+}
+type BoxGate = (request: Request, serve: () => Promise<Response>, upgrade: (data: BoxSocket) => boolean) => Promise<Response | undefined>;
 export declare function stopCanvasServer(): void;
 export declare function getCanvasServerPort(): number | null;
 export { buildMacBrowserOpenScript, openUrlInExternalBrowser, isCanvasBrowserOpened, isCanvasBrowserOpening, } from './browser-launcher.js';

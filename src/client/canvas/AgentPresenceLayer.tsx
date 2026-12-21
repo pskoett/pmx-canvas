@@ -100,6 +100,13 @@ function placeLabels(layer: HTMLElement, area: Element) {
 }
 
 const playing = new WeakMap<HTMLElement, { id?: string; destination: string; animation?: Animation }>();
+// Hosted updates describe work that already happened. Never queue a long replay behind the latest touch.
+const BOX_GLIDE_MS = 85;
+
+function trailDuration(trail: CursorTrail) {
+  return isBoxWorkbench() ? BOX_GLIDE_MS : Math.min(1200, Math.max(450, trail.points.length * 60));
+}
+
 type Stroke = {
   points: CursorTrail['points'];
   start: number;
@@ -125,9 +132,8 @@ function strokePlayback(
   const from = samePrefix ? Math.min(length, prior.shown) : !prior && trail.points.length > 1 ? 0 : length;
   const start = performance.now();
   // Continue from the last painted frame when another packet extends an unfinished stroke.
-  const duration = prior
-    ? Math.max(100, Math.min(180, start - prior.start))
-    : Math.min(1200, Math.max(450, trail.points.length * 60));
+  const duration =
+    prior && !isBoxWorkbench() ? Math.max(100, Math.min(180, start - prior.start)) : trailDuration(trail);
   return { points, start, duration, from, shown: from, length };
 }
 
@@ -156,16 +162,18 @@ function moveCursor(el: HTMLElement | null, position: CursorPoint | undefined, t
     animation = el.animate(
       { transform: path },
       {
-        duration: Math.min(1200, Math.max(450, trail.points.length * 60)),
+        duration: trailDuration(trail),
         fill: 'backwards',
       },
     );
   } else if (from && (interrupted || prior?.destination !== destination)) {
     animation = el.animate(
       { transform: [from, destination] },
-      { duration: 220, easing: 'cubic-bezier(0.3, 0.4, 0.4, 1)', fill: 'backwards' },
+      { duration: isBoxWorkbench() ? BOX_GLIDE_MS : 220, easing: 'cubic-bezier(0.3, 0.4, 0.4, 1)', fill: 'backwards' },
     );
   }
+  // Anchor a redirect to this frame rather than waiting a frame for each new animation to start.
+  if (animation && isBoxWorkbench()) animation.startTime = document.timeline.currentTime;
   playing.set(el, { id: trail?.id, destination, animation });
 }
 
@@ -174,7 +182,7 @@ function moveCursor(el: HTMLElement | null, position: CursorPoint | undefined, t
  * live writer — attached sessions and external (unattached) writers alike. Lives inside the
  * world layer (like IntentLayer) so it pans and zooms with the board; the
  * glyph itself is counter-scaled so it stays a constant screen size. Moves
- * glide (220ms) — pans and zooms do not, because those move the world layer.
+ * glide; pans and zooms do not, because those move the world layer.
  *
  * Sibling of IntentLayer by design: ghosts show WHAT is about to change and
  * carry the veto; this layer shows WHERE the agent is and WHAT PHASE it is in.

@@ -2118,6 +2118,18 @@
   color: var(--c-ok);
   transition: transform 120ms linear;
 }
+[data-personal-box] .human-cursor {
+  /* Move on the first painted frame, then cover one send interval. */
+  transition: transform 66ms linear -16ms;
+}
+[data-cursor-stream] .human-cursor {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-personal-box] .human-cursor {
+    transition: none;
+  }
+}
 .human-cursor-inner {
   transform-origin: top left;
   display: flex;

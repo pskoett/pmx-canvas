@@ -127,7 +127,7 @@ export function createWorkbenchRuntime(
     background: boolean;
     generation: number;
   }> = [];
-  const workbenchPollWaiters = new Set<() => void>();
+  const workbenchPollWaiters = new Set<(event?: string) => void>();
   let remoteEdgesSignature = '';
   const workbenchEventListeners = new Set<(event: string) => void>();
   const {
@@ -165,7 +165,7 @@ export function createWorkbenchRuntime(
       generation: canvasState.boardLifetimeGeneration,
     });
     if (workbenchEventRing.length > WORKBENCH_EVENT_RING_MAX) workbenchEventRing.shift();
-    for (const wake of workbenchPollWaiters) wake();
+    for (const wake of workbenchPollWaiters) wake(event);
   }
 
   function broadcastWorkbenchEvent(event: string, payload: PrimaryWorkbenchEventPayload): void {
@@ -520,16 +520,27 @@ export function createWorkbenchRuntime(
     const since = sinceRaw === null ? Number.NaN : Number(sinceRaw);
     const waitMs = Math.min(1000, Math.max(0, Number(url.searchParams.get('waitMs')) || 0));
     const sameSession = !requestedSessionId || requestedSessionId === primaryWorkbenchSessionId;
-    if (sameSession && waitMs > 0 && since === workbenchEventSeq && !req.signal.aborted) {
+    const streaming = independentViewers && url.searchParams.get('cursorStream') === '1';
+    const needed = (event?: string) => !streaming || event !== 'human-presence';
+    const caughtUp =
+      since === workbenchEventSeq ||
+      (streaming &&
+        since < workbenchEventSeq &&
+        since >= (workbenchEventRing[0]?.seq ?? 1) - 1 &&
+        !workbenchEventRing.some((entry) => entry.seq > since && needed(entry.event)));
+    if (sameSession && waitMs > 0 && caughtUp && !req.signal.aborted) {
       await new Promise<void>((resolve) => {
+        const wake = (event?: string) => {
+          if (needed(event)) finish();
+        };
         const finish = (): void => {
-          if (!workbenchPollWaiters.delete(finish)) return;
+          if (!workbenchPollWaiters.delete(wake)) return;
           clearTimeout(timer);
           req.signal.removeEventListener('abort', finish);
           resolve();
         };
         const timer = setTimeout(finish, waitMs);
-        workbenchPollWaiters.add(finish);
+        workbenchPollWaiters.add(wake);
         req.signal.addEventListener('abort', finish, { once: true });
         if (req.signal.aborted) finish();
       });
@@ -550,7 +561,7 @@ export function createWorkbenchRuntime(
         events: packPollImages(req, buildWorkbenchConnectSnapshot(requestedSessionId, scoped)),
       });
     }
-    const entries = workbenchEventRing.filter((entry) => entry.seq > since);
+    const entries = workbenchEventRing.filter((entry) => entry.seq > since && needed(entry.event));
     const boardEntries = (
       scoped
         ? entries.filter(
