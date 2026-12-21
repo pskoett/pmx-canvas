@@ -17,7 +17,8 @@ import { agentPresence } from '../src/server/agent-presence.js';
 import { waitForAxCondition } from '../src/server/ax-wait.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { executeOperation, getOperation } from '../src/server/operations/index.js';
-import { editorOps, editOperation, WebpageSnapshotRequired } from './editor.js';
+import { registerEditHelp } from './edit-help.js';
+import { batchOps, editorOps, editOperation, WebpageSnapshotRequired } from './editor.js';
 import type { boardGrants } from './grants.js';
 import { commentInput, requestId, sharedBoard, type SharedBoard } from './shared-board.js';
 
@@ -276,6 +277,7 @@ export function registerBoardOperations(
     );
   }
   if (level === 'edit') {
+    registerEditHelp(server, editorOps, batchOps);
     resource('Board snapshots', 'snapshots', 'edit', (view) =>
       canvasState.journalBookmarks(view.historyWindow().floor).map((item) => item.snapshot),
     );
@@ -283,7 +285,7 @@ export function registerBoardOperations(
       'canvas_edit_board',
       {
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-        description: `Edit the board one visible step at a time. For independent node.add calls at known clear positions, keep each nodeId and verify the final layout together. For one layout action, use canvas.apply-updates with args {updates: [{id, position: {x,y}}]} in visual order (one Undo). For structure or geometry, pass the layout revision as expectedBoardRevision. Advance it to afterRevision only when beforeRevision matches it on this board. Refresh on gaps or conflicts. For text, pass the card’s contentRevision as expectedContentRevision. ${boardMarkupInstructions} For edge.add, pass from and to card IDs and type (flow, depends-on, relation or references). For a stroke, pass points and label; change it with annotation.update, id and the fields to replace. Use node.add with type webpage and url for a public HTTP(S) page, or type markdown and content for a checklist. Creation accepts position and size.`,
+        description: `Edit the selected board. Call canvas_help({op: operation}) for args and revision requirements before editing. Keep requestId and revisions outside args. Use canvas_get_layout revision as expectedBoardRevision except for non-group node.add and content-only node.update (use expectedContentRevision). Advance to afterRevision only when beforeRevision matches on this board. Refresh on gaps or conflicts. For node.add use {type:"markdown",content,position:{x,y},size:{width,height}} or {type:"webpage",url}. Keep each nodeId and verify the final layout together. Move cards with canvas.apply-updates {updates:[{id,position:{x,y}}]} in visual order (one Undo). Text annotation font size is width. For graph.add, height sizes the chart and nodeHeight sizes the frame. ${boardMarkupInstructions}`,
         inputSchema: z.object({
           ...writeTarget(target),
           operation: z.enum([...editorOps, 'batch']),
@@ -291,7 +293,7 @@ export function registerBoardOperations(
           expectedBoardRevision: z.number().int().optional(),
           expectedContentRevision: z.number().int().optional(),
           expectedTargetRevisions: z.record(z.string(), z.number().int().nonnegative()).optional(),
-          args: z.record(z.string(), z.unknown()),
+          args: z.record(z.string(), z.unknown()).describe('Use argsSchema from canvas_help({op: operation}).'),
         }),
       },
       async (input) => {

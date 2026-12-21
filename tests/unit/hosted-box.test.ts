@@ -1123,6 +1123,59 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     const pinned = await connect(ownerToken, `/mcp?board=${a}`);
     expect((await call(pinned, 'canvas_get_layout', { boardId: b })).isError).toBe(true);
     expect(JSON.parse(mcpText((await call(pinned, 'canvas_get_layout')).content))).toEqual(JSON.parse(layouts[0]!));
+    const tools = (await pinned.listTools()).tools;
+    const editTool = tools.find((t) => t.name === 'canvas_edit_board')!;
+    expect(editTool.description).toContain('canvas_help');
+    const help = async (op?: string) => {
+      const reply = await call(pinned, 'canvas_help', { op });
+      expect(reply.isError).not.toBe(true);
+      return JSON.parse(mcpText(reply.content));
+    };
+    const { operations } = await help();
+    expect(editTool.inputSchema.properties?.operation).toMatchObject({ enum: operations });
+    expect((await call(pinned, 'canvas_help', { op: 'board.delete' })).isError).toBe(true);
+    for (const op of operations) {
+      const info = await help(op);
+      expect(info.operation).toBe(op);
+      expect(info.argsSchema.properties).not.toHaveProperty('requestId');
+      expect(info.revisions).toContain('expectedBoardRevision');
+      if (op === 'batch') {
+        const steps = info.argsSchema.properties.operations;
+        expect(steps).toMatchObject({ minItems: 1, maxItems: 100 });
+        expect(steps.items.properties.operation.enum).toEqual(expect.arrayContaining(['graph.add', 'jsonrender.add']));
+        expect(steps.items.properties.operation.enum).not.toContain('batch');
+      }
+    }
+    const node = await help('node.add');
+    expect(node.argsSchema.required).toContain('type');
+    expect(node.argsSchema.properties).not.toHaveProperty('path');
+    expect((await help('node.update')).revisions).toContain('expectedContentRevision');
+    expect((await help('annotation.update')).argsSchema.required).toContain('points');
+    const note = await help('annotation.add');
+    expect(note.argsSchema.properties.width.description).toContain('font size');
+    const chart = await help('graph.add');
+    expect(chart.argsSchema.properties.height.description).toContain('chart content');
+    expect(chart.argsSchema.properties.nodeHeight.description).toContain('frame');
+    let revision = JSON.parse(layouts[0]!).revision;
+    const atomic = await help('batch');
+    atomic.exampleArgs.operations.push({ operation: chart.operation, args: chart.exampleArgs });
+    for (const info of [node, note, chart, atomic]) {
+      const result = await call(pinned, 'canvas_edit_board', {
+        operation: info.operation,
+        args: info.exampleArgs,
+        requestId: crypto.randomUUID(),
+        ...(info === node ? {} : { expectedBoardRevision: revision }),
+      });
+      expect(result.isError, mcpText(result.content)).not.toBe(true);
+      if (info === atomic) expect(JSON.parse(mcpText(result.content)).results).toHaveLength(2);
+      revision = JSON.parse(mcpText(result.content)).afterRevision;
+    }
+    const edited = JSON.parse(mcpText((await call(pinned, 'canvas_get_layout')).content));
+    expect(edited.revision).toBe(revision);
+    expect(edited.layout.annotations).toContainEqual(expect.objectContaining({ type: 'text', width: 32 }));
+    expect(edited.layout.nodes).toContainEqual(
+      expect.objectContaining({ type: 'graph', size: { width: 480, height: 340 } }),
+    );
     grants.set('guest', 'canvas', 'comment');
     grants.set('guest', `board:${a}`, 'edit');
     grants.set('guest', `board:${b}`, 'read');
@@ -1165,7 +1218,7 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     const view = sharedBoard('guest', config.owner, grants, a);
     const snapshot = () => view.snapshot().board;
     const before = snapshot();
-    const [first, second] = before.nodes;
+    const [first, second] = before.nodes.filter((n) => n.type === 'markdown');
     const edge = { operation: 'edge.add', args: { from: first!.id, to: second!.id, type: 'flow' } };
     const add = { operation: 'node.add', args: { type: 'markdown', content: 'Batch card' } };
     const batch = {
@@ -1216,7 +1269,7 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
       afterRevision: after.revision,
       results: [{ nodeId: expect.any(String) }, { id: after.edges[0]!.id }],
     });
-    expect(after.nodes).toHaveLength(3);
+    expect(after.nodes).toHaveLength(before.nodes.length + 1);
     expect(after.revision - before.revision).toBeGreaterThan(1);
     const undo = {
       operation: 'canvas.undo',
@@ -1226,7 +1279,7 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     };
     expect((await send(undo)).isError).not.toBe(true);
     expect(snapshot().edges).toHaveLength(0);
-    expect(snapshot().nodes).toHaveLength(2);
+    expect(snapshot().nodes).toHaveLength(before.nodes.length);
     const baseline = snapshot().revision;
     // The human saves while the agent's request is in flight.
     const pending = refuse({ requestId: crypto.randomUUID(), expectedBoardRevision: baseline });
