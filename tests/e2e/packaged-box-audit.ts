@@ -781,9 +781,32 @@ try {
     requestId: crypto.randomUUID(),
   };
   expect((await viewer('canvas_upload_file', uploadArgs)).error).toContain('not found');
-  expect(
-    (await viewer('canvas_comment', { boardId: board, body: 'Denied', requestId: crypto.randomUUID() })).status,
-  ).toBe(403);
+  const comments = async () => {
+    const response = await owner.request.get(`${origin}/shared/comments?board=${board}`);
+    expect(response.ok()).toBe(true);
+    const { comments } = await response.json();
+    expect(Array.isArray(comments)).toBe(true);
+    return comments;
+  };
+  const originalComments = await comments();
+  const deniedComment = () =>
+    viewer('canvas_comment', { boardId: board, body: 'Denied', requestId: crypto.randomUUID() });
+  expect((await deniedComment()).error).toContain('Tool canvas_comment not found');
+  expect(await comments()).toEqual(originalComments);
+  const elsewhere = { subject: `${subject}Guest`, scope: `board:${viewerBoard}` };
+  await post(owner, '/owner/access', { action: 'grant', ...elsewhere, level: 'comment' });
+  expect((await viewer('canvas_list_boards')).data).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: board, permission: 'read' }),
+      expect.objectContaining({ id: viewerBoard, permission: 'comment' }),
+    ]),
+  );
+  expect((await deniedComment()).status).toBe(403);
+  expect(await comments()).toEqual(originalComments);
+  await post(owner, '/owner/access', { action: 'revokeGrant', ...elsewhere, previous: 'comment' });
+  console.log(
+    'Read-only comment tool absent; comment access elsewhere returned 403 here. Neither call created a comment.',
+  );
   expect(
     (
       await viewer('canvas_edit_board', {
@@ -1172,13 +1195,13 @@ try {
       })
     ).data.ok,
   ).toBe(true);
-  await expect(owner.locator('.canvas-node').filter({ hasText: 'Direct client result' })).toContainText(
-    'Confirmed from OAuth',
-  );
-  await expect(owner.locator('.canvas-node').filter({ hasText: 'Direct client result' })).toHaveAttribute(
-    'data-task-focus',
-    'Amp · Editing',
-  );
+  const directCard = owner.locator('.canvas-node').filter({ hasText: 'Direct client result' });
+  await expect(directCard).toBeAttached();
+  await button(owner, 'Fit canvas').click();
+  const directBody = directCard.locator('.node-body').getByText('Confirmed from OAuth', { exact: true });
+  await expect(directBody).toBeVisible();
+  await expect(directBody).toBeInViewport();
+  await expect(directCard).toHaveAttribute('data-task-focus', 'Amp · Editing');
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
   const own = owner.locator('article').filter({ has: button(owner, 'End session') });
