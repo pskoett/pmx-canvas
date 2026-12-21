@@ -90,6 +90,17 @@ for (const name of ['Research', 'Review']) {
   });
   boards.push(board.id);
 }
+if (process.argv[3] === 'voting')
+  await executeOperation('node.add', {
+    targetBoardId: boards[0],
+    type: 'markdown',
+    title: 'Second idea',
+    content: 'Another option',
+    x: 440,
+    y: 330,
+    width: 300,
+    height: 180,
+  });
 grants.set('Alex', `board:${boards[0]}`, 'comment');
 grants.set('Robin', `board:${boards[0]}`, 'read');
 grants.set('Editor', `board:${boards[0]}`, 'edit');

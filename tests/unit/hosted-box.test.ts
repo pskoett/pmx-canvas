@@ -1471,6 +1471,12 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
       // The owner's pins must not stand in for the guest's.
       canvasState.setContextPins(['notes']);
     });
+    const owner = sharedBoard('owner', 'owner', grants, boardId);
+    expect(owner.voting()).toBeNull();
+    expect(owner.readCard('offer')?.card).not.toHaveProperty('likes');
+    expect(() => owner.vote({ action: 'like', card: 'offer', liked: true, requestId: crypto.randomUUID() })).toThrow(
+      'shared board',
+    );
     grants.set('Editor', `board:${boardId}`, 'edit');
     grants.toggleAgents('Editor', true, grants.policy('Editor').version, 'owner');
     const editor = sharedBoard('Editor', 'owner', grants, boardId);
@@ -1528,6 +1534,22 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     };
     const layout = (args: object) => call('canvas_get_layout', args);
     canvasState.flushToDisk();
+    const baseline = await layout({ sessionId: pinned, since: 'start', compact: true });
+    const round = crypto.randomUUID();
+    editor.vote({ action: 'start', cards: ['offer', 'ceiling'], requestId: round });
+    editor.vote({ action: 'like', card: 'ceiling', liked: true, requestId: crypto.randomUUID() });
+    owner.vote({ action: 'like', card: 'ceiling', liked: true, requestId: crypto.randomUUID() });
+    owner.vote({ action: 'vote', card: 'offer', round, requestId: crypto.randomUUID() });
+    const tallied = await layout({ sessionId: pinned, since: baseline.cursor, compact: true });
+    expect(tallied.reset).toBe(false);
+    expect(tallied.nodes).toHaveLength(2);
+    expect(tallied.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'offer', likes: 0, votes: 1 }),
+        expect.objectContaining({ id: 'ceiling', likes: 2, votes: 0 }),
+      ]),
+    );
+    expect(await layout({ sessionId: pinned, id: 'notes' })).toMatchObject({ likes: 0, votes: null });
     const direct = await layout({ boardId, threadKey: crypto.randomUUID() });
     expect(direct.pins).toEqual({ boardPinned: false, nodeIds: ['offer', 'ceiling'] });
     expect(direct.nodes.map((n: { id: string }) => n.id).sort()).toEqual(['ceiling', 'notes', 'offer']);

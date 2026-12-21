@@ -60,6 +60,10 @@ function exportBoard() {
   else exportDialogOpen.value = true;
 }
 const openComments = () => window.dispatchEvent(new Event('pmx-comments'));
+import { votingAvailable, votingOpen } from './IdeaVoting';
+const openVoting = () => {
+  votingOpen.value = true;
+};
 
 /**
  * The attached session's chip (rail-chrome-v2 phase 3): phase-colored, with a
@@ -564,6 +568,11 @@ export function TopBar() {
           <>
             <div class="top-bar-sep" />
             <div class="top-bar-actions">
+              {votingAvailable.value && (
+                <button class="present-button" onClick={openVoting}>
+                  Voting
+                </button>
+              )}
               {isBoxWorkbench() && (
                 <button class="present-button" onClick={openComments}>
                   Comments
@@ -752,6 +761,11 @@ function TopBarMore({ boardOpen, onFit }: { boardOpen: boolean; onFit: () => voi
       </button>
       {open && (
         <div class="toolbar-menu top-bar-more-menu" role="menu">
+          {boardOpen && votingAvailable.value && (
+            <button role="menuitem" class="toolbar-menu-item" onClick={run(openVoting)}>
+              Voting
+            </button>
+          )}
           {boardOpen && isBoxWorkbench() && (
             <button role="menuitem" class="toolbar-menu-item" onClick={run(openComments)}>
               Comments

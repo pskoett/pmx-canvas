@@ -1287,6 +1287,7 @@ export const GUIDE: GuideRow[] = [
     id: '33',
     title: 'Personal Box and remote MCP',
     pass: [
+      'On shared boards editors shortlist ideas and close a round. Commenters and editors change their own likes and votes separately; readers see totals after reload. Agents read both totals on cards. Private boards omit the controls and counts.',
       'The Box OAuth MCP serves only hosted guidance, with verified files and no access after agent disablement or disconnection.',
       'With ChatGPT’s published OAuth identity, 2025 initialize and 2026 server/discover advertise PMX Canvas, its Box website and logo, and tools/list returns the authorized catalog.',
       'Every card type paints its content from the packaged Box, including graphs, JSON Render and sandboxed MCP app documents.',
@@ -1339,6 +1340,8 @@ export const GUIDE: GuideRow[] = [
       'scripts/audit-box.sh',
       'tests/e2e/packaged-box-audit.ts',
       'tests/e2e/packaged-card-viewers.ts',
+      'src/client/canvas/IdeaVoting.tsx',
+      'hosted/idea-voting.ts',
       'tests/e2e/cursor-labels.ts',
       'tests/e2e/drawing-motion.ts',
       'src/client/canvas/AgentPresenceLayer.tsx',
@@ -1355,6 +1358,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'Box tabs keep their boards and cameras',
+      'Idea voting keeps two people',
       'Hosted board WebMCP',
       'Tool focus does not start a newly visible viewer in a writable tab',
       'One hosted workbench for all four roles',

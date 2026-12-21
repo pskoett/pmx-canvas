@@ -5,6 +5,7 @@ import { knowledgeLifecycleEnabled } from '../state/workspace-settings';
 import { relationHighlight } from '../state/relation-store';
 import { LifecycleFooter } from './LifecycleChrome';
 import { BarHint } from './BarHint';
+import { IdeaActions } from './IdeaVoting';
 import { openBoardMove } from './BoardMoveDialog';
 import { CrossBoardReferences } from './CrossBoardReferences';
 import { BoardPinButton } from './BoardPinButton';
@@ -838,6 +839,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
               <NearPinMark node={node} pinned={isContextPinned} fold={chipFold} />
               <NodeContextMark node={node} pinned={isContextPinned} fold={chipFold} />
               <div class="node-controls">
+                {node.type === 'markdown' && <IdeaActions id={node.id} />}
                 {isPinned && (
                   <BarHint label="Pinned in place" align="end" fitWithin=".node-content" tapToOpen>
                     <span class="pin-indicator">⊙</span>

@@ -1,4 +1,5 @@
 import { OperationError } from '../src/server/operations/types.js';
+import { ideaAction } from './idea-voting.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { commentInput, editInput, type SharedBoard } from './shared-board.js';
 
@@ -25,6 +26,7 @@ export async function sharedHttp(
   };
   view.requireBoard();
   if (req.method === 'GET') {
+    if (path === '/shared/voting') return json(view.voting());
     if (path === '/shared/snapshot') return json(view.snapshot());
     if (path === '/shared/link-targets') return json(view.linkTargets());
     if (path === '/shared/history') return json(view.history());
@@ -110,11 +112,14 @@ export async function sharedHttp(
   if (
     req.method === 'POST' &&
     req.headers.get('origin') === origin &&
-    (path === '/shared/comment' || path === '/shared/edit')
+    (path === '/shared/comment' || path === '/shared/edit' || path === '/shared/voting')
   ) {
     const body: unknown = await req.json().catch(() => null);
     await check();
-    if (path === '/shared/comment') {
+    if (path === '/shared/voting') {
+      const input = ideaAction.safeParse(body);
+      if (input.success) return json(view.vote(input.data));
+    } else if (path === '/shared/comment') {
       const input = commentInput.safeParse(body);
       if (input.success) return json(view.comment(input.data, null));
     } else {

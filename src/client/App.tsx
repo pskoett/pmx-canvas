@@ -44,6 +44,7 @@ import { GroupBreadcrumbs } from './canvas/GroupNavigation';
 import { cancelTextPrompt, TextPrompt } from './canvas/TextPrompt';
 import { BoardMoveDialog } from './canvas/BoardMoveDialog';
 import { TopBar } from './canvas/TopBar';
+import { IdeaVoting } from './canvas/IdeaVoting';
 import {
   activeNodeId,
   animateViewport,
@@ -504,6 +505,9 @@ function Workbench() {
       />
       <div class="app-main">
         <TopBar />
+        {isBoxWorkbench() && !onHome && activeBoardId.value && (
+          <IdeaVoting key={activeBoardId.value} board={activeBoardId.value} />
+        )}
         <ConnectionBanner />
         <div class={`workspace${reviewOpen ? ' is-reviewing' : ''}`}>
           <div class="canvas-region" ref={handleCanvasRegion}>

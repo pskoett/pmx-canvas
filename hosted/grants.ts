@@ -338,6 +338,11 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     historyWindow(subject: string, board: string) {
       return get.get(subject, `board:${board}`) ?? get.get(subject, 'canvas');
     },
+    isShared(board: string, owner: string) {
+      return !!db
+        .query("SELECT 1 FROM grants WHERE scope IN ('canvas',?) AND subject<>? LIMIT 1")
+        .get(`board:${board}`, owner);
+    },
     list() {
       return db
         .query<{ subject: string; scope: Scope; rank: number }, []>(

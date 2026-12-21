@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { ideaVoting } from './idea-voting.js';
 import { commitBoardChange } from '../src/server/canvas-db.js';
 import { OperationError } from '../src/server/operations/types.js';
 
@@ -107,6 +108,7 @@ function openNotes(db: Database) {
     );
   return {
     append,
+    voting: (board: string, subject: string) => ideaVoting(db, board, subject),
     // Only opaque checkpoints leave this store. Neither receipts nor authored input are replay payloads.
     changes(boardId: string, floor: number) {
       return db

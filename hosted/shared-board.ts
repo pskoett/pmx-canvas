@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { IdeaAction } from './idea-voting.js';
 import { z } from 'zod';
 import { beginLayoutUpdate } from '../src/server/canvas-layout-events.js';
 import { canvasState, type CanvasNodeState, type CanvasEdge } from '../src/server/canvas-state.js';
@@ -129,11 +130,20 @@ export function sharedBoard(
       store.close();
     }
   };
+  function ideaTotals(id: string) {
+    if (!grants.isShared(id, owner)) return;
+    const state = notes((store) => store.voting(id, subject).read());
+    const likes = new Map(state.likes.map((c) => [c.card, c.total]));
+    const votes = new Map(state.round?.cards.map((card) => [card, 0]));
+    for (const c of state.votes) votes.set(c.card, c.total);
+    return (card: string) => ({ likes: likes.get(card) ?? 0, votes: votes.get(card) ?? null });
+  }
   function projectNode(
     id: string,
     boards: ReturnType<typeof catalog>,
     node: CanvasNodeState,
     geometryRevision: number,
+    totals?: ReturnType<typeof ideaTotals>,
   ) {
     const data = node.data,
       bindings = wikiLinksFromData(data);
@@ -178,6 +188,7 @@ export function sharedBoard(
     return {
       id: node.id,
       type: foreignTask ? ('board' as const) : node.type,
+      ...(node.type === 'markdown' && totals ? totals(node.id) : {}),
       position: node.position,
       size: node.size,
       zIndex: node.zIndex,
@@ -207,7 +218,7 @@ export function sharedBoard(
     if (!node) return;
     const boards = catalog();
     const revision = canvasState.geometryRevision(board, id);
-    const card = projectNode(board, boards, node, revision);
+    const card = projectNode(board, boards, node, revision, node.type === 'markdown' ? ideaTotals(board) : undefined);
     // Receipts are visible to readers who may not have access to linked boards.
     const title = taskBound
       ? card.title
@@ -224,7 +235,8 @@ export function sharedBoard(
     if (!current) throw new OperationError('Board unavailable.', 403);
     const { layout, board: meta, state } = canvasState.readBoard(id)!;
     const geometry = canvasState.geometryRevisions(id);
-    const nodes = layout.nodes.map((node) => projectNode(id, boards, node, geometry.get(node.id) ?? 0));
+    const totals = ideaTotals(id);
+    const nodes = layout.nodes.map((node) => projectNode(id, boards, node, geometry.get(node.id) ?? 0, totals));
     const edges = layout.edges.map((e) => {
       if (e.toBoardId && !boards.some((b) => b.id === e.toBoardId)) return { from: e.from, locked: true as const };
       return {
@@ -552,6 +564,26 @@ export function sharedBoard(
     brief,
     pinBoard,
     replacePins,
+    voting() {
+      const permission = requireBoard();
+      if (!grants.isShared(board, owner)) return null;
+      return notes((store) => ({ permission, ...store.voting(board, subject).read() }));
+    },
+    vote(input: IdeaAction) {
+      return notes((store) =>
+        store.voting(board, subject).write(
+          input,
+          () => {
+            const role = requireBoard();
+            if (!grants.isShared(board, owner)) throw new OperationError('Voting requires a shared board.', 403);
+            if (role === 'read' || ((input.action === 'start' || input.action === 'close') && role !== 'edit'))
+              throw new OperationError('Insufficient board permission.', 403);
+            return historyWindow().floor;
+          },
+          (id) => canvasState.readBoardNode(board, id).node?.type === 'markdown',
+        ),
+      );
+    },
     comments() {
       const permission = requireBoard();
       return { permission, comments: notes((store) => store.comments(board).map(displayComment)) };
