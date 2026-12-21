@@ -1,4 +1,4 @@
-@modelcontextprotocol/sdk@1.28.0
+@modelcontextprotocol/sdk@1.32.3
 
 MIT License
 
@@ -80,7 +80,7 @@ SOFTWARE.
 
 ---
 
-cross-spawn@7.0.6
+cross-spawn@7.1.2
 
 The MIT License (MIT)
 
@@ -134,13 +134,11 @@ SOFTWARE.
 
 ---
 
-fast-uri@3.1.0
+fast-uri@3.1.9
 
 Copyright (c) 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae
-Copyright (c) 2021-present The Fastify team
+Copyright (c) 2021-present The Fastify team <https://github.com/fastify/fastify#team>
 All rights reserved.
-
-The Fastify team members are listed at https://github.com/fastify/fastify#team.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -285,7 +283,7 @@ IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ---
 
-zod@4.3.6
+zod@4.6.7
 
 MIT License
 

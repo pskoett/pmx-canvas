@@ -33,14 +33,14 @@ bun --version
 
 # Use the Node 24 LTS line used by the publish workflow, not the base image's
 # Node 26 (Playwright's browser extraction stalled under that version).
-echo '[orb setup] Checking Node 24.22.1'
-if [[ "$(node --version 2>/dev/null || true)" != v24.22.1 ]]; then
+echo '[orb setup] Checking Node 24.24.0'
+if [[ "$(node --version 2>/dev/null || true)" != v24.24.0 ]]; then
   case "$(uname -m)" in
     x86_64) arch=x64 ;;
     aarch64) arch=arm64 ;;
     *) echo 'Unsupported Node architecture' >&2; exit 1 ;;
   esac
-  time curl -fsSL "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-${arch}.tar.xz" \
+  time curl -fsSL "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-${arch}.tar.xz" \
     | sudo tar -xJ --strip-components=1 -C /usr/local
 fi
 node --version

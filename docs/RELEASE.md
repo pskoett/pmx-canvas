@@ -221,8 +221,8 @@ the same version number. Bump the patch and re-tag.
 CI needs no local npm login or `NPM_TOKEN`. The package's Trusted Publisher
 must authorize GitHub owner `pskoett`, repository `pmx-canvas`, workflow
 `publish.yml`, no environment name, and the `npm publish` action. The job
-uses a GitHub-hosted runner with `id-token: write`; Node 24.22.1 bundles
-npm 11.19.1, above the OIDC minimum of npm 11.5.1.
+uses a GitHub-hosted runner with `id-token: write`; Node 24.24.0 bundles
+npm 11.21.3, above the OIDC minimum of npm 11.5.1.
 
 A new trust configuration must complete its first successful publish within
 2 days or it expires. A manual workflow run validates only and cannot activate

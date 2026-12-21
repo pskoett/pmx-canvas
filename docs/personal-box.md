@@ -63,7 +63,7 @@ Deploy only to a **personal Box**. Check the owner namespace with `amp boxes sho
 
 Deploy from the approved `main` commit using `.amp/box.yaml`. The URL must be reachable without an Amp browser session for remote MCP clients. Do not deploy with `--private`. PMX checks data requests itself. Before credentials are configured `/health` returns `configured: false` and the app returns 503.
 
-The Box build packages Node 24.22.1 LTS from the build orb for the private issuer. It rejects other versions; `.agents/setup` installs the tested version. The issuer uses `./box-runtime/node`, not the Box's system Node. The web service still runs on Bun.
+The Box build packages Node 24.24.0 LTS from the build orb for the private issuer. It rejects other versions; `.agents/setup` installs the tested version. The issuer uses `./box-runtime/node`, not the Box's system Node. The web service still runs on Bun.
 
 **Sign in with Amp (default).** Register a server-side Sign in with Amp client with callback `<deployment origin>/auth/callback`. Set `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET`, `PMX_OWNER_ID` (the owner's stable Amp subject, not an email or workspace ID), and `APP_SESSION_SECRET` (at least 32 random characters). Existing Amp deployments need no changes.
 

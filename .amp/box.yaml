@@ -1,5 +1,5 @@
 build: >-
-  node -e 'require("node:assert/strict").equal(process.version, "v24.22.1", "Box issuer requires Node 24.22.1 (see .agents/setup)")'
+  node -e 'require("node:assert/strict").equal(process.version, "v24.24.0", "Box issuer requires Node 24.24.0 (see .agents/setup)")'
   && bun install --frozen-lockfile && bun install --cwd hosted/oauth --frozen-lockfile && bun run build:client
   && bun run build:json-render
   && mkdir -p box-runtime/server && cp "$(command -v bun)" box-runtime/bun && cp "$(node -p 'process.execPath')" box-runtime/node

@@ -12,7 +12,7 @@ interactive shell's; use an absolute `bun`/`bunx` executable path if needed.
 
 Bun 1.4.4 fixes the Brotli decoder vulnerability CVE-2026-111497. Updating the
 PMX package does not update Bun; upgrade the runtime and restart existing PMX/MCP
-processes. Development and build tooling should use Node 24.22.1 or a newer patched
+processes. Development and build tooling should use Node 24.24.0 or a newer patched
 release on a supported Node line.
 
 Install/configure only when requested. After an intentional runtime upgrade, sync the

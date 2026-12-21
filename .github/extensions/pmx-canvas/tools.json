@@ -1937,13 +1937,9 @@
           },
           "readmeNodeId": {
             "description": "Markdown node id used as the board README",
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "category": {
@@ -2062,13 +2058,9 @@
             "additionalProperties": false
           },
           "categoryId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "lifecycleOverride": {
@@ -3274,13 +3266,9 @@
             "description": "Pass true to re-fetch a webpage or reload a workspace file from disk."
           },
           "expectedBoardId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "lifecycleOverride": {
@@ -10753,13 +10741,9 @@
                         ]
                       },
                       "detail": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
+                        "type": [
+                          "string",
+                          "null"
                         ]
                       }
                     }
@@ -10787,13 +10771,9 @@
                         ]
                       },
                       "body": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
+                        "type": [
+                          "string",
+                          "null"
                         ]
                       }
                     }
@@ -10833,13 +10813,9 @@
                         ]
                       },
                       "nodeId": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
+                        "type": [
+                          "string",
+                          "null"
                         ]
                       }
                     }
@@ -11013,23 +10989,15 @@
             ]
           },
           "width": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "height": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "mimeType": {

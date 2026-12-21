@@ -113,6 +113,7 @@ const jsonRenderAddShape = {
     .describe('Optional node title. If omitted, PMX Canvas infers one from the root element.'),
   spec: z
     .unknown()
+    .optional()
     .describe(
       'json-render spec. Prefer a complete {root, elements, state?} document; a single bare component object is accepted for legacy callers.',
     ),

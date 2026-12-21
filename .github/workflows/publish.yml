@@ -28,7 +28,7 @@ jobs:
       - name: Setup Node (for npm publish)
         uses: actions/setup-node@v5
         with:
-          node-version: '24.22.1'
+          node-version: '24.24.0'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies
@@ -83,5 +83,5 @@ jobs:
 
       - name: Publish to npm
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        # npm bundled with Node 24.22.1 supports trusted publishing via OIDC.
+        # npm bundled with Node 24.24.0 supports trusted publishing via OIDC.
         run: npm publish --access public --provenance
