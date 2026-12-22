@@ -3,6 +3,9 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 import { acceptsPrincipal, loginIssuer, loginProvider, type LoginProfile, type OwnerConfig } from './oidc.js';
 import { interstitial } from './interstitial.js';
 import { oauthPage } from './oauth/page.js';
+// Inline the Amp favicon wordmark and Primer's mark-github-16 so login makes no third-party requests.
+import ampLogo from './amp.svg' with { type: 'text' };
+import githubLogo from './github.svg' with { type: 'text' };
 
 const session = '__Host-pmx-session';
 const transaction = '__Host-pmx-signin';
@@ -114,9 +117,12 @@ export function boxAuth(
         const page = oauthPage(
           'Sign in to PMX Canvas',
           invite
-            ? 'Choose the account that should receive this invitation.'
+            ? 'Choose which account gets access to this board.'
             : 'Use the account that has access to your boards.',
-          `<form action="/auth/signin" method="get">${fields}<button class="primary" name="provider" value="amp">Sign in with Amp</button><button class="primary" name="provider" value="github">Sign in with GitHub</button></form>`,
+          `<form action="/auth/signin" method="get">${fields}
+            <button name="provider" value="amp"><span aria-hidden="true">${ampLogo}</span>Sign in with Amp</button>
+            <button name="provider" value="github"><span aria-hidden="true">${githubLogo}</span>Sign in with GitHub</button>
+          </form>`,
           'https://auth.ampcode.com https://github.com',
         );
         return new Response(page.html, { headers: { ...page.headers, 'referrer-policy': 'no-referrer' } });
