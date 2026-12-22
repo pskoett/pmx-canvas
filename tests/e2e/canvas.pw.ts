@@ -5484,59 +5484,65 @@ test('annotations use theme contrast colors and can be erased', async ({ page, r
     .toBe(0);
 });
 
-test('annotation ink follows the tool and keeps pending and saved colours', async ({ page }) => {
-  await page.goto('/workbench');
-  const inks = page.getByRole('radiogroup', { name: 'Annotation ink' });
-  const auto = inks.getByRole('radio', { name: 'Auto' });
-  const rose = inks.getByRole('radio', { name: 'Rose' });
-  const orange = inks.getByRole('radio', { name: 'Orange' });
-  await pickAnnotateTool(page, 'Draw (A)');
-  await expect(auto).toBeChecked();
-  await rose.check();
-  const gate = Promise.withResolvers<void>();
-  await page.route('**/api/canvas/annotation', async (route) => {
-    await gate.promise;
-    await route.continue();
-  });
-  try {
-    await page.mouse.move(240, 220);
-    await page.mouse.down();
-    await page.mouse.move(340, 235, { steps: 5 });
-    const preview = page.locator('.pen-preview path[d]');
-    await expect(preview).toHaveCSS('stroke', 'rgb(228, 81, 102)');
-    await page.mouse.up();
-    await rose.press('ArrowDown');
+test(
+  'annotation ink follows the tool and keeps pending and saved colours',
+  { tag: '@proof' },
+  async ({ page }, info) => {
+    await page.goto('/workbench');
+    const inks = page.getByRole('radiogroup', { name: 'Annotation ink' });
+    const auto = inks.getByRole('radio', { name: 'Auto' });
+    const rose = inks.getByRole('radio', { name: 'Rose' });
+    const orange = inks.getByRole('radio', { name: 'Orange' });
+    await pickAnnotateTool(page, 'Draw (A)');
+    await expect(auto).toBeChecked();
+    await rose.check();
+    const gate = Promise.withResolvers<void>();
+    await page.route('**/api/canvas/annotation', async (route) => {
+      await gate.promise;
+      await route.continue();
+    });
+    try {
+      await page.mouse.move(240, 220);
+      await page.mouse.down();
+      await page.mouse.move(340, 235, { steps: 5 });
+      const preview = page.locator('.pen-preview path[d]');
+      await expect(preview).toHaveCSS('stroke', 'rgb(228, 81, 102)');
+      await page.mouse.up();
+      await rose.press('ArrowDown');
+      await expect(orange).toBeChecked();
+      await expect(preview).toHaveCSS('stroke', 'rgb(228, 81, 102)');
+    } finally {
+      gate.resolve();
+    }
+    const stroke = page.locator('.annotation-layer path');
+    await expect(stroke).toHaveCSS('stroke', 'rgb(228, 81, 102)');
+    await info.attach('Rose stroke with Orange selected', { body: await page.screenshot(), contentType: 'image/png' });
+    await page.mouse.click(360, 240);
+    await expect(stroke).toHaveCount(2);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(stroke).toHaveCount(1);
+    await page.keyboard.press('a');
+    await expect(inks).toHaveCount(0);
+    await pickAnnotateTool(page, 'Text note');
     await expect(orange).toBeChecked();
-    await expect(preview).toHaveCSS('stroke', 'rgb(228, 81, 102)');
-  } finally {
-    gate.resolve();
-  }
-  const stroke = page.locator('.annotation-layer path');
-  await expect(stroke).toHaveCSS('stroke', 'rgb(228, 81, 102)');
-  await page.mouse.click(360, 240);
-  await expect(stroke).toHaveCount(2);
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(stroke).toHaveCount(1);
-  await page.keyboard.press('a');
-  await expect(inks).toHaveCount(0);
-  await pickAnnotateTool(page, 'Text note');
-  await expect(orange).toBeChecked();
-  await page.mouse.click(240, 270);
-  const draft = page.locator('.annotation-text-input');
-  await draft.fill('Try this');
-  await expect(draft).toHaveCSS('color', 'rgb(207, 112, 42)');
-  await auto.check();
-  const note = page.locator('.annotation-layer text');
-  await expect(note).toHaveCSS('fill', 'rgb(207, 112, 42)');
-  await pickAnnotateTool(page, 'Eraser');
-  await expect(inks).toHaveCount(0);
-  await page.reload();
-  await selectTheme(page, 'Daylight');
-  await expect(stroke).toHaveCSS('stroke', 'rgb(228, 81, 102)');
-  await expect(note).toHaveCSS('fill', 'rgb(207, 112, 42)');
-});
+    await page.mouse.click(240, 270);
+    const draft = page.locator('.annotation-text-input');
+    await draft.fill('Try this');
+    await expect(draft).toHaveCSS('color', 'rgb(207, 112, 42)');
+    await info.attach('Orange text draft', { body: await page.screenshot(), contentType: 'image/png' });
+    await auto.check();
+    const note = page.locator('.annotation-layer text');
+    await expect(note).toHaveCSS('fill', 'rgb(207, 112, 42)');
+    await pickAnnotateTool(page, 'Eraser');
+    await expect(inks).toHaveCount(0);
+    await page.reload();
+    await selectTheme(page, 'Daylight');
+    await expect(stroke).toHaveCSS('stroke', 'rgb(228, 81, 102)');
+    await expect(note).toHaveCSS('fill', 'rgb(207, 112, 42)');
+  },
+);
 
-test('can start pen and text annotations over nodes', async ({ page, request }) => {
+test('can start pen and text annotations over nodes', { tag: '@proof' }, async ({ page, request }, info) => {
   await request.post('/api/canvas/node', {
     data: {
       type: 'markdown',
@@ -5562,6 +5568,7 @@ test('can start pen and text annotations over nodes', async ({ page, request }) 
   await page.mouse.up();
   await expect(page.locator('.annotation-layer path')).toHaveAttribute('d', preview!);
   await expect(page.locator('.pen-preview path')).not.toHaveAttribute('d', /.+/);
+  await info.attach('Pen stroke over a card', { body: await page.screenshot(), contentType: 'image/png' });
 
   await pickAnnotateTool(page, 'Text note');
   await page.mouse.click(240, 260);
