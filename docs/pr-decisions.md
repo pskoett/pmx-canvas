@@ -6,7 +6,7 @@ Search by subject, reason, commit or displayed file. If the viewer disables scri
 
 Open **PR proof** or `proof.html` in the same download for the evidence behind those results. Jump to **Structure** for diagrams and rules or **Browser tests** for recordings and screenshots. The first failing case opens by default. Select a screenshot or press Enter on it to enlarge it. Viewers that block scripts show animated previews instead of video controls when previews are available.
 
-CI publishes evidence only in artifacts. When `PR_PROOF_TOKEN` is configured, **Recordings** also plays uploaded WebMs up to 10 MB each. Download the `pr-proof` artifact from the workflow run for the original files, including recordings too large to embed.
+CI publishes evidence only in artifacts. **Recordings** plays uploaded WebMs up to 10 MB each. Download the `pr-proof` artifact from the workflow run for the original files, including recordings too large to embed.
 
 CI reads public Git history and existing proof results. It makes no model calls and never reads chat sessions. GitHub Actions compute still applies. A commit without notes shows **Unattributed** and **No rationale recorded**.
 

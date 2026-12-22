@@ -5,12 +5,16 @@ interface Workflow {
 }
 
 test('PR proof publishes artifacts without posting comments or pushing media', async () => {
-  const workflow = Bun.YAML.parse(await Bun.file('.github/workflows/pr-proof-publish.yml').text()) as {
-    permissions: { contents: string };
+  const source = await Bun.file('.github/workflows/pr-proof-publish.yml').text();
+  const workflow = Bun.YAML.parse(source) as {
+    permissions: Record<string, string>;
     jobs: { publish: { steps: Array<{ run?: string }> } };
   };
+  expect(workflow.permissions).toEqual({ contents: 'write', 'pull-requests': 'write', actions: 'read' });
+  expect(source).not.toContain('PR_PROOF_TOKEN');
   const commands = workflow.jobs.publish.steps.map((step) => step.run).join('\n');
-  expect(workflow.permissions.contents).toBe('read');
+  expect(commands).toContain('/artifacts/attachment-uploads');
+  expect(commands).toContain('upload_token=');
   expect(commands).not.toMatch(/gh (?:pr|issue) comment|\/comments\b|git push/);
   for (const artifact of ['PR%20proof', 'Decision%20timeline', 'Recordings']) {
     expect(commands.split('\n').some((line) => line.includes('-X PUT') && line.includes(`/${artifact}`))).toBe(true);

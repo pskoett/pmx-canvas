@@ -11,7 +11,8 @@ concurrency:
   group: pr-proof-publish-${{ github.event.workflow_run.head_sha }}
 
 permissions:
-  contents: read
+  # GitHub's PR attachment grants require both write permissions, even without a git push.
+  contents: write
   pull-requests: write
   actions: read
 
@@ -22,7 +23,6 @@ jobs:
     timeout-minutes: 10
     env:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-      HAS_VIDEO_TOKEN: ${{ secrets.PR_PROOF_TOKEN != '' }}
 
     steps:
       - uses: actions/checkout@v5
@@ -98,18 +98,31 @@ jobs:
           gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/Decision%20timeline" \
             -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/decisions.html"
 
-      # Use the same upload endpoint as gh --attach without creating a comment.
-      # Only the upload needs a PAT. The HTML report works without it.
+      # Follow github/gh-pr-artifact's Actions flow. Ordinary user uploads can return
+      # a URL that 404s when the artifact is published by the Actions bot.
       - name: Publish playable videos in the Recordings artifact
-        if: ${{ !cancelled() && steps.behavior.outcome == 'success' && env.HAS_VIDEO_TOKEN == 'true' }}
+        if: ${{ !cancelled() && steps.behavior.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VIDEO_TOKEN: ${{ secrets.PR_PROOF_TOKEN }}
           NUMBER: ${{ steps.pr.outputs.number }}
           ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         shell: bash
         run: |
+          upload() {
+            local grant
+            grant=$(gh api -X POST "repositories/$GITHUB_REPOSITORY_ID/pulls/$NUMBER/artifacts/attachment-uploads" \
+              -f "name=$name" -F "size=$size" -f content_type=video/webm \
+              | jq -er '.upload_token | strings | select(length > 0)') || return 1
+            curl --fail --silent --show-error --data-binary "@$file" \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              -H 'Accept: application/vnd.github+json' --url-query "upload_token=$grant" \
+              "https://uploads.github.com/user-attachments/assets?repository_id=$GITHUB_REPOSITORY_ID&content_type=video%2Fwebm&name=$name" \
+              | jq -er '.url | select(test("^https://github[.]com/user-attachments/assets/[a-f0-9-]+$"))'
+          }
+          matches() {
+            curl -fsSL --proto '=https' "$1" | cmp - "$2"
+          }
           # Asset uploads are not idempotent. Reuse exact matches when retrying this head.
           artifacts="repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts"
           gh api --paginate "$artifacts" | jq -r --arg sha "$HEAD_SHA" \
@@ -125,16 +138,15 @@ jobs:
             if (( size > 10000000 )); then continue; fi
             digest=$(sha256sum < "$file" | cut -d' ' -f1)
             url=$(awk -v key="$digest" '$1=="<!--" && $2==key {print $3; exit}' "$RUNNER_TEMP/previous.md")
-            if [[ ! "$url" =~ ^https://github\.com/user-attachments/assets/[a-f0-9-]+$ ]] && \
-              ! url=$(curl --fail --silent --show-error --data-binary "@$file" \
-              -H "Authorization: Bearer $VIDEO_TOKEN" -H 'Content-Type: application/octet-stream' \
-              -H 'Accept: application/vnd.github+json' \
-              "https://uploads.github.com/user-attachments/assets?repository_id=$GITHUB_REPOSITORY_ID&content_type=video%2Fwebm&name=$name" \
-              | jq -er '.url | select(test("^https://github[.]com/user-attachments/assets/[a-f0-9-]+$"))'); then
-              echo 'Some uploads failed. Download the originals from the PR proof run.' >> "$body"
-              failed=1
-              break
+            if [[ ! "$url" =~ ^https://github\.com/user-attachments/assets/[a-f0-9-]+$ ]] || ! matches "$url" "$file"; then
+              if ! url=$(upload); then
+                echo 'Some uploads failed. Download the originals from the PR proof run.' >> "$body"
+                failed=1
+                break
+              fi
             fi
+            files[count]=$file
+            urls[count]=$url
             printf '\n%s\n\n<!-- %s %s -->\n' "$url" "$digest" "$url" >> "$body"
             count=$((count + 1))
             if (( count == 50 )); then break; fi
@@ -142,5 +154,8 @@ jobs:
           if (( count )); then
             gh api --silent -X PUT "$artifacts/Recordings" \
               -f type=generic -f "commit_oid=$HEAD_SHA" -F "body=@$body"
+            for i in "${!files[@]}"; do
+              matches "${urls[i]}" "${files[i]}"
+            done
           fi
           exit "$failed"
