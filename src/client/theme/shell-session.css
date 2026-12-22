@@ -2646,11 +2646,11 @@
   min-width: 168px;
   max-width: 240px;
   padding: 10px 12px;
+  /* Keep this opaque. Backdrop blur allocates a layer even for every hidden card hint. */
   background: color-mix(in srgb, var(--c-panel) 92%, black 8%);
   border: 1px solid color-mix(in srgb, var(--c-line) 78%, var(--c-accent) 22%);
   border-radius: 10px;
   box-shadow: 0 14px 36px var(--c-shadow-heavy), 0 0 0 1px color-mix(in srgb, var(--c-accent) 8%, transparent);
-  backdrop-filter: blur(14px);
   color: var(--c-text);
   font-size: 12px;
   line-height: 1.35;

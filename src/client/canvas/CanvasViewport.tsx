@@ -314,20 +314,22 @@ export function CanvasViewport({
   // without stale-closure issues from useCallback dependency capture.
   const lassoRef = useRef<LassoRect | null>(null);
 
-  // Raster hygiene: promote the world layer only WHILE the viewport moves and
-  // demote it once it settles. A permanent will-change pinned a cached raster
-  // the compositor merely stretched — at high zoom the node headline (12px
-  // text magnified by the matrix) went permanently blurry. Dropping the hint
-  // after the last change forces a crisp re-raster at the final scale.
+  // At overview scales, forcing a full-size world layer can leave tiles blank
+  // during pans. At native size and above, promote only while moving so text
+  // re-rasterizes at the final scale.
   const worldRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     const dispose = effect(() => {
-      void viewport.value;
+      const { scale } = viewport.value;
       const world = worldRef.current;
       if (!world) return;
-      world.style.willChange = 'transform';
       if (settleTimer) clearTimeout(settleTimer);
+      if (scale < 1) {
+        world.style.willChange = 'auto';
+        return;
+      }
+      world.style.willChange = 'transform';
       settleTimer = setTimeout(() => {
         world.style.willChange = 'auto';
       }, 180);

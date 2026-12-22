@@ -114,9 +114,10 @@
   cursor: crosshair;
   z-index: var(--node-port-z, -1);
   touch-action: none;
-  transition: opacity 0.15s;
   pointer-events: none;
 }
+/* Fade only the visible dot. Animating the empty hit area below every card
+   can force the entire board onto a separate layer as the pointer crosses it. */
 .node-port-dot {
   position: absolute;
   pointer-events: none;

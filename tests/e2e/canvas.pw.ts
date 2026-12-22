@@ -4711,13 +4711,37 @@ test('restores snapshots from the toolbar only after confirmation', async ({ pag
     .toBe('Restore target');
 });
 
-test('zooming promotes the world layer, settling demotes it so text re-rasters crisp', async ({ page }) => {
+test('zooming promotes the world layer, settling demotes it so text re-rasters crisp', async ({ page, request }) => {
+  await request.post('/api/canvas/viewport', { data: { x: 0, y: 0, scale: 1 } });
   await page.goto('/workbench');
   const willChange = () =>
     page.evaluate(() => (document.querySelector('.canvas-world') as HTMLElement | null)?.style.willChange ?? '');
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect.poll(willChange, { timeout: 1000 }).toBe('transform');
   await expect.poll(willChange, { timeout: 3000 }).toBe('auto');
+});
+
+test('zoomed-out cards keep hints readable without per-hint backdrop filters', async ({ page, request }) => {
+  await request.post('/api/canvas/node', {
+    data: { type: 'markdown', title: 'Overview', content: 'Note', x: 400, y: 400, width: 640, height: 500 },
+  });
+  await request.post('/api/canvas/viewport', { data: { x: 0, y: 0, scale: 0.25 } });
+  await page.goto('/workbench');
+  const expand = page.getByRole('button', { name: 'Expand (focus mode)', exact: true });
+  const hint = toolbarTooltip(expand);
+  await expect(hint).toHaveCSS('opacity', '0');
+  await expect(hint).toHaveCSS('backdrop-filter', 'none');
+  await expand.hover();
+  await expect(hint).toHaveCSS('opacity', '1');
+  await expect(hint).toBeInViewport();
+  await page.mouse.move(700, 500);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(650, 450);
+  const camera = await renderedCamera(page);
+  const layer = await page.locator('.canvas-world').evaluate((world) => getComputedStyle(world).willChange);
+  await page.mouse.up({ button: 'middle' });
+  expect(camera).toEqual({ x: -50, y: -50, scale: 0.25 });
+  expect(layer).toBe('auto');
 });
 
 test('toolbar tooltips dismiss after pointer-triggered actions', async ({ page }) => {
@@ -8616,6 +8640,7 @@ for (const scale of [0.41, 0.25]) {
     const title = card.locator('.node-title');
     await title.hover();
     await expect(card.locator('..').locator('.node-port-top')).toHaveCSS('opacity', '1');
+    await expect(card.locator('..').locator('.node-port-top')).toHaveCSS('transition-duration', '0s');
     for (const target of [title, card.locator('.ctx-pin-btn')]) {
       const box = (await target.boundingBox())!;
       const x = box.x + box.width / 2,

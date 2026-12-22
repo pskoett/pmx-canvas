@@ -99,6 +99,8 @@ export const GUIDE: GuideRow[] = [
     title: 'Workbench, hints & narrow layout',
     pass: [
       'Hints are styled and legible; no hidden essential controls, horizontal overflow or title-chip collisions.',
+      'Below 100% zoom, panning does not force a world layer. Card hints show on hover without backdrop filters.',
+      'Connection handles leave card controls clickable and do not animate invisible hit areas.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
       'On touch, the top-bar board pin and rail tools have distinct 44 px targets at 390 and 600 px.',
       'Settings and the board switcher close when a person clicks a card or empty canvas.',
@@ -139,6 +141,8 @@ export const GUIDE: GuideRow[] = [
       'startup screen uses the saved or session theme before the app loads',
       'the Settings menu opens anchored to its button',
       'every main Settings item describes itself',
+      'zoomed-out cards keep hints readable without per-hint backdrop filters',
+      'visible low-zoom ports do not own header clicks',
       'toolbar tooltips dismiss after pointer-triggered actions',
       'every control renders in the bundled Plex faces',
       'section headings and full-width chart viewers follow all nine canvas themes',
