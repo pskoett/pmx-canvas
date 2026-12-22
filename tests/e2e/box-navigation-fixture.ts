@@ -193,6 +193,43 @@ canvasState.withBoard(boards[0]!, () => {
     createdAt: new Date().toISOString(),
   });
 });
+if (process.argv[3] === 'edge-authors') {
+  using db = new Database(join(directory, 'grants.sqlite'));
+  const account = grants.oauthAccount(JSON.stringify(['Amp', 'fixture']), 'Alex', 'owner');
+  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'Native client', 'Amp');
+  db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,?,?,?)').run(
+    'a'.repeat(64),
+    account,
+    'amp-cli',
+    Date.now(),
+    Date.now(),
+    'fixture',
+    Date.now(),
+  );
+  grants.revoke('Alex', `board:${boards[0]}`);
+  canvasState.withBoard(boards[0]!, () => {
+    const { nodes } = canvasState.getLayout();
+    const from = nodes.find((n) => n.type === 'markdown')!.id;
+    for (const [id, to, agentId] of [
+      ['known', nodes.find((n) => n.type === 'board')!.id, 'a'.repeat(64)],
+      ['unknown', 'reference-card', 'b'.repeat(64)],
+    ] as const) {
+      const actor = { actor: 'agent' as const, source: 'mcp', agentId };
+      const at = new Date().toISOString();
+      canvasState.addEdge({
+        id,
+        from,
+        to,
+        type: 'flow',
+        label: id === 'known' ? 'informs review' : 'cites reference',
+        createdBy: actor,
+        changedBy: actor,
+        createdAt: at,
+        changedAt: at,
+      });
+    }
+  });
+}
 if (process.argv[3] === 'sessions') {
   sharedBoard('Editor', 'owner', grants, boards[0]!).replacePins(['reference-card']);
   const provider = JSON.stringify(['Amp', 'fixture']);

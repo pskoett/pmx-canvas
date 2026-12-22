@@ -137,7 +137,7 @@ describe('link marks', () => {
     const before = draw([agentLink]);
     expect(spark(before)).toBe(0);
     fireEvent.pointerEnter(before.querySelector('[data-testid="edge-pill-hit"]') as Element);
-    expect(hintHost.textContent).toContain('Drawn by codex');
+    expect(hintHost.textContent).toContain('Drawn by Codex');
     expect(hintHost.textContent).not.toContain('✦');
     fireEvent.pointerLeave(before.querySelector('[data-testid="edge-pill-hit"]') as Element);
     document.body.innerHTML = '';
@@ -148,7 +148,7 @@ describe('link marks', () => {
     expect(spark(host)).toBe(0);
     expect(notSeen(host)).toEqual([]);
     fireEvent.pointerEnter(host.querySelector('[data-testid="edge-pill-hit"]') as Element);
-    expect(hintHost.textContent).toContain('Drawn by codex');
+    expect(hintHost.textContent).toContain('Drawn by Codex');
     fireEvent.pointerLeave(host.querySelector('[data-testid="edge-pill-hit"]') as Element);
 
     // Without a label there is no authorship-only pill; the line still has its hint.
@@ -156,7 +156,7 @@ describe('link marks', () => {
     expect(bare.querySelector('[data-testid="edge-pill"]')).toBeNull();
     const line = bare.querySelector('path[stroke="transparent"]') as Element;
     fireEvent.pointerEnter(line);
-    expect(hintHost.textContent).toContain('Drawn by codex');
+    expect(hintHost.textContent).toContain('Drawn by Codex');
     fireEvent.pointerLeave(line);
     storeEdges.value = new Map();
   });
@@ -216,7 +216,7 @@ describe('link marks', () => {
       kind: 'supports',
       reason: 'The sample supports this conclusion.',
       revision: 9,
-      changedBy: human,
+      changedBy: { ...human, displayName: 'Morgan Lee' },
       changedAt: '2026-10-08T14:20:00.000Z',
       createdBy: codex,
       createdAt: '2026-10-08T14:06:00.000Z',
@@ -235,7 +235,7 @@ describe('link marks', () => {
     fireEvent.pointerEnter(pill as Element);
     expect(hint()).toContain('a → b');
     expect(hint()).toContain('supports "informs" (why: The sample supports this conclusion.)');
-    expect(hint()).toMatch(/You relabelled it · .+ \(drawn by codex · .+\)$/);
+    expect(hint()).toMatch(/Morgan Lee relabelled it · .+ \(drawn by Codex · .+\)$/);
     fireEvent.pointerLeave(pill as Element);
     expect(hint()).toBeNull();
 

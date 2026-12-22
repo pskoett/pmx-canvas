@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import { z } from 'zod';
 import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
 import { canvasState } from '../src/server/canvas-state.js';
+import { edgeAuthorDirectory } from '../src/server/attribution.js';
+import { edgeAuthorName } from '../src/shared/relations.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { OperationError } from '../src/server/operations/types.js';
 import { executeOperation } from '../src/server/operations/index.js';
@@ -35,6 +37,7 @@ import { editorHttp } from './editor.js';
 import { sharedHttp } from './shared-http.js';
 import { writerStore } from './writers.js';
 import { oauthGateway } from './oauth-gateway.js';
+import { clientName } from './oauth/clients.js';
 import { boardSessions } from './board-sessions.js';
 import { sessionMcp } from './session-mcp.js';
 import { iconBytes, iconPath } from './connector-brand.js';
@@ -163,7 +166,7 @@ export function boxGate(
       (sponsor, board) => sponsor === config.owner || grants.permission(sponsor, board) !== null,
       connect.generation,
     );
-  return async (
+  const handle = async (
     req: Request,
     serve: () => Promise<Response>,
     upgrade?: (data: BoxSocket) => boolean,
@@ -637,6 +640,21 @@ export function boxGate(
     return Response.json(
       { ok: false, error: 'Unavailable on the hosted canvas. Upload a file instead of using a workspace path.' },
       { status: 403 },
+    );
+  };
+  return (...args: Parameters<typeof handle>) => {
+    const agents = new Map<string, string | undefined>();
+    return edgeAuthorDirectory.run(
+      (actor, subject) => {
+        if (actor.actor === 'human' && subject) {
+          return edgeAuthorName({ ...actor, displayName: grants.profile(subject).label });
+        }
+        if (actor.actor !== 'agent' || !actor.agentId) return;
+        const id = actor.agentId;
+        if (!agents.has(id)) agents.set(id, clientName(grants.historicalClient(id, provider) ?? ''));
+        return agents.get(id);
+      },
+      () => handle(...args),
     );
   };
 }

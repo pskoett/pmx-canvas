@@ -9,12 +9,12 @@ import {
   visibleNodeFor,
   groupContents,
 } from '../state/canvas-store';
-import { linkMarks, writerName } from '../state/context-status-store';
+import { linkMarks } from '../state/context-status-store';
 import { HUMAN_STARTED_SESSION_LABEL } from '../../shared/agent-presence';
 import { activeSession } from '../state/presence-store';
 import { activeBoard, boardIncarnation } from '../state/boards-store';
 import { reportClientViewportSize } from '../state/intent-bridge';
-import { relationDefinition, relationKind, relationText } from '../../shared/relations.js';
+import { edgeAuthorName, relationDefinition, relationKind, relationText } from '../../shared/relations.js';
 import type { CanvasEdge, CanvasNodeState } from '../types';
 import {
   dependencyAnalysis,
@@ -115,29 +115,19 @@ const edgeHint = signal<{ x: number; y: number; text: string; edgeId: string; vi
 function clock(iso: string | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : ` · ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function who(actor: NonNullable<CanvasEdge['changedBy']>): string {
-  return actor.actor === 'agent' ? writerName(actor) : 'you';
-}
-
-/**
- * Who drew the link and when (docs/design/LinkAuthorship.dc.html): "Drawn by
- * Codex · 14:06", or, once someone else changed it, "You relabelled it · 14:20
- * (drawn by Codex · 14:06)". A folded "not seen" state joins it.
- */
-function linkHint(edge: CanvasEdge, notSeen: boolean): string | null {
-  // A link from before authorship was recorded names no one: "you" could be false.
-  if (edge.changedBy?.actor !== 'agent' && edge.changedBy?.actor !== 'human') return null;
-  const by = who(edge.changedBy);
-  const takenOver = !!edge.createdBy && who(edge.createdBy) !== by;
-  const lead = takenOver
-    ? `${by === 'you' ? 'You' : by} relabelled it${clock(edge.changedAt)} (drawn by ${edge.createdBy ? who(edge.createdBy) : ''}${clock(edge.createdAt)})`
-    : `${by === 'you' ? 'You drew it' : `Drawn by ${by}`}${clock(edge.createdAt ?? edge.changedAt)}`;
-  return notSeen ? `${lead} · not seen by ${agentName()} yet` : lead;
+function linkHint(edge: CanvasEdge, notSeen: boolean): string {
+  const edited = !!edge.createdAt && !!edge.changedAt && edge.createdAt !== edge.changedAt;
+  const creator = edgeAuthorName(edge.createdBy ?? (edited ? undefined : edge.changedBy));
+  const editor = edgeAuthorName(edge.changedBy);
+  const changed = edited && [editor && `${editor} relabelled it`, clock(edge.changedAt)].filter(Boolean).join(' · ');
+  const drawn = [creator && `${changed ? 'drawn' : 'Drawn'} by ${creator}`, clock(edge.createdAt ?? edge.changedAt)]
+    .filter(Boolean)
+    .join(' · ');
+  const lead = changed && drawn ? `${changed} (${drawn})` : changed || drawn;
+  return [lead, notSeen && `not seen by ${agentName()} yet`].filter(Boolean).join(' · ');
 }
 
 /** The link pill's hint, outside the zoomed canvas so it keeps screen size and is never clipped. */

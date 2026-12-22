@@ -1,4 +1,11 @@
 import { z } from 'zod';
+/** Old standalone edges can name a product directly. Other writer IDs are not display names. */
+export declare function edgeAuthorName(actor?: {
+    actor: string;
+    source: string;
+    agentId?: string;
+    displayName?: string;
+}): string | undefined;
 /** Count each already-linked local pair once, regardless of direction or kind. */
 export declare function selectionLinks(ids: string[], edges: Iterable<{
     from: string;

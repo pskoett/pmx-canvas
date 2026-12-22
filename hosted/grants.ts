@@ -157,6 +157,14 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
       db.query('INSERT OR REPLACE INTO profiles VALUES(?,?,?)').run(subject, label, picture);
     },
     agentGeneration,
+    historicalClient(id: string, provider: string | string[]) {
+      // Revocation controls future writes. It does not change the author of past writes.
+      const row = db
+        .query<{ client: string }, [string, string]>(`SELECT c.client FROM oauth_connections c
+        JOIN oauth_accounts a ON c.account=a.id WHERE c.id=? AND a.provider IN (SELECT value FROM json_each(?))`)
+        .get(id, namespaces(provider));
+      return row?.client;
+    },
     oauthAccount(provider: string, subject: string, owner: string) {
       const generation = agentGeneration(subject, owner);
       if (!generation) return null;

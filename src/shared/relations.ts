@@ -1,5 +1,17 @@
 import { z } from 'zod';
 
+/** Old standalone edges can name a product directly. Other writer IDs are not display names. */
+export function edgeAuthorName(actor?: { actor: string; source: string; agentId?: string; displayName?: string }) {
+  if (!actor || (actor.actor !== 'agent' && actor.actor !== 'human')) return;
+  const name = actor.displayName?.trim();
+  if (name && name.length <= 80 && !/[@:\p{C}]|[a-f\d]{16}|^[\da-f-]{32,}$|^(?:user_|Member [a-f\d]{6}$)/iu.test(name))
+    return name;
+  if (actor.actor === 'agent') {
+    const key = (actor.agentId ?? actor.source).toLowerCase();
+    return ['Amp', 'Codex', 'Claude', 'Copilot', 'Cursor', 'ChatGPT'].find((product) => product.toLowerCase() === key);
+  }
+}
+
 /** Count each already-linked local pair once, regardless of direction or kind. */
 export function selectionLinks(ids: string[], edges: Iterable<{ from: string; to: string; toBoardId?: string }>) {
   const index = new Map(ids.map((id, i) => [id, i]));

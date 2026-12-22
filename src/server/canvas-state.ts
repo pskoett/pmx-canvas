@@ -101,7 +101,7 @@ import {
   type PmxAxTimelineSummary,
 } from './ax-state.js';
 import { AxStateManager } from './ax-state-manager.js';
-import { currentActor, unknownActor } from './attribution.js';
+import { currentActor, namedEdgeActor, unknownActor } from './attribution.js';
 import {
   appendContextReadToDB,
   loadContextReadsFromDB,
@@ -2889,7 +2889,11 @@ class CanvasStateManager {
     }
     if (edge.toBoardId && edge.toBoardId !== this._activeBoardId)
       this.invalidateRelationTarget(edge.toBoardId, edge.to);
-    return { revision, changedBy: currentActor(), changedAt: new Date().toISOString() };
+    return {
+      revision,
+      changedBy: namedEdgeActor(currentActor(), this.boardWriter?.subject),
+      changedAt: new Date().toISOString(),
+    };
   }
 
   private invalidateRelationTarget(boardId: string, nodeId: string, incomingDeletion = false): void {
@@ -3194,7 +3198,12 @@ class CanvasStateManager {
   }
 
   getLayout(): CanvasLayout {
-    return this.layoutSnapshot((node) => structuredClone(this.nodeForRead(node)));
+    const layout = this.layoutSnapshot((node) => structuredClone(this.nodeForRead(node)));
+    for (const edge of layout.edges) {
+      if (edge.createdBy) edge.createdBy = namedEdgeActor(edge.createdBy);
+      if (edge.changedBy) edge.changedBy = namedEdgeActor(edge.changedBy);
+    }
+    return layout;
   }
 
   /** Return the edited card only if replacing it reproduces the entire next layout. */

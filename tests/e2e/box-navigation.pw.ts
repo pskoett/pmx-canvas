@@ -10,6 +10,52 @@ async function action(page: Page, name: 'Comments' | 'Export') {
   await page.getByRole('button', { name: /^More: export/ }).click();
   await page.getByRole('menuitem', { name: name === 'Export' ? 'Export board' : name, exact: true }).click();
 }
+test('connector tooltips resolve past writers without live viewers', async ({ page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const guest = await page.context().browser()!.newContext();
+    await guest.addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    const editor = await guest.newPage();
+    await editor.goto(`${origin}/?board=${board}`);
+    await expect(editor.getByText('Reading Research', { exact: true })).toBeVisible();
+    const humanId: string = await editor.evaluate(async (board) => {
+      const snapshot = await (await fetch(`/shared/snapshot?board=${board}`)).json();
+      const response = await fetch('/api/canvas/edge', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-pmx-board': board,
+          'idempotency-key': crypto.randomUUID(),
+          'x-pmx-board-revision': String(snapshot.board.revision),
+        },
+        body: JSON.stringify({
+          from: 'reference-card',
+          to: snapshot.board.nodes.find((node: { type: string }) => node.type === 'board').id,
+          type: 'flow',
+          label: 'summarizes findings',
+        }),
+      });
+      if (!response.ok) throw Error(await response.text());
+      return (await response.json()).id;
+    }, board);
+    await guest.close();
+    const bundle = page.waitForResponse((res) => new URL(res.url()).pathname === '/canvas/index.js' && res.ok());
+    await page.goto(`${origin}/?board=${board}`);
+    expect((await (await bundle).body()).equals(readFileSync('dist/canvas/index.js'))).toBe(true);
+    const hint = page.getByTestId('edge-hint');
+    for (const [id, expected] of [
+      ['known', /^Research note → Review\nflow "informs review"\nDrawn by Amp · .+$/],
+      ['unknown', /^Research note → Reference\nflow "cites reference"\n\d{1,2}:\d{2}(?:\s?[AP]M)?$/],
+      [humanId, /^Reference → Review\nflow "summarizes findings"\nDrawn by Morgan Lee · .+$/],
+    ] as const) {
+      await page.locator(`.edge-pill-hit[data-edge-id="${id}"]`).hover();
+      await expect.poll(() => hint.textContent()).toMatch(expected);
+      await expect(hint).toHaveCSS('opacity', '1');
+      await page.screenshot({ path: test.info().outputPath(`${id === humanId ? 'human' : id}.png`) });
+      await expect(hint).toBeVisible();
+    }
+  }, 'edge-authors');
+});
+
 test('Box owner sees MCP card edits live and keeps an unsaved draft', async ({ page }) => {
   await withBox(async ({ origin, boards: [board], writer }) => {
     await page.goto(`${origin}/?board=${board}`);

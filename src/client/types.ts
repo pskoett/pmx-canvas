@@ -45,6 +45,7 @@ export interface NodeActor {
   actor: 'human' | 'agent' | 'system' | 'unknown';
   source: string;
   agentId?: string;
+  displayName?: string;
 }
 
 export interface CanvasEdge {

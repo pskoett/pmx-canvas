@@ -6,6 +6,17 @@ export interface ActorAttribution {
   actor: AttributionActor;
   source: string;
   agentId?: string;
+  displayName?: string;
+}
+
+/** Box directory scoped to a request, never the roster of attached viewers. */
+export const edgeAuthorDirectory = new AsyncLocalStorage<
+  (actor: ActorAttribution, subject?: string) => string | undefined
+>();
+
+export function namedEdgeActor(actor: ActorAttribution, subject?: string): ActorAttribution {
+  const name = !actor.displayName && edgeAuthorDirectory.getStore()?.(actor, subject);
+  return name ? { ...actor, displayName: name } : actor;
 }
 
 const actors = new AsyncLocalStorage<ActorAttribution | null>();

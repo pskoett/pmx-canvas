@@ -9,7 +9,8 @@ import { buildNodePatch } from '../src/server/operations/ops/nodes.js';
 import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
 import { wikiLinksFromData } from '../src/shared/memory-graph.js';
 import { boardNotes, type CommentCard } from './board-notes.js';
-import { withCurrentActor } from '../src/server/attribution.js';
+import { namedEdgeActor, withCurrentActor } from '../src/server/attribution.js';
+import { edgeAuthorName } from '../src/shared/relations.js';
 import type { boardGrants } from './grants.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
 import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
@@ -249,6 +250,12 @@ export function sharedBoard(
     const geometry = canvasState.geometryRevisions(id);
     const totals = ideaTotals(id);
     const nodes = layout.nodes.map((node) => projectNode(id, boards, node, geometry.get(node.id) ?? 0, totals));
+    const since = subject === owner ? 0 : grants.historyWindow(subject, id)?.openedAt;
+    function publicAuthor(actor: CanvasEdge['createdBy'], at?: string) {
+      if (!actor || !at || since === undefined || !(Date.parse(at) >= since)) return;
+      const displayName = edgeAuthorName(namedEdgeActor(actor));
+      return displayName ? { actor: actor.actor, source: actor.actor, displayName } : undefined;
+    }
     const edges = layout.edges.map((e) => {
       if (e.toBoardId && !boards.some((b) => b.id === e.toBoardId)) return { from: e.from, locked: true as const };
       return {
@@ -262,6 +269,10 @@ export function sharedBoard(
         kind: e.kind,
         type: e.type,
         reason: e.reason,
+        createdBy: publicAuthor(e.createdBy, e.createdAt),
+        changedBy: publicAuthor(e.changedBy, e.changedAt),
+        createdAt: e.createdAt,
+        changedAt: e.changedAt,
       };
     });
     return {
