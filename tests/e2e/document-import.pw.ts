@@ -5,6 +5,54 @@ import { withBox } from './with-box.js';
 test.use({ deviceScaleFactor: 2 });
 
 for (const hosted of [true, false]) {
+  test(`image picker and drop retain decoded images on ${hosted ? 'Box' : 'standalone'}`, async ({ page }) => {
+    // Generated 16x16 teal square, independent of any uploaded diagram.
+    const avif = Buffer.from(
+      'AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAAOptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAEOAAEAAAAAAAAAIAAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAamlwcnAAAABLaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMYXYxQ4EADAAAAAAUaXNwZQAAAAAAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAXaXBtYQAAAAAAAAABAAEEgYIDhAAAAChtZGF0EgAKCRgM/9ogQEDQgDIRF/AAAEgAAACpjmX2aMw+J3A=',
+      'base64',
+    );
+    const check = async (url: string) => {
+      await page.goto(url);
+      const pick = async (name: string, buffer: Buffer) => {
+        const chooser = page.waitForEvent('filechooser');
+        await page.getByRole('button', { name: 'Attach files', exact: true }).click();
+        await (await chooser).setFiles({ name, mimeType: 'image/avif', buffer });
+      };
+      const images = page.locator('.canvas-node[data-node-type="image"]');
+      await pick('invalid.avif', Buffer.from('not an image'));
+      await expect(page.getByText(/Cannot read invalid.avif/)).toBeVisible();
+      await pick('square.AVIF', avif);
+      await expect(images.locator('img')).toHaveJSProperty('naturalWidth', 16);
+      const point = { x: 310, y: 260 };
+      await page.locator('.canvas-viewport').evaluate(
+        (el, { point, bytes }) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File([new Uint8Array(bytes)], 'drop.avif'));
+          el.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer, clientX: point.x, clientY: point.y }));
+        },
+        { point, bytes: [...avif] },
+      );
+      const dropped = images.filter({ hasText: 'drop.avif' });
+      await expect(dropped.locator('img')).toHaveJSProperty('naturalWidth', 16);
+      const bounds = (await dropped.boundingBox())!;
+      expect(bounds.x + bounds.width / 2).toBeCloseTo(point.x, 0);
+      expect(bounds.y + bounds.height / 2).toBeCloseTo(point.y, 0);
+      await page.reload();
+      await expect(images).toHaveCount(2);
+      for (const image of await images.locator('img').all()) {
+        await expect(image).toHaveJSProperty('naturalWidth', 16);
+        await expect(image).toHaveAttribute('src', `data:image/avif;base64,${avif.toString('base64')}`);
+      }
+      await expect(page.getByText('Original attached', { exact: true })).toHaveCount(0);
+    };
+    if (hosted) await withBox(({ origin, boards }) => check(`${origin}/?board=${boards[0]}`), 'oauth');
+    else {
+      const { board } = await (await page.request.post('/api/canvas/boards', { data: { name: 'Images' } })).json();
+      await page.request.post('/api/canvas/boards/open', { data: { id: board.id } });
+      await check('/workbench');
+    }
+  });
+
   test(`first spreadsheet appears on an empty ${hosted ? 'Box' : 'standalone'} board`, async ({ page }, info) => {
     const attach = async (origin: string) => {
       const { board } = await page.evaluate(async () =>

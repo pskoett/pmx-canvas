@@ -1,4 +1,3 @@
-export declare function nodeTypeFromFilename(name: string): 'image' | 'markdown' | 'file';
 /**
  * Turn local files into nodes laid out in a grid around a world point — the
  * one implementation behind the viewport's drop zone and the empty state's

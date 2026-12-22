@@ -10,7 +10,7 @@ export interface PersistedBlobRef {
     bytes: number;
     jsonBytes: number;
 }
-export declare const IMAGE_MIME_MAP: Record<string, string>;
+export { IMAGE_MIME_MAP } from '../shared/workbench-images.js';
 export interface CanvasSnapshot {
     id: string;
     name: string;

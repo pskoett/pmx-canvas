@@ -1,3 +1,15 @@
+export const IMAGE_MIME_MAP: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  svg: 'image/svg+xml',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  avif: 'image/avif',
+};
+
 // A transport owns its dictionary. Only the first 24 MiB / 32 images are
 // retained so poll headers stay small and SSE peers never disagree on eviction.
 export class WorkbenchImages {

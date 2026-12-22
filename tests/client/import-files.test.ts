@@ -80,7 +80,7 @@ describe('file imports stay on their captured board', () => {
         });
       }
     } as unknown as typeof FileReader;
-    const file = { name: 'diagram.png' } as File;
+    const file = new File(['image'], 'diagram.png', { type: 'image/png' });
 
     const importing = importFiles([file], 0, 0);
     activeBoardId.value = 'B';

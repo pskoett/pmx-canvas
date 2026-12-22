@@ -3,6 +3,14 @@ import { getImageNodeWarnings } from '../../src/client/nodes/image-warnings.ts';
 import { makeNode } from './helpers.ts';
 
 describe('image node warnings', () => {
+  test('ignores login tokens in encoded pixels but keeps checking image titles', () => {
+    const src = 'data:image/avif;base64,SSOa';
+    const warnings = (title: string) =>
+      getImageNodeWarnings(makeNode({ id: 'inline', type: 'image', data: { title, src } }));
+    expect(warnings('diagram.avif')).toEqual([]);
+    expect(warnings('SSO screen')[0]?.title).toBe('Captured login page');
+  });
+
   test('surfaces explicit validation failures from image metadata', () => {
     const warnings = getImageNodeWarnings(
       makeNode({

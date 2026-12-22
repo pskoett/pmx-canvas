@@ -1,15 +1,27 @@
 import { attachDocumentFromClient, createNodeFromClient } from '../state/intent-bridge';
 import { activeBoardId } from '../state/boards-store';
 import { showToast } from '../state/attention-bridge';
+import { isBoxWorkbench } from '../state/workbench-transport';
+import { IMAGE_MIME_MAP } from '../../shared/workbench-images';
 
-const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp', 'ico', 'avif']);
 const MD_EXTS = new Set(['md', 'mdx', 'markdown']);
 
-export function nodeTypeFromFilename(name: string): 'image' | 'markdown' | 'file' {
-  const ext = name.split('.').pop()?.toLowerCase() ?? '';
-  if (IMAGE_EXTS.has(ext)) return 'image';
-  if (MD_EXTS.has(ext)) return 'markdown';
-  return 'file';
+async function readImage(file: File, mime: string): Promise<string | null> {
+  const src = await new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file.type === mime ? file : file.slice(0, file.size, mime));
+  });
+  if (!src) return null;
+  const image = new Image();
+  image.src = src;
+  try {
+    await image.decode();
+    return src;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -20,6 +32,7 @@ export function nodeTypeFromFilename(name: string): 'image' | 'markdown' | 'file
  */
 export async function importFiles(files: File[], baseWx: number, baseWy: number): Promise<void> {
   const boardId = activeBoardId.value;
+  const box = isBoxWorkbench();
   const nodeW = 400;
   const nodeH = 300;
   const spacing = 20;
@@ -29,31 +42,35 @@ export async function importFiles(files: File[], baseWx: number, baseWy: number)
     const file = files[i]!;
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const wx = baseWx - (cols * (nodeW + spacing)) / 2 + col * (nodeW + spacing);
+    const wx = baseWx - nodeW / 2 + (col - (cols - 1) / 2) * (nodeW + spacing);
     const wy = baseWy - nodeH / 2 + row * (nodeH + spacing);
 
-    const type = nodeTypeFromFilename(file.name);
     const fileName = file.name;
+    const ext = fileName.split('.').pop()!.toLowerCase();
+    const mime = Object.hasOwn(IMAGE_MIME_MAP, ext) ? IMAGE_MIME_MAP[ext] : undefined;
 
-    if (
-      document.documentElement.hasAttribute('data-personal-box') ||
-      /\.(pdf|pptx?|xlsx?|docx?|od[pts])$/i.test(fileName)
-    ) {
+    if (box || /\.(pdf|pptx?|xlsx?|docx?|od[pts])$/i.test(fileName)) {
       if (!boardId || file.size === 0 || file.size > 20 * 1024 * 1024) {
         showToast('remove', 'File not attached', 'Open a board and choose a nonempty file under 20 MiB.');
         continue;
       }
-      await attachDocumentFromClient(file, boardId, wx, wy);
-      continue;
+      if (!mime) {
+        await attachDocumentFromClient(file, boardId, wx, wy);
+        continue;
+      }
     }
     if (activeBoardId.value !== boardId) return;
-    if (type === 'image') {
-      const reader = new FileReader();
-      const dataUri: string = await new Promise((resolve) => {
-        reader.onload = () => resolve(reader.result as string);
-        reader.readAsDataURL(file);
-      });
+    if (mime) {
+      if (fileName.length > 255 || file.size === 0) {
+        showToast('remove', 'File not attached', 'Choose a nonempty image with a name of at most 255 characters.');
+        continue;
+      }
+      const dataUri = await readImage(file, mime);
       if (activeBoardId.value !== boardId) return;
+      if (!dataUri) {
+        showToast('remove', 'File not attached', `Cannot read ${fileName} as an image.`);
+        continue;
+      }
       await createNodeFromClient({
         type: 'image',
         title: fileName,
@@ -62,20 +79,19 @@ export async function importFiles(files: File[], baseWx: number, baseWy: number)
         y: wy,
         width: nodeW,
         height: nodeH,
-        ...(boardId ? { boardId } : {}),
+        ...(boardId && (box ? { expectedBoardId: boardId } : { boardId })),
       });
     } else {
       const text = await file.text();
       if (activeBoardId.value !== boardId) return;
-      const isWide = type === 'markdown' || type === 'file';
       await createNodeFromClient({
-        type,
+        type: MD_EXTS.has(ext) ? 'markdown' : 'file',
         title: fileName,
         content: text,
         x: wx,
         y: wy,
-        width: isWide ? 720 : nodeW,
-        height: isWide ? 500 : nodeH,
+        width: 720,
+        height: 500,
         ...(boardId ? { boardId } : {}),
       });
     }

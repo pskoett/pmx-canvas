@@ -1,3 +1,4 @@
+export declare const IMAGE_MIME_MAP: Record<string, string>;
 export declare class WorkbenchImages {
     readonly entries: Map<string, string>;
     private bytes;
