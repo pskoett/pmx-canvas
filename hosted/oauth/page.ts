@@ -22,19 +22,20 @@ export function oauthPage(title: string | null, message: string, action = '', ca
   .share-dialog h2{font-size:1rem;margin-bottom:6px}
   .share-dialog p,.share-dialog ul{color:var(--c-text-soft)}
   .share-dialog ul{margin:0;padding-left:1.5em}.share-dialog p+p,.share-dialog p+h3{margin-top:12px}
-  .share-dialog form{margin-top:16px;gap:12px}
+  .share-dialog form,.providers{display:grid;margin-top:16px;gap:12px}
   a.primary{display:flex;align-items:center;justify-content:center;box-sizing:border-box;margin-top:16px;border-radius:6px;color:var(--c-contrast-fg);background:var(--c-accent);text-decoration:none}
-  .share-dialog form button,.share-dialog form button.primary,.share-dialog a.primary{justify-self:stretch;min-height:48px;padding:8px 12px;font-size:.9375rem;font-weight:600;outline-offset:3px}
-  .providers button{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:12px}
+  .share-dialog form button,.share-dialog form button.primary,.share-dialog a.primary,.providers a{justify-self:stretch;min-height:48px;padding:8px 12px;font-size:.9375rem;font-weight:600;outline-offset:3px}
+  .providers a{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:12px;box-sizing:border-box;border:1px solid;border-radius:6px;text-align:center;text-decoration:none}
+  .providers a:focus-visible{outline:2px solid var(--c-accent)}
   .providers svg{display:block;margin:auto;width:24px;height:24px}
-  button[value=amp] svg{width:46px;height:auto}
-  .share-dialog button[value=amp]{background:#13261c;color:#fffef0;border-color:#91ab9a}
-  .share-dialog button[value=amp]:hover{background:#244332}
-  .share-dialog button[value=github]{background:#fff;color:#151b23;border-color:#fff}
-  .share-dialog button[value=github]:hover{background:#cbd5e1}
+  .providers .amp svg{width:46px;height:auto}
+  .providers .amp{background:#13261c;color:#fffef0;border-color:#91ab9a}
+  .providers .amp:hover{background:#244332}
+  .providers .github{background:#fff;color:#151b23;border-color:#fff}
+  .providers .github:hover{background:#cbd5e1}
   .share-dialog button[value=decline]{border-color:var(--c-muted)}
   .share-dialog button[value=decline]:hover{background:var(--c-line)}
-  @media(max-width:23rem){.providers button{grid-template-columns:48px 1fr;text-align:left}}
+  @media(max-width:23rem){.providers a{grid-template-columns:48px 1fr;text-align:left}}
   </style><main class="share-dialog"><h1><span aria-hidden="true">${logo}</span>PMX Canvas</h1>
   ${title ? `<h2>${text(title)}</h2>` : ''}${message ? `<p>${text(message)}</p>` : ''}${action}</main></html>`;
   return { html, headers };

@@ -260,7 +260,7 @@ test(
       const ampOnly = await (await send('/oauth/authorize?client_id=amp-cli')).text();
       expect(ampOnly).toContain('Sign in with Amp');
       expect(ampOnly).not.toContain('Sign in with GitHub');
-      expect(ampOnly).not.toContain('name="provider"');
+      expect(ampOnly).toContain('<a href="/auth/signin"');
       const a = canvasState.createBoard('Research')!.id,
         b = canvasState.createBoard('Private')!.id;
       grants.saveProfile('Alex', { label: 'Alex West', picture: null });
@@ -288,8 +288,9 @@ test(
       const signIn = await (await send('/oauth/authorize?client_id=amp-cli')).text();
       expect(signIn).toContain('Sign in with Amp');
       expect(signIn).toContain('Sign in with GitHub');
-      expect(signIn).toContain('target="_blank"');
-      expect(signIn).not.toContain('name="oauth"');
+      for (const provider of ['amp', 'github']) {
+        expect(signIn).toContain(`<a href="/auth/signin?provider=${provider}" target="_blank" rel="noreferrer"`);
+      }
       const mapEdit = (board: string, revision: number) => ({
         operation: 'board.update',
         requestId: crypto.randomUUID(),

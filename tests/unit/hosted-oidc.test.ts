@@ -201,10 +201,25 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
     expect((await request(`/?board=${board}`, guest)).status).toBe(200);
     expect((await client.listTools()).tools.map((t) => t.name)).toContain('canvas_get_layout');
     const deep = `/auth/signin?board=${board}&card=one%26two`;
-    const html = await (await request(deep)).text();
+    const chooser = await request(deep);
+    const html = await chooser.text();
     expect(html).toContain('Sign in with Amp');
     expect(html).toContain('Sign in with GitHub');
-    expect(html).toContain('value="one&amp;two"');
+    expect(chooser.headers.get('content-security-policy')).toMatch(/form-action 'self'$/);
+    expect(chooser.headers.get('referrer-policy')).toBe('no-referrer');
+    const resume = new URLSearchParams({
+      invite: legacy.code,
+      approval: 'a'.repeat(32),
+      settings: 'access',
+      oauth: 'state=one%26two&client_id=<test>"',
+    });
+    const review = await (await request(`/auth/signin?${resume}&other=ignored`)).text();
+    for (const provider of ['amp', 'github']) {
+      expect(html).toContain(`<a href="/auth/signin?board=${board}&amp;card=one%26two&amp;provider=${provider}"`);
+      const link = review.match(new RegExp(`<a href="([^"]+provider=${provider})"`))![1];
+      const params = new URL(link.replaceAll('&amp;', '&'), origin).searchParams;
+      expect(Object.fromEntries(params)).toEqual({ ...Object.fromEntries(resume), provider });
+    }
     expect((await request(`${deep}&provider=other`)).status).toBe(400);
     const ampLogin = async (path: string) => {
       const start = await request(path + '&provider=amp');

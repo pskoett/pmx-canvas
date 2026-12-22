@@ -13,19 +13,23 @@ const random = () => randomBytes(32).toString('base64url');
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}`;
 
-export function providerSignIn(config: OwnerConfig, message: string, options: { fields: string } | { newTab: true }) {
+export function providerSignIn(
+  config: OwnerConfig,
+  message: string,
+  options: { fields: URLSearchParams } | { newTab: true },
+) {
   const dual = !!config.additionalGitHub;
   const providers = dual ? ['amp', 'github'] : [config.github ? 'github' : 'amp'];
-  const buttons = providers.map((provider) => {
+  // Chromium applies form-action to every redirect. Provider selection is navigation, not consent.
+  const links = providers.map((provider) => {
     const amp = provider === 'amp';
-    return `<button ${dual ? 'name="provider"' : ''} value="${provider}"><span aria-hidden="true">${amp ? ampLogo : githubLogo}</span>Sign in with ${amp ? 'Amp' : 'GitHub'}</button>`;
+    const params = new URLSearchParams('fields' in options ? options.fields : undefined);
+    if (dual) params.set('provider', provider);
+    const href = params.size ? `/auth/signin?${params}` : '/auth/signin';
+    const target = 'newTab' in options ? ' target="_blank" rel="noreferrer"' : '';
+    return `<a href="${Bun.escapeHTML(href)}"${target} class="${provider}"><span aria-hidden="true">${amp ? ampLogo : githubLogo}</span>Sign in with ${amp ? 'Amp' : 'GitHub'}</a>`;
   });
-  const page = oauthPage(
-    null,
-    message,
-    `<form class="providers" action="/auth/signin" method="get"${'newTab' in options ? ' target="_blank" rel="noreferrer"' : ''}>${'fields' in options ? options.fields : ''}${buttons.join('')}</form>`,
-    providers.map((p) => (p === 'amp' ? 'https://auth.ampcode.com' : 'https://github.com')).join(' '),
-  );
+  const page = oauthPage(null, message, `<div class="providers">${links.join('')}</div>`);
   return new Response(page.html, { headers: { ...page.headers, 'referrer-policy': 'no-referrer' } });
 }
 
@@ -126,10 +130,10 @@ export function boxAuth(
         return new Response('Invalid link', { status: 400 });
       const selected = url.searchParams.get('provider');
       if (github && selected === null) {
-        const fields = Object.entries({ board, card, invite, approval, oauth, settings: access })
-          .filter(([, value]) => value)
-          .map(([name, value]) => `<input type="hidden" name="${name}" value="${Bun.escapeHTML(value)}">`)
-          .join('');
+        const fields = new URLSearchParams();
+        for (const [name, value] of Object.entries({ board, card, invite, approval, oauth, settings: access })) {
+          if (value) fields.set(name, value);
+        }
         const message = invite
           ? 'You’re invited to a board. Choose which account gets access.'
           : approval || oauth
