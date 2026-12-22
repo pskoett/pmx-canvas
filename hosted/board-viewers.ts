@@ -4,8 +4,8 @@ import type { SharedBoard } from './shared-board.js';
 /** One entry per open browser connection. Subjects stay server-side; labels need not be unique. */
 export function boardViewers() {
   const boards = new Map<string, Set<{ subject: string; label: string }>>();
-  return (board: string, view: SharedBoard, expires: number, subject: string, label: string): BoxSocket => {
-    const tab = { subject, label };
+  return (board: string, view: SharedBoard, expires: number, subject: string, currentName: () => string): BoxSocket => {
+    const tab = { subject, label: '' };
     let timer: ReturnType<typeof setInterval> | undefined;
     return {
       message(ws, text) {
@@ -18,6 +18,7 @@ export function boardViewers() {
           if (Date.now() >= expires) return ws.close(1008);
           try {
             view.requireBoard();
+            tab.label = currentName();
           } catch {
             return ws.close(1008);
           }

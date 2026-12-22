@@ -333,10 +333,10 @@ export function boxGate(
         if (error instanceof OperationError) return denied();
         throw error;
       }
-      const { label } = grants.profile(user);
+      const currentName = () => grants.profile(user).label;
       const socket = viewing
-        ? viewerSocket(board, view, expires, user, label)
-        : cursorSocket(board, view, expires, presenceClient(user, tab.data!), label);
+        ? viewerSocket(board, view, expires, user, currentName)
+        : cursorSocket(board, view, expires, presenceClient(user, tab.data!), currentName);
       if (upgrade?.(socket)) return;
       return new Response('WebSocket required', { status: 426 });
     }

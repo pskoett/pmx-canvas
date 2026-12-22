@@ -17,7 +17,7 @@ const directory = process.argv[2]!;
 const oauth = process.argv[3] === 'oauth';
 const { privateKey, publicKey } = await generateKeyPair('RS256');
 const key = { ...(await exportJWK(publicKey)), kid: 'fixture', alg: 'RS256' };
-const codes = new Map<string, { nonce: string; subject: string }>();
+const codes = new Map<string, { nonce: string; subject: string; missingProfile: boolean }>();
 const issuer = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -32,9 +32,11 @@ const issuer = Bun.serve({
       return Response.json({ sub: 'Editor', given_name: 'Morgan', family_name: 'Lee' });
     if (url.pathname === '/oauth2/authorize') {
       const code = crypto.randomUUID();
+      const cookies = new Bun.CookieMap(req.headers.get('cookie') ?? '');
       codes.set(code, {
         nonce: url.searchParams.get('nonce')!,
-        subject: new Bun.CookieMap(req.headers.get('cookie') ?? '').get('fixture-subject') ?? 'owner',
+        subject: cookies.get('fixture-subject') ?? 'owner',
+        missingProfile: cookies.has('fixture-missing-profile'),
       });
       const callback = new URL('/auth/callback', origin);
       callback.search = new URLSearchParams({ code, state: url.searchParams.get('state')! }).toString();
@@ -46,9 +48,13 @@ const issuer = Bun.serve({
     if (!tx) return new Response(null, { status: 403 });
     codes.delete(code);
     return Response.json({
-      ...(tx.subject === 'Editor' && { token_type: 'Bearer', access_token: 'fixture-editor' }),
+      ...(tx.subject === 'Editor' && {
+        token_type: 'Bearer',
+        access_token: tx.missingProfile ? 'unavailable' : 'fixture-editor',
+      }),
       id_token: await new SignJWT({
         nonce: tx.nonce,
+        ...(tx.missingProfile && { name: 'private@example.org' }),
         ...(tx.subject !== 'Editor' && { name: tx.subject === 'owner' ? 'River Lin' : tx.subject }),
         ...(tx.subject === 'owner' && { picture: 'https://profiles.example/river.svg' }),
       })

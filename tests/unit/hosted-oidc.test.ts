@@ -124,7 +124,12 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
       return Response.json({ access_token: 'fixture-token', scope });
     }
     if (req.url === 'https://api.github.com/user' && req.headers.get('authorization') === 'Bearer fixture-token')
-      return Response.json({ id, login: 'owner', email: 'owner@example.org' });
+      return Response.json({
+        id,
+        login: id === 42 ? 'owner' : 'river-lin',
+        name: id === 73 ? 'River Lin' : 'owner@example.org',
+        email: 'owner@example.org',
+      });
     throw Error('Unexpected provider request');
   };
   const provider = spyOn(globalThis, 'fetch').mockImplementation(
@@ -163,6 +168,7 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
     expect((await login()).status).toBe(403);
     id = 42;
     const owner = session(await login());
+    expect(grants.profile('github:42').label).toBe('@owner');
     expect((await request('/owner/access?format=json', owner)).status).toBe(200);
     expect((await request('/mcp', owner)).status).toBe(401);
     const manage = (body: unknown) =>
@@ -246,6 +252,8 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
     expect((await login(shared + '&provider=github')).status).toBe(403);
     expect(grants.permission('73', board)).toBe('read');
     expect(grants.permission('github:73', board)).toBe('comment');
+    expect(grants.profile('73').label).toMatch(/^Member [a-f0-9]{6}$/);
+    expect(grants.profile('github:73').label).toBe('@river-lin · River Lin');
     for (const result of [await ampLogin(deep), await login(deep + '&provider=github')]) {
       expect(result.headers.get('location')).toBe(`/?board=${board}&card=one%26two`);
       expect((await request(`/?board=${board}`, session(result))).status).toBe(200);

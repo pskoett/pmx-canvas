@@ -20,7 +20,7 @@ export function cursorSocket(
   view: SharedBoard,
   expires: number,
   clientId: string,
-  name: string,
+  currentName: () => string,
 ): BoxSocket {
   let unsubscribe: (() => void) | undefined;
   let timer: ReturnType<typeof setInterval>;
@@ -65,7 +65,9 @@ export function cursorSocket(
       }
       const input = move.safeParse(body);
       if (!input.success) return ws.close(1008);
-      canvasState.withBoard(board, () => humanPresence.set({ clientId, name, cursor: input.data.cursor }));
+      canvasState.withBoard(board, () =>
+        humanPresence.set({ clientId, name: currentName(), cursor: input.data.cursor }),
+      );
       notifyPresence(board, clientId);
     },
   };

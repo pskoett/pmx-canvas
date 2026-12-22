@@ -141,10 +141,14 @@ export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
             avatar_url: z.string().optional(),
           })
           .parse(user);
-        return {
-          subject: `github:${id}`,
-          profile: displayProfile({ name, preferred_username: login, picture: avatar_url }),
-        };
+        const profile = displayProfile({ name, picture: avatar_url });
+        if (/^[a-z0-9_-]{1,39}$/i.test(login)) {
+          const handle = `@${login}`;
+          const label =
+            profile.label && ![login, handle].includes(profile.label) ? `${handle} · ${profile.label}` : handle;
+          profile.label = label.length <= 40 ? label : handle;
+        }
+        return { subject: `github:${id}`, profile };
       },
     };
   }

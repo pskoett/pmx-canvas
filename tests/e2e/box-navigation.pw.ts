@@ -479,6 +479,46 @@ test('Hosted cursor stream isolates boards and closes on live revocation', async
   }, 'sessions');
 });
 
+test('Hosted editing cursors refresh the same account on an open stream after sign-in', async ({ browser, page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const other = await browser.newContext();
+    try {
+      await other.addCookies([
+        { name: 'fixture-subject', value: 'Editor', url: origin },
+        { name: 'fixture-missing-profile', value: '1', url: origin },
+      ]);
+      const editor = await other.newPage();
+      const url = `${origin}/?board=${board}`;
+      await page.goto(url);
+      await editor.goto(url);
+      await other.clearCookies({ name: 'fixture-missing-profile' });
+      await editor.reload();
+      await expect(editor.locator('html')).toHaveAttribute('data-cursor-stream', '');
+      await editor.mouse.move(720, 520);
+      const tag = page.locator('.human-cursor-tag');
+      await expect(tag).toHaveText(/^Member [a-f0-9]{6}$/);
+      const face = page.locator('.viewer-stack .viewer-face:visible');
+      await expect(face).toHaveText('M');
+      await page.locator('.viewer-stack').click();
+      const peer = page.locator('#here-now li').last();
+      await expect(peer).toContainText(await tag.innerText());
+      // Isolate the socket: a subsequent HTTP heartbeat would mask a stale name.
+      await editor.route('**/api/canvas/human-presence*', (route) => route.abort());
+      await page.screenshot({ path: test.info().outputPath('fallback.png') });
+      const fresh = await other.newPage();
+      await fresh.goto(`${origin}/auth/signin?board=${board}`);
+      await expect(fresh.locator('html')).toHaveAttribute('data-account-name', 'Morgan Lee');
+      await fresh.close();
+      await editor.mouse.move(750, 550);
+      await expect(tag).toHaveText('Morgan Lee');
+      await expect(peer).toContainText('Morgan Lee');
+      await page.screenshot({ path: test.info().outputPath('refreshed.png') });
+    } finally {
+      await other.close();
+    }
+  }, 'sessions');
+});
+
 test('Hosted editing cursors use the signed-in names in both directions', async ({ browser, page }) => {
   await withBox(async ({ origin, boards: [board] }) => {
     const other = await browser.newContext();
