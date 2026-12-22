@@ -9,11 +9,18 @@ import {
   type ViewportState,
 } from '../types';
 import { computeAutoArrange } from '../../shared/auto-arrange';
+import { askText } from '../canvas/TextPrompt';
 import { canvasArea, canvasAreaCenter, canvasFitInsets } from '../canvas/canvas-area';
 import { activeBoardId, boardsLoaded } from './boards-store';
 import { pushCanvasUpdate, requestJson, requestOk, updateViewportFromClient } from './intent-bridge';
-import { isBoxWorkbench, isHostedWorkbench, visitBoard } from './workbench-transport';
-import { syncAttentionFromSse } from './attention-bridge';
+import {
+  boxLayoutRevision,
+  isBoxWorkbench,
+  isHostedWorkbench,
+  isReadOnlyBoard,
+  visitBoard,
+} from './workbench-transport';
+import { showToast, syncAttentionFromSse } from './attention-bridge';
 import { grabbingNodeId } from './human-store';
 
 function logCanvasStoreError(action: string, error: unknown): void {
@@ -1376,46 +1383,40 @@ export function collapseExpandedNode(): void {
 }
 
 // ── Auto-arrange ──────────────────────────────────────────────
-export function autoArrange(): void {
-  const result = computeAutoArrange(Array.from(nodes.value.values()), Array.from(edges.value.values()), 'grid');
-  if (result.nodePositions.size === 0 && result.groupBounds.size === 0) return;
-
-  batch(() => {
-    for (const [id, position] of result.nodePositions.entries()) {
-      updateNode(id, { position });
-    }
-    for (const [groupId, bounds] of result.groupBounds.entries()) {
-      updateNodeWithOptions(
-        groupId,
-        {
-          position: { x: bounds.x, y: bounds.y },
-          size: { width: bounds.width, height: bounds.height },
-        },
-        { skipGroupChildTranslation: true },
-      );
-    }
+export async function autoArrange(mode: 'grid' | 'graph'): Promise<void> {
+  if (isReadOnlyBoard() || !nodes.value.size) return;
+  const epoch = canvasInteractionEpoch.value;
+  const revision = boxLayoutRevision();
+  const plan = () => {
+    const all = Array.from(nodes.value.values());
+    const { nodePositions, groupBounds } = computeAutoArrange(all, Array.from(edges.value.values()), mode);
+    return all.flatMap((node) => {
+      const bounds = groupBounds.get(node.id);
+      const position = bounds ?? nodePositions.get(node.id);
+      if (!position) return [];
+      const { x, y } = position;
+      const resized = bounds && (bounds.width !== node.size.width || bounds.height !== node.size.height);
+      if (!resized && x === node.position.x && y === node.position.y) return [];
+      return [
+        { id: node.id, position: { x, y }, ...(resized && { size: { width: bounds.width, height: bounds.height } }) },
+      ];
+    });
+  };
+  const updates = plan();
+  if (!updates.length) {
+    showToast('context', 'Already arranged', 'No layout changes needed.');
+    return;
+  }
+  const groups = updates.filter(({ id }) => nodes.value.get(id)?.type === 'group').length;
+  const cards = updates.length - groups;
+  const answer = await askText('Arrange entire board?', null, {
+    description: `This will change the layout of ${cards} card${cards === 1 ? '' : 's'} and ${groups} group${groups === 1 ? '' : 's'} for everyone. You can undo it in one step.`,
+    confirm: 'Arrange',
   });
-  persistLayout();
-}
-
-export function forceDirectedArrange(): void {
-  const result = computeAutoArrange(Array.from(nodes.value.values()), Array.from(edges.value.values()), 'graph');
-  if (result.nodePositions.size === 0 && result.groupBounds.size === 0) return;
-
-  batch(() => {
-    for (const [id, position] of result.nodePositions.entries()) {
-      updateNode(id, { position });
-    }
-    for (const [groupId, bounds] of result.groupBounds.entries()) {
-      updateNodeWithOptions(
-        groupId,
-        {
-          position: { x: bounds.x, y: bounds.y },
-          size: { width: bounds.width, height: bounds.height },
-        },
-        { skipGroupChildTranslation: true },
-      );
-    }
-  });
-  persistLayout();
+  if (answer === null || epoch !== canvasInteractionEpoch.value || isReadOnlyBoard()) return;
+  if (revision !== boxLayoutRevision() || JSON.stringify(plan()) !== JSON.stringify(updates)) {
+    showToast('context', 'Board changed', 'Choose Arrange again to review the new layout.');
+    return;
+  }
+  await pushCanvasUpdate(updates, { arrange: true, expectedBoardRevision: revision, fullLayout: true });
 }

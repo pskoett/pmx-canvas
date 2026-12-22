@@ -201,6 +201,7 @@ interface GroupNodesOptions {
 
 interface ApplyUpdatesOptions {
   skipGroupChildTranslation?: boolean;
+  arrange?: boolean;
 }
 
 function formatBatchUpdateDescription(updates: CanvasNodeUpdate[]): string {
@@ -2668,7 +2669,7 @@ class CanvasStateManager {
             // Reading the current board later could include someone else's edit.
             const reportRevision = writer.agent
               ? (undoable && !operation.startsWith('card.')) || operation === 'board.update'
-              : ['node.remove', 'node.update', 'canvas.apply-updates', 'pin.set'].includes(operation);
+              : ['node.remove', 'node.update', 'canvas.apply-updates', 'arrange', 'pin.set'].includes(operation);
             if (reportRevision)
               return {
                 ...receipt,
@@ -3333,8 +3334,8 @@ class CanvasStateManager {
       this.notifyChange('nodes');
       const inverseSnapshots = Array.from(oldSnapshots.entries()).map(([id, node]) => ({ id, node }));
       this.recordMutation({
-        operationType: 'batch',
-        description: formatBatchUpdateDescription(appliedUpdates),
+        operationType: options.arrange ? 'arrange' : 'batch',
+        description: options.arrange ? 'Arrange entire board' : formatBatchUpdateDescription(appliedUpdates),
         forward: this.suppressed(() => {
           this.applyUpdates(
             appliedUpdates.map((update) => structuredClone(update)),

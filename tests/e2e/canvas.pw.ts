@@ -5169,6 +5169,43 @@ test('compact graph charts keep plotted content inside the iframe viewport', asy
   expect(node.data.spec?.elements?.chart?.props?.showLegend).toBe(false);
 });
 
+test('whole-board Arrange previews changes, cancels without writing and undoes in one step', async ({
+  page,
+  request,
+}) => {
+  for (const [title, x, y] of [
+    ['Left', 100, 200],
+    ['Right', 530, 100],
+  ] as const) {
+    await request.post('/api/canvas/node', {
+      data: { type: 'markdown', title, content: title, x, y, width: 360, height: 180 },
+    });
+  }
+  const positions = async () =>
+    (await (await request.get('/api/canvas/state')).json()).nodes.map(
+      (n: { position: { x: number; y: number } }) => n.position,
+    );
+  await page.goto('/workbench');
+  await expect(page.locator('.canvas-node')).toHaveCount(2);
+  const before = await positions();
+  const arrange = page.getByRole('button', { name: 'Arrange (grid)' });
+  const dialog = page.getByRole('dialog', { name: 'Arrange entire board?' });
+  await arrange.click();
+  await expect(dialog).toContainText('2 cards and 0 groups');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await positions()).toEqual(before);
+  await arrange.click();
+  await dialog.getByRole('button', { name: 'Arrange' }).click();
+  await expect.poll(positions).not.toEqual(before);
+  const history = await (await request.get('/api/canvas/history')).json();
+  expect(history.entries.filter((entry: { operationType: string }) => entry.operationType === 'arrange')).toHaveLength(
+    1,
+  );
+  await page.keyboard.press('Control+z');
+  await expect.poll(positions).toEqual(before);
+});
+
 test('ordinary node pin updates the authoritative canvas state', async ({ page, request }) => {
   const createResponse = await request.post('/api/canvas/node', {
     data: {
@@ -5218,6 +5255,11 @@ test('ordinary node pin updates the authoritative canvas state', async ({ page, 
   await expect(imported).toContainText('Keep this evidence readable');
   for (let repeat = 0; repeat < 2; repeat++) {
     await page.getByRole('button', { name: 'Arrange (grid)', exact: true }).click();
+    if (repeat === 0) {
+      const dialog = page.getByRole('dialog', { name: 'Arrange entire board?' });
+      await expect(dialog).toContainText('1 card and 0 groups');
+      await dialog.getByRole('button', { name: 'Arrange' }).click();
+    }
     await expect
       .poll(async () => (await (await request.get(`/api/canvas/node/${importedId}`)).json()).position.y)
       .toBeGreaterThan(280);

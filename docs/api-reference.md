@@ -90,6 +90,7 @@ Every canvas mutation is recorded in an in-memory ring buffer (last 200 operatio
 Design notes:
 - History is session-scoped (in-memory, not persisted to disk)
 - `arrange()` records as a single compound mutation (not N individual moves)
+- Whole-board Arrange in the toolbar and command palette shows how many cards and groups will change. Cancel leaves the board untouched. Confirm records one `arrange` entry that Undo reverses in one step. Ordinary drags and selection-only layouts do not ask for confirmation.
 - Undo/redo emit SSE events so the browser updates immediately
 - The `_suppressRecording` flag prevents undo/redo from creating new history entries
 

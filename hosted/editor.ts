@@ -370,12 +370,15 @@ export async function editOperation(
         },
       );
     }
+    // Only the workbench supplies a confirmed Arrange plan. Keep agent edits on the strict update schema.
+    const arrange = !agent && name === 'canvas.apply-updates' && body.arrange === true;
+    if (arrange) delete body.arrange;
     const data = parseEdit(name, body);
     if (name === 'board.update' && ('folder' in data || 'mapPosition' in data) && !view.mayManageLibrary)
       throw new OperationError('Library management requires the owner’s direct connection.', 403);
     return executeOperation(
       name,
-      { ...data, ...preconditions },
+      { ...data, ...preconditions, ...(arrange && { arrange: true }) },
       {
         source: agent ? 'mcp' : 'browser',
         humanAuthor: !agent,

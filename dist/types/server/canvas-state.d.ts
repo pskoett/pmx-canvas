@@ -36,6 +36,7 @@ interface GroupNodesOptions {
 }
 interface ApplyUpdatesOptions {
     skipGroupChildTranslation?: boolean;
+    arrange?: boolean;
 }
 declare class CanvasStateManager {
     private readonly boardExecution;

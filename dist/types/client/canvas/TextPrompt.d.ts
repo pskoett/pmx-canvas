@@ -6,7 +6,8 @@ import type { ComponentChildren } from 'preact';
  */
 interface TextPromptRequest {
     title: string;
-    placeholder: string;
+    /** Null turns the prompt into a confirmation with Cancel focused first. */
+    placeholder: string | null;
     description?: string;
     accessory?: ComponentChildren;
     maxLength?: number;
@@ -20,7 +21,7 @@ interface TextPromptRequest {
     resolve: (value: string | null) => void;
 }
 export declare const textPromptRequest: import("@preact/signals-core").Signal<TextPromptRequest | null>;
-export declare function askText(title: string, placeholder: string, opts?: {
+export declare function askText(title: string, placeholder: string | null, opts?: {
     initial?: string;
     allowEmpty?: boolean;
     confirm?: string;

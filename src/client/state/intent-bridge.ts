@@ -296,7 +296,7 @@ export async function pushCanvasUpdate(
     collapsed?: boolean;
     zIndex?: number;
   }>,
-  options: { recordHistory?: boolean; expectedBoardRevision?: number; fullLayout?: boolean } = {},
+  options: { recordHistory?: boolean; expectedBoardRevision?: number; fullLayout?: boolean; arrange?: boolean } = {},
 ): Promise<void> {
   await requestBestEffort('pushCanvasUpdate', '/api/canvas/update', {
     method: 'POST',
@@ -308,6 +308,7 @@ export async function pushCanvasUpdate(
     },
     body: JSON.stringify({
       updates,
+      ...(options.arrange && { arrange: true }),
       // A full snapshot can contain stale geometry even from this tab's own earlier gesture.
       ...(options.fullLayout ? { expectedBoardRevision: options.expectedBoardRevision ?? boxLayoutRevision() } : {}),
       ...(boardsLoaded.value ? { expectedBoardId: activeBoardId.value } : {}),

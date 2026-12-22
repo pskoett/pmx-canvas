@@ -10,7 +10,8 @@ import { useFocusTrap } from './use-focus-trap';
  */
 interface TextPromptRequest {
   title: string;
-  placeholder: string;
+  /** Null turns the prompt into a confirmation with Cancel focused first. */
+  placeholder: string | null;
   description?: string;
   accessory?: ComponentChildren;
   maxLength?: number;
@@ -29,7 +30,7 @@ let promptSeq = 0;
 
 export function askText(
   title: string,
-  placeholder: string,
+  placeholder: string | null,
   opts: {
     initial?: string;
     allowEmpty?: boolean;
@@ -50,7 +51,7 @@ export function askText(
       accessory: opts.accessory,
       maxLength: opts.maxLength,
       initial: opts.initial ?? '',
-      allowEmpty: opts.allowEmpty ?? false,
+      allowEmpty: placeholder === null || !!opts.allowEmpty,
       confirm: opts.confirm ?? 'Add',
       resolve,
     };
@@ -115,37 +116,39 @@ export function TextPrompt() {
           </div>
         )}
         {request.accessory}
-        <input
-          // A fresh element per ask (so defaultValue applies) focused in the
-          // ref callback, which Preact runs synchronously during commit — the
-          // dialog is never on screen unfocused.
-          key={request.seq}
-          ref={(el) => {
-            inputRef.current = el;
-            if (!el) return;
-            el.focus();
-            // Edit flows prefill — selecting it lets a retype replace in one stroke.
-            if (request.initial) el.select();
-          }}
-          class="text-prompt-input"
-          type="text"
-          defaultValue={request.initial}
-          placeholder={request.placeholder}
-          aria-label={request.title}
-          maxLength={request.maxLength}
-          onKeyDown={(e) => {
-            // Contained: the global shortcut layer must not see these.
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              e.stopPropagation();
-              submit();
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              settle(null);
-            }
-          }}
-        />
+        {request.placeholder !== null && (
+          <input
+            // A fresh element per ask (so defaultValue applies) focused in the
+            // ref callback, which Preact runs synchronously during commit — the
+            // dialog is never on screen unfocused.
+            key={request.seq}
+            ref={(el) => {
+              inputRef.current = el;
+              if (!el) return;
+              el.focus();
+              // Edit flows prefill — selecting it lets a retype replace in one stroke.
+              if (request.initial) el.select();
+            }}
+            class="text-prompt-input"
+            type="text"
+            defaultValue={request.initial}
+            placeholder={request.placeholder}
+            aria-label={request.title}
+            maxLength={request.maxLength}
+            onKeyDown={(e) => {
+              // Contained: the global shortcut layer must not see these.
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                submit();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                settle(null);
+              }
+            }}
+          />
+        )}
         <div class="text-prompt-actions">
           <button type="button" class="text-prompt-cancel" onClick={() => settle(null)}>
             Cancel

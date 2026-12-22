@@ -197,7 +197,7 @@ export declare function arrangeCanvasNodes(layout: CanvasArrangeMode): {
     arranged: number;
     layout: CanvasArrangeMode;
 };
-export declare function applyCanvasNodeUpdates(updates: CanvasNodeUpdate[]): {
+export declare function applyCanvasNodeUpdates(updates: CanvasNodeUpdate[], arrange?: boolean): {
     applied: number;
     skipped: number;
 };

@@ -5,7 +5,6 @@ import {
   canvasTheme,
   fitAll,
   focusNode,
-  forceDirectedArrange,
   nodes,
   searchHighlightIds,
   selectedNodeIds,
@@ -257,7 +256,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         icon: IconArrange,
         iconTone: 'muted',
         action: () => {
-          autoArrange();
+          void autoArrange('grid');
           onClose();
         },
       },
@@ -266,7 +265,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         icon: IconArrange,
         iconTone: 'muted',
         action: () => {
-          forceDirectedArrange();
+          void autoArrange('graph');
           onClose();
         },
       },

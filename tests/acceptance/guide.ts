@@ -1059,6 +1059,7 @@ export const GUIDE: GuideRow[] = [
       'Multi-selection Connect previews missing pairs and one Undo restores the original links.',
       'Two quick card deletes both persist after reload, even if the first request is still in flight.',
       'Arrange keeps pinned positions fixed and leaves movable cards clear of them.',
+      'Whole-board Arrange previews changed card and group counts, cancels without writing and records one undoable Arrange entry.',
       'The minimap stays hidden without cards or positioned agents, and mirrors cards and selection as they change; the shortcut reference closes on Escape.',
     ],
     touches: [
@@ -1097,6 +1098,8 @@ export const GUIDE: GuideRow[] = [
       'rail and keyboard creates land in the current viewport',
       'Shift+F / W / I open the in-canvas prompt',
       'ordinary node pin updates the authoritative canvas state',
+      'whole-board Arrange previews changes, cancels without writing and undoes in one step',
+      'hosted Arrange records a distinct history entry and restores the board on Undo',
       'edge creation: Connect tool drags an edge',
       'bulk Connect previews missing pairs and undoes only its new links',
       'groups v2',

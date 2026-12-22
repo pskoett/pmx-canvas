@@ -64,6 +64,7 @@ const themeSetOperation = defineOperation<z.infer<typeof themeSetSchema>, Record
 });
 
 const applyUpdatesShape = {
+  arrange: z.literal(true).optional(),
   updates: z.unknown().optional().describe('Array of node updates: { id, position?, size?, … }'),
   recordHistory: z.unknown().optional().describe('Pass false to skip the undo-history entries'),
 };
@@ -96,7 +97,7 @@ const applyUpdatesOperation = defineBoardOperation({
             });
             return suppressedResult;
           })()
-        : applyCanvasNodeUpdates(updates);
+        : applyCanvasNodeUpdates(updates, input.arrange);
     return { ok: true, ...result };
   },
 });

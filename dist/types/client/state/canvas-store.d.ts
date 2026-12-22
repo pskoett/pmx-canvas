@@ -198,6 +198,5 @@ export declare function cycleActiveNode(direction?: 1 | -1): void;
 export declare function walkGraph(direction: 'up' | 'down' | 'left' | 'right'): void;
 export declare function expandNode(id: string, intent?: 'read' | 'edit'): void;
 export declare function collapseExpandedNode(): void;
-export declare function autoArrange(): void;
-export declare function forceDirectedArrange(): void;
+export declare function autoArrange(mode: 'grid' | 'graph'): Promise<void>;
 export {};

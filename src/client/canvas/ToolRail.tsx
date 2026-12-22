@@ -19,16 +19,7 @@ import {
   IconTextAnnotation,
   IconUpload,
 } from '../icons';
-import {
-  autoArrange,
-  canvasTheme,
-  canvasTool,
-  edges,
-  forceDirectedArrange,
-  nodes,
-  traceEnabled,
-  viewport,
-} from '../state/canvas-store';
+import { autoArrange, canvasTheme, canvasTool, edges, nodes, traceEnabled, viewport } from '../state/canvas-store';
 import { importFiles } from './import-files';
 import { canvasArea } from './canvas-area';
 import { requestJson, saveCanvasTheme } from '../state/intent-bridge';
@@ -523,7 +514,7 @@ export function ToolRail({
               <RailButton
                 label="Arrange"
                 detail={edgeCount > 0 ? 'graph-aware' : 'grid'}
-                onClick={() => (edgeCount > 0 ? forceDirectedArrange() : autoArrange())}
+                onClick={() => void autoArrange(edgeCount > 0 ? 'graph' : 'grid')}
               >
                 <IconArrange />
               </RailButton>

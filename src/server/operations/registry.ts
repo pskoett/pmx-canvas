@@ -647,7 +647,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     const emitLayout = beginLayoutEmit(name, input);
     const result = canvasState.commitEdit(
       key.data,
-      name,
+      name === 'canvas.apply-updates' && input.arrange === true ? 'arrange' : name,
       fingerprint,
       () => {
         if (writer.agent) assertAgentWriteAllowed(name, input, writer.agent);

@@ -4,6 +4,38 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { withBox } from './with-box.js';
+
+test('hosted Arrange records a distinct history entry and restores the board on Undo', async ({ page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    await page.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    await page.goto(`${origin}/?board=${board}`);
+    await expect(page.locator('.canvas-node')).toHaveCount(3);
+    const positions = () =>
+      page.evaluate(async (id) => {
+        const { board } = await (await fetch(`/shared/snapshot?board=${id}`)).json();
+        return board.nodes.map((node: { id: string; position: { x: number; y: number } }) => [node.id, node.position]);
+      }, board);
+    const before = await positions();
+    const arrange = page.getByRole('button', { name: /^Arrange \(/ });
+    await arrange.click();
+    const dialog = page.getByRole('dialog', { name: 'Arrange entire board?' });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await positions()).toEqual(before);
+    await arrange.click();
+    await dialog.getByRole('button', { name: 'Arrange' }).click();
+    await expect.poll(positions).not.toEqual(before);
+    const history = await page.evaluate(
+      async (id) => (await fetch('/api/canvas/history', { headers: { 'x-pmx-board': id } })).json(),
+      board,
+    );
+    expect(history.entries.at(-1).operation).toBe('arrange');
+    await page.keyboard.press('Control+z');
+    await expect.poll(positions).toEqual(before);
+  });
+});
+
 async function action(page: Page, name: 'Comments' | 'Export') {
   const button = page.getByRole('button', { name, exact: true });
   if (await button.isVisible()) return button.click();

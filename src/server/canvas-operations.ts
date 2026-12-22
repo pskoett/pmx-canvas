@@ -1457,8 +1457,11 @@ export function arrangeCanvasNodes(layout: CanvasArrangeMode): { arranged: numbe
   return { arranged: movableNodes.length, layout };
 }
 
-export function applyCanvasNodeUpdates(updates: CanvasNodeUpdate[]): { applied: number; skipped: number } {
-  return canvasState.applyUpdates(validCanvasNodeUpdates(updates));
+export function applyCanvasNodeUpdates(
+  updates: CanvasNodeUpdate[],
+  arrange = false,
+): { applied: number; skipped: number } {
+  return canvasState.applyUpdates(validCanvasNodeUpdates(updates), { arrange, skipGroupChildTranslation: arrange });
 }
 
 export function setCanvasContextPins(
