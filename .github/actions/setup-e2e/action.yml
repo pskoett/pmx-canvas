@@ -1,10 +1,10 @@
 name: Set up PMX Canvas e2e
-description: Install the locked toolchain and Playwright Chromium on Ubuntu 24.04.
+description: Install the locked toolchain and the tools needed by each Ubuntu 24.04 suite.
 
 inputs:
-  recording-tools:
-    description: Install ffprobe for recording verification and ffmpeg for PR proof GIFs.
-    default: 'true'
+  tools:
+    description: 'cli: dependencies only; browser: add Chromium; recording: also add ffprobe and ffmpeg for PR proof.'
+    default: recording
 
 runs:
   using: composite
@@ -24,17 +24,20 @@ runs:
       run: bun install --frozen-lockfile
 
     - name: Resolve @playwright/test version
+      if: inputs.tools != 'cli'
       id: playwright-version
       shell: bash
       run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
     - name: Cache Playwright browsers
+      if: inputs.tools != 'cli'
       uses: actions/cache@v4
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
     - name: Install Playwright browser
+      if: inputs.tools != 'cli'
       shell: bash
       run: |
         # The regional mirror previously hung fetching ffmpeg. --with-deps refreshes the apt index.
@@ -42,7 +45,7 @@ runs:
         timeout 15m npx playwright install --with-deps chromium
 
     - name: Install recording verification tools
-      if: inputs.recording-tools == 'true'
+      if: inputs.tools == 'recording'
       shell: bash
       run: |
         sudo timeout 8m apt-get install -y --no-install-recommends ffmpeg

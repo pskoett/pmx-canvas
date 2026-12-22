@@ -145,21 +145,22 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-e2e
         with:
-          recording-tools: ${{ matrix.lane == 'canvas' && 'true' || 'false' }}
+          tools: ${{ matrix.lane == '2' && 'recording' || 'browser' }}
 
       - name: Web canvas e2e
         env:
           LANE: ${{ matrix.lane }}
         run: |
-          # Ordinary sharding keeps files together and puts all three largest
-          # desktop suites on one runner. Group canvas with width and recording
-          # cases, so only this runner needs ffprobe. Shard all remaining files.
-          files='/(canvas|reference-pane|presentation-record)\.pw\.ts$'
-          if [[ "$LANE" == canvas ]]; then
-            bun run test:web-canvas "$files"
-          else
-            bun run test:web-canvas "^(?!.*$files)" --shard="$LANE/2"
-          fi
+          # Balance by runtime, not test count. Keep presentation-record on
+          # lane 2 with ffprobe even when new files change the shard boundary.
+          canvas='/(canvas|reference-pane)\.pw\.ts$'
+          boards='/(boards|box-navigation|canvas-app)\.pw\.ts$'
+          case "$LANE" in
+            canvas) bun run test:web-canvas "$canvas" ;;
+            1) bun run test:web-canvas "$boards" ;;
+            2) bun run test:web-canvas "^(?!.*($canvas|$boards))" ;;
+            *) exit 1 ;;
+          esac
 
       - name: Upload Playwright report
         if: failure()
@@ -187,7 +188,6 @@ jobs:
   # Fresh-workspace CLI eval (scripts/e2e-cli-coverage.sh). Previously a
   # manual-only gate — plan-009 M8 wired it into CI.
   e2e-cli:
-    # Keep browser dependencies on the same supported image as e2e.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -195,7 +195,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-e2e
         with:
-          recording-tools: 'false'
+          tools: cli
 
       - name: CLI end-to-end coverage
         run: bun run test:e2e-cli
