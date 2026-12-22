@@ -13,6 +13,22 @@ const random = () => randomBytes(32).toString('base64url');
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}`;
 
+export function providerSignIn(config: OwnerConfig, message: string, options: { fields: string } | { newTab: true }) {
+  const dual = !!config.additionalGitHub;
+  const providers = dual ? ['amp', 'github'] : [config.github ? 'github' : 'amp'];
+  const buttons = providers.map((provider) => {
+    const amp = provider === 'amp';
+    return `<button ${dual ? 'name="provider"' : ''} value="${provider}"><span aria-hidden="true">${amp ? ampLogo : githubLogo}</span>Sign in with ${amp ? 'Amp' : 'GitHub'}</button>`;
+  });
+  const page = oauthPage(
+    null,
+    message,
+    `<form class="providers" action="/auth/signin" method="get"${'newTab' in options ? ' target="_blank" rel="noreferrer"' : ''}>${'fields' in options ? options.fields : ''}${buttons.join('')}</form>`,
+    providers.map((p) => (p === 'amp' ? 'https://auth.ampcode.com' : 'https://github.com')).join(' '),
+  );
+  return new Response(page.html, { headers: { ...page.headers, 'referrer-policy': 'no-referrer' } });
+}
+
 /** A short-lived PMX browser session. No provider access or refresh tokens are kept. */
 export function boxAuth(
   config: OwnerConfig,
@@ -114,18 +130,12 @@ export function boxAuth(
           .filter(([, value]) => value)
           .map(([name, value]) => `<input type="hidden" name="${name}" value="${Bun.escapeHTML(value)}">`)
           .join('');
-        const page = oauthPage(
-          'Sign in to PMX Canvas',
-          invite
-            ? 'Choose which account gets access to this board.'
-            : 'Use the account that has access to your boards.',
-          `<form action="/auth/signin" method="get">${fields}
-            <button name="provider" value="amp"><span aria-hidden="true">${ampLogo}</span>Sign in with Amp</button>
-            <button name="provider" value="github"><span aria-hidden="true">${githubLogo}</span>Sign in with GitHub</button>
-          </form>`,
-          'https://auth.ampcode.com https://github.com',
-        );
-        return new Response(page.html, { headers: { ...page.headers, 'referrer-policy': 'no-referrer' } });
+        const message = invite
+          ? 'You’re invited to a board. Choose which account gets access.'
+          : approval || oauth
+            ? 'Sign in to review the connection request. You’ll choose whether to approve it next.'
+            : 'Use the account that has access to your boards.';
+        return providerSignIn(config, message, { fields });
       }
       if (
         selected !== null &&
@@ -191,11 +201,10 @@ export function boxAuth(
           const scope = subject !== config.owner && sharing?.redeem(subject, tx.invite);
           if (!scope)
             return interstitial(
-              'harbor',
               'Invite unavailable for this account.',
               github
-                ? `<p>Older invitations only work with the original sign-in provider. Try the other account or ask the owner for a new link.</p><form action="/auth/signin"><input type="hidden" name="invite" value="${Bun.escapeHTML(tx.invite)}"><button>Choose another account</button></form>`
-                : '<p>Ask the owner for a new invite link.</p><form action="/"><button>Open workbench</button></form>',
+                ? `<p>Older invitations only work with the original sign-in provider. Try the other account or ask the owner for a new link.</p><form action="/auth/signin"><input type="hidden" name="invite" value="${Bun.escapeHTML(tx.invite)}"><button class="primary">Choose another account</button></form>`
+                : '<p>Ask the owner for a new invite link.</p><form action="/"><button class="primary">Open workbench</button></form>',
               403,
               headers,
             );

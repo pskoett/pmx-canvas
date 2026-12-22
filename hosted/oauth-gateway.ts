@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { providerSignIn } from './auth.js';
 import type { boardGrants } from './grants.js';
 import { type OwnerConfig, subjectNamespace } from './oidc.js';
 import { oauthPage } from './oauth/page.js';
@@ -91,9 +92,11 @@ export function oauthGateway(
               },
             });
           }
+          const message = 'Sign-in opens in a new tab. Return here and reload to review the MCP connection request.';
+          if (!config.oidc) return providerSignIn(config, message, { newTab: true });
           const page = oauthPage(
-            'Sign in to PMX Canvas',
-            'Sign in in a new tab, then return here and reload to connect your client.',
+            null,
+            message,
             '<a class="primary" href="/auth/signin" target="_blank" rel="noreferrer">Sign in</a>',
           );
           return new Response(page.html, { headers: page.headers });

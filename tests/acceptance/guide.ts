@@ -1294,6 +1294,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'On shared boards editors shortlist ideas and close a round. Commenters and editors change their own likes and votes separately; readers see totals after reload. Agents read both totals on cards. Private boards omit the controls and counts.',
       'The Box OAuth MCP serves only hosted guidance, with verified files and no access after agent disablement or disconnection.',
+      'With both providers enabled, hosted and MCP sign-in offer Amp and GitHub. Signing in from a new tab leaves the MCP request in the original tab for separate approval.',
       'With ChatGPT’s published OAuth identity, 2025 initialize and 2026 server/discover advertise PMX Canvas, its Box website and logo, and tools/list returns the authorized catalog.',
       'Every card type paints its content from the packaged Box, including graphs, JSON Render and sandboxed MCP app documents.',
       'Open in new tab renders the selected graph, JSON Render, HTML, Mermaid, MCP app or webpage card. The tab requires current access to that board, including after sign-in.',

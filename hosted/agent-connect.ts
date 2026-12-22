@@ -103,9 +103,8 @@ export function agentConnect(
       if (!p || p.approved || p.sponsor !== sponsor || generation(sponsor) !== p.generation)
         return req.headers.get('accept')?.includes('text/html')
           ? interstitial(
-              canvasState.theme,
               'Connection unavailable.',
-              '<p>Start again from your access settings.</p><form action="/access"><button>Your access</button></form>',
+              '<p>Start again from your access settings.</p><form action="/access"><button class="primary">Your access</button></form>',
               403,
             )
           : denied();
@@ -124,9 +123,8 @@ export function agentConnect(
         if (form?.get('decision') === 'deny') pairs.delete(code);
         else if (form?.get('version') !== version)
           return interstitial(
-            canvasState.theme,
             'Access changed.',
-            `<form action="/agent/approve"><input type="hidden" name="code" value="${h(code)}"><button>Review current permissions</button></form>`,
+            `<form action="/agent/approve"><input type="hidden" name="code" value="${h(code)}"><button class="primary">Review current permissions</button></form>`,
             409,
           );
         else if (form.get('decision') === 'approve') p.approved = true;
@@ -135,9 +133,8 @@ export function agentConnect(
       }
       if (req.method !== 'GET') return denied();
       return interstitial(
-        canvasState.theme,
         `Connect ${p.name}?`,
-        `<p>Approve only if your agent shows this code: <strong>${h(code.slice(-6))}</strong></p><p>This agent acts as ${h(sponsor)}. Its access changes with yours. It cannot manage sharing.</p><h2>Board permissions</h2><ul>${all ? `<li>All current and future boards: ${roles[all]}</li>` : ''}${boards.map((b) => `<li>${h(b.name)}: ${roles[b.level]}</li>`).join('')}</ul><form method="post"><input type="hidden" name="version" value="${version}"><button name="decision" value="approve">Approve connection</button> <button name="decision" value="deny">Decline</button></form>`,
+        `<p>Approve only if your agent shows this code: <strong>${h(code.slice(-6))}</strong></p><p>This agent acts as ${h(sponsor)}. Its access changes with yours. It cannot manage sharing.</p><h3>Board permissions</h3><ul>${all ? `<li>All current and future boards: ${roles[all]}</li>` : ''}${boards.map((b) => `<li>${h(b.name)}: ${roles[b.level]}</li>`).join('')}</ul><form method="post"><input type="hidden" name="version" value="${version}"><button class="primary" name="decision" value="approve">Approve connection</button> <button name="decision" value="deny">Decline</button></form>`,
       );
     },
   };

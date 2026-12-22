@@ -516,9 +516,8 @@ export function boxGate(
           req.headers.get('accept')?.includes('text/html')
         )
           return interstitial(
-            canvasState.theme,
             'Board unavailable.',
-            '<form action="/access"><button>Your access</button></form>',
+            '<form action="/access"><button class="primary">Your access</button></form>',
             error.status,
           );
         if (error instanceof OperationError && path === '/shared/edit' && error.status === 409)

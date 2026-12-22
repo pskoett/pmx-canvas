@@ -164,11 +164,12 @@ const server = createServer(async (req, res) => {
           return;
         }
         // Chromium applies form-action through the issuer's redirect to the validated client callback.
+        const name = clientName(client) ?? 'this MCP client';
         const page = oauthPage(
-          consent ? 'Connect this MCP client?' : 'Connect your account',
+          consent ? `Connect ${name}?` : `Connect to ${name}`,
           consent
             ? `${client} can use every board you can access, with your current role on each. Disconnect this client at any time in Settings → Access.`
-            : 'Continue with the account you used to sign in to PMX Canvas.',
+            : 'Continue with your signed-in account to review what this MCP client can access.',
           `<form method="post"><button class="primary">${consent ? 'Connect client' : 'Continue'}</button></form>`,
           interaction.params.redirect_uri === 'github-app://oauth/callback'
             ? 'github-app:'

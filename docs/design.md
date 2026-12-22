@@ -30,6 +30,8 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 ## Home controls
 
+Hosted sign-in, invitations and MCP approvals share one navy card. The 32 px mark sits beside “PMX Canvas” without a divider. With both providers enabled, Amp and GitHub use equal-height buttons with a fixed logo column. MCP approval names the client and explains its access separately from sign-in.
+
 On shared hosted boards, Markdown idea cards show [likes and votes in the header](design/IdeaVoting.dc.html), beside the context pin. Likes stay available between rounds. **Voting** opens the shortlist or the current results. Editors can start a new round after closing the current one; the new round replaces the results and preserves likes. Commenters can participate and readers see totals. The shortlist starts with any selected Markdown cards. Agents see `likes` and `votes` on each idea in `canvas_get_layout`; `votes: null` means the idea is outside the current shortlist. Private boards omit both fields and controls.
 
 The hosted workbench follows [Option 1, modal + Settings](https://ampcode.com/artifacts/visuals/workbench-sharing-0c82418d-9333-4475-92d2-f7b8381534f6). **Share** beside Present opens over the current board. Home opens the same dialog labeled **All boards**. **Copy invite link** defaults to view, seven days and no agent access. **Settings → Access** holds workspace administration. Roles save on selection. Removing access asks for confirmation. Collaborators request access and connect their own agents from their board. Local workbenches have neither Share nor Access.

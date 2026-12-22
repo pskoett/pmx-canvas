@@ -238,6 +238,10 @@ test(
     }
     try {
       await ready();
+      const ampOnly = await (await send('/oauth/authorize?client_id=amp-cli')).text();
+      expect(ampOnly).toContain('Sign in with Amp');
+      expect(ampOnly).not.toContain('Sign in with GitHub');
+      expect(ampOnly).not.toContain('name="provider"');
       const a = canvasState.createBoard('Research')!.id,
         b = canvasState.createBoard('Private')!.id;
       grants.saveProfile('Alex', { label: 'Alex West', picture: null });
@@ -257,6 +261,11 @@ test(
       const editorAmp = await connect('Alex', 'amp-cli');
       // All pre-existing Amp connections must keep working after adding GitHub.
       gate = boxGate(config, { oauthDirectory: directory }, grants);
+      const signIn = await (await send('/oauth/authorize?client_id=amp-cli')).text();
+      expect(signIn).toContain('Sign in with Amp');
+      expect(signIn).toContain('Sign in with GitHub');
+      expect(signIn).toContain('target="_blank"');
+      expect(signIn).not.toContain('name="oauth"');
       const mapEdit = (board: string, revision: number) => ({
         operation: 'board.update',
         requestId: crypto.randomUUID(),
