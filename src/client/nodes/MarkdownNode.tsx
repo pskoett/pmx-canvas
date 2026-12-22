@@ -722,22 +722,24 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
         }}
       >
         {reviewBanner}
-        <div class="md-reader">
-          {loaded ? (
-            <InlineMarkdownEditor
-              key={node.id}
-              markdown={content}
-              initialHtml={rendered || '<p><br></p>'}
-              className="md-reader-content md-reader-editable"
-              onReady={focusEditorOnRequest}
-              onChange={handleInlineChange}
-              onSave={handleInlineSave}
-              saveOnBlur={editedHere.current === draft}
-            />
-          ) : (
-            renderFailure || <div style={{ color: 'var(--c-dim)', fontStyle: 'italic', padding: '24px' }}>Loading…</div>
-          )}
-        </div>
+        {loaded ? (
+          <InlineMarkdownEditor
+            key={node.id}
+            markdown={content}
+            initialHtml={rendered || '<p><br></p>'}
+            className="md-reader-content md-reader-editable"
+            onReady={focusEditorOnRequest}
+            onChange={handleInlineChange}
+            onSave={handleInlineSave}
+            saveOnBlur={editedHere.current === draft}
+          />
+        ) : (
+          <div class="md-reader">
+            {renderFailure || (
+              <div style={{ color: 'var(--c-dim)', fontStyle: 'italic', padding: '24px' }}>Loading…</div>
+            )}
+          </div>
+        )}
         <button type="button" class="md-edit-fab" onClick={() => setSourceMode(true)}>
           {'</> Source'}
         </button>

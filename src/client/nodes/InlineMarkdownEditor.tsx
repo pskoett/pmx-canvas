@@ -181,24 +181,26 @@ export function InlineMarkdownEditor({
 
   return (
     <>
-      <div
-        ref={rootRef}
-        class={className}
-        contentEditable
-        role="textbox"
-        aria-label="Note body"
-        aria-multiline="true"
-        aria-placeholder={markdown ? undefined : 'Start writing…'}
-        spellcheck={false}
-        onInput={handleInput}
-        onKeyDown={handleKeyDown}
-        onPaste={handlePaste}
-        onClick={handleClick}
-        onBlur={() => {
-          if (edited.current || saveOnBlur) handleSave();
-        }}
-      />
       <InlineFormatBar hostRef={rootRef} onChange={handleInput} />
+      <div class="md-reader">
+        <div
+          ref={rootRef}
+          class={className}
+          contentEditable
+          role="textbox"
+          aria-label="Note body"
+          aria-multiline="true"
+          aria-placeholder={markdown ? undefined : 'Start writing…'}
+          spellcheck={false}
+          onInput={handleInput}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          onClick={handleClick}
+          onBlur={() => {
+            if (edited.current || saveOnBlur) handleSave();
+          }}
+        />
+      </div>
     </>
   );
 }

@@ -927,6 +927,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Every node type the schema can create renders and paints in the viewport at 600, 1024 and 1920 px.',
       'Inline links reject unsafe schemes, Markdown artifacts omit active HTML, and summaries omit scripts and styles.',
+      'Edit is the only card footer action. The full formatting row stays visible while typing and scrolling. Editors can start headings without selecting words, and apply inline code to a selection. The heading survives reload without changing neighboring cards.',
       'Distant Markdown, image and file cards defer their previews until approached, then paint when focused.',
       'Replacing an image serves the new file and refreshes the open card live and after reload.',
       'Box image edits accept inline replacements without reading workspace paths.',
@@ -1007,6 +1008,7 @@ export const GUIDE: GuideRow[] = [
       'empty primitive sections disappear and their scripts still run',
       'srcdoc iframe mode renders same-origin surfaces inline',
       'Markdown is sanitized in card and rich editor boundaries',
+      'Markdown heading controls work without selecting text',
       'renders the published-consumer SDLC workspace',
       'seeded SDLC cards do not overlap or obscure neighboring charts',
       'trace cards keep their authored height and separation across reloads',

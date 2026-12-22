@@ -4218,6 +4218,18 @@ kbd.toolbar-menu-hint {
   flex-direction: column;
 }
 
+.md-inline-format-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+  width: 100%;
+  max-width: 760px;
+  padding: 4px 24px;
+  border-bottom: 1px solid var(--c-line);
+}
+
 .md-reader {
   flex: 1;
   min-height: 0;
@@ -4431,28 +4443,6 @@ kbd.toolbar-menu-hint {
   background: color-mix(in srgb, var(--c-accent) 25%, transparent);
 }
 
-/* ── Inline selection toolbar (contentEditable WYSIWYG) ────────── */
-.md-inline-format-bar {
-  position: fixed;
-  z-index: 10002; /* above the expanded overlay (z-index 10001) */
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  background: var(--c-panel-glass);
-  backdrop-filter: blur(16px);
-  border: 1px solid var(--c-line);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px var(--c-shadow), 0 0 0 1px var(--c-line-30);
-  font-family: var(--font-ui);
-  animation: md-inline-format-bar-in 0.1s ease-out;
-}
-
-@keyframes md-inline-format-bar-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
 .md-inline-format-btn {
   display: inline-flex;
   align-items: center;
@@ -4481,12 +4471,9 @@ kbd.toolbar-menu-hint {
   color: var(--c-accent);
 }
 
-.md-inline-format-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--c-line);
-  margin: 0 3px;
-  flex-shrink: 0;
+.md-inline-format-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* ── Markdown Format Bar (floating) ─────────────────────────── */

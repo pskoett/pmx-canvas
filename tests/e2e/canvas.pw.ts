@@ -4381,6 +4381,57 @@ test('markdown edit opens inline WYSIWYG mode, not raw source mode', async ({ pa
   await expect(overlay.locator('.md-edit-fab')).toContainText('Source');
 });
 
+test('Markdown heading controls work without selecting text', async ({ page, request }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  const body = Array.from({ length: 40 }, (_, index) => `Trail observation ${index + 1}.`).join('\n\n');
+  const response = await request.post('/api/canvas/node', {
+    data: {
+      type: 'markdown',
+      title: 'Field notes',
+      content: body,
+      x: 30,
+      y: 40,
+      width: 360,
+      height: 180,
+    },
+  });
+  const { id } = await response.json();
+  const neighbor = await request.post('/api/canvas/node', {
+    data: { type: 'markdown', title: 'Other card', content: '## Untouched', x: 30, y: 320, width: 360, height: 180 },
+  });
+  const neighborId = (await neighbor.json()).id;
+  await page.goto('/workbench');
+  const card = page.locator(`[data-node-id="${id}"]`);
+  await expect(card.locator('.md-card-actions button')).toHaveText(['Edit']);
+  await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('textbox', { name: 'Note body' });
+  const bar = page.getByRole('group', { name: 'Text formatting' });
+  await expect(bar.getByRole('button', { name: 'Inline code' })).toBeDisabled();
+  await expect(bar.getByRole('button', { name: 'Inline code' })).toBeInViewport();
+  await editor.press('Control+End');
+  await expect.poll(() => page.locator('.md-reader').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(bar.getByRole('button', { name: /^Bold/ })).toBeInViewport();
+  await expect(bar.getByRole('button', { name: /^Link/ })).toBeInViewport();
+  await editor.press('Enter');
+  await page.getByRole('button', { name: 'Heading 2', exact: true }).click();
+  await page.keyboard.type('North ridge');
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText('North ridge');
+  await editor.press('Control+s');
+  const saved = async () => (await (await request.get(`/api/canvas/node/${id}`)).json()).content;
+  await expect.poll(saved).toBe(`${body}\n\n## North ridge`);
+  await page.reload();
+  await expect(page.locator(`[data-node-id="${neighborId}"] h2`)).toHaveText('Untouched');
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('North ridge');
+  await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editor.getByRole('heading', { level: 2 }).click();
+  await page.getByRole('button', { name: 'Paragraph', exact: true }).click();
+  await expect.poll(saved).toBe(`${body}\n\nNorth ridge`);
+  await editor.press('Home');
+  await editor.press('Shift+End');
+  await bar.getByRole('button', { name: 'Inline code' }).click();
+  await expect.poll(saved).toBe(`${body}\n\n\`North ridge\``);
+});
+
 test('inline markdown save updates authoritative canvas node content', async ({ page, request }) => {
   const createResponse = await request.post('/api/canvas/node', {
     data: {

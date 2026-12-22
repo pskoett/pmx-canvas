@@ -135,7 +135,11 @@ Tick a task directly on its card, including quoted and nested tasks. A card clic
 only that task's `[ ]` or `[x]` marker, preserving the rest of the source exactly.
 Task-shaped text in code examples and raw HTML checkboxes are not Markdown task controls.
 
-Expand a Markdown card to read and edit the full document. Source stays outside the
+Choose **Edit** on a Markdown card. The formatting tools stay visible while you type
+and scroll. Select text to enable Link and Inline code. Place the cursor on a line and choose
+**H1**, **H2**, or **H3** above the text to make it a heading. On an empty
+line, choose the level first and then type. **¶** turns the line back into a paragraph.
+These controls save ordinary Markdown. Source stays outside the
 scrolling text, below ordinary documents and above documents with flow actions.
 
 ## File nodes
