@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Pull request proof: turns the `@proof` Playwright run into media and the PR's Proof comment.
+// Pull request proof: turns the `@proof` Playwright run into media and PR artifacts.
 //
 //   bun scripts/pr-proof.ts collect
 //     Reads test-results/proof/report.json (from `bun run test:proof`) and writes
@@ -11,11 +11,6 @@
 //     base ref and HEAD, draws the changed ones (at most two) into media/structure-<id>.png, enforces
 //     the structural rules on the checkout, and writes media/structure.json.
 //
-//   bun scripts/pr-proof.ts body <manifest.json> <media-base-url> <run-url> < body.md > new-body.md
-//     Replaces (or appends) the marked Proof section of a Markdown body; the publish workflow passes an
-//     empty body and posts the result as the PR's Proof comment. It runs
-//     this from the default branch and treats the manifest as untrusted data.
-//
 //   bun scripts/pr-proof.ts html <manifest.json> <pr-number> <head-sha> > proof.html
 //     Embeds the same evidence for offline review and GitHub's PR Artifacts tab.
 //   bun scripts/pr-proof.ts timeline <manifest.json> <pr-number> <head-sha> <base-ref> > decisions.html
@@ -26,8 +21,6 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname, join, resolve } from 'node:path';
 
 const ROOT = 'test-results/proof';
-const START = '<!-- pr-proof:start -->';
-const END = '<!-- pr-proof:end -->';
 const MEDIA_NAME = /^[a-z0-9-]+\.(png|gif|webm)$/;
 
 type Attachment = { name: string; contentType: string; path?: string; body?: string };
@@ -120,7 +113,7 @@ function collect(): void {
             test.video = `${prefix}-recording.webm`;
             writeFileSync(join(media, test.video), readFileSync(attachment.path));
             animatedPreview(join(media, test.video));
-            // GitHub plays only uploaded videos inline, so the comment shows an animated GIF.
+            // The local Markdown preview uses a GIF, as does HTML when WebP is unavailable.
             const gif = `${prefix}-recording.gif`;
             const ffmpeg = spawnSync('ffmpeg', [
               '-loglevel',
@@ -146,7 +139,7 @@ function collect(): void {
   };
   walk(report);
   writeFileSync(join(media, 'manifest.json'), `${JSON.stringify({ tests }, null, 2)}\n`);
-  writeFileSync(join(ROOT, 'proof.md'), `${section(tests, 'media/', '')}\n`);
+  writeFileSync(join(ROOT, 'proof.md'), `${localPreview(tests)}\n`);
   const failed = tests.filter((test) => test.status !== 'passed').length;
   console.log(`Collected proof for ${tests.length} test(s), ${failed} not passed, into ${media}`);
 }
@@ -155,7 +148,7 @@ type StructureProjection = { id: string; title: string; changes: number; image?:
 type StructureRule = { projection: string; rule: string; description: string; passed: boolean; detail?: string };
 type Structure = { base: string; projections: StructureProjection[]; rules: StructureRule[] };
 
-// Projections whose diff a reviewer reads first; the comment draws at most two.
+// Projections whose diff a reviewer reads first; the report draws at most two.
 const DIAGRAM_ORDER = [
   'canvas-control-flow',
   'architecture',
@@ -207,7 +200,7 @@ function animateControlFlow(compare: string[], id: string, output: string): void
     { cwd: framesDir, stdio: 'inherit' },
   );
   if (encoded.status !== 0) throw new Error('Could not encode the control flow animation');
-  // Keep the looping GIF in the comment. The report can use a smaller, seekable video.
+  // Keep the looping GIF as a fallback for the smaller, seekable video.
   const video = output.replace(/\.gif$/, '.webm');
   const player = spawnSync(
     'ffmpeg',
@@ -304,49 +297,6 @@ function rank(id: string): number {
   return index < 0 ? DIAGRAM_ORDER.length : index;
 }
 
-function structureLines(structure: Structure | undefined, media: (file?: string) => string | undefined): string[] {
-  if (!structure) return ['', '### Structure', '', 'No structural verdict available. See the PR proof run.'];
-  const lines = ['', '### Structure', ''];
-  const failed = structure.rules.filter((r) => !r.passed).length;
-  if (structure.rules.length) {
-    lines.push(
-      failed
-        ? `**${failed} of ${structure.rules.length} structural rules failed.**`
-        : `All ${structure.rules.length} structural rules pass.`,
-      '',
-    );
-    for (const rule of structure.rules) {
-      lines.push(
-        `- ${rule.passed ? '✅' : '❌'} ${escape(rule.description || rule.rule)}${rule.detail ? ` (${escape(rule.detail)})` : ''}`,
-      );
-    }
-    lines.push('');
-  }
-  const changed = structure.projections.filter((p) => p.changes > 0).sort((a, b) => rank(a.id) - rank(b.id));
-  lines.push(
-    changed.length
-      ? `Changed: ${changed.map((p) => `${escape(p.title)} (${p.changes} changes)`).join(', ')}. Unchanged: ${
-          structure.projections
-            .filter((p) => !p.changes)
-            .map((p) => escape(p.title))
-            .join(', ') || 'none'
-        }.`
-      : `No change to ${structure.projections.map((p) => escape(p.title)).join(', ')}.`,
-  );
-  for (const projection of changed) {
-    const url = media(projection.image);
-    if (url) {
-      lines.push(
-        '',
-        `**${escape(projection.title)}**`,
-        '',
-        `<img src="${url}" width="720" alt="${attribute(projection.title)} diff">`,
-      );
-    }
-  }
-  return lines;
-}
-
 function escape(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -359,22 +309,17 @@ function attribute(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function section(tests: ProofTest[], base: string, runUrl: string, structure?: Structure): string {
-  const run = runUrl ? `[the PR proof run](${runUrl})` : 'the PR proof run';
-  const lines = [START, '## Proof'];
-  lines.push(...structureLines(structure, (file) => (file && MEDIA_NAME.test(file) ? `${base}${file}` : undefined)));
-  lines.push('', '### Behavior', '');
+function localPreview(tests: ProofTest[]): string {
+  const lines = ['## Proof', ''];
   if (tests.length === 0) {
-    lines.push(
-      `No test tagged \`@proof\` changed in this pull request, so ${run} recorded nothing. Tag the e2e test that proves the change with \`@proof\`.`,
-    );
+    lines.push('No `@proof` tests were recorded.');
   } else {
     const failed = tests.filter((test) => test.status !== 'passed').length;
     const verdict = failed ? `**${failed} of ${tests.length} failed**` : `all ${tests.length} passed`;
-    lines.push(`Recorded by ${run} from the \`@proof\` tests this pull request changed: ${verdict}.`);
+    lines.push(`Recorded by the PR proof run: ${verdict}.`);
     for (const test of tests) {
       const media = (file: string | undefined): string | undefined =>
-        file && MEDIA_NAME.test(file) ? `${base}${file}` : undefined;
+        file && MEDIA_NAME.test(file) ? `media/${file}` : undefined;
       lines.push(
         '',
         `#### ${test.status === 'passed' ? '✅' : '❌'} ${escape(test.title)} (${escape(test.project)})`,
@@ -395,7 +340,6 @@ function section(tests: ProofTest[], base: string, runUrl: string, structure?: S
       if (video) lines.push('', `[Full recording (WebM)](${video})`);
     }
   }
-  lines.push(END);
   return lines.join('\n');
 }
 
@@ -455,19 +399,6 @@ function readProof(manifestPath: string) {
   return { tests, structure };
 }
 
-function body(manifestPath: string, base: string, runUrl: string): void {
-  const { tests, structure } = readProof(manifestPath);
-  const current = readFileSync(0, 'utf8');
-  const proof = section(tests, base, runUrl, structure);
-  const start = current.indexOf(START);
-  const end = current.indexOf(END);
-  const next =
-    start >= 0 && end > start
-      ? `${current.slice(0, start)}${proof}${current.slice(end + END.length)}`
-      : `${current.trimEnd()}\n\n${proof}\n`;
-  process.stdout.write(next);
-}
-
 const repo = `https://github.com/${attribute(process.env.GITHUB_REPOSITORY ?? 'pskoett/pmx-canvas')}`;
 
 function reviewHeader(number: string, sha: string, title: string, summary: string, tests: ProofTest[], structure?: Structure) {
@@ -491,7 +422,7 @@ function reviewHeader(number: string, sha: string, title: string, summary: strin
 function html(manifestPath: string, number: string, sha: string): string {
   const { tests, structure } = readProof(manifestPath);
   let remaining = 5_500_000;
-  const missing = '<p class="missing-note">⚠ Preview unavailable. Check the Proof comment or run for the original.</p>';
+  const missing = '<p class="missing-note">⚠ Preview unavailable. Download the original from the PR proof run.</p>';
   function media(file: string | undefined, label: string): string | undefined {
     if (!file || !/^[a-z0-9-]+\.(png|gif|webm|webp)$/.test(file)) return;
     const path = join(dirname(manifestPath), file);
@@ -693,12 +624,11 @@ function timeline(manifestPath: string, number: string, sha: string, base: strin
 const [command, ...args] = process.argv.slice(2);
 if (command === 'collect') collect();
 else if (command === 'structure' && args.length === 1) structure(args[0]);
-else if (command === 'body' && args.length === 3) body(args[0], args[1], args[2]);
 else if (command === 'html' && args.length === 3) process.stdout.write(html(args[0], args[1], args[2]));
 else if (command === 'timeline' && args.length === 4) process.stdout.write(timeline(args[0], args[1], args[2], args[3]));
 else {
   console.error(
-    'usage: pr-proof.ts collect | structure <base-ref> | body <manifest.json> <media-base-url> <run-url> | html <manifest.json> <pr-number> <head-sha> | timeline <manifest.json> <pr-number> <head-sha> <base-ref>',
+    'usage: pr-proof.ts collect | structure <base-ref> | html <manifest.json> <pr-number> <head-sha> | timeline <manifest.json> <pr-number> <head-sha> <base-ref>',
   );
   process.exit(2);
 }

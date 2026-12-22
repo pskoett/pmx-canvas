@@ -3,7 +3,7 @@ import base from './playwright.config';
 
 // Pull request proof (`bun run test:proof`): only tests tagged `@proof`, each recorded on video with a
 // final screenshot, slowed down so a reviewer can follow the recording. scripts/pr-proof.ts turns the
-// JSON report into the PR's Proof comment.
+// JSON report into PR artifacts.
 export default defineConfig({
   ...base,
   grep: /@proof/,

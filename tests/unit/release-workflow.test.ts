@@ -4,6 +4,19 @@ interface Workflow {
   jobs: { publish: { steps: Array<{ name?: string; if?: string }> } };
 }
 
+test('PR proof publishes artifacts without posting comments or pushing media', async () => {
+  const workflow = Bun.YAML.parse(await Bun.file('.github/workflows/pr-proof-publish.yml').text()) as {
+    permissions: { contents: string };
+    jobs: { publish: { steps: Array<{ run?: string }> } };
+  };
+  const commands = workflow.jobs.publish.steps.map((step) => step.run).join('\n');
+  expect(workflow.permissions.contents).toBe('read');
+  expect(commands).not.toMatch(/gh (?:pr|issue) comment|\/comments\b|git push/);
+  for (const artifact of ['PR%20proof', 'Decision%20timeline', 'Recordings']) {
+    expect(commands.split('\n').some((line) => line.includes('-X PUT') && line.includes(`/${artifact}`))).toBe(true);
+  }
+});
+
 test('only a version tag push can publish, and both tag checks gate it', async () => {
   const workflow = Bun.YAML.parse(await Bun.file('.github/workflows/publish.yml').text()) as Workflow;
   const steps = workflow.jobs.publish.steps;

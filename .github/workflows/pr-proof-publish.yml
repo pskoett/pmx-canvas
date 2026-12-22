@@ -1,10 +1,7 @@
 name: PR proof publish
 
-# Puts the `pr-proof` artifact's screenshots and recording into a Proof comment on the pull request.
-# Runs from the default branch with a write token and never checks out or executes PR code: the
-# artifact is untrusted data, so only files named like `01-02-name.png|gif|webm` are published and
-# the manifest's text is escaped by scripts/pr-proof.ts. Media lives on the `pr-proof-media` branch,
-# one folder per PR head commit, so the comment's images keep rendering after the artifact expires.
+# Publish only PR artifacts. Rebuild HTML from untrusted data using the default branch;
+# never execute PR code or promote the PR's downloadable HTML.
 on:
   workflow_run:
     workflows: [PR proof]
@@ -14,7 +11,7 @@ concurrency:
   group: pr-proof-publish-${{ github.event.workflow_run.head_sha }}
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
   actions: read
 
@@ -24,9 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      # Optional classic PAT (public_repo scope). GitHub plays only uploaded videos inline, and
-      # `gh --attach` cannot upload with GITHUB_TOKEN. Without the secret the Proof comment
-      # keeps its GIF preview and WebM link, but there is no native Recordings artifact.
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       HAS_VIDEO_TOKEN: ${{ secrets.PR_PROOF_TOKEN != '' }}
 
     steps:
@@ -43,7 +38,6 @@ jobs:
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           number=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --head "$HEAD_BRANCH" \
@@ -75,118 +69,11 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
-      - name: Publish media to the pr-proof-media branch
-        if: steps.pr.outputs.number != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
-          MEDIA: ${{ runner.temp }}/pr-proof-media
-        run: |
-          git init -q "$MEDIA"
-          cd "$MEDIA"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git fetch -q --depth 1 "$remote" pr-proof-media; then
-            git checkout -q FETCH_HEAD
-          else
-            git checkout -q --orphan pr-proof-media
-          fi
-          dir="pr-$NUMBER/$HEAD_SHA"
-          mkdir -p "$dir"
-          count=0
-          for file in "$ARTIFACT"/*; do
-            name=$(basename "$file")
-            # Untrusted artifact: plain files with expected names under GitHub's 10 MB render limit.
-            if [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-z0-9-]+\.(png|gif|webm)$ ]] \
-              && [ "$(stat -c %s "$file")" -le 10000000 ]; then
-              cp "$file" "$dir/$name"
-              count=$((count + 1))
-            fi
-          done
-          echo "Publishing $count media file(s) to $dir"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -q -m "Proof media for #$NUMBER at ${HEAD_SHA:0:8}"
-            git push -q "$remote" HEAD:pr-proof-media
-          fi
-
-      # A comment, not the description: Copilot rewrites the whole description when its session
-      # ends, which wiped the section on its first real PR. One bot comment is edited in place.
-      - name: Update the Proof comment
-        if: steps.pr.outputs.number != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-        run: |
-          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pr-proof-media/pr-${NUMBER}/${HEAD_SHA}/"
-          manifest="$ARTIFACT/manifest.json"
-          [ -f "$manifest" ] || echo '{"tests":[]}' > "$manifest"
-          bun scripts/pr-proof.ts body "$manifest" "$base" "$RUN_URL" < /dev/null > "$RUNNER_TEMP/proof.md"
-          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- pr-proof:start -->"))) | .id' | head -1)
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$RUNNER_TEMP/proof.md" > /dev/null
-          else
-            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/proof.md" > /dev/null
-          fi
-
-      - name: Post the recordings as playable video
-        id: recordings
-        if: steps.pr.outputs.number != '' && env.HAS_VIDEO_TOKEN == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.PR_PROOF_TOKEN }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-        run: |
-          gh --version | head -1   # --attach needs gh 2.99.0 or later
-          body="$RUNNER_TEMP/video-comment.md"
-          printf 'Recordings from [the PR proof run](%s) at %s:\n' "$RUN_URL" "${HEAD_SHA:0:8}" > "$body"
-          attach=()
-          for file in "$ARTIFACT"/*-recording.webm; do
-            name=$(basename "$file")
-            # Same untrusted-artifact rules as the media branch; 10 MB is the Free plan video limit.
-            if [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-z0-9-]+\.webm$ ]] \
-              && [ "$(stat -c %s "$file")" -le 10000000 ]; then
-              printf '\n![](%s)\n' "$file" >> "$body"
-              attach+=(--attach "$file")
-            fi
-          done
-          if ((${#attach[@]})); then
-            url=$(gh pr comment "$NUMBER" -R "$GITHUB_REPOSITORY" --body-file "$body" "${attach[@]}")
-            [[ "$url" =~ /pull/$NUMBER#issuecomment-([0-9]+)$ ]]
-            echo "comment=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-          else
-            echo 'No recordings to post.'
-          fi
-
-      # The posted Markdown contains GitHub's video URLs instead of the local attachment paths.
-      - name: Publish the same videos in the Recordings artifact
-        if: steps.recordings.outputs.comment != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          COMMENT: ${{ steps.recordings.outputs.comment }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" --jq .body > "$RUNNER_TEMP/recordings.md"
-          gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/Recordings" \
-            -f type=generic -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/recordings.md"
-
-      # Rebuild from data on the default branch. The PR's downloadable HTML is never promoted.
       - name: Publish the commit's interactive proof in the Artifacts tab
-        if: ${{ !cancelled() && steps.behavior.outcome == 'success' && steps.structure.outcome == 'success' }}
+        if: steps.pr.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
         run: |
           bun scripts/pr-proof.ts html "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" > "$RUNNER_TEMP/proof.html"
@@ -200,7 +87,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
         run: |
           base=$(gh pr view "$NUMBER" --json baseRefOid,headRefOid --jq "select(.headRefOid == \"$HEAD_SHA\") | .baseRefOid")
@@ -211,3 +97,50 @@ jobs:
           GIT_DIR="$history" bun scripts/pr-proof.ts timeline "$ARTIFACT/manifest.json" "$NUMBER" "$HEAD_SHA" "$base" > "$RUNNER_TEMP/decisions.html"
           gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts/Decision%20timeline" \
             -f type=embedded_html -f "commit_oid=$HEAD_SHA" -F "body=@$RUNNER_TEMP/decisions.html"
+
+      # Use the same upload endpoint as gh --attach without creating a comment.
+      # Only the upload needs a PAT. The HTML report works without it.
+      - name: Publish playable videos in the Recordings artifact
+        if: ${{ !cancelled() && steps.behavior.outcome == 'success' && env.HAS_VIDEO_TOKEN == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VIDEO_TOKEN: ${{ secrets.PR_PROOF_TOKEN }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          ARTIFACT: ${{ runner.temp }}/pr-proof-artifact
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        shell: bash
+        run: |
+          # Asset uploads are not idempotent. Reuse exact matches when retrying this head.
+          artifacts="repos/$GITHUB_REPOSITORY/pulls/$NUMBER/artifacts"
+          gh api --paginate "$artifacts" | jq -r --arg sha "$HEAD_SHA" \
+            '.[] | select(.name == "Recordings" and .commit_oid == $sha) | .body' > "$RUNNER_TEMP/previous.md"
+          body="$RUNNER_TEMP/recordings.md"
+          printf 'Recordings from [the PR proof run](%s) at %s:\n' "$RUN_URL" "${HEAD_SHA:0:8}" > "$body"
+          count=0
+          failed=0
+          for file in "$ARTIFACT"/*-recording.webm; do
+            name=${file##*/}
+            [[ -f "$file" && ! -L "$file" && -s "$file" && "$name" =~ ^[0-9]+-recording\.webm$ ]] || continue
+            size=$(stat -c %s "$file")
+            if (( size > 10000000 )); then continue; fi
+            digest=$(sha256sum < "$file" | cut -d' ' -f1)
+            url=$(awk -v key="$digest" '$1=="<!--" && $2==key {print $3; exit}' "$RUNNER_TEMP/previous.md")
+            if [[ ! "$url" =~ ^https://github\.com/user-attachments/assets/[a-f0-9-]+$ ]] && \
+              ! url=$(curl --fail --silent --show-error --data-binary "@$file" \
+              -H "Authorization: Bearer $VIDEO_TOKEN" -H 'Content-Type: application/octet-stream' \
+              -H 'Accept: application/vnd.github+json' \
+              "https://uploads.github.com/user-attachments/assets?repository_id=$GITHUB_REPOSITORY_ID&content_type=video%2Fwebm&name=$name" \
+              | jq -er '.url | select(test("^https://github[.]com/user-attachments/assets/[a-f0-9-]+$"))'); then
+              echo 'Some uploads failed. Download the originals from the PR proof run.' >> "$body"
+              failed=1
+              break
+            fi
+            printf '\n%s\n\n<!-- %s %s -->\n' "$url" "$digest" "$url" >> "$body"
+            count=$((count + 1))
+            if (( count == 50 )); then break; fi
+          done
+          if (( count )); then
+            gh api --silent -X PUT "$artifacts/Recordings" \
+              -f type=generic -f "commit_oid=$HEAD_SHA" -F "body=@$body"
+          fi
+          exit "$failed"

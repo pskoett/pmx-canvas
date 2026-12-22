@@ -43,9 +43,9 @@ for review on any change to behavior or UI:
    gitignored: never commit screenshots or videos. If you changed exported types, run
    `bun run build:types` and commit `dist/types`; CI fails on a stale copy.
 4. In the pull request description, list the commands you ran with their pass/fail result and say
-   what each screenshot should show. Do not write a Proof section yourself: the `PR proof`
-   workflow records the `@proof` tests your pull request changed and posts screenshots, an animated
-   recording and the full WebM as a Proof comment on the pull request. In a session that does not open a pull request, show the user the
+   what each screenshot should show. CI publishes evidence from changed `@proof` tests in the
+   PR’s Artifacts tab. Do not duplicate it in the description or comments.
+   In a session that does not open a pull request, show the user the
    screenshots and the `.webm` recordings from `test-results/proof/media/` instead.
 5. If a check could not run or failed for reasons you could not fix, say so plainly in the
    description. A missing check is not a pass.
