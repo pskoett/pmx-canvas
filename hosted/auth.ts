@@ -18,14 +18,27 @@ export function boxAuth(
   sharing?: { redeem: (subject: string, code: string) => string | null; hasAccess: (subject: string) => boolean },
   saveProfile?: (subject: string, profile: LoginProfile) => void,
 ) {
-  const provider = loginProvider(config, presetIssuer);
-  const issuer = loginIssuer(config);
-  const audience = (name: string) => (issuer ? JSON.stringify([name, issuer, config.clientId]) : name);
+  const preset = (settings: OwnerConfig) => {
+    const issuer = loginIssuer(settings);
+    return {
+      issuer,
+      provider: loginProvider(settings, presetIssuer),
+      // Keep existing session audiences, but bind each dual-login exchange to its client and callback.
+      audience: (name: string) => {
+        if (name === transaction && settings.additionalGitHub)
+          return JSON.stringify([name, 'dual', issuer ?? 'Amp', settings.clientId]);
+        return issuer ? JSON.stringify([name, issuer, settings.clientId]) : name;
+      },
+    };
+  };
+  const primary = preset(config);
+  const github = config.additionalGitHub && preset({ ...config, ...config.additionalGitHub, github: true });
+  const choices = github ? [primary, github] : [primary];
   const key = createHash('sha256').update(config.sessionSecret).digest();
   const seal = (claims: Record<string, string>, purpose: string, seconds: number) =>
     new EncryptJWT(claims)
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
-      .setAudience(audience(purpose))
+      .setAudience(purpose)
       .setIssuer(config.origin)
       .setExpirationTime(Math.floor(Date.now() / 1000) + seconds)
       .encrypt(key);
@@ -35,7 +48,7 @@ export function boxAuth(
     try {
       return (
         await jwtDecrypt(value, key, {
-          audience: audience(name),
+          audience: choices.map((choice) => choice.audience(name)),
           issuer: config.origin,
           requiredClaims: ['exp'],
           keyManagementAlgorithms: ['dir'],
@@ -48,9 +61,10 @@ export function boxAuth(
   }
   async function sessionSubject(req: Request, expires?: (seconds: number) => void) {
     const payload = await read(req, session);
-    if (payload?.exp) expires?.(payload.exp);
-    const sub = payload?.sub;
-    return typeof sub === 'string' && acceptsPrincipal(issuer, sub) ? sub : null;
+    const source = choices.find((choice) => choice.audience(session) === payload?.aud);
+    if (!source || typeof payload?.sub !== 'string' || !acceptsPrincipal(source.issuer, payload.sub)) return null;
+    if (payload.exp) expires?.(payload.exp);
+    return payload.sub;
   }
   function retryPage(title: string, message: string, status = 200, headers = new Headers()) {
     const page = oauthPage(title, message, '<a class="primary" href="/auth/signin">Sign in again</a>');
@@ -91,9 +105,31 @@ export function boxAuth(
       const access = url.searchParams.get('settings') === 'access' ? 'access' : '';
       if ((invite && !/^[\w-]{43}$/.test(invite)) || (approval && !/^[\w-]{32}$/.test(approval)))
         return new Response('Invalid link', { status: 400 });
+      const selected = url.searchParams.get('provider');
+      if (github && selected === null) {
+        const fields = Object.entries({ board, card, invite, approval, oauth, settings: access })
+          .filter(([, value]) => value)
+          .map(([name, value]) => `<input type="hidden" name="${name}" value="${Bun.escapeHTML(value)}">`)
+          .join('');
+        const page = oauthPage(
+          'Sign in to PMX Canvas',
+          invite
+            ? 'Choose the account that should receive this invitation.'
+            : 'Use the account that has access to your boards.',
+          `<form action="/auth/signin" method="get">${fields}<button class="primary" name="provider" value="amp">Sign in with Amp</button><button class="primary" name="provider" value="github">Sign in with GitHub</button></form>`,
+          'https://auth.ampcode.com https://github.com',
+        );
+        return new Response(page.html, { headers: { ...page.headers, 'referrer-policy': 'no-referrer' } });
+      }
+      if (
+        selected !== null &&
+        (!github || !['amp', 'github'].includes(selected) || url.searchParams.getAll('provider').length !== 1)
+      )
+        return new Response('Invalid provider', { status: 400 });
+      const choice = github && selected === 'github' ? github : primary;
       let location: string;
       try {
-        location = await provider.authorize(state, nonce, verifier);
+        location = await choice.provider.authorize(state, nonce, verifier);
       } catch {
         return new Response('Sign-in provider unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
@@ -105,20 +141,25 @@ export function boxAuth(
           'Referrer-Policy': 'no-referrer',
           'Set-Cookie': cookie(
             transaction,
-            await seal({ state, nonce, verifier, board, card, invite, approval, access, oauth }, transaction, 600),
+            await seal(
+              { state, nonce, verifier, board, card, invite, approval, access, oauth },
+              choice.audience(transaction),
+              600,
+            ),
             600,
           ),
         },
       });
     }
-    if (url.pathname === '/auth/callback' && req.method === 'GET') {
+    const callback = url.pathname === '/auth/callback' ? primary : url.pathname === '/auth/callback/github' && github;
+    if (callback && req.method === 'GET') {
       const tx = await read(req, transaction);
       const headers = new Headers({
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
       });
       // A restored tab must not cancel a newer sign-in in another tab.
-      const matches = tx && tx.state === url.searchParams.get('state');
+      const matches = tx && tx.aud === callback.audience(transaction) && tx.state === url.searchParams.get('state');
       if (matches) headers.set('Set-Cookie', cookie(transaction, '', 0));
       const code = url.searchParams.get('code');
       if (
@@ -133,7 +174,12 @@ export function boxAuth(
         return new Response(null, { status: 303, headers });
       }
       try {
-        const { subject, profile } = await provider.identify(code, tx.nonce, tx.verifier, url.searchParams.get('iss'));
+        const { subject, profile } = await callback.provider.identify(
+          code,
+          tx.nonce,
+          tx.verifier,
+          url.searchParams.get('iss'),
+        );
         let target = typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/';
         if (typeof tx.invite === 'string' && tx.invite) {
           const scope = subject !== config.owner && sharing?.redeem(subject, tx.invite);
@@ -141,7 +187,9 @@ export function boxAuth(
             return interstitial(
               'harbor',
               'Invite unavailable for this account.',
-              '<p>Ask the owner for a new invite link.</p><form action="/"><button>Open workbench</button></form>',
+              github
+                ? `<p>Older invitations only work with the original sign-in provider. Try the other account or ask the owner for a new link.</p><form action="/auth/signin"><input type="hidden" name="invite" value="${Bun.escapeHTML(tx.invite)}"><button>Choose another account</button></form>`
+                : '<p>Ask the owner for a new invite link.</p><form action="/"><button>Open workbench</button></form>',
               403,
               headers,
             );
@@ -159,7 +207,10 @@ export function boxAuth(
         else if (tx.board && typeof tx.card === 'string' && tx.card) target += `&card=${encodeURIComponent(tx.card)}`;
         // The session proves identity, not authority. Never put grants in it.
         saveProfile?.(subject, profile);
-        headers.append('Set-Cookie', cookie(session, await seal({ sub: subject }, session, 28800), 28800));
+        headers.append(
+          'Set-Cookie',
+          cookie(session, await seal({ sub: subject }, callback.audience(session), 28800), 28800),
+        );
         headers.set('Location', target);
         return new Response(null, { status: 303, headers });
       } catch {

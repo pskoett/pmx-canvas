@@ -30,7 +30,21 @@ export interface OwnerConfig {
   clientSecret: string;
   sessionSecret: string;
   github?: boolean;
+  additionalGitHub?: { clientId: string; clientSecret: string };
   oidc?: { issuer: string; userinfo: boolean };
+}
+
+export function loginNamespaces(config: OwnerConfig) {
+  const primary = JSON.stringify([loginIssuer(config) ?? 'Amp', config.clientId]);
+  return config.additionalGitHub ? [primary, JSON.stringify(['GitHub', config.additionalGitHub.clientId])] : [primary];
+}
+
+export function subjectNamespace(namespaces: string[], subject: string) {
+  return namespaces.length === 2 && subject.startsWith('github:') ? namespaces[1] : namespaces[0];
+}
+
+export function inviteNamespace(namespaces: string[]) {
+  return namespaces.length === 1 ? namespaces[0] : JSON.stringify(namespaces);
 }
 
 export function loginIssuer(config: OwnerConfig) {
@@ -38,7 +52,8 @@ export function loginIssuer(config: OwnerConfig) {
 }
 
 // Existing operator records use bare Amp IDs. OIDC issuers cannot contain fragments.
-export function acceptsPrincipal(issuer: string | undefined, id: string) {
+export function acceptsPrincipal(issuer: string | undefined, id: string, dual = false) {
+  if (dual && id.startsWith('github:')) issuer = 'GitHub';
   if (issuer === 'GitHub') return /^github:[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id.slice(7)));
   const prefix = issuer ? `oidc:${issuer}#` : '';
   return issuer ? id.startsWith(prefix) && id.length > prefix.length : !!id && !/^(oidc|github):/.test(id);
@@ -48,8 +63,11 @@ export function ownerConfig(origin: string, env: Record<string, string | undefin
   const { PMX_OWNER_ID: owner, APP_SESSION_SECRET: sessionSecret, PMX_OIDC_ISSUER: issuer } = env;
   const standard = Object.keys(env).some((name) => name.startsWith('PMX_OIDC_'));
   const github = Object.keys(env).some((name) => name.startsWith('PMX_GITHUB_'));
-  if (github && (standard || env.AMP_OAUTH_CLIENT_ID || env.AMP_OAUTH_CLIENT_SECRET)) return null;
-  const prefix = github ? 'PMX_GITHUB' : standard ? 'PMX_OIDC' : 'AMP_OAUTH';
+  if (!['true', 'false'].includes(env.PMX_DUAL_LOGIN ?? 'false')) return null;
+  const dual = env.PMX_DUAL_LOGIN === 'true';
+  if (dual && (standard || !env.PMX_GITHUB_CLIENT_ID || !env.PMX_GITHUB_CLIENT_SECRET)) return null;
+  if (!dual && github && (standard || env.AMP_OAUTH_CLIENT_ID || env.AMP_OAUTH_CLIENT_SECRET)) return null;
+  const prefix = github && !dual ? 'PMX_GITHUB' : standard ? 'PMX_OIDC' : 'AMP_OAUTH';
   const clientId = env[`${prefix}_CLIENT_ID`];
   const clientSecret = env[`${prefix}_CLIENT_SECRET`];
   if (!owner || !clientId || !clientSecret || !sessionSecret || sessionSecret.length < 32) return null;
@@ -58,9 +76,12 @@ export function ownerConfig(origin: string, env: Record<string, string | undefin
     const url = new URL(issuer);
     if (url.protocol !== 'https:' || url.username || url.password || /[?#]/.test(issuer)) return null;
   }
-  if (!acceptsPrincipal(github ? 'GitHub' : issuer, owner)) return null;
+  if (!acceptsPrincipal(github && !dual ? 'GitHub' : issuer, owner, dual)) return null;
   return {
-    github,
+    github: github && !dual,
+    additionalGitHub: dual
+      ? { clientId: env.PMX_GITHUB_CLIENT_ID!, clientSecret: env.PMX_GITHUB_CLIENT_SECRET! }
+      : undefined,
     origin,
     owner,
     clientId,
@@ -89,7 +110,7 @@ const fetchJson = async (url: string, init?: RequestInit) => {
 /** Verified provider identity only. Board grants and browser sessions belong to the caller. */
 export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
   const issuer = config.oidc?.issuer ?? presetIssuer;
-  const callback = `${config.origin}/auth/callback`;
+  const callback = `${config.origin}/auth/callback${config.github && config.additionalGitHub ? '/github' : ''}`;
   if (config.github) {
     const client = { client_id: config.clientId, redirect_uri: callback };
     return {

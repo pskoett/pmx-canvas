@@ -9,6 +9,7 @@ const levels = ['read', 'comment', 'edit'] as const;
 type GrantLevel = (typeof levels)[number];
 type Scope = 'canvas' | `board:${string}`;
 const digest = (code: string) => createHash('sha256').update(code).digest('hex');
+const namespaces = (value: string | string[]) => JSON.stringify(Array.isArray(value) ? value : [value]);
 type Invite = {
   id: string;
   scope: Scope;
@@ -171,7 +172,7 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         )
         .get(provider, subject, generation)!.id;
     },
-    connections(provider: string, me: string, owner: string) {
+    connections(provider: string | string[], me: string, owner: string) {
       return db
         .query<
           {
@@ -189,8 +190,8 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
           [string, string, string, string]
         >(`SELECT c.id,a.subject,a.generation,k.label AS clientLabel,k.origin AS clientOrigin,c.grantedAt,c.lastUsedAt,c.revokedAt,c.expiresAt,c.version
         FROM oauth_connections c JOIN oauth_accounts a ON a.id=c.account JOIN oauth_clients k ON k.id=c.client
-        WHERE a.provider=? AND (?=? OR a.subject=?) ORDER BY c.grantedAt DESC`)
-        .all(provider, me, owner, me)
+        WHERE a.provider IN (SELECT value FROM json_each(?)) AND (?=? OR a.subject=?) ORDER BY c.grantedAt DESC`)
+        .all(namespaces(provider), me, owner, me)
         .map(({ subject, generation, revokedAt, expiresAt, ...row }) => ({
           ...row,
           subjectLabel: me === owner ? adminLabel(subject) : profile(subject).label,
@@ -204,18 +205,18 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
           canDisconnect: revokedAt === null && expiresAt > Date.now() && policy(subject).version === generation,
         }));
     },
-    disconnect(provider: string, me: string, owner: string, id: string, version: string) {
+    disconnect(provider: string | string[], me: string, owner: string, id: string, version: string) {
       return !!db
         .query(`UPDATE oauth_connections SET revokedAt=?,version=? WHERE id=? AND version=? AND revokedAt IS NULL AND account IN
-        (SELECT id FROM oauth_accounts WHERE provider=? AND (?=? OR subject=?))`)
-        .run(Date.now(), crypto.randomUUID(), id, version, provider, me, owner, me).changes;
+        (SELECT id FROM oauth_accounts WHERE provider IN (SELECT value FROM json_each(?)) AND (?=? OR subject=?))`)
+        .run(Date.now(), crypto.randomUUID(), id, version, namespaces(provider), me, owner, me).changes;
     },
-    connection(id: string, provider: string, owner: string) {
+    connection(id: string, provider: string | string[], owner: string) {
       const row = db
         .query<{ subject: string; generation: string; client: string }, [string, string]>(
-          `SELECT a.subject,a.generation,c.client FROM oauth_connections c JOIN oauth_accounts a ON c.account=a.id WHERE c.id=? AND a.provider=? AND c.revokedAt IS NULL AND c.expiresAt>unixepoch('subsec')*1000`,
+          `SELECT a.subject,a.generation,c.client FROM oauth_connections c JOIN oauth_accounts a ON c.account=a.id WHERE c.id=? AND a.provider IN (SELECT value FROM json_each(?)) AND c.revokedAt IS NULL AND c.expiresAt>unixepoch('subsec')*1000`,
         )
-        .get(id, provider);
+        .get(id, namespaces(provider));
       return row && agentGeneration(row.subject, owner) === row.generation ? row : null;
     },
     toggleAgents: db.transaction((s: string, enabled: boolean, previous: string, owner?: string) => {
@@ -293,12 +294,12 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
       db
         .query('UPDATE invites SET revoked=1 WHERE id=? AND revoked=0 AND joined IS NULL AND expires>?')
         .run(id, Date.now()).changes,
-    redeem(provider: string, code: string, subject: string, available: (scope: Scope) => boolean) {
+    redeem(provider: string | string[], code: string, subject: string, available: (scope: Scope) => boolean) {
       return atHead((attached) => {
         const invite = db
           .query<Invite, [string, string, number]>(`SELECT id,scope,level,expires,joined,revoked,agents FROM invites
-          WHERE digest=? AND provider=? AND expires>? AND revoked=0 AND joined IS NULL`)
-          .get(digest(code), provider, Date.now());
+          WHERE digest=? AND provider IN (SELECT value FROM json_each(?)) AND expires>? AND revoked=0 AND joined IS NULL`)
+          .get(digest(code), namespaces(provider), Date.now());
         if (!invite || !available(invite.scope)) return null;
         if (!anyGrant(subject)) setPolicy(subject, !!invite.agents);
         if ((current.get(subject, invite.scope)?.rank ?? 0) < levels.indexOf(invite.level) + 1)

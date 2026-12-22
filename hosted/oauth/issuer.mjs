@@ -17,17 +17,17 @@ const scope = 'canvas:session';
 if (!origin.startsWith('https://') || !env.PMX_OWNER_ID || !(env.APP_SESSION_SECRET?.length >= 32))
   throw new Error('Incomplete Box configuration');
 const policy = new DatabaseSync(join(directory, 'grants.sqlite'), { timeout: 1000 });
-const namespace = JSON.stringify(
-  env.PMX_GITHUB_CLIENT_ID
-    ? ['GitHub', env.PMX_GITHUB_CLIENT_ID]
-    : [env.PMX_OIDC_ISSUER ?? 'Amp', env.PMX_OIDC_CLIENT_ID ?? env.AMP_OAUTH_CLIENT_ID],
+const primary = JSON.stringify([env.PMX_OIDC_ISSUER ?? 'Amp', env.PMX_OIDC_CLIENT_ID ?? env.AMP_OAUTH_CLIENT_ID]);
+const github = JSON.stringify(['GitHub', env.PMX_GITHUB_CLIENT_ID]);
+const namespaces = JSON.stringify(
+  env.PMX_DUAL_LOGIN === 'true' ? [primary, github] : [env.PMX_GITHUB_CLIENT_ID ? github : primary],
 );
 const liveAccount = (id) =>
   policy
     .prepare(`SELECT 1 FROM oauth_accounts a LEFT JOIN agent_policy p ON p.subject=a.subject
-  WHERE a.id=? AND a.provider=? AND a.generation=coalesce(p.version,'initial') AND coalesce(p.enabled,1)=1
+  WHERE a.id=? AND a.provider IN (SELECT value FROM json_each(?)) AND a.generation=coalesce(p.version,'initial') AND coalesce(p.enabled,1)=1
   AND (a.subject=? OR EXISTS(SELECT 1 FROM grants g WHERE g.subject=a.subject))`)
-    .get(id, namespace, env.PMX_OWNER_ID);
+    .get(id, namespaces, env.PMX_OWNER_ID);
 const connectionId = (grant) =>
   grantConnections.find(grant)?.connection ?? createHash('sha256').update(grant).digest('hex');
 const liveGrant = (id) => {

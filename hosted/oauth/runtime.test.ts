@@ -66,13 +66,15 @@ test(
         origin,
         owner: 'Rae',
         clientId: 'fixture',
+        additionalGitHub: { clientId: 'github-fixture', clientSecret: 'test' },
         clientSecret: 'test',
         sessionSecret: randomBytes(32).toString('hex'),
       };
     const grants = boardGrants(directory),
       writers = writerStore(directory);
     initializeLocalWorkbench();
-    let base = startBoxCanvasServer(directory, 0, boxGate(config, { oauthDirectory: directory }, grants))!;
+    let gate = boxGate({ ...config, additionalGitHub: undefined }, { oauthDirectory: directory }, grants);
+    let base = startBoxCanvasServer(directory, 0, (req, serve, upgrade) => gate(req, serve, upgrade))!;
     const built = await Bun.build({
       entrypoints: [join(import.meta.dir, 'issuer.mjs')],
       target: 'node',
@@ -88,6 +90,8 @@ test(
           APP_SESSION_SECRET: config.sessionSecret,
           PMX_OWNER_ID: config.owner,
           AMP_OAUTH_CLIENT_ID: config.clientId,
+          PMX_GITHUB_CLIENT_ID: config.additionalGitHub.clientId,
+          PMX_DUAL_LOGIN: 'true',
         },
         stderr: 'inherit',
       });
@@ -100,12 +104,16 @@ test(
       }
       throw Error('OAuth host did not become ready.');
     }
+    const audience = (sub: string) =>
+      sub.startsWith('github:')
+        ? JSON.stringify(['__Host-pmx-session', 'GitHub', config.additionalGitHub.clientId])
+        : '__Host-pmx-session';
     async function browser(sub: string) {
       const cookie =
         '__Host-pmx-session=' +
         (await new EncryptJWT({ sub })
           .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
-          .setAudience('__Host-pmx-session')
+          .setAudience(audience(sub))
           .setIssuer(origin)
           .setExpirationTime('1h')
           .encrypt(createHash('sha256').update(config.sessionSecret).digest()));
@@ -126,7 +134,7 @@ test(
         resource = origin + '/mcp';
       const cookie = await new EncryptJWT({ sub })
         .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
-        .setAudience('__Host-pmx-session')
+        .setAudience(audience(sub))
         .setIssuer(origin)
         .setExpirationTime('1h')
         .encrypt(createHash('sha256').update(config.sessionSecret).digest());
@@ -247,6 +255,8 @@ test(
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,
         otherClaude = await connect('Alex', 'claude-code');
       const editorAmp = await connect('Alex', 'amp-cli');
+      // All pre-existing Amp connections must keep working after adding GitHub.
+      gate = boxGate(config, { oauthDirectory: directory }, grants);
       const mapEdit = (board: string, revision: number) => ({
         operation: 'board.update',
         requestId: crypto.randomUUID(),
@@ -258,13 +268,20 @@ test(
       const ownerTools = (await (await amp.rpc('tools/list', {})).json()).result.tools;
       expect(ownerTools).toContainEqual(expect.objectContaining({ name: createTool }));
       {
-        // One personal Amp connection, including a session opened before promotion.
-        const subject = 'Sam';
+        // Exercise a GitHub identity using an Amp MCP client alongside the Amp owner.
+        const subject = 'github:73';
         const a = canvasState.createBoard('Promotion')!.id;
         const b = canvasState.createBoard('Viewer only')!.id;
         grants.set(subject, `board:${a}`, 'comment');
         grants.set(subject, `board:${b}`, 'read');
         const guest = await connect(subject, 'amp-cli');
+        const mine = (await (await (await browser(subject))('/access?format=json')).json()).connections;
+        expect(mine).toHaveLength(1);
+        expect(
+          grants.connection(mine[0].id, JSON.stringify(['GitHub', config.additionalGitHub.clientId]), config.owner)
+            ?.subject,
+        ).toBe(subject);
+        expect(grants.connection(mine[0].id, JSON.stringify(['Amp', config.clientId]), config.owner)).toBeNull();
         const tools = async () =>
           (await (await guest.rpc('tools/list', {})).json()).result.tools.map((t: { name: string }) => t.name);
         const initial = await tools();

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { boardGrants } from './grants.js';
-import type { OwnerConfig } from './oidc.js';
+import { type OwnerConfig, subjectNamespace } from './oidc.js';
 import { oauthPage } from './oauth/page.js';
 import { chatgptId } from './oauth/clients.js';
 
@@ -8,7 +8,7 @@ export function oauthGateway(
   directory: string,
   config: OwnerConfig,
   grants: ReturnType<typeof boardGrants>,
-  provider: string,
+  provider: string[],
 ) {
   const { origin } = config,
     resource = `${origin}/mcp`,
@@ -98,7 +98,7 @@ export function oauthGateway(
           );
           return new Response(page.html, { headers: page.headers });
         }
-        const account = grants.oauthAccount(provider, who, config.owner);
+        const account = grants.oauthAccount(subjectNamespace(provider, who), who, config.owner);
         if (!account) {
           const page = oauthPage('Agent access is off', 'Ask the Box owner to allow agents for your account.');
           return new Response(page.html, { status: 403, headers: page.headers });

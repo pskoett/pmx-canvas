@@ -15,7 +15,15 @@ import { ownerAccess } from './owner-access.js';
 import { interstitial } from './interstitial.js';
 import { bundleAccess } from './build-access' with { type: 'macro' };
 import accessCss from './access.css.txt' with { type: 'text' };
-import { acceptsPrincipal, loginIssuer, type OwnerConfig, ownerConfig } from './oidc.js';
+import {
+  acceptsPrincipal,
+  inviteNamespace,
+  loginIssuer,
+  loginNamespaces,
+  subjectNamespace,
+  type OwnerConfig,
+  ownerConfig,
+} from './oidc.js';
 import { boardGrants } from './grants.js';
 import { hostedMcp } from './mcp.js';
 import { agentLaunches } from './agent-launch.js';
@@ -118,7 +126,7 @@ export function boxGate(
   const directory = 'oauthDirectory' in agentAuth ? agentAuth.oauthDirectory : null;
   const writers = 'oauthDirectory' in agentAuth ? null : agentAuth;
   const identityIssuer = config ? loginIssuer(config) : undefined;
-  const provider = JSON.stringify([identityIssuer ?? 'Amp', config?.clientId]);
+  const provider = config ? loginNamespaces(config) : [];
   const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
   const auth =
@@ -130,7 +138,7 @@ export function boxGate(
       {
         redeem: (subject, code) =>
           grants.redeem(
-            provider,
+            [subjectNamespace(provider, subject), inviteNamespace(provider)],
             code,
             subject,
             (scope) => scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope),
@@ -273,7 +281,7 @@ export function boxGate(
       const writer = connect.writers.identify(req.headers.get('authorization'));
       if (
         !writer ||
-        !acceptsPrincipal(identityIssuer, writer.sponsor) ||
+        !acceptsPrincipal(identityIssuer, writer.sponsor, !!config.additionalGitHub) ||
         connect.generation(writer.sponsor) !== writer.generation
       )
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });

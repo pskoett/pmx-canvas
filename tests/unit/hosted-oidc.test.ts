@@ -42,7 +42,7 @@ test('Amp configuration needs no new settings; incomplete OIDC never falls back 
     expect(ownerConfig(origin, { ...standard, ...bad })).toBeNull();
 });
 
-test('GitHub alone uses the numeric account ID, board invitations and separately sponsored MCP writers', async () => {
+test('adding Amp to GitHub preserves sessions, invitations and MCP without linking matching accounts', async () => {
   const env = {
     PMX_GITHUB_CLIENT_ID: 'canvas',
     PMX_GITHUB_CLIENT_SECRET: 'fixture',
@@ -56,6 +56,17 @@ test('GitHub alone uses the numeric account ID, board invitations and separately
   expect(ownerConfig(origin, { ...env, PMX_OIDC_ISSUER: 'https://issuer.example' })).toBeNull();
   expect(ownerConfig(origin, { ...amp, PMX_OWNER_ID: env.PMX_OWNER_ID })).toBeNull();
   const config = ownerConfig(origin, env)!;
+  const both = { ...amp, ...env, PMX_DUAL_LOGIN: 'true' };
+  const dual = ownerConfig(origin, both)!;
+  expect(dual.owner).toBe('github:42');
+  expect(ownerConfig(origin, { ...both, PMX_OWNER_ID: 'owner' })?.owner).toBe('owner');
+  for (const bad of [
+    { AMP_OAUTH_CLIENT_ID: '' },
+    { PMX_GITHUB_CLIENT_SECRET: '' },
+    { PMX_OIDC_ISSUER: 'https://issuer.example' },
+    { PMX_DUAL_LOGIN: 'yes' },
+  ])
+    expect(ownerConfig(origin, { ...both, ...bad })).toBeNull();
   const directory = mkdtempSync(join(tmpdir(), 'pmx-github-'));
   const grants = boardGrants(directory),
     writers = writerStore(directory);
@@ -68,8 +79,32 @@ test('GitHub alone uses the numeric account ID, board invitations and separately
     scope = '',
     challenge = '',
     exchanges = 0;
+  let callback = '/auth/callback';
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'amp' };
+  let nonce = '',
+    ampSub = '73';
+  const issuer = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(req): Promise<Response> {
+      if (new URL(req.url).pathname === '/oauth2/jwks') return Response.json({ keys: [jwk] });
+      const form = await req.formData();
+      if (form.get('client_id') !== amp.AMP_OAUTH_CLIENT_ID || form.get('redirect_uri') !== `${origin}/auth/callback`)
+        return new Response(null, { status: 400 });
+      return Response.json({
+        id_token: await new SignJWT({ nonce, email: 'owner@example.org' })
+          .setSubject(ampSub)
+          .setAudience(amp.AMP_OAUTH_CLIENT_ID)
+          .setIssuer(new URL(req.url).origin)
+          .setProtectedHeader({ alg: 'RS256', kid: 'amp' })
+          .setExpirationTime('5m')
+          .sign(privateKey),
+      });
+    },
+  });
   const simulate = async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).startsWith(base)) return http(input, init);
+    if (String(input).startsWith(base) || String(input).startsWith(issuer.url.origin)) return http(input, init);
     const req = new Request(input, init);
     if (req.url === 'https://github.com/login/oauth/access_token') {
       exchanges++;
@@ -79,7 +114,7 @@ test('GitHub alone uses the numeric account ID, board invitations and separately
         req.headers.get('accept') !== 'application/json' ||
         form.get('client_id') !== config.clientId ||
         form.get('client_secret') !== config.clientSecret ||
-        form.get('redirect_uri') !== `${origin}/auth/callback` ||
+        form.get('redirect_uri') !== origin + callback ||
         form.get('code') !== 'fixture-code' ||
         createHash('sha256')
           .update(String(form.get('code_verifier')))
@@ -105,12 +140,12 @@ test('GitHub alone uses the numeric account ID, board invitations and separately
       const params = url.searchParams;
       expect(params.has('scope')).toBe(false);
       expect(params.has('client_secret')).toBe(false);
-      expect(params.get('redirect_uri')).toBe(`${origin}/auth/callback`);
+      expect(params.get('redirect_uri')).toBe(origin + callback);
       expect(params.get('client_id')).toBe('canvas');
       expect(params.get('code_challenge_method')).toBe('S256');
       challenge = params.get('code_challenge')!;
       return request(
-        `/auth/callback?code=fixture-code&state=${stale ? 'wrong' : params.get('state')}`,
+        `${callback}?code=fixture-code&state=${stale ? 'wrong' : params.get('state')}`,
         signin.headers.getSetCookie()[0].split(';')[0],
       );
     }
@@ -159,11 +194,60 @@ test('GitHub alone uses the numeric account ID, board invitations and separately
     const tools = (await client.listTools()).tools.map((t) => t.name);
     expect(tools).toContain('canvas_get_layout');
     expect(tools).not.toContain('canvas_edit_board');
+    const legacy = grants.invite(JSON.stringify(['GitHub', config.clientId]), `board:${board}`, 'comment', 7);
+    gate = boxGate(dual, writers, grants, issuer.url.origin);
+    callback = '/auth/callback/github';
+    expect((await request('/owner/access?format=json', owner)).status).toBe(200);
+    expect((await request(`/?board=${board}`, guest)).status).toBe(200);
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('canvas_get_layout');
+    const deep = `/auth/signin?board=${board}&card=one%26two`;
+    const html = await (await request(deep)).text();
+    expect(html).toContain('Sign in with Amp');
+    expect(html).toContain('Sign in with GitHub');
+    expect(html).toContain('value="one&amp;two"');
+    expect((await request(`${deep}&provider=other`)).status).toBe(400);
+    const ampLogin = async (path: string) => {
+      const start = await request(path + '&provider=amp');
+      const params = new URL(start.headers.get('location')!).searchParams;
+      nonce = params.get('nonce')!;
+      const cookie = start.headers.getSetCookie()[0].split(';')[0];
+      const query = `?code=fixture&state=${params.get('state')}`;
+      const before = exchanges;
+      expect((await request(callback + query, cookie)).headers.get('location')).toBe('/auth/retry');
+      expect(exchanges).toBe(before);
+      return request('/auth/callback' + query, cookie);
+    };
+    expect((await ampLogin(deep)).status).toBe(403);
+    const wrongProvider = await ampLogin(`/auth/signin?invite=${legacy.code}`);
+    expect(wrongProvider.status).toBe(403);
+    expect(await wrongProvider.text()).toContain(`name="invite" value="${legacy.code}"`);
+    expect((await login(`/auth/signin?invite=${legacy.code}&provider=github`)).status).toBe(303);
+    const makeInvite = async () =>
+      new URL(
+        (await (await manage({ action: 'invite', scope: `board:${board}`, level: 'read', days: '7' })).json()).url,
+      ).search;
+    const shared = '/auth/signin' + (await makeInvite());
+    expect((await ampLogin(shared)).headers.get('location')).toBe(`/access?board=${board}`);
+    expect((await login(shared + '&provider=github')).status).toBe(403);
+    expect(grants.permission('73', board)).toBe('read');
+    expect(grants.permission('github:73', board)).toBe('comment');
+    for (const result of [await ampLogin(deep), await login(deep + '&provider=github')]) {
+      expect(result.headers.get('location')).toBe(`/?board=${board}&card=one%26two`);
+      expect((await request(`/?board=${board}`, session(result))).status).toBe(200);
+    }
+    ampSub = 'github:42';
+    expect((await ampLogin(deep)).status).toBe(403);
+    id = 99;
+    expect((await login('/auth/signin' + (await makeInvite()) + '&provider=github')).headers.get('location')).toBe(
+      `/access?board=${board}`,
+    );
+    expect(grants.permission('github:99', board)).toBe('read');
     gate = boxGate(ownerConfig(origin, amp)!, writers, grants);
     expect((await request('/api/canvas/boards', owner)).status).toBe(401);
     expect((await http(`${base}/mcp?board=${board}`, { headers })).status).toBe(401);
   } finally {
     provider.mockRestore();
+    await issuer.stop(true);
     await client.close();
     stopCanvasServer();
     writers.close();

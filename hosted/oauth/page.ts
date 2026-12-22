@@ -17,6 +17,7 @@ export function oauthPage(title: string, message: string, action = '', callbackO
   a.primary{display:inline-flex;align-items:center;justify-self:start;box-sizing:border-box;border-radius:6px;font-weight:600;color:var(--c-contrast-fg);background:var(--c-accent);text-decoration:none}
   body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--c-bg)}h1{font-size:20px;margin:0;line-height:1.3}.share-body p{color:var(--c-text-soft);font-size:14px}.share-dialog .primary{padding:7px 14px;min-height:40px}.share-head{background:var(--c-panel-soft)}
   .share-head{justify-content:flex-start;gap:12px}.brand-mark,.brand-mark svg{display:block;width:36px;height:36px;flex:none}
+  .share-dialog form button[name=provider]{justify-self:stretch;min-height:44px;font-size:14px}
   </style><main class="share-dialog"><header class="share-head"><span class="brand-mark" aria-hidden="true">${logo}</span><div><small>PMX Canvas / Access</small><h1>${text(title)}</h1></div></header><div class="share-body"><p>${text(message)}</p>${action}</div></main></html>`;
   return { html, headers };
 }

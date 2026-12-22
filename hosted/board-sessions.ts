@@ -47,7 +47,7 @@ export function boardSessions(
   directory: string,
   grants: ReturnType<typeof boardGrants>,
   owner: string,
-  namespace: string,
+  namespace: string | string[],
   origin: string,
 ) {
   const db = new Database(join(directory, 'grants.sqlite'));

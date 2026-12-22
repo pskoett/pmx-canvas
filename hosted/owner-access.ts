@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { canvasState } from '../src/server/canvas-state.js';
 import { type boardGrants, isScope } from './grants.js';
-import { acceptsPrincipal, loginIssuer, type OwnerConfig } from './oidc.js';
+import { acceptsPrincipal, inviteNamespace, loginIssuer, type OwnerConfig } from './oidc.js';
 import { WriterExists } from './writers.js';
 import type { agentConnect } from './agent-connect.js';
 
@@ -46,12 +46,12 @@ export async function ownerAccess(
   config: OwnerConfig,
   grants: ReturnType<typeof boardGrants>,
   principal: string,
-  provider: string,
+  provider: string[],
   pairing: ReturnType<typeof agentConnect> | null,
 ) {
   const url = new URL(req.url);
   const json = (body: unknown, status = 200) => Response.json(body, { headers, status });
-  const issuer = loginIssuer(config);
+  const accepts = (id: string) => acceptsPrincipal(loginIssuer(config), id, !!config.additionalGitHub);
   const owner = principal === config.owner;
   if (url.pathname !== '/owner/access' && url.pathname !== '/access')
     return json({ error: 'Method unavailable.' }, 405);
@@ -85,13 +85,13 @@ export async function ownerAccess(
           approve,
           approve ? m.level || null : null,
           approve && !!m.agents,
-          (subject, id) => acceptsPrincipal(issuer, subject) && boards.some((b) => b.id === id),
+          (subject, id) => accepts(subject) && boards.some((b) => b.id === id),
         )
       )
         return conflict();
     } else if (m.action === 'issueToken') {
       if (!pairing) return json({ error: 'Connect your personal MCP client with OAuth.' }, 400);
-      if (!acceptsPrincipal(issuer, m.sponsor) || pairing.generation(m.sponsor) !== m.version) return conflict();
+      if (!accepts(m.sponsor) || pairing.generation(m.sponsor) !== m.version) return conflict();
       try {
         return json({ token: pairing.writers.issue(m.name, m.sponsor, m.version) }, 201);
       } catch (error) {
@@ -110,14 +110,14 @@ export async function ownerAccess(
     else if (m.action === 'invite') {
       if (m.scope !== 'canvas' && !boards.some((b) => `board:${b.id}` === m.scope))
         return json({ error: 'Board unavailable.' }, 400);
-      const { id, code } = grants.invite(provider, m.scope, m.level, Number(m.days), !!m.agents);
+      const { id, code } = grants.invite(inviteNamespace(provider), m.scope, m.level, Number(m.days), !!m.agents);
       return json({ url: `${config.origin}/auth/signin?invite=${code}`, reference: id.slice(0, 8) }, 201);
     } else if (m.action === 'revokeGrant') {
       if (!grants.revoke(m.subject, m.scope, m.previous)) return conflict();
     } else {
       if (m.subject === config.owner) return json({ error: 'You already own all boards.' }, 400);
       if (
-        !acceptsPrincipal(issuer, m.subject) ||
+        !accepts(m.subject) ||
         !m.subject.trim() ||
         (m.scope !== 'canvas' && !boards.some((b) => `board:${b.id}` === m.scope))
       )
@@ -163,15 +163,13 @@ export async function ownerAccess(
           subject,
           label: grants.adminLabel(subject),
           ...grants.policy(subject),
-          generation: acceptsPrincipal(issuer, subject) ? grants.agentGeneration(subject, config.owner) : null,
+          generation: accepts(subject) ? grants.agentGeneration(subject, config.owner) : null,
         }))
       : [],
     invites: owner ? grants.invites() : [],
     requests: grants
       .requests(owner ? null : principal)
-      .filter((r) =>
-        owner ? r.status === 'pending' && acceptsPrincipal(issuer, r.subject) : available.some((b) => b.id === r.board),
-      )
+      .filter((r) => (owner ? r.status === 'pending' && accepts(r.subject) : available.some((b) => b.id === r.board)))
       .map((r) => ({
         ...r,
         label: owner ? grants.adminLabel(r.subject) : 'you',
@@ -187,7 +185,7 @@ export async function ownerAccess(
               name,
               sponsor,
               version,
-              active: !!sponsor && acceptsPrincipal(issuer, sponsor) && pairing.generation(sponsor) === generation,
+              active: !!sponsor && accepts(sponsor) && pairing.generation(sponsor) === generation,
             })),
         }),
   });

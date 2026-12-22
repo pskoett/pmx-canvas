@@ -8,7 +8,33 @@ Follow this guide only if you want to share boards on your own domain. Run one B
 
 The one-process Bun and Docker hosts described here use writer tokens for remote MCP. The personal Amp Box uses a separate Node issuer and OAuth connections. The offline workbench needs neither.
 
-Choose **one login provider per installation**: GitHub, Amp or custom OpenID Connect (OIDC). Choose a public HTTPS origin, for example `https://canvas.example.org`. Register `<origin>/auth/callback` as the exact redirect URI. Keep secrets out of shell history, Docker images and source control.
+Choose GitHub, Amp or custom OpenID Connect (OIDC) for direct sign-in, or [offer both Amp and GitHub](#offer-both-amp-and-github). Use a public HTTPS origin, for example `https://canvas.example.org`. For a single provider, register `<origin>/auth/callback` as the exact redirect URI. Keep secrets out of shell history, Docker images and source control.
+
+### Offer both Amp and GitHub
+
+Set `PMX_DUAL_LOGIN=true` to show **Sign in with Amp** and **Sign in with GitHub** on one screen. Leave `PMX_OIDC_*` unset. Register these exact callbacks on your own domain:
+
+| Client | Callback |
+| --- | --- |
+| Sign in with Amp | `https://canvas.example.org/auth/callback` |
+| [GitHub OAuth App](https://github.com/settings/applications/new) | `https://canvas.example.org/auth/callback/github` |
+
+For Bun, put these settings in the service environment and restart it. For Docker Compose, put them in `canvas.env` and run `docker compose up --build -d`. Replace all examples. When upgrading, keep your existing data directory or volume, owner ID, session secret and client credentials. If you started with GitHub, register the new GitHub callback on the same OAuth App.
+
+```dotenv
+PMX_CANVAS_PUBLIC_URL=https://canvas.example.org
+PMX_DUAL_LOGIN=true
+AMP_OAUTH_CLIENT_ID=your-amp-client-id
+AMP_OAUTH_CLIENT_SECRET=your-amp-client-secret
+PMX_GITHUB_CLIENT_ID=your-github-client-id
+PMX_GITHUB_CLIENT_SECRET=your-github-client-secret
+PMX_OWNER_ID=github:123456
+APP_SESSION_SECRET=replace-with-generated-secret
+```
+
+Use **one owner**: the stable Amp subject or `github:<numeric ID>` (see below). Matching emails do not link accounts. Each account has its own grants and agent permissions. Existing MCP connections stay with their original account. Old invitations still require their original provider. A new invitation works once with either provider, so choose the account you want to use when accepting it.
+
+To return to direct sign-in, remove the flag and the unused credentials, keep the owner's provider, and restore the single-provider callback. Reissue unused dual-login invitations. Custom OIDC remains a standalone option.
 
 ### GitHub preset
 
