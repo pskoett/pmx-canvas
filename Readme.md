@@ -97,7 +97,9 @@ use a plugin or configure MCP directly. You don't need both for the same agent.
 
 ### Connect to a hosted board
 
-On Home or a board, choose **Use your agent** and select your client. **Connect in VS Code** opens the Copilot MCP installer. **Connect in Claude** opens a prefilled connector for Claude web and desktop. **Connect in Amp** opens the setup prompt.
+Local Canvas works offline without signing in. For sharing, a [personal Box](docs/personal-box.md#set-up-the-deployment) or [Bun or Docker host](docs/self-hosting.md) can offer Amp, GitHub, both together, or a single custom OpenID Connect provider. Choose the account with board access. Amp and GitHub accounts stay separate, even with the same email.
+
+On a Box, choose **Connect agent** on Home or a board and select your client. **Connect in VS Code** opens the Copilot MCP installer. **Connect in Claude** opens a prefilled connector for Claude web and desktop. **Connect in Amp** opens the setup prompt. For another Box, replace the example server address below with **Copy MCP URL**.
 
 For Claude Code, paste this line in your project to add the hosted server and open sign-in:
 
@@ -107,7 +109,7 @@ claude mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp
 
 For Copilot CLI, run `copilot mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp`, then `/mcp auth pmx-canvas` in Copilot. For ChatGPT web, choose **Copy MCP URL** and **Open ChatGPT Plugins**. Add a custom MCP server using OAuth with client metadata, then install it.
 
-Approve access with your own Canvas account. The panel shows **connected → Manage**. See [hosted setup, permissions and plan requirements](docs/personal-box.md#connect-from-a-shared-board-link). For a standalone board, use the local setup below instead.
+Signing in does not authorize an agent. Check the client and account before choosing **Allow access**. The client can use all boards you can access, within your role on each. See [permissions and connection setup](docs/personal-box.md#connect-from-a-shared-board-link).
 
 ### Plugins
 

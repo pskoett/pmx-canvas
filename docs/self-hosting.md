@@ -6,7 +6,7 @@ Follow this guide only if you want to share boards on your own domain. Run one B
 
 ## Configure sign-in
 
-The one-process Bun and Docker hosts described here use writer tokens for remote MCP. The personal Amp Box uses a separate Node issuer and OAuth connections. The offline workbench needs neither.
+The one-process Bun and Docker hosts described here use writer tokens for remote MCP. Approve a connection only after matching the code and checking the board permissions. The [personal Amp Box](personal-box.md#choose-browser-sign-in) uses a separate Node issuer and OAuth consent. The offline workbench needs neither.
 
 Choose GitHub, Amp or custom OpenID Connect (OIDC) for direct sign-in, or [offer both Amp and GitHub](#offer-both-amp-and-github). Use a public HTTPS origin, for example `https://canvas.example.org`. For a single provider, register `<origin>/auth/callback` as the exact redirect URI. Keep secrets out of shell history, Docker images and source control.
 
@@ -19,7 +19,7 @@ Set `PMX_DUAL_LOGIN=true` to show **Sign in with Amp** and **Sign in with GitHub
 | Sign in with Amp | `https://canvas.example.org/auth/callback` |
 | [GitHub OAuth App](https://github.com/settings/applications/new) | `https://canvas.example.org/auth/callback/github` |
 
-For Bun, put these settings in the service environment and restart it. For Docker Compose, put them in `canvas.env` and run `docker compose up --build -d`. Replace all examples. When upgrading, keep your existing data directory or volume, owner ID, session secret and client credentials. If you started with GitHub, register the new GitHub callback on the same OAuth App.
+For Bun, put these settings in the service environment and restart it. For Docker Compose, put them in `canvas.env` and run `docker compose up --build -d`. Replace all examples. Generate a new installation's session secret with `openssl rand -hex 32`. When upgrading, keep your existing data directory or volume, owner ID, session secret and client credentials. If you started with GitHub, register the new GitHub callback on the same OAuth App.
 
 ```dotenv
 PMX_CANVAS_PUBLIC_URL=https://canvas.example.org
@@ -56,7 +56,7 @@ Signing in alone grants no board access to guests. Use `github:<numeric ID>` for
 
 ### Amp preset or custom OIDC
 
-Register a confidential web client with the same callback path. Set `PMX_CANVAS_PUBLIC_URL` to your HTTPS origin and use one column below. Leave `PMX_GITHUB_*` unset.
+Register a confidential web client with `<origin>/auth/callback`. Set `PMX_CANVAS_PUBLIC_URL` to your HTTPS origin and use one column below. Leave `PMX_GITHUB_*` and `PMX_DUAL_LOGIN` unset. For custom OIDC, omit the Amp credentials too.
 
 | Setting | Standard OpenID Connect | Sign in with Amp |
 | --- | --- | --- |
@@ -84,6 +84,8 @@ Monitor `/health` for `warning: "low-disk-space"` even on HTTP 200. It appears a
 ## Docker Compose
 
 From the checkout, create `canvas.env` with `PMX_CANVAS_PUBLIC_URL` and the selected sign-in settings above, one `NAME=value` per line. Restrict the file to the service operator. Run `docker compose up --build -d`, then `docker compose ps`. The non-root process uses `/data/live` in the `canvas-data` volume. The example publishes only on host loopback for the reverse proxy. Keep the volume across container replacements; `docker compose down -v` deletes it.
+
+For either host, open `/auth/signin` in a private window. A single provider redirects immediately. With both configured, check that each button opens its own provider and returns to the callback registered above. Verify the owner can still open a known board. Test a new invitation with a separate account and confirm the link cannot be reused.
 
 ## Back up and recover content
 

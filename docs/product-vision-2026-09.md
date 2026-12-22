@@ -204,7 +204,7 @@ does not change local PMX Canvas's existing distribution.
 
 **Hosted direction, 2026-11-28 (re-sequenced with the maintainer; supersedes the 2026-10-10/19 first-target order below):** The first hosted runtime is now a **self-hosted Bun + SQLite instance deployed on an Amp Box** for the maintainer, keeping the exact same Bun + SQLite product core as local PMX Canvas. Local single-user `pmx-canvas` continues to work identically to today with no login or cloud dependency. Delivery is staged so a real always-on Box ships before full multi-user machinery:
 1. **Stage A:** [Plan 021](plans/plan-021-decompose-server-and-canvas-state.md) Checkpoint 1 (`server.ts` decomposition, multi-subscriber listeners, and `canvas-persistence.ts` extraction).
-2. **Stage B:** Personal always-on Amp Box (Sign in with Amp for owner-only browser access, hosted OAuth MCP for all agent access per the December amendment below, upload-backed files with no local workspace).
+2. **Stage B:** Personal always-on Amp Box (originally Amp-only owner access, now extended as described below), hosted OAuth MCP for agent access and upload-backed files with no local workspace.
 3. **Stage C:** Decouple viewer navigation from server-global `activeBoardId`, add Move 7's authenticated principal and per-board permissions plus per-user pins/briefs, and enable live read-only sharing and comments.
 4. **Stage D:** Add Move 4's transactional change journal, compare-and-set conflict rejection, and `Last-Event-ID` authorized replay, then enable a second concurrent writer.
 
@@ -221,6 +221,10 @@ for the live probe's discovery/registration blockers, node compatibility
 assessment and acceptance targets.
 
 **Hold the line.** No host-compatibility work jumps the queue until 0.7 ships, with two exceptions: regressions the reference project catches, and a bug that blocks the maintainer's real work in the host they use daily (today the Copilot app, a WebKit pane the Chromium reference does not cover). The second exception is narrow on purpose: it covers a board that cannot be used, not a tile that paints late or a host the maintainer is only testing.
+
+### Hosted sign-in and access
+
+Local Canvas remains offline-first and login-free. The [personal Box](personal-box.md#choose-browser-sign-in) and [Bun or Docker host](self-hosting.md#configure-sign-in) support direct sign-in with Amp, GitHub or a custom OpenID Connect provider. Operators can also offer Amp and GitHub together. The two identities stay separate. One account owns the workspace, and invitations grant access to the accepting account. Browser sign-in alone never authorizes an MCP client.
 
 ### Start an agent from the board
 

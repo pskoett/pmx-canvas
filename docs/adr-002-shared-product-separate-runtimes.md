@@ -86,6 +86,8 @@ for the maintainer, delivered in stages: (A) server/state refactor checkpoint ([
 
 **Agent access amendment, 2026-12-02.** [Hosted OAuth MCP](product-vision-2026-09.md#start-an-agent-from-the-board) replaces manual bearer writer tokens, one-time claim codes and device pairing for all personal Box agents, whether launched from the board or connected directly. OAuth identifies the person who authorized the client; the Box enforces their current workspace and board grants, role and agent switch on every MCP operation. The single-process Bun host still uses writer tokens. The offline workbench is unchanged.
 
+**Browser identity amendment, 2026-12-22.** The original Amp-only stage above is historical. [Hosted sign-in](product-vision-2026-09.md#hosted-sign-in-and-access) supports Amp, GitHub, both together or standalone custom OIDC. This changes neither local offline use nor the separate authorization required for agents.
+
 ## Delivery and revisit gates
 
 Owner acceptance remains first. Curation-effect runs and reruns are deferred to

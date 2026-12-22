@@ -6,7 +6,7 @@ MCP clients that support [Skills over MCP](https://modelcontextprotocol.io/exten
 
 **Agent access on the OAuth Box.** Each person authorizes their own MCP client. In **Share → Manage connections**, copy the server URL for the client. Under **Settings → Access → People**, the owner can change **Allow agents** for anyone, including **You (Owner)**. This policy applies across that person’s boards. Under **Connections**, disconnect one OAuth consent without changing anyone’s board roles or other connections. Owners see everyone’s clients; collaborators see only their own. Use `/access` to reach your settings without a board link. Share never creates an agent credential or starts a task.
 
-**Cutover from writer tokens.** Deploy the gateway and issuer together. `/health` must return 200 before accepting traffic. `/mcp` accepts only OAuth access tokens for this origin; there is no fallback to legacy credentials, pairing or one-time claims. Each person must authorize Amp on this origin. Pilot consent on a different hostname does not carry over. Verify `/agent/token` and `/agent/claim` return 404 and an old writer token returns 401. Before rolling back to any version that accepts writer tokens, stop traffic and retire the legacy writer store so rollback cannot reactivate credentials. Never roll back authorization databases from a board backup.
+**Cutover from writer tokens.** Deploy the gateway and issuer together. `/health` must return 200 before accepting traffic. `/mcp` accepts only OAuth access tokens for this origin; there is no fallback to legacy credentials, pairing or one-time claims. Each person must authorize their MCP client on this origin. Pilot consent on a different hostname does not carry over. Verify `/agent/token` and `/agent/claim` return 404 and an old writer token returns 401. Before rolling back to any version that accepts writer tokens, stop traffic and retire the legacy writer store so rollback cannot reactivate credentials. Never roll back authorization databases from a board backup.
 
 ### Connect from a shared board link
 
@@ -39,7 +39,9 @@ Use a local session in the GitHub Copilot app. All Copilot plans support the app
 
 ChatGPT write tasks need Business or Enterprise/Edu on the web. On Business, an owner/admin creates the plugin; on Enterprise/Edu, a member with **Create plugins with MCPs** can also test it. Pro is read/fetch only. ChatGPT can ask for confirmation on writes. Custom MCP chat tools do not need `search`/`fetch`; this is not a company-knowledge or deep-research integration. ChatGPT has no standalone launcher. See [OpenAI’s plan and admin requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [MCP OAuth](https://developers.openai.com/apps-sdk/build/auth), [Claude’s install-link format](https://claude.com/docs/connectors/building/directory-vs-custom) and [Claude Code’s MCP login](https://code.claude.com/docs/en/mcp#authenticate-from-the-command-line).
 
-On the Canvas consent page, approve access with the account you use for the board. If you signed in to Canvas with Amp, that is the correct account. Keep your normal ChatGPT login; the two accounts do not need matching email addresses. An existing Canvas session takes you directly to consent.
+If Canvas opens sign-in in a new tab, sign in with the account that has board access, then return to the original tab and reload. Check the requesting client, your account and its provider. **Review access** shows the permissions. ChatGPT can go straight to consent. Your client login and Canvas login are independent: you can connect Amp while signed in to Canvas with GitHub.
+
+**Allow access** lets the client use every board you can access, limited to your current role on each. **Decline** ends this request without a new connection. If the account is wrong, decline, sign out of Canvas, then reconnect with the right account. To revoke an existing connection, use **Settings → Access → Connections**.
 
 ChatGPT discovers the issuer and `canvas:session` scope from the MCP endpoint’s HTTP 401 challenge. Canvas fetches [ChatGPT’s published client metadata](https://chatgpt.com/oauth/client.json). The common token authentication method is `none`: no client secret, client ID entry or DCR is needed. ChatGPT sends the `/mcp` resource on authorization and token exchange, uses S256 PKCE and receives `iss` at `https://chatgpt.com/connector_platform_oauth_redirect`. The gateway checks the token and current board permissions before serving data. This is server-wide OAuth, not anonymous discovery followed by per-tool sign-in.
 
@@ -65,9 +67,24 @@ Deploy from the approved `main` commit using `.amp/box.yaml`. The URL must be re
 
 The Box build packages Node 24.24.0 LTS from the build orb for the private issuer. It rejects other versions; `.agents/setup` installs the tested version. The issuer uses `./box-runtime/node`, not the Box's system Node. The web service still runs on Bun.
 
-**Sign in with Amp (default).** Register a server-side Sign in with Amp client with callback `<deployment origin>/auth/callback`. Set `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET`, `PMX_OWNER_ID` (the owner's stable Amp subject, not an email or workspace ID), and `APP_SESSION_SECRET` (at least 32 random characters). Existing Amp deployments need no changes.
+### Choose browser sign-in
 
-**Use another OpenID Connect provider.** Register a confidential web client with the same callback, authorization code flow, `openid profile` scopes and S256 PKCE. Set `PMX_OIDC_ISSUER` to the exact HTTPS issuer, including any realm path, not the discovery document URL. Set `PMX_OIDC_CLIENT_ID`, `PMX_OIDC_CLIENT_SECRET`, and `APP_SESSION_SECRET`. PMX uses `client_secret_basic` if advertised or if discovery omits the authentication methods; otherwise it uses `client_secret_post` if advertised. Configure the client for that method and RS256 or ES256 ID tokens. Optionally set `PMX_OIDC_USERINFO=true` to require a bearer-authenticated UserInfo response whose `sub` matches the signed token. PMX does not use email for authorization.
+Set credentials on this deployment only. The Box supplies the HTTPS origin in `AMP_DEPLOYMENT_URL`. Use that origin for each callback, including a custom domain if configured. Set one `PMX_OWNER_ID` and an `APP_SESSION_SECRET` of at least 32 random characters. Keep credentials out of Git. Local Canvas needs none of these settings.
+
+| Mode | Client settings | Callback paths |
+| --- | --- | --- |
+| Amp only (default) | `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET` | `/auth/callback` |
+| GitHub only | `PMX_GITHUB_CLIENT_ID`, `PMX_GITHUB_CLIENT_SECRET` | `/auth/callback` |
+| Amp and GitHub | Both pairs above and `PMX_DUAL_LOGIN=true` | Amp: `/auth/callback`, GitHub: `/auth/callback/github` |
+| Custom OIDC only | `PMX_OIDC_ISSUER`, `PMX_OIDC_CLIENT_ID`, `PMX_OIDC_CLIENT_SECRET` | `/auth/callback` |
+
+Leave unused settings unset. For Amp use the stable Amp subject as owner. For [GitHub](self-hosting.md#github-preset), register a dedicated OAuth App with the Box origin as homepage, use the callback for your mode and set the owner to `github:<numeric ID>`. GitHub sign-in requests no repository access. With both enabled, either identity can be the one owner. Matching emails never merge accounts, roles or MCP connections.
+
+To add GitHub to an existing Amp Box, keep the Amp client, owner, session secret and data directory. For example, on `https://canvas--pskoett.onamp.dev` register `https://canvas--pskoett.onamp.dev/auth/callback/github` with GitHub. Add the GitHub pair and dual-login flag together, then redeploy. If starting from GitHub only, update the existing GitHub callback and add the Amp pair instead. Verify both choices in separate browser profiles. Existing clients stay with their original account.
+
+**Custom OpenID Connect.** Register a confidential web client with `<deployment origin>/auth/callback`, authorization code flow, `openid profile` scopes and S256 PKCE. Set `PMX_OIDC_ISSUER` to the exact HTTPS issuer, including any realm path, not the discovery document URL. PMX uses `client_secret_basic` if advertised or if discovery omits the authentication methods; otherwise it uses `client_secret_post` if advertised. Configure the client for that method and RS256 or ES256 ID tokens. Optionally set `PMX_OIDC_USERINFO=true` to require a bearer-authenticated UserInfo response whose `sub` matches the signed token. PMX does not use email for authorization.
+
+### Accounts and invitations
 
 The Box refreshes your display name and optional account picture at sign-in. Board comments, including earlier replies, and editing cursors use your account label. Without a name, the Box shows a stable member label. Only the standalone workbench uses an editable guest nickname.
 
@@ -82,6 +99,8 @@ For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID` and guest grants. F
 Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` checks configuration, persistence and issuer readiness, not whether upstream sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotating `APP_SESSION_SECRET` also changes the lookup and encryption keys for `oauth.sqlite`. Existing clients must authorize again; do not rotate it merely to sign out one browser.
 
 On a board, choose **Share → Copy invite link** to invite one viewer for that board. On Home, **Share** applies to **All boards**, including future boards. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). Under **Settings → Access**, the owner can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. Removing a board role leaves any covering All boards role in place.
+
+Invitations created with both providers enabled work once with either account. Only the account that accepts gets access. Older single-provider links still require the original provider. If you return to one provider, keep the owner's provider, restore its single callback and reissue unused dual-login links.
 
 Agent access is off for a new invitee unless the owner checks **Allow agents** under **Link options**. It applies to the person across their boards. Another invite does not change an existing collaborator's agent setting. Under **People**, disabling agents invalidates that person's tokens; enabling agents again requires a new connection. Existing grants from before this feature keep agent access.
 
@@ -145,7 +164,7 @@ On a trusted Box terminal, run `./box-runtime/bun box-runtime/grants.ts` with on
 | `list` | List the configured subjects, scopes and grants. |
 | `revoke <principal-id> board:<id>` or `revoke <principal-id> canvas` | Remove only that scope. |
 
-Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the same principal ID format as `PMX_OWNER_ID`, not a display name or email.
+Both scopes accept `read`, `comment`, or `edit`. Repeating a grant replaces the level on that scope; when scopes overlap the stronger level wins. Revoking a per-board grant does not cancel a covering canvas grant. No link, folder or board name grants access. Use the guest’s own provider ID: an Amp subject, `github:<numeric ID>` or `oidc:<exact issuer>#<sub>`. The guest and owner may use different providers.
 
 Send the guest `/?board=<id>` on the deployment after setting their grant. Sharing publishes the **whole board**, including the README, uploaded attachments, and future human or agent edits. A link to another board does not share that board. Unreadable targets show as **Locked board**, without their names. Revocation stops further reads and live updates; it cannot recall a download.
 
