@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 # Only a newer revision of the same PR supersedes its checks. Every main
 # push keeps its own run so Publish can verify the exact tagged commit.
 concurrency:

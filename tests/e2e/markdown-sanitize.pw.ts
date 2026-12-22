@@ -59,4 +59,19 @@ test('Markdown is sanitized in card and rich editor boundaries', async ({ page, 
   expect(await page.evaluate(() => (globalThis as typeof globalThis & { __markdownXss?: boolean }).__markdownXss)).toBe(
     false,
   );
+
+  const heading = editor.getByRole('heading', { name: 'Safe heading' });
+  for (const url of ['java\tscript:bad', 'https://example.org/guide']) {
+    await heading.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('Safe heading');
+    await page.keyboard.press('Control+k');
+    const prompt = page.getByRole('textbox', { name: 'Link URL' });
+    await prompt.fill(url);
+    await prompt.press('Enter');
+    await expect(prompt).toBeHidden();
+    if (url.startsWith('https:')) await expect(heading.locator('a')).toHaveAttribute('href', url);
+    else await expect(heading.locator('a')).toHaveCount(0);
+  }
 });

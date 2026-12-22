@@ -19,6 +19,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isTrustedMcpAppDomain } from '../../src/server/mcp-app-host.ts';
+import { inferMcpAppSourceServer, inferMcpAppType } from '../../src/server/mcp-app-candidate.ts';
 
 const MODULE_PATH = resolve(import.meta.dir, '../../src/server/mcp-app-host.ts');
 
@@ -96,6 +97,17 @@ afterAll(() => {
 });
 
 describe('isTrustedMcpAppDomain (pure, no module state)', () => {
+  test('only real Excalidraw hosts infer the server and diagram type', () => {
+    for (const host of ['excalidraw.com', 'link.excalidraw.com', 'excalidraw-mcp-app.vercel.app']) {
+      expect(inferMcpAppSourceServer({ name: 'open' }, `https://${host}/`)).toBe('excalidraw');
+      expect(inferMcpAppType(`https://${host}/`)).toBe('diagram');
+    }
+    for (const host of ['excalidraw.com.example.org', 'notexcalidraw.com', 'excalidraw-mcp-app.example.org']) {
+      expect(inferMcpAppSourceServer({ name: 'open' }, `https://${host}/`)).toBeNull();
+      expect(inferMcpAppType(`https://${host}/`)).toBe('app-surface');
+    }
+  });
+
   test('built-in trusted domains and their subdomains', () => {
     expect(isTrustedMcpAppDomain('https://excalidraw.com/board')).toBe(true);
     expect(isTrustedMcpAppDomain('https://link.excalidraw.com/ro/x')).toBe(true);

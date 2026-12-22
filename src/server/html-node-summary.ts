@@ -1,3 +1,5 @@
+import { Parser } from 'htmlparser2';
+
 const HTML_CONTENT_SUMMARY_MAX_LENGTH = 900;
 const HTML_AGENT_SUMMARY_MAX_LENGTH = 1200;
 const HTML_REFERENCE_LIMIT = 12;
@@ -17,50 +19,42 @@ function truncateText(value: string, maxLength: number): string {
   return `${value.slice(0, Math.max(0, maxLength - 3)).trimEnd()}...`;
 }
 
-function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
+const hidden = new Set(['script', 'style', 'noscript', 'template', 'svg']);
+const blocks = new Set(
+  'p div section article header footer aside main nav li ul ol h1 h2 h3 h4 h5 h6 tr td blockquote pre'.split(' '),
+);
 
-function decodeHtmlEntities(value: string): string {
-  const named: Record<string, string> = {
-    amp: '&',
-    gt: '>',
-    lt: '<',
-    nbsp: ' ',
-    quot: '"',
-    apos: "'",
-  };
-  return value.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, entity) => {
-    const lower = entity.toLowerCase();
-    if (lower.startsWith('#x')) {
-      const codePoint = Number.parseInt(lower.slice(2), 16);
-      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
-        ? String.fromCodePoint(codePoint)
-        : match;
-    }
-    if (lower.startsWith('#')) {
-      const codePoint = Number.parseInt(lower.slice(1), 10);
-      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
-        ? String.fromCodePoint(codePoint)
-        : match;
-    }
-    return named[lower] ?? match;
-  });
+/** Extract plain text only. Page previews prefer the first main or article over navigation. */
+export function extractHtmlText(html: string, preferMain = false): string {
+  const parts: string[] = [];
+  const regions = new Map<string, { start: number; end?: number }>();
+  let skipped = 0;
+  new Parser({
+    onopentag(name) {
+      if (hidden.has(name)) skipped++;
+      if (skipped) return;
+      if (preferMain && ['main', 'article', 'body'].includes(name) && !regions.has(name)) {
+        regions.set(name, { start: parts.length });
+      }
+      parts.push(name === 'br' ? '\n' : ' ');
+    },
+    ontext(text) {
+      if (!skipped) parts.push(text);
+    },
+    onclosetag(name) {
+      if (hidden.has(name)) skipped--;
+      if (skipped) return;
+      const region = regions.get(name);
+      if (region) region.end ??= parts.length;
+      parts.push(blocks.has(name) ? '\n' : ' ');
+    },
+  }).end(html);
+  const region = regions.get('main') ?? regions.get('article') ?? regions.get('body');
+  return (region ? parts.slice(region.start, region.end) : parts).join('');
 }
 
 export function summarizeHtmlText(html: string): string | null {
-  const withoutNoise = html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ' ');
-  const text = withoutNoise
-    .replace(
-      /<(?:h[1-6]|p|li|br|div|section|article|header|footer|main|aside|summary|figcaption|blockquote|tr|td|th)\b[^>]*>/gi,
-      '\n',
-    )
-    .replace(/<[^>]+>/g, ' ');
-  const normalized = normalizeWhitespace(decodeHtmlEntities(text));
+  const normalized = extractHtmlText(html).replace(/\s+/g, ' ').trim();
   return normalized.length > 0 ? truncateText(normalized, HTML_CONTENT_SUMMARY_MAX_LENGTH) : null;
 }
 

@@ -36,18 +36,15 @@ export function inferMcpAppType(url: string): string {
   if (!parsed) return 'app-surface';
   const host = parsed.hostname.toLowerCase();
   const href = parsed.toString().toLowerCase();
-  if (host.includes('excalidraw')) return 'diagram';
+  if (isExcalidrawHost(host)) return 'diagram';
   if (href.includes('figma')) return 'design';
   if (href.endsWith('.pdf')) return 'pdf-viewer';
   if (href.includes('/apps/')) return 'mcp-app';
   return 'app-surface';
 }
 
-function isExcalidrawWebUrl(url: string): boolean {
-  const parsed = tryParseUrl(url);
-  if (!parsed) return false;
-  const host = parsed.hostname.toLowerCase();
-  return host.includes('excalidraw.com') || host.includes('excalidraw-mcp-app');
+export function isExcalidrawHost(host: string): boolean {
+  return host === 'excalidraw.com' || host.endsWith('.excalidraw.com') || host === 'excalidraw-mcp-app.vercel.app';
 }
 
 export function isLikelyMcpAppWebUrl(url: string): boolean {
@@ -57,10 +54,9 @@ export function isLikelyMcpAppWebUrl(url: string): boolean {
   const href = parsed.toString().toLowerCase();
   if (host.includes('modelcontextprotocol')) return true;
   if (host.includes('mcp-app')) return true;
-  if (host.includes('mcp') && host.includes('vercel.app')) return true;
+  if (host.includes('mcp') && host.endsWith('.vercel.app')) return true;
   if (href.includes('/mcp/') || href.includes('/apps/')) return true;
-  if (isExcalidrawWebUrl(url)) return true;
-  return false;
+  return isExcalidrawHost(host);
 }
 
 function inferServerNameFromToolName(name: string): string | null {
@@ -79,7 +75,7 @@ export function inferMcpAppSourceServer(
   const inferredFromName = inferServerNameFromToolName(String(input.name || '').trim());
   if (inferredFromName) return inferredFromName;
 
-  if (isExcalidrawWebUrl(url)) return 'excalidraw';
+  if (isExcalidrawHost(tryParseUrl(url)?.hostname ?? '')) return 'excalidraw';
   return null;
 }
 

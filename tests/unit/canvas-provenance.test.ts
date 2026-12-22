@@ -24,6 +24,11 @@ function expectExternalMcpAppHtmlSummary(value: unknown, html: string, resourceU
 }
 
 describe('canvas node provenance', () => {
+  test('HTML summaries skip non-visible text and unfinished comments', () => {
+    const html = '<p>One</p><script>hidden</script ><style>css</style ><p>Two &amp; three</p>' + '<!--'.repeat(20000);
+    expect(normalizeCanvasNodeData('html', { html })).toMatchObject({ contentSummary: 'One Two & three' });
+  });
+
   const explicitProvenance = {
     sourceKind: 'recipe',
     sourceUri: 'recipe://plan',

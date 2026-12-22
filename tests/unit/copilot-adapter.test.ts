@@ -119,6 +119,9 @@ describe('GitHub Copilot canvas adapter targeting', () => {
         const html = await (await fetch(opened.url)).text();
         expect(html).toContain('Home and recent boards will appear');
         expect(html).not.toContain('<iframe');
+        const malformed = await fetch(`${opened.url}focus`, { method: 'POST', body: 'invalid-json' });
+        expect(malformed.status).toBe(500);
+        expect(await malformed.json()).toEqual({ ok: false, error: 'Canvas panel request failed.' });
         const unavailable = (await action('status')({
           instanceId,
           input: { serverUrl: `http://127.0.0.1:${serverB.port}`, workspaceRoot: workspaceB },
@@ -253,12 +256,14 @@ describe('Copilot immediate steering', () => {
       const harness = await steeringHarness(path, {
         send: async (options) => {
           requests.push(options);
-          if (fail) throw new Error('Host refused the send');
+          if (fail) throw new Error('Host refused the send: private host details');
           return 'accepted-message';
         },
       });
       try {
-        await expect(harness.send()).rejects.toThrow('Host refused the send');
+        await expect(harness.send()).rejects.toThrow(
+          path === 'panel' ? /^Host refused the send\.$/ : 'Host refused the send: private host details',
+        );
         expect(harness.writes).toEqual([]);
         fail = false;
         await harness.send();

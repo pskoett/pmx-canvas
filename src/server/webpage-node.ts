@@ -4,6 +4,7 @@ import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import ipaddr from 'ipaddr.js';
+import { extractHtmlText } from './html-node-summary.js';
 
 const FETCH_TIMEOUT_MS = 10000;
 const MAX_HTML_LENGTH = 1_000_000;
@@ -68,7 +69,7 @@ function decodeHtmlEntities(text: string): string {
 }
 
 function normalizeText(text: string): string {
-  return decodeHtmlEntities(text)
+  return text
     .replace(/\r\n?/g, '\n')
     .replace(/[\t\f\v ]+/g, ' ')
     .replace(/\n\s+/g, '\n')
@@ -96,7 +97,7 @@ function extractMetaContent(html: string, key: string): string | null {
     const name = attributes.name?.toLowerCase();
     if (property === target || name === target) {
       const content = attributes.content?.trim();
-      if (content) return normalizeText(content);
+      if (content) return normalizeText(decodeHtmlEntities(content));
     }
   }
   return null;
@@ -105,7 +106,7 @@ function extractMetaContent(html: string, key: string): string | null {
 function extractTitle(html: string): string | null {
   const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? null;
   if (!title) return null;
-  const normalized = normalizeText(title);
+  const normalized = normalizeText(decodeHtmlEntities(title));
   return normalized.length > 0 ? normalized : null;
 }
 
@@ -116,26 +117,6 @@ function resolveMaybeRelativeUrl(baseUrl: string, rawUrl: string | null): string
   } catch {
     return null;
   }
-}
-
-function extractReadableText(html: string): string {
-  const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html;
-  const primary =
-    body.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ??
-    body.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] ??
-    body;
-
-  const text = primary
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, ' ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div|section|article|header|footer|aside|main|nav|li|ul|ol|h[1-6]|tr|td|blockquote|pre)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ');
-
-  return normalizeText(text).slice(0, MAX_TEXT_LENGTH);
 }
 
 function extractFrameAncestorsDirective(contentSecurityPolicy: string | null): string | null {
@@ -455,7 +436,7 @@ export async function fetchWebpageSnapshot(
       responseUrl,
       extractMetaContent(body, 'og:image') ?? extractMetaContent(body, 'twitter:image'),
     );
-    const content = extractReadableText(body);
+    const content = normalizeText(extractHtmlText(body, true)).slice(0, MAX_TEXT_LENGTH);
     const excerpt = content.slice(0, EXCERPT_LENGTH);
     const { frameBlocked, frameBlockedReason } = inferFrameBlocking(response.headers);
 

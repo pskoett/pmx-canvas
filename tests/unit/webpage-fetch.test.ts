@@ -11,6 +11,11 @@ const server = Bun.serve({
     if (path === '/to-local') return Response.redirect('/page', 302);
     if (path === '/loop') return Response.redirect('/loop', 302);
     if (path === '/empty') return new Response(null, { status: 204 });
+    if (path === '/readable') {
+      return new Response(
+        '<body><nav>Menu</nav><main><script>hidden</script ><p>One &amp; two</p><style>css</style ><p>Three</p></main></body>',
+      );
+    }
     if (path === '/large')
       return new Response(
         new ReadableStream({
@@ -83,6 +88,10 @@ describe('checkWebpageHop', () => {
 });
 
 describe('fetchWebpageSnapshot redirects', () => {
+  test('extracts main text without scripts, styles or surrounding navigation', async () => {
+    expect((await fetchWebpageSnapshot(`${base}/readable`)).content).toBe('One & two\nThree');
+  });
+
   test('hosted snapshots require every resolved address to be public; standalone can read the local fixture', async () => {
     await expect(
       fetchWebpageSnapshot('http://mixed.example/', {

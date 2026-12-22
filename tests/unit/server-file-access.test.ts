@@ -64,6 +64,28 @@ describe('workspace Markdown file access', () => {
     expect(existsSync(join(outside, 'missing-directory'))).toBe(false);
   });
 
+  test('artifact names, paths and code render as text', async () => {
+    writeFileSync(join(workspace, 'A&B.txt'), '<span>Example</span>');
+    const html = await (await fetch(`${base}/artifact?path=A%26B.txt`)).text();
+    expect(html).toContain('<title>A&amp;B.txt · PMX Artifact</title>');
+    expect(html).toContain('<div class="path">A&amp;B.txt</div>');
+    expect(html).toContain('<code>&lt;span&gt;Example&lt;/span&gt;</code>');
+  });
+
+  test('Markdown artifacts preserve formatting and links without active HTML', async () => {
+    writeFileSync(
+      join(workspace, 'review.md'),
+      '# Review\n\n[Docs](https://example.org/)\n\n<img src="local.png" onerror="bad()"><script>bad()</script>\n\n[Bad](javascript:bad)',
+    );
+    const response = await fetch(`${base}/artifact?path=review.md`);
+    expect(response.headers.get('content-security-policy')).toContain("script-src 'none'");
+    const html = await response.text();
+    expect(html).toContain('<h1>Review</h1>');
+    expect(html).toContain('href="https://example.org/"');
+    expect(html).toContain('src="local.png"');
+    expect(html).not.toMatch(/<script|onerror|javascript:/i);
+  });
+
   test('artifact paths use the configured workspace and reject escaping and dangling symlinks', async () => {
     writeFileSync(join(workspace, 'local.html'), '<p>Workspace artifact</p>');
     const response = await fetch(`${base}/artifact?path=local.html`);

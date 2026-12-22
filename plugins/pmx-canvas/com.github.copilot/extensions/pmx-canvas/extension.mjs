@@ -70,13 +70,13 @@ async function probeServer(baseUrl, workspaceRoot, options = {}) {
             workspaceOk,
             error: workspaceOk ? null : `PMX server belongs to ${health?.workspace ?? "another workspace"}`,
         };
-    } catch (error) {
+    } catch {
         return {
             ok: false,
             baseUrl,
             health: null,
             workspaceOk: false,
-            error: error instanceof Error ? error.message : String(error),
+            error: "PMX Canvas health check failed.",
         };
     }
 }
@@ -317,7 +317,12 @@ async function startPanelServer(instanceId, ctx, pmx) {
                     jsonResponse(res, 503, { ok: false, error: "Copilot session is unavailable." });
                     return;
                 }
-                await copilotSession.send({ prompt: body.prompt, mode: "immediate" });
+                try {
+                    await copilotSession.send({ prompt: body.prompt, mode: "immediate" });
+                } catch {
+                    jsonResponse(res, 500, { ok: false, error: "Host refused the send." });
+                    return;
+                }
                 // Explicit user instruction from the panel → mirror onto the AX
                 // timeline as a steering message (fire-and-forget).
                 const target = await verifiedEntryTarget(entry);
@@ -333,8 +338,8 @@ async function startPanelServer(instanceId, ctx, pmx) {
                 return;
             }
             jsonResponse(res, 404, { ok: false, error: "Not found" });
-        } catch (error) {
-            jsonResponse(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        } catch {
+            jsonResponse(res, 500, { ok: false, error: "Canvas panel request failed." });
         }
     });
     await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));

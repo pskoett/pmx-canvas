@@ -1,5 +1,6 @@
 // Run against an installed package: bun tests/acceptance/check-self-host.ts /path/to/node_modules/.bin/pmx-canvas
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -84,9 +85,9 @@ const env = {
   NODE_EXTRA_CA_CERTS: join(root, 'ca.pem'),
   PMX_OIDC_ISSUER: provider.url.origin,
   PMX_OIDC_CLIENT_ID: 'canvas',
-  PMX_OIDC_CLIENT_SECRET: crypto.randomUUID(),
+  PMX_OIDC_CLIENT_SECRET: randomBytes(32).toString('hex'),
   PMX_OWNER_ID: `oidc:${provider.url.origin}#owner`,
-  APP_SESSION_SECRET: crypto.randomUUID(),
+  APP_SESSION_SECRET: randomBytes(32).toString('hex'),
 };
 let server: ReturnType<typeof Bun.spawn> | undefined;
 let headers: Record<string, string> = { origin };
@@ -234,7 +235,7 @@ try {
   } finally {
     db.close(true);
   }
-  env.APP_SESSION_SECRET = crypto.randomUUID();
+  env.APP_SESSION_SECRET = randomBytes(32).toString('hex');
   await start('recovered');
   headers['x-pmx-board'] = board;
   assert.ok((await (await request('/api/canvas/state')).json()).nodes.some((n: { id: string }) => n.id === nodeId));

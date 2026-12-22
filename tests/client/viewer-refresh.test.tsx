@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import { act, cleanup, fireEvent, render } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { render as renderDom } from 'preact';
 import {
   RefreshingViewerFrame,
@@ -172,22 +172,23 @@ describe('iframe-backed viewer refresh', () => {
     await act(async () => {
       fireEvent.load(failed);
     });
+    const retryButton = await view.findByRole('button', { name: 'Retry' });
     expect(frameRef.current).toBe(first);
     expect(view.container.querySelectorAll('iframe')).toHaveLength(2);
-    fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(retryButton);
     const retry = view.container.querySelectorAll('iframe')[1]!;
     expect(retry).not.toBe(failed);
     await act(async () => {
       fireEvent.load(retry);
     });
-    expect(view.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(await view.findByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(frameRef.current).toBe(first);
     ready = true;
     view.rerender(viewer(3));
     await act(async () => {
       fireEvent.load(view.container.querySelectorAll('iframe')[1]!);
     });
-    expect(view.container.querySelectorAll('iframe')).toHaveLength(1);
+    await waitFor(() => expect(view.container.querySelectorAll('iframe')).toHaveLength(1));
     expect(frameRef.current?.getAttribute('src')).toBe('/viewer?v=3');
   });
 
@@ -213,7 +214,7 @@ describe('iframe-backed viewer refresh', () => {
       await act(async () => {
         fireEvent.load(view.container.querySelectorAll('iframe')[1]!);
       });
-      expect(view.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      expect(await view.findByRole('button', { name: 'Retry' })).toBeTruthy();
       await act(async () => finishInitial(true));
       expect(view.getByRole('status').textContent).toContain('Keeping the last view.');
       expect(frameRef.current).toBe(first);

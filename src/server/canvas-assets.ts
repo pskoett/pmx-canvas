@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { refuseStaleWorkbenchWrite, workbenchToken } from './workbench-auth.js';
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { encodeXML } from 'entities';
 import * as marked from 'marked';
+import sanitizeHtml from 'sanitize-html';
+import { isExcalidrawHost } from './mcp-app-candidate.js';
 import { renderWikiMarkdown, resolveWikiLinks, wikiReferences } from './wiki-links.js';
 import { wikiLinksFromData } from '../shared/memory-graph.js';
 import { IMAGE_MIME_MAP, canvasState } from './canvas-state.js';
@@ -52,20 +55,11 @@ export function resolveWorkspaceArtifactPath(activeWorkspaceRoot: string, pathLi
   }
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
 function toPreferredExcalidrawUrl(raw: string): string {
   const parsed = tryParseUrl(raw);
   if (!parsed) return raw;
   const host = parsed.hostname.toLowerCase();
-  if (!host.includes('excalidraw-mcp-app')) return parsed.toString();
+  if (host !== 'excalidraw-mcp-app.vercel.app') return parsed.toString();
   const lowerHash = parsed.hash.toLowerCase();
   const hasPortableState =
     lowerHash.includes('json=') ||
@@ -80,18 +74,11 @@ function toPreferredExcalidrawUrl(raw: string): string {
   return parsed.toString();
 }
 
-function isExcalidrawUrl(url: string): boolean {
-  const parsed = tryParseUrl(url);
-  if (!parsed) return false;
-  const host = parsed.hostname.toLowerCase();
-  return host.includes('excalidraw.com') || host.includes('excalidraw-mcp-app');
-}
-
 function normalizeMarkdownExternalUrls(markdown: string): string {
   const normalizedLinks = markdown.replace(/https?:\/\/[^\s<>"'`)\]]+/gi, (url) => toPreferredExcalidrawUrl(url));
   return normalizedLinks.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/gi, (full, altRaw: string, urlRaw: string) => {
     const url = toPreferredExcalidrawUrl(urlRaw);
-    if (!isExcalidrawUrl(url)) return full;
+    if (!isExcalidrawHost(tryParseUrl(url)?.hostname ?? '')) return full;
     const label = (altRaw || 'Open Excalidraw diagram').trim() || 'Open Excalidraw diagram';
     return `> Excalidraw diagram: [${label}](${url})`;
   });
@@ -566,11 +553,13 @@ export function handleArtifactView(activeWorkspaceRoot: string, url: URL): Respo
 
   const content = readFileSync(safePath, 'utf-8');
   const title = basename(safePath);
-  const relPath = relative(activeWorkspaceRoot, safePath) || title;
+  const relPath = relative(realpathSync(activeWorkspaceRoot), safePath) || title;
   const body =
     ext === '.md'
-      ? `<article class="markdown-body">${marked.parse(content) as string}</article>`
-      : `<pre class="artifact-code"><code>${escapeHtml(content)}</code></pre>`;
+      ? `<article class="markdown-body">${sanitizeHtml(marked.parse(content, { async: false }), {
+          allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del'],
+        })}</article>`
+      : `<pre class="artifact-code"><code>${encodeXML(content)}</code></pre>`;
 
   return new Response(
     `<!doctype html>
@@ -578,7 +567,7 @@ export function handleArtifactView(activeWorkspaceRoot: string, url: URL): Respo
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(title)} · PMX Artifact</title>
+  <title>${encodeXML(title)} · PMX Artifact</title>
   <style>
     :root {
       color-scheme: dark;
@@ -665,8 +654,8 @@ export function handleArtifactView(activeWorkspaceRoot: string, url: URL): Respo
 <body>
   <main class="shell">
     <header class="header">
-      <h1 class="title">${escapeHtml(title)}</h1>
-      <div class="path">${escapeHtml(relPath)}</div>
+      <h1 class="title">${encodeXML(title)}</h1>
+      <div class="path">${encodeXML(relPath)}</div>
     </header>
     <section class="panel">${body}</section>
   </main>
@@ -675,6 +664,7 @@ export function handleArtifactView(activeWorkspaceRoot: string, url: URL): Respo
     {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
         'Cache-Control': 'no-store',
       },
     },

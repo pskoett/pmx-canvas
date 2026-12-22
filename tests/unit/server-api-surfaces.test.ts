@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DomUtils, parseDocument } from 'htmlparser2';
 import { canvasState, type PersistedBlobRef } from '../../src/server/canvas-state.ts';
 import { emitPrimaryWorkbenchEvent, startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
 import { readPersistedCanvasState } from './helpers.ts';
@@ -224,13 +225,10 @@ describe('canvas server HTTP API: surfaces', () => {
     expect(created.data.html).not.toContain('Copy JSON');
     expect(created.data.html).not.toContain('Copy prompt');
     expect(created.data.html).toContain('data-pmx-presentation-mode="present"] .hint { display: none; }');
-    const generatedScripts: string[] = [];
-    for (const match of String(created.data.html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
-      const attrs = match[1] ?? '';
-      if (!/type=["']application\/json["']/i.test(attrs)) {
-        generatedScripts.push(match[2] ?? '');
-      }
-    }
+    const document = parseDocument(String(created.data.html));
+    const generatedScripts = DomUtils.getElementsByTagName('script', document.children)
+      .filter((script) => script.attribs.type?.toLowerCase() !== 'application/json')
+      .map((script) => DomUtils.textContent(script));
     expect(generatedScripts).not.toHaveLength(0);
     for (const script of generatedScripts) {
       expect(() => new Function(script)).not.toThrow();

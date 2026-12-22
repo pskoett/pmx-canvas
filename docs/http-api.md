@@ -375,6 +375,10 @@ board returns 409 without HTML, so a delayed request cannot borrow another card'
 Workbench previews discard responses that no longer belong to the displayed board or draft.
 Plain Markdown without `nodeId` renders independently of a card.
 
+The rich editor accepts relative links and HTTP, HTTPS, mailto and tel URLs.
+`GET /artifact?path=notes.md` sanitizes rendered Markdown and blocks scripts in the
+response. Interactive HTML artifacts use a separate rendering path.
+
 Saved text replays its durable wiki bindings, including unresolved targets. Changed drafts
 retain existing bindings and may resolve newly authored references by title; previews do not
 persist those bindings. An explicit save is required to bind a saved unresolved reference.

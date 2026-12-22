@@ -56,7 +56,7 @@ function selectorBlock(css: string, selector: string): string {
 }
 
 function readVar(block: string, name: string): string | null {
-  const escaped = name.replace(/-/g, '\\-');
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = block.match(new RegExp(`(?:^|[;{\\s])${escaped}\\s*:\\s*([^;]+);`));
   return match ? match[1].trim() : null;
 }

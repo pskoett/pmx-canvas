@@ -13,8 +13,8 @@ export function promptAndInsertLink(): void {
   const saved = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
   void askText('Link URL', 'https://example.com').then((url) => {
     if (!url) return;
-    const trimmed = url.trim().toLowerCase();
-    if (trimmed.startsWith('javascript:') || trimmed.startsWith('data:')) return;
+    const target = URL.parse(url, document.baseURI);
+    if (!target || !['http:', 'https:', 'mailto:', 'tel:'].includes(target.protocol)) return;
     if (saved) {
       const restore = window.getSelection();
       restore?.removeAllRanges();

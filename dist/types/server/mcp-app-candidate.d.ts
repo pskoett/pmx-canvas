@@ -20,6 +20,7 @@ export interface McpAppToolCandidate {
     sourceTool: string;
 }
 export declare function inferMcpAppType(url: string): string;
+export declare function isExcalidrawHost(host: string): boolean;
 export declare function isLikelyMcpAppWebUrl(url: string): boolean;
 export declare function inferMcpAppSourceServer(input: Pick<McpAppToolCompletionInput, 'name' | 'mcpServerName'>, url: string): string | null;
 export declare function getMcpAppCandidateFromToolCompletion(data: McpAppToolCompletionInput): McpAppToolCandidate | null;

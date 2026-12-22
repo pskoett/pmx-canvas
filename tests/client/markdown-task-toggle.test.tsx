@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { MarkdownNode, toggleTaskMarker } from '../../src/client/nodes/MarkdownNode.tsx';
 import { InlineMarkdownEditor } from '../../src/client/nodes/InlineMarkdownEditor.tsx';
+import { promptAndInsertLink } from '../../src/client/nodes/inline-editor-commands.ts';
+import { textPromptRequest } from '../../src/client/canvas/TextPrompt.tsx';
 import { renderWikiMarkdown } from '../../src/server/wiki-links.ts';
 import { activeBoardId, applyBoards, connectBoardCatalog } from '../../src/client/state/boards-store.ts';
 import { hasInitialServerLayout, nodes } from '../../src/client/state/canvas-store.ts';
@@ -15,6 +17,32 @@ afterEach(() => {
   cleanup();
   installWorkbenchTransport(undefined);
   globalThis.fetch = originalFetch;
+});
+
+test('inline links use the browser-parsed protocol before editing the selection', async () => {
+  const links: string[] = [];
+  const original = document.execCommand;
+  document.execCommand = (command, _show, value) => {
+    if (command === 'createLink' && value) links.push(value);
+    return true;
+  };
+  try {
+    for (const url of [
+      'java\tscript:bad',
+      'DATA:text/html,bad',
+      'file:///private',
+      'https://example.org/',
+      'mailto:a@example.org',
+    ]) {
+      promptAndInsertLink();
+      textPromptRequest.value!.resolve(url);
+      textPromptRequest.value = null;
+      await Promise.resolve();
+    }
+    expect(links).toEqual(['https://example.org/', 'mailto:a@example.org']);
+  } finally {
+    document.execCommand = original;
+  }
 });
 
 function blurEditor(editor: HTMLElement) {

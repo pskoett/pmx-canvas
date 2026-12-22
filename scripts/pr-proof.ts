@@ -352,7 +352,7 @@ function escape(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/[[\]`*_|]/g, '\\$&');
+    .replace(/[\\[\]`*_|]/g, '\\$&');
 }
 
 function attribute(text: string): string {

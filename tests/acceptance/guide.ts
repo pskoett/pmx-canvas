@@ -924,6 +924,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Every node type renders',
     pass: [
       'Every node type the schema can create renders and paints in the viewport at 600, 1024 and 1920 px.',
+      'Inline links reject unsafe schemes, Markdown artifacts omit active HTML, and summaries omit scripts and styles.',
       'Distant Markdown, image and file cards defer their previews until approached, then paint when focused.',
       'Replacing an image serves the new file and refreshes the open card live and after reload.',
       'Box image edits accept inline replacements without reading workspace paths.',
@@ -1011,6 +1012,10 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/unit/demo.test.ts',
+      { file: 'tests/client/markdown-task-toggle.test.tsx', name: 'inline links use the browser-parsed protocol' },
+      { file: 'tests/unit/server-file-access.test.ts', name: 'Markdown artifacts preserve formatting' },
+      { file: 'tests/unit/webpage-fetch.test.ts', name: 'extracts main text' },
+      { file: 'tests/unit/canvas-provenance.test.ts', name: 'HTML summaries skip' },
       { file: 'tests/client/board-switch-state.test.ts', name: 'node frame' },
       { file: 'tests/unit/server-api.test.ts', name: 'isolated edits of every node type' },
       { file: 'tests/unit/server-api.test.ts', name: 'image reuse reconstructs mixed Markdown edits' },

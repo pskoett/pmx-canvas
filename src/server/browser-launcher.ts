@@ -204,6 +204,9 @@ export function openUrlInExternalBrowser(url: string): boolean {
     if (process.env.PMX_CANVAS_DISABLE_BROWSER_OPEN === '1') {
       return false;
     }
+    const target = URL.parse(url);
+    if (!target || (target.protocol !== 'http:' && target.protocol !== 'https:')) return false;
+    url = target.href;
     if (process.platform === 'darwin') {
       const browser = resolveMacBrowserForCanvas();
       const script = browser
@@ -216,7 +219,7 @@ export function openUrlInExternalBrowser(url: string): boolean {
       const browser = resolveWindowsBrowserForCanvas();
       const result = browser
         ? spawnSync(browser.exe, [url], { stdio: 'ignore' })
-        : spawnSync('cmd', ['/c', 'start', '', url], { stdio: 'ignore' });
+        : spawnSync('rundll32.exe', ['url.dll,FileProtocolHandler', url], { stdio: 'ignore' });
       return !result.error && result.status === 0;
     }
     const result = spawnSync('xdg-open', [url], { stdio: 'ignore' });
