@@ -8,7 +8,9 @@ Follow this guide only if you want to share boards on your own domain. Run one B
 
 The one-process Bun and Docker hosts described here use writer tokens for remote MCP. Approve a connection only after matching the code and checking the board permissions. The [personal Amp Box](personal-box.md#choose-browser-sign-in) uses a separate Node issuer and OAuth consent. The offline workbench needs neither.
 
-Choose GitHub, Amp or custom OpenID Connect (OIDC) for direct sign-in, or [offer both Amp and GitHub](#offer-both-amp-and-github). Use a public HTTPS origin, for example `https://canvas.example.org`. For a single provider, register `<origin>/auth/callback` as the exact redirect URI. Keep secrets out of shell history, Docker images and source control.
+Copy one configuration: [GitHub](#github-preset), [Amp](#amp-preset), [custom OpenID Connect (OIDC)](#custom-oidc) or [both Amp and GitHub](#offer-both-amp-and-github). Replace the domain, client credentials and owner with your own. For a new installation, generate `APP_SESSION_SECRET` with `openssl rand -hex 32`. Store settings in the Bun service environment or a private Compose `canvas.env`. Keep secrets out of shell history, images and Git.
+
+Remove unused provider settings rather than setting them to empty strings. [Canvas selects the provider](../hosted/oidc.ts#L62-L95) by the variable names it finds. For example, even `PMX_OIDC_USERINFO=false` selects custom OIDC.
 
 ### Offer both Amp and GitHub
 
@@ -38,6 +40,8 @@ To return to direct sign-in, remove the flag and the unused credentials, keep th
 
 ### GitHub preset
 
+The [GitHub implementation](../hosted/oidc.ts#L111-L150) uses OAuth authorization code with S256 PKCE and reads `GET /user`. It requires an empty scope list. Do not add `repo`, `read:user` or `user:email`.
+
 1. [Register a dedicated GitHub OAuth App](https://github.com/settings/applications/new) for your installation. Set Homepage URL to `https://canvas.example.org` and Authorization callback URL to `https://canvas.example.org/auth/callback`, replacing the domain in both. Leave device flow off. Copy the client ID and generate a client secret.
 2. Find the owner's numeric account ID with `gh api user --jq .id` while signed in as that person, or check the `id` field at `https://api.github.com/users/USERNAME`. Verify the account before granting ownership. Use `github:123456` for ID `123456`, never a handle or email.
 3. Generate a session secret with `openssl rand -hex 32`. Replace all example values below. Set them in the Bun service's private environment or in `canvas.env` for Docker Compose. Leave `AMP_OAUTH_*` and `PMX_OIDC_*` unset.
@@ -54,18 +58,44 @@ Start Bun or Docker as described below. Open your domain and sign in as the owne
 
 Signing in alone grants no board access to guests. Use `github:<numeric ID>` for direct grants. Agents still need separate MCP authorization. Switching providers does not transfer access. Reissue invitations and agent credentials when switching.
 
-### Amp preset or custom OIDC
+### Amp preset
 
-Register a confidential web client with `<origin>/auth/callback`. Set `PMX_CANVAS_PUBLIC_URL` to your HTTPS origin and use one column below. Leave `PMX_GITHUB_*` and `PMX_DUAL_LOGIN` unset. For custom OIDC, omit the Amp credentials too.
+Register a confidential Sign in with Amp client with callback `https://canvas.example.org/auth/callback`. The [Amp preset](../hosted/oidc.ts#L151-L206) uses `https://auth.ampcode.com`, authorization code with S256 PKCE and `openid profile`. Use the owner's stable Amp `sub` for this client as-is, without an `amp:` prefix or email address.
 
-| Setting | Standard OpenID Connect | Sign in with Amp |
-| --- | --- | --- |
-| Issuer | `PMX_OIDC_ISSUER`: exact HTTPS issuer, including realm path, not the discovery URL | Built in. Leave **all** `PMX_OIDC_*` settings unset. |
-| Client | `PMX_OIDC_CLIENT_ID`, `PMX_OIDC_CLIENT_SECRET` | `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET` |
-| Owner | `PMX_OWNER_ID=oidc:<exact issuer>#<subject for this client>` | `PMX_OWNER_ID=<stable Amp subject>` |
-| Browser sessions | `APP_SESSION_SECRET`: at least 32 random characters | Same |
+```dotenv
+PMX_CANVAS_PUBLIC_URL=https://canvas.example.org
+AMP_OAUTH_CLIENT_ID=your-amp-client-id
+AMP_OAUTH_CLIENT_SECRET=your-amp-client-secret
+PMX_OWNER_ID=your-stable-amp-subject
+APP_SESSION_SECRET=replace-with-generated-secret
+```
 
-Use the provider's authorization code flow with S256 PKCE, `openid profile` scopes and RS256 or ES256 ID tokens. The server prefers `client_secret_basic` and also supports advertised `client_secret_post`. Set `PMX_OIDC_USERINFO=true` to read profile claims from UserInfo after checking that its subject matches the signed token. Emails are not subject IDs. Changing issuers does not transfer grants.
+### Custom OIDC
+
+Configuration alone works for a single provider that supports [OIDC discovery](../hosted/oidc.ts#L151-L184) and [signed ID tokens](../hosted/oidc.ts#L241-L278). For example, to use the `work` realm:
+
+1. Fetch `https://login.example/realms/work/.well-known/openid-configuration`. Copy the exact HTTPS `issuer` value, including any trailing slash. Check that discovery lists HTTPS authorization, token and JWKS endpoints.
+2. Register a confidential web client with callback `https://canvas.example.org/auth/callback`, authorization code flow, S256 PKCE and `openid profile`. Use `client_secret_basic` if advertised or if the methods list is absent. Otherwise the provider must advertise `client_secret_post`. Request RS256 or ES256 ID tokens for this client.
+3. Obtain the owner's `sub` for this client from the provider. For `sub=a72c`, the owner below combines the issuer and subject. Quote the value in a dotenv file so `#` does not start a comment. In a deployment settings field, enter the value without quotes. Do not substitute a username or email.
+
+```dotenv
+PMX_CANVAS_PUBLIC_URL=https://canvas.example.org
+PMX_OIDC_ISSUER=https://login.example/realms/work
+PMX_OIDC_CLIENT_ID=your-work-client-id
+PMX_OIDC_CLIENT_SECRET=your-work-client-secret
+PMX_OIDC_USERINFO=false
+PMX_OWNER_ID="oidc:https://login.example/realms/work#a72c"
+APP_SESSION_SECRET=replace-with-generated-secret
+```
+
+Set `PMX_OIDC_USERINFO=true` only if you need additional profile claims. Canvas then requires a bearer token and a UserInfo endpoint that returns the same `sub` as the ID token. Switching issuers does not transfer grants.
+
+A different OAuth-only service without ID tokens, a provider requiring another client authentication method, or a second provider alongside custom OIDC needs code. Start with [provider selection and identity validation](../hosted/oidc.ts) and [callback routing](../hosted/auth.ts#L132-L205). Give new identities their own namespace and extend the [login tests](../tests/unit/hosted-oidc.test.ts). Never link accounts by email.
+
+### Check sign-in separately from MCP
+
+1. After restarting, open `/auth/signin` in a private window. A single provider redirects immediately. With both enabled, test each button in a separate browser profile. Complete sign-in, check the registered callback and open a known board as the owner. `/health` alone cannot verify this. Test a fresh invitation with another account and confirm the link cannot be reused.
+2. Start a new connection from an MCP client. Browser sign-in alone must not authorize it. On Bun or Compose, match the device code and check board permissions before approving a writer token. On a [personal Box](personal-box.md#choose-browser-sign-in), decline the OAuth request first and confirm the client gets no access. Start again, review the requesting client and account, then approve and check that the agent sees only permitted boards.
 
 ## Plain Bun host
 
@@ -85,7 +115,7 @@ Monitor `/health` for `warning: "low-disk-space"` even on HTTP 200. It appears a
 
 From the checkout, create `canvas.env` with `PMX_CANVAS_PUBLIC_URL` and the selected sign-in settings above, one `NAME=value` per line. Restrict the file to the service operator. Run `docker compose up --build -d`, then `docker compose ps`. The non-root process uses `/data/live` in the `canvas-data` volume. The example publishes only on host loopback for the reverse proxy. Keep the volume across container replacements; `docker compose down -v` deletes it.
 
-For either host, open `/auth/signin` in a private window. A single provider redirects immediately. With both configured, check that each button opens its own provider and returns to the callback registered above. Verify the owner can still open a known board. Test a new invitation with a separate account and confirm the link cannot be reused.
+After startup, [check browser sign-in and MCP separately](#check-sign-in-separately-from-mcp).
 
 ## Back up and recover content
 

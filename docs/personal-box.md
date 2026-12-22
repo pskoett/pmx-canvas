@@ -71,6 +71,8 @@ The Box build packages Node 24.24.0 LTS from the build orb for the private issue
 
 Set credentials on this deployment only. The Box supplies the HTTPS origin in `AMP_DEPLOYMENT_URL`. Use that origin for each callback, including a custom domain if configured. Set one `PMX_OWNER_ID` and an `APP_SESSION_SECRET` of at least 32 random characters. Keep credentials out of Git. Local Canvas needs none of these settings.
 
+Copy the [Amp](self-hosting.md#amp-preset), [GitHub](self-hosting.md#github-preset), [dual login](self-hosting.md#offer-both-amp-and-github) or [custom OIDC](self-hosting.md#custom-oidc) example. Omit `PMX_CANVAS_PUBLIC_URL` on a Box. After redeploying, [check sign-in separately from MCP consent](self-hosting.md#check-sign-in-separately-from-mcp).
+
 | Mode | Client settings | Callback paths |
 | --- | --- | --- |
 | Amp only (default) | `AMP_OAUTH_CLIENT_ID`, `AMP_OAUTH_CLIENT_SECRET` | `/auth/callback` |
