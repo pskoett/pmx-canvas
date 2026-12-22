@@ -268,7 +268,10 @@ test('background batch creates cards, a containing group and relations, with sta
   expect(stored.edges).toHaveLength(1);
   const group = stored.nodes.find((node) => node.type === 'group')!;
   const cards = stored.nodes.filter((node) => node.type === 'markdown');
-  expect(group.data.children).toEqual(cards.map((node) => node.id));
+  const one = cards.find((node) => node.data.title === 'One')!;
+  const two = cards.find((node) => node.data.title === 'Two')!;
+  expect(group.data.children).toEqual([one.id, two.id]);
+  expect(stored.edges[0]).toMatchObject({ from: one.id, to: two.id, type: 'references' });
   expect(cards.every((node) => node.data.parentGroup === group.id)).toBe(true);
   for (const card of cards) {
     expect(card.position.x).toBeGreaterThan(group.position.x);
