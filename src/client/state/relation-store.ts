@@ -12,6 +12,7 @@ import {
   canvasInteractionEpoch,
 } from './canvas-store';
 import { cardQualification } from './knowledge-store';
+import { knowledgeLifecycleEnabled } from './workspace-settings';
 import type { CanvasEdge } from '../types';
 
 export const relationFilter = signal<{ boardId: string; kind: string } | null>(null);
@@ -48,6 +49,7 @@ effect(() => {
 
 /** Only qualified dependency/lineage sources warn; citations and illustrated loops never do. */
 export function relationWarning(edge: CanvasEdge): string[] {
+  if (!knowledgeLifecycleEnabled.value) return [];
   const boardId = activeBoardId.value;
   const kind = relationKind(edge);
   if (!boardId || !['depends-on', 'derived-from'].includes(kind)) return [];

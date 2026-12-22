@@ -453,6 +453,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Edge reasons survive reload and do not advance the body revision.',
       'The inline editor preserves reasons; dependency cycles warn, while illustrated loops remain inert.',
+      'Knowledge lifecycle hides source warnings when off, keeps cycle warnings visible and restores source warnings when re-enabled.',
       'Parallel counts, affected counts and qualified source warnings remain separate from relation ink and authorship.',
       'Each legend preset persists through reload; custom kinds show "Custom vocabulary".',
       'At 390, 600, 1024 and 1920 px, relation filters, Updates and temporary change notifications are independently reachable.',
@@ -462,6 +463,7 @@ export const GUIDE: GuideRow[] = [
       'src/client/canvas/RelationsPanel.tsx',
       'src/client/canvas/RelationPresetsDialog.tsx',
       'src/client/canvas/EdgeLayer.tsx',
+      'src/client/state/relation-store.ts',
       'src/client/canvas/EdgeEditor.tsx',
       'src/server/diagram-presets.ts',
       'src/shared/relations.ts',
