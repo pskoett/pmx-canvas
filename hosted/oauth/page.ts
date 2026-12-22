@@ -31,7 +31,9 @@ export function oauthPage(title: string | null, message: string, action = '', ca
   .share-dialog button[value=amp]{background:#13261c;color:#fffef0;border-color:#91ab9a}
   .share-dialog button[value=amp]:hover{background:#244332}
   .share-dialog button[value=github]{background:#fff;color:#151b23;border-color:#fff}
-  .share-dialog button[value=github]:hover{background:#e2e8ef}
+  .share-dialog button[value=github]:hover{background:#cbd5e1}
+  .share-dialog button[value=decline]{border-color:var(--c-muted)}
+  .share-dialog button[value=decline]:hover{background:var(--c-line)}
   @media(max-width:23rem){.providers button{grid-template-columns:48px 1fr;text-align:left}}
   </style><main class="share-dialog"><h1><span aria-hidden="true">${logo}</span>PMX Canvas</h1>
   ${title ? `<h2>${text(title)}</h2>` : ''}${message ? `<p>${text(message)}</p>` : ''}${action}</main></html>`;

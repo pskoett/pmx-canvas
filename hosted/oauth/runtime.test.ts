@@ -124,7 +124,7 @@ test(
           body: body ? JSON.stringify(body) : undefined,
         });
     }
-    async function connect(sub: string, client: string) {
+    async function authorize(sub: string, client: string, decline = false) {
       const who = await browser(sub),
         probe = await who('/access?format=json');
       expect(probe.ok).toBe(true);
@@ -139,24 +139,41 @@ test(
         .setExpirationTime('1h')
         .encrypt(createHash('sha256').update(config.sessionSecret).digest());
       const jar = new Map([['__Host-pmx-session', cookie]]);
-      let code = '',
-        path =
-          '/oauth/authorize?' +
-          new URLSearchParams({
-            client_id: client,
-            scope: 'canvas:session',
-            response_type: 'code',
-            resource,
-            redirect_uri: redirect,
-            state: 'fixture',
-            code_challenge_method: 'S256',
-            code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-          });
-      for (let i = 0; i < 12; i++) {
-        const r = await send(path, {
-          method: path.startsWith('/oauth/interaction/') ? 'POST' : 'GET',
-          headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), origin },
+      let path =
+        '/oauth/authorize?' +
+        new URLSearchParams({
+          client_id: client,
+          scope: 'canvas:session',
+          response_type: 'code',
+          resource,
+          redirect_uri: redirect,
+          state: 'fixture',
+          code_challenge_method: 'S256',
+          code_challenge: createHash('sha256').update(verifier).digest('base64url'),
         });
+      for (let i = 0; i < 12; i++) {
+        const headers = { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), origin };
+        let r = await send(path, { headers });
+        if (path.startsWith('/oauth/interaction/') && r.status === 200) {
+          const html = await r.text();
+          expect(html).toContain(client === 'amp-cli' ? 'Amp (amp-cli)' : 'Claude Code (claude-code)');
+          expect(html).toContain(sub.startsWith('github:') ? 'via GitHub' : 'via Amp');
+          if (sub === 'Alex') expect(html).toContain('Alex West');
+          const account = /name="account" value="([\w-]+)"/.exec(html)![1];
+          const review = html.includes('Review access');
+          if (!review) {
+            expect(html).toContain('Allow access');
+            expect(html).toContain('Decline');
+            expect(html).toContain('every board');
+          }
+          const decision = review ? 'review' : decline ? 'decline' : 'allow';
+          const submit = (body: URLSearchParams) => send(path, { method: 'POST', headers, body });
+          if (decline && !review) {
+            expect((await submit(new URLSearchParams({ account }))).status).toBe(403);
+            expect((await submit(new URLSearchParams({ account: 'different', decision: 'allow' }))).status).toBe(403);
+          }
+          r = await submit(new URLSearchParams({ account, decision }));
+        }
         for (const c of r.headers.getSetCookie()) {
           const [k, v] = c.split(';')[0]!.split('=');
           jar.set(k!, v!);
@@ -164,12 +181,14 @@ test(
         const loc = r.headers.get('location');
         if (!loc) throw new Error(`Expected OAuth redirect, got ${r.status} at ${path.split('/')[1]}`);
         const next = new URL(loc, origin);
-        if (next.origin !== origin) {
-          code = next.searchParams.get('code') ?? '';
-          break;
-        }
+        if (next.origin !== origin) return { next, verifier, redirect, resource };
         path = next.pathname + next.search;
       }
+      throw Error('OAuth callback missing');
+    }
+    async function connect(sub: string, client: string) {
+      const { next, verifier, redirect, resource } = await authorize(sub, client);
+      const code = next.searchParams.get('code') ?? '';
       expect(!!code).toBe(true);
       const token = await send('/oauth/token', {
         method: 'POST',
@@ -248,6 +267,11 @@ test(
       grants.set('Alex', `board:${a}`, 'edit');
       grants.set('Alex', `board:${b}`, 'edit');
       const alex = await browser('Alex');
+      const denied = await authorize('Alex', 'amp-cli', true);
+      expect(denied.next.searchParams.get('error')).toBe('access_denied');
+      expect(denied.next.searchParams.get('state')).toBe('fixture');
+      expect(denied.next.searchParams.has('code')).toBe(false);
+      expect((await (await alex('/access?format=json')).json()).connections).toHaveLength(0);
       const missingCookie = await alex('/oauth/interaction/fixture');
       expect(missingCookie.status).toBe(400);
       expect(missingCookie.headers.get('content-type')).toContain('text/html');

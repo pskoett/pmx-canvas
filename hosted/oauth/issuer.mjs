@@ -24,7 +24,7 @@ const namespaces = JSON.stringify(
 );
 const liveAccount = (id) =>
   policy
-    .prepare(`SELECT 1 FROM oauth_accounts a LEFT JOIN agent_policy p ON p.subject=a.subject
+    .prepare(`SELECT a.id, a.subject, a.provider FROM oauth_accounts a LEFT JOIN agent_policy p ON p.subject=a.subject
   WHERE a.id=? AND a.provider IN (SELECT value FROM json_each(?)) AND a.generation=coalesce(p.version,'initial') AND coalesce(p.enabled,1)=1
   AND (a.subject=? OR EXISTS(SELECT 1 FROM grants g WHERE g.subject=a.subject))`)
     .get(id, namespaces, env.PMX_OWNER_ID);
@@ -146,13 +146,18 @@ const server = createServer(async (req, res) => {
     if (req.url.startsWith('/oauth/interaction/')) {
       const account = req.headers['x-canvas-account'];
       const interaction = await provider.interactionDetails(req, res);
-      if (!account || req.url !== `/oauth/interaction/${interaction.uid}`) {
+      const identity = account && liveAccount(account);
+      const consent = interaction.prompt.name === 'consent';
+      if (
+        !identity ||
+        req.url !== `/oauth/interaction/${interaction.uid}` ||
+        (consent && interaction.session?.accountId !== account)
+      ) {
         res.writeHead(403).end();
         return;
       }
       if (req.method === 'GET') {
         const client = String(interaction.params.client_id);
-        const consent = interaction.prompt.name === 'consent';
         // The gateway has already authenticated this browser. Keep the consent screen, not a second login click.
         if (interaction.prompt.name === 'login' && clientName(client) === 'ChatGPT') {
           await provider.interactionFinished(
@@ -164,13 +169,21 @@ const server = createServer(async (req, res) => {
           return;
         }
         // Chromium applies form-action through the issuer's redirect to the validated client callback.
-        const name = clientName(client) ?? 'this MCP client';
+        const name = clientName(client);
+        const requester = name ? `${name} (${client})` : client;
+        const [issuer] = JSON.parse(identity.provider);
+        const prefix = issuer === 'GitHub' ? 'github:' : issuer === 'Amp' ? '' : `oidc:${issuer}#`;
+        const subject = identity.subject.slice(prefix.length);
+        const label = policy.prepare('SELECT label FROM profiles WHERE subject=?').get(identity.subject)?.label;
+        const person = label && label !== subject ? `${label} (${subject})` : subject;
         const page = oauthPage(
-          consent ? `Connect ${name}?` : `Connect to ${name}`,
-          consent
-            ? `${client} can use every board you can access, with your current role on each. Disconnect this client at any time in Settings → Access.`
-            : 'Continue with your signed-in account to review what this MCP client can access.',
-          `<form method="post"><button class="primary">${consent ? 'Connect client' : 'Continue'}</button></form>`,
+          consent ? `Allow ${requester} to access your boards?` : `Connect ${requester}?`,
+          `Signed in as ${person} via ${issuer}`,
+          `${consent ? '<p>This client can use every board you can access, limited to your role on each board.</p><p>Disconnect at any time in Settings → Access.</p>' : ''}
+           <form method="post"><input type="hidden" name="account" value="${identity.id}">
+             <button class="primary" name="decision" value="${consent ? 'allow' : 'review'}">${consent ? 'Allow access' : 'Review access'}</button>
+             <button name="decision" value="decline">Decline</button>
+           </form>`,
           interaction.params.redirect_uri === 'github-app://oauth/callback'
             ? 'github-app:'
             : new URL(interaction.params.redirect_uri).origin,
@@ -182,7 +195,21 @@ const server = createServer(async (req, res) => {
         res.writeHead(403).end();
         return;
       }
-      if (interaction.prompt.name === 'login') {
+      const form = new URLSearchParams(await new Response(req).text());
+      const decision = form.get('decision');
+      if (
+        form.getAll('account').length !== 1 ||
+        form.get('account') !== account ||
+        form.getAll('decision').length !== 1
+      ) {
+        res.writeHead(403).end();
+        return;
+      }
+      if (decision === 'decline') {
+        await provider.interactionFinished(req, res, { error: 'access_denied' }, { mergeWithLastSubmission: false });
+        return;
+      }
+      if (interaction.prompt.name === 'login' && decision === 'review') {
         await provider.interactionFinished(
           req,
           res,
@@ -191,7 +218,7 @@ const server = createServer(async (req, res) => {
         );
         return;
       }
-      if (interaction.prompt.name !== 'consent' || interaction.session?.accountId !== account) {
+      if (!consent || decision !== 'allow') {
         res.writeHead(403).end();
         return;
       }

@@ -179,9 +179,9 @@ async function connect(p: Page, clientId = 'amp-cli', callbackOverride?: string)
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       }),
   );
-  if (clientId === 'https://chatgpt.com/oauth/client.json') await expect(button(tab, 'Connect client')).toBeVisible();
+  if (clientId === 'https://chatgpt.com/oauth/client.json') await expect(button(tab, 'Allow access')).toBeVisible();
   for (let i = 0; i < 3 && !tab.url().startsWith(`${destination}?`); i++) {
-    const btn = tab.getByRole('button', { name: /^Continue$|^Connect client$/ });
+    const btn = tab.getByRole('button', { name: /^Review access$|^Allow access$/ });
     const previous = tab.url();
     await Promise.all([tab.waitForURL((u) => u.href !== previous, { waitUntil: 'domcontentloaded' }), btn.click()]);
   }

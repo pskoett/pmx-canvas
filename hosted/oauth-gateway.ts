@@ -92,7 +92,7 @@ export function oauthGateway(
               },
             });
           }
-          const message = 'Sign-in opens in a new tab. Return here and reload to review the MCP connection request.';
+          const message = 'Sign-in opens in a new tab. Then return here and reload to review access.';
           if (!config.oidc) return providerSignIn(config, message, { newTab: true });
           const page = oauthPage(
             null,
