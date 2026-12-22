@@ -43,7 +43,8 @@ test('connector tooltips resolve past writers without live viewers', async ({ pa
     expect((await (await bundle).body()).equals(readFileSync('dist/canvas/index.js'))).toBe(true);
     const hint = page.getByTestId('edge-hint');
     for (const [id, expected] of [
-      ['known', /^Research note → Review\nflow "informs review"\nDrawn by Amp · .+$/],
+      ['known', /^Research note → Review\nflow "informs review"\nDrawn by Peter’s GitHub Copilot · .+$/],
+      ['product', /^Reference → Summary\nflow "supports summary"\nDrawn by GitHub Copilot · .+$/],
       ['unknown', /^Research note → Reference\nflow "cites reference"\n\d{1,2}:\d{2}(?:\s?[AP]M)?$/],
       [humanId, /^Reference → Review\nflow "summarizes findings"\nDrawn by Morgan Lee · .+$/],
     ] as const) {

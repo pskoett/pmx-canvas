@@ -6,6 +6,7 @@ import { sharedBoard } from '../../hosted/shared-board.js';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { boxGate } from '../../hosted/server.js';
 import { boardGrants } from '../../hosted/grants.js';
+import { copilotId } from '../../hosted/oauth/clients.js';
 import { writerStore } from '../../hosted/writers.js';
 import { startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 import { canvasState } from '../../src/server/canvas-state.js';
@@ -195,33 +196,51 @@ canvasState.withBoard(boards[0]!, () => {
 });
 if (process.argv[3] === 'edge-authors') {
   using db = new Database(join(directory, 'grants.sqlite'));
-  const account = grants.oauthAccount(JSON.stringify(['Amp', 'fixture']), 'Alex', 'owner');
-  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'Native client', 'Amp');
-  db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,?,?,?)').run(
-    'a'.repeat(64),
-    account,
-    'amp-cli',
-    Date.now(),
-    Date.now(),
-    'fixture',
-    Date.now(),
-  );
+  db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run(copilotId, 'https://github.com', 'GitHub Copilot');
+  for (const [subject, label, key] of [
+    ['Alex', 'Peter', 'a'],
+    ['Robin', 'private@example.org', 'c'],
+  ] as const) {
+    grants.saveProfile(subject, { label, picture: null });
+    const account = grants.oauthAccount(JSON.stringify(['Amp', 'fixture']), subject, 'owner');
+    db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,?,?,?)').run(
+      key.repeat(64),
+      account,
+      copilotId,
+      Date.now(),
+      Date.now(),
+      'fixture',
+      Date.now(),
+    );
+  }
   grants.revoke('Alex', `board:${boards[0]}`);
   canvasState.withBoard(boards[0]!, () => {
     const { nodes } = canvasState.getLayout();
     const from = nodes.find((n) => n.type === 'markdown')!.id;
+    canvasState.addNode({
+      ...nodes.find((n) => n.id === from)!,
+      id: 'summary',
+      position: { x: 560, y: 540 },
+      data: { title: 'Summary', content: 'Review notes' },
+    });
     for (const [id, to, agentId] of [
       ['known', nodes.find((n) => n.type === 'board')!.id, 'a'.repeat(64)],
       ['unknown', 'reference-card', 'b'.repeat(64)],
+      ['product', 'summary', 'c'.repeat(64)],
     ] as const) {
-      const actor = { actor: 'agent' as const, source: 'mcp', agentId };
+      const actor = {
+        actor: 'agent' as const,
+        source: 'mcp',
+        agentId,
+        ...(id === 'known' && { displayName: 'GitHub Copilot' }),
+      };
       const at = new Date().toISOString();
       canvasState.addEdge({
         id,
-        from,
+        from: id === 'product' ? 'reference-card' : from,
         to,
         type: 'flow',
-        label: id === 'known' ? 'informs review' : 'cites reference',
+        label: id === 'product' ? 'supports summary' : id === 'known' ? 'informs review' : 'cites reference',
         createdBy: actor,
         changedBy: actor,
         createdAt: at,

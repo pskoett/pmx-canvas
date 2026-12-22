@@ -643,7 +643,7 @@ export function boxGate(
     );
   };
   return (...args: Parameters<typeof handle>) => {
-    const agents = new Map<string, string | undefined>();
+    const agents = new Map<string, ReturnType<typeof grants.historicalClient>>();
     return edgeAuthorDirectory.run(
       (actor, subject) => {
         if (actor.actor === 'human' && subject) {
@@ -651,8 +651,15 @@ export function boxGate(
         }
         if (actor.actor !== 'agent' || !actor.agentId) return;
         const id = actor.agentId;
-        if (!agents.has(id)) agents.set(id, clientName(grants.historicalClient(id, provider) ?? ''));
-        return agents.get(id);
+        if (!agents.has(id)) agents.set(id, grants.historicalClient(id, provider));
+        const connection = agents.get(id);
+        const product = connection && clientName(connection.client);
+        if (!product) return;
+        // Store the product at write time. Only a read with a matching directory may name its owner.
+        const owner =
+          !subject &&
+          edgeAuthorName({ actor: 'human', source: 'profile', displayName: connection.ownerLabel ?? undefined });
+        return owner ? `${owner}’s ${product}` : product;
       },
       () => handle(...args),
     );

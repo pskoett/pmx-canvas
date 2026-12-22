@@ -4,7 +4,7 @@
 
 **Edge types:** `flow`, `depends-on`, `relation`, `references` — all support labels, styles (solid/dashed/dotted), and animation.
 
-Hover a connector to see its endpoints, relation, and recorded time. The tooltip names the author when the board has a public display name, even after the author disconnects. An unidentified author has no byline.
+Hover a connector to see its endpoints, relation, and recorded time. A saved connection can identify an agent as “Peter’s GitHub Copilot” even after it disconnects. Without a public name for the connection owner, the tooltip names only the agent. An unidentified author has no byline.
 
 ## MCP Server
 

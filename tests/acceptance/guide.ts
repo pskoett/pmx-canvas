@@ -380,7 +380,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Cross-board card connections & readable footers',
     pass: [
       'The footer names the board and card and focuses the target.',
-      'Connector hints keep their details and time, naming only identifiable historical authors, even after disconnection.',
+      'Connector hints keep their details and time after disconnection, naming the agent with its connection owner’s public name when safe, or the agent alone otherwise.',
       'Home and End jump to the reference list boundaries even when the previous key just scrolled the list.',
       'IDs are board-qualified, with no false local lines; missing-target and changed marks appear.',
       'Resizing during a board switch does not report a failed edit for an obsolete size observation; real camera refusals remain visible.',

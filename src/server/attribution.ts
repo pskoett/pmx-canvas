@@ -15,8 +15,8 @@ export const edgeAuthorDirectory = new AsyncLocalStorage<
 >();
 
 export function namedEdgeActor(actor: ActorAttribution, subject?: string): ActorAttribution {
-  const name = !actor.displayName && edgeAuthorDirectory.getStore()?.(actor, subject);
-  return name ? { ...actor, displayName: name } : actor;
+  const name = edgeAuthorDirectory.getStore()?.(actor, subject);
+  return name && name !== actor.displayName ? { ...actor, displayName: name } : actor;
 }
 
 const actors = new AsyncLocalStorage<ActorAttribution | null>();
