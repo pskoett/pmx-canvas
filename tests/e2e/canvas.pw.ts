@@ -1632,11 +1632,9 @@ test('canvas background context menu exposes user-creatable nodes', async ({ pag
     })
     .toBe(1);
 
-  // "Open file…" goes through the IN-CANVAS prompt — native window.prompt is a
-  // silent no-op in embedded panes, where these menu items used to do nothing.
-  // Double-click clear of the note just created.
+  // Linking a workspace path remains separate from uploading a copy.
   await viewport.dblclick({ button: 'left', position: { x: 900, y: 520 } });
-  await page.locator('.context-menu .context-menu-item').filter({ hasText: 'Open file...' }).click();
+  await page.getByText('Link workspace file...', { exact: true }).click();
   const openPrompt = page.locator('[data-testid="text-prompt"]');
   await expect(openPrompt).toBeVisible();
   await expect(openPrompt).toContainText('Workspace path');
@@ -1652,6 +1650,66 @@ test('canvas background context menu exposes user-creatable nodes', async ({ pag
     })
     .toBe(1);
 });
+
+for (const host of ['Box', 'local']) {
+  test(`context menu imports files and images at the click on ${host}`, async ({ page }, info) => {
+    const check = async (url: string) => {
+      await page.goto(url);
+      await expect(
+        host === 'Box' ? page.getByText('Reading Review', { exact: true }) : page.getByTestId('empty-state'),
+      ).toBeVisible();
+      const cards = page.locator('.canvas-node');
+      const count = await cards.count();
+      const choose = async (kind: string, x: number) => {
+        await page.mouse.click(x, 635, { button: 'right' });
+        const menu = page.getByRole('menu', { name: 'Canvas actions' });
+        await expect(menu).toBeVisible();
+        if (host === 'Box') await expect(menu).not.toContainText('Link workspace');
+        const [picker] = await Promise.all([
+          page.waitForEvent('filechooser', { timeout: 3000 }),
+          menu.getByText(`Open ${kind}...`, { exact: true }).click(),
+        ]);
+        await expect(page.getByTestId('text-prompt')).toBeHidden();
+        return picker;
+      };
+      await (await choose('file', 1040)).setFiles([]);
+      await expect(cards).toHaveCount(count);
+      const image = await choose('image', 1100);
+      expect(await image.element().getAttribute('accept')).toBe('image/*');
+      await image.setFiles('hosted/connector-icon.png');
+      const picture = page.locator('.canvas-node[data-node-type="image"]').filter({ hasText: 'connector-icon.png' });
+      const preview = picture.locator('img');
+      await expect(preview).toBeVisible();
+      await (await choose('file', 300)).setFiles({
+        name: 'brief.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('Picker content'),
+      });
+      const note = cards.filter({ hasText: 'brief.md' });
+      await expect(note).toBeVisible();
+      for (const [card, x] of [
+        [picture, 1100],
+        [note, 300],
+      ] as const) {
+        const box = (await card.boundingBox())!;
+        expect(x).toBeGreaterThan(box.x);
+        expect(x).toBeLessThan(box.x + box.width);
+        expect(635).toBeGreaterThan(box.y);
+        expect(635).toBeLessThan(box.y + box.height);
+      }
+      await page.reload();
+      await expect(cards).toHaveCount(count + 2);
+      await expect(picture).toBeInViewport();
+      await expect(note).toBeInViewport();
+      await expect(preview).toBeVisible();
+      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(96);
+      if (host === 'local') await expect(note).toContainText('Picker content');
+      await page.screenshot({ path: info.outputPath('imports.png') });
+    };
+    if (host === 'Box') await withBox(({ origin, boards }) => check(`${origin}/?board=${boards[1]}`));
+    else await check('/workbench');
+  });
+}
 
 test('dragging a group ignores its own children as snap targets', async ({ page, request }) => {
   const childResponse = await request.post('/api/canvas/node', {

@@ -124,12 +124,12 @@ describe('ContextMenu', () => {
     expect(getByText('New group')).toBeTruthy();
   });
 
-  test('Open webpage/file/image ask through the in-canvas prompt, never window.prompt', () => {
+  test('webpage and explicit links ask through the in-canvas prompt, never window.prompt', () => {
     // Embedded panes no-op window.prompt — these items must not depend on it.
     for (const [item, expectedTitle] of [
       ['Open webpage...', 'Webpage URL:'],
-      ['Open file...', 'Workspace path or absolute file path:'],
-      ['Open image...', 'Image path, URL, or data URI:'],
+      ['Link workspace file...', 'Workspace path or absolute file path:'],
+      ['Link image path or URL...', 'Image path, URL, or data URI:'],
     ] as const) {
       const { getByText } = render(
         <ContextMenu menu={{ kind: 'canvas', x: 20, y: 20, canvasX: 100, canvasY: 100 }} onClose={() => {}} />,

@@ -29,7 +29,8 @@ import {
   updateNodeFromClient,
 } from '../state/intent-bridge';
 import { canOpenAsSite, openNodeAsSite } from '../nodes/surface-url';
-import { isBoxWorkbench } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
+import { importFiles } from './import-files';
 import { canCopyPrimitiveJson, copyPrimitiveJson } from '../nodes/primitive-copy';
 import { askText } from './TextPrompt';
 import { createNodeInView } from './create-in-view';
@@ -471,7 +472,21 @@ async function createPromptedNode(opts: {
 }
 
 function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
-  return [
+  const local = !isBoxWorkbench() && !isHostedWorkbench();
+  const pick = (accept = '') => {
+    const incarnation = boardIncarnation;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = accept;
+    input.onchange = () => {
+      if (input.files?.length && incarnation === boardIncarnation) {
+        void importFiles(Array.from(input.files), canvasX, canvasY);
+      }
+    };
+    input.click();
+  };
+  const items: MenuItem[] = [
     {
       label: 'New work card',
       action: () => {
@@ -521,8 +536,12 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
         });
       },
     },
-    {
-      label: 'Open file...',
+    { label: 'Open file...', action: () => pick() },
+    { label: 'Open image...', action: () => pick('image/*') },
+  ];
+  if (local)
+    items.push({
+      label: 'Link workspace file...',
       action: () => {
         void createPromptedNode({
           promptLabel: 'Workspace path or absolute file path:',
@@ -536,18 +555,19 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
           errorMessage: 'Could not create file card. Check the path and try again.',
         });
       },
-    },
+    });
+  items.push(
     {
-      label: 'Open image...',
+      label: local ? 'Link image path or URL...' : 'Link image URL...',
       action: () => {
         void createPromptedNode({
-          promptLabel: 'Image path, URL, or data URI:',
+          promptLabel: local ? 'Image path, URL, or data URI:' : 'Image URL or data URI:',
           type: 'image',
           canvasX,
           canvasY,
           width: 480,
           height: 360,
-          placeholder: 'artifacts/architecture.png',
+          placeholder: local ? 'artifacts/architecture.png' : 'https://example.com/diagram.png',
           titleFallback: 'Image',
           errorMessage: 'Could not create image card. Check the image source and try again.',
         });
@@ -573,7 +593,8 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
         });
       },
     },
-  ];
+  );
+  return items;
 }
 
 function buildNodeMenuItems(node: CanvasNodeState): MenuItem[] {
