@@ -274,7 +274,10 @@ export function loginProvider(config: OwnerConfig, presetIssuer = ampIssuer) {
         const info = config.oidc ? await lookup : await lookup.catch(() => null);
         if (info || config.oidc) {
           if (info?.sub !== payload.sub) throw new Error('Userinfo subject mismatch');
-          profile = displayProfile({ ...payload, ...info });
+          const enriched = displayProfile({ ...payload, ...info });
+          // A picture-only Amp lookup can return a blank or non-shareable name.
+          if (!config.oidc) enriched.label ??= profile.label;
+          profile = enriched;
         }
       }
       const id = config.oidc ? `oidc:${issuer}#${payload.sub}` : payload.sub;

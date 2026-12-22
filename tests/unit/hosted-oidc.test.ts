@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boxAuth } from '../../hosted/auth.js';
 import { boardGrants } from '../../hosted/grants.js';
-import { ownerConfig } from '../../hosted/oidc.js';
+import { loginProvider, ownerConfig } from '../../hosted/oidc.js';
 import { boxGate } from '../../hosted/server.js';
 import { writerStore } from '../../hosted/writers.js';
 import { canvasState } from '../../src/server/canvas-state.js';
@@ -40,6 +40,59 @@ test('Amp configuration needs no new settings; incomplete OIDC never falls back 
     { PMX_OIDC_USERINFO: 'yes' },
   ])
     expect(ownerConfig(origin, { ...standard, ...bad })).toBeNull();
+});
+
+test('Amp UserInfo can fill a missing name without clearing a verified one', async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'amp' };
+  let named = false;
+  let reply = () => Response.json({ sub: 'member' });
+  const issuer = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(req): Promise<Response> {
+      const url = new URL(req.url);
+      if (url.pathname === '/oauth2/jwks') return Response.json({ keys: [jwk] });
+      if (url.pathname === '/oauth2/userinfo') {
+        if (req.method !== 'POST' || req.headers.get('authorization') !== 'Bearer fixture')
+          return new Response(null, { status: 401 });
+        return reply();
+      }
+      if (url.pathname !== '/oauth2/token' || (await req.formData()).get('resource') !== 'https://ampcode.com/api/v2')
+        return new Response(null, { status: 400 });
+      return Response.json({
+        access_token: 'fixture',
+        token_type: 'bearer',
+        id_token: await new SignJWT({ nonce: 'nonce', ...(named && { name: 'Test User' }) })
+          .setSubject('member')
+          .setAudience(amp.AMP_OAUTH_CLIENT_ID)
+          .setIssuer(url.origin)
+          .setProtectedHeader({ alg: 'RS256', kid: 'amp' })
+          .setExpirationTime('5m')
+          .sign(privateKey),
+      });
+    },
+  });
+  try {
+    const provider = loginProvider(ownerConfig(origin, amp)!, issuer.url.origin);
+    const params = new URL(await provider.authorize('state', 'nonce', 'verifier')).searchParams;
+    expect(params.get('scope')).toBe('openid profile');
+    expect(params.get('resource')).toBe('https://ampcode.com/api/v2');
+    const hasLabel = async () => !!(await provider.identify('code', 'nonce', 'verifier', null)).profile.label;
+    expect(await hasLabel()).toBe(false);
+    reply = () => Response.json({ sub: 'member', given_name: 'Test', family_name: 'User' });
+    expect(await hasLabel()).toBe(true);
+    reply = () => new Response(null, { status: 503 });
+    expect(await hasLabel()).toBe(false);
+    named = true;
+    expect(await hasLabel()).toBe(true);
+    reply = () => Response.json({ sub: 'different' });
+    await expect(hasLabel()).rejects.toThrow('Userinfo subject mismatch');
+    reply = () => Response.json({ sub: 'member', name: ' ' });
+    expect(await hasLabel()).toBe(true);
+  } finally {
+    await issuer.stop(true);
+  }
 });
 
 test('adding Amp to GitHub preserves sessions, invitations and MCP without linking matching accounts', async () => {
