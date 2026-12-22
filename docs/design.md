@@ -253,6 +253,7 @@ The existing cursor tags identify collaborators. No people panel or sharing cont
 added. The button remains visible when the bar folds at narrow widths, including Home;
 MCP-hosted workbenches and agent-view tabs do not report human presence or offer this control.
 On signed-in boards and Home, the same circle opens an account popover with the signed-in name and **Sign out**. It uses the existing toolbar menu styles and dismisses on Escape or an outside click. There is no nickname prompt.
+On a hosted board, the [board presence design](https://ampcode.com/artifacts/board-presence-ef8e6026-78a8-4b82-9e8b-511135da552b?version=1) keeps that circle fixed on the right. Up to two other viewers overlap to its left (one at 480 px and below), followed by `+N` for the rest. The stack opens **Here now** and disappears when you are alone.
 The drawing refines the minimal dialog option, retaining actual text-prompt geometry rather
 than the generated concept's smaller panel. Amp controls access to the port, not one board.
 

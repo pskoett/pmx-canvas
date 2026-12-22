@@ -8,6 +8,7 @@ import { OperationError } from '../src/server/operations/types.js';
 import { executeOperation } from '../src/server/operations/index.js';
 import { type BoxSocket, startBoxCanvasServer, stopCanvasServer } from '../src/server/server.js';
 import { cursorSocket, presenceClient } from './cursor-socket.js';
+import { boardViewers } from './board-viewers.js';
 import { refuseStaleWorkbenchWrite } from '../src/server/workbench-auth.js';
 import { boxAuth } from './auth.js';
 import { agentConnect } from './agent-connect.js';
@@ -129,6 +130,7 @@ export function boxGate(
   const provider = config ? loginNamespaces(config) : [];
   const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
+  const viewerSocket = boardViewers();
   const auth =
     config &&
     boxAuth(
@@ -302,14 +304,15 @@ export function boxGate(
         );
       return Response.json(claimed.response, { status: 201, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/canvas/cursor-socket') {
+    const viewing = path === '/api/canvas/board-viewers';
+    if (viewing || path === '/api/canvas/cursor-socket') {
       const board = url.searchParams.get('board');
       const tab = HUMAN_PRESENCE_SHAPE.clientId.safeParse(url.searchParams.get('tab'));
       const denied = () => new Response('Board unavailable.', { status: 403 });
       if (
-        !sessions ||
+        (!viewing && !sessions) ||
         !board ||
-        !tab.success ||
+        (!viewing && !tab.success) ||
         req.method !== 'GET' ||
         origin !== config.origin ||
         req.headers.has('authorization')
@@ -322,13 +325,16 @@ export function boxGate(
       if (user instanceof Response) return user;
       const view = sharedBoard(user, config.owner, grants, board);
       try {
-        if (view.requireBoard() !== 'edit') return denied();
+        if (view.requireBoard() !== 'edit' && !viewing) return denied();
       } catch (error) {
         if (error instanceof OperationError) return denied();
         throw error;
       }
-      if (upgrade?.(cursorSocket(board, view, expires, presenceClient(user, tab.data), grants.profile(user).label)))
-        return;
+      const { label } = grants.profile(user);
+      const socket = viewing
+        ? viewerSocket(board, view, expires, user, label)
+        : cursorSocket(board, view, expires, presenceClient(user, tab.data!), label);
+      if (upgrade?.(socket)) return;
       return new Response('WebSocket required', { status: 426 });
     }
     const principal = await auth(req);

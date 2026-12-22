@@ -256,18 +256,98 @@ test('Hosted editors receive continuous cursor motion on an otherwise quiet boar
   }, 'sessions');
 });
 
+test('Here now counts viewers once across tabs and follows board departures', async ({ browser, page }) => {
+  test.setTimeout(90_000);
+  await withBox(async ({ origin, boards: [board, other] }) => {
+    const url = `${origin}/?board=${board}&theme=daylight`;
+    const account = page.getByRole('button', { name: 'Account: Peter' });
+    const stack = page.getByRole('button', { name: /^Here now:/ });
+    const join = async (tab: Page, name: string, target = url) => {
+      await tab.context().addCookies([{ name: 'fixture-subject', value: name, url: origin }]);
+      await tab.goto(target);
+      await expect(tab.locator('.canvas-node').first()).toBeVisible();
+    };
+    await join(page, 'Peter');
+    await expect(account).toBeVisible();
+    const right = (await account.boundingBox())!.x;
+    await expect(stack).toBeHidden();
+    await page.locator('.top-bar').screenshot({ path: test.info().outputPath('alone.png') });
+    const reader = await browser.newContext();
+    const robin = await reader.newPage();
+    const duplicate = await reader.newPage();
+    const alex = await browser.newPage();
+    const owner = await browser.newPage();
+    try {
+      await join(owner, 'owner', `${origin}/?board=${other}`);
+      await join(robin, 'Robin');
+      await duplicate.goto(url);
+      await expect(duplicate.getByRole('button', { name: 'Here now: 2 people, including you' })).toBeVisible();
+      await join(alex, 'Alex');
+      await owner.goto(`${url}&agent=review`);
+      await expect(owner.locator('.canvas-node').first()).toBeVisible();
+      await expect(owner.getByRole('button', { name: /^Account:/ })).toBeHidden();
+      await expect(stack).toHaveAccessibleName('Here now: 3 people, including you');
+      await owner.goto(url);
+      await expect(stack).toHaveAccessibleName('Here now: 4 people, including you');
+      await expect(stack.locator('.viewer-face:visible')).toHaveText(['R', 'A', '+1']);
+      await robin.close();
+      expect((await account.boundingBox())!.x).toBeCloseTo(right, 0);
+      await page.bringToFront();
+      await page.locator('.top-bar').screenshot({ path: test.info().outputPath('stack.png') });
+      const xy = (await stack.boundingBox())!;
+      await page.mouse.move(xy.x - 90, xy.y + 15);
+      await page.mouse.move(xy.x + 10, xy.y + 15, { steps: 20 });
+      await stack.click();
+      const roster = page.getByRole('region', { name: 'Here now' });
+      await expect(roster.getByRole('listitem')).toHaveText(['PPeterYou', 'RRobin', 'AAlex', 'RRiver Lin']);
+      await page.screenshot({ path: test.info().outputPath('roster.png') });
+      await account.click();
+      await expect(roster).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      for (const width of [1920, 1024, 600, 481, 480, 360]) {
+        await page.setViewportSize({ width, height: 700 });
+        await expect(account).toBeInViewport({ ratio: 1 });
+        await expect(stack.locator('.viewer-face:visible')).toHaveText(width > 480 ? ['R', 'A', '+1'] : ['R', '+2']);
+      }
+      await stack.click();
+      await expect(roster).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: test.info().outputPath('narrow.png') });
+      await owner.goto(`${origin}/?board=${other}`);
+      await expect(roster.getByRole('listitem')).toHaveCount(3);
+      await duplicate.close();
+      await expect(roster.getByRole('listitem')).toHaveCount(2);
+      for (const theme of ['harbor', 'high-contrast', 'midnight', 'sepia', 'arctic', 'ember', 'forest', 'volt']) {
+        await page.goto(`${origin}/?board=${board}&theme=${theme}`);
+        await stack.click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(roster.getByRole('listitem')).toHaveText(['PPeterYou', 'AAlex']);
+        await expect(roster).toBeInViewport({ ratio: 1 });
+      }
+      await alex.close();
+      await expect(stack).toBeHidden();
+      await expect(roster).toBeHidden();
+    } finally {
+      await reader.close();
+      await owner.close();
+      await alex.close();
+    }
+  }, 'viewers');
+});
+
 test('Hosted cursor reconnects after polling alongside a blocked peer', async ({ browser, page }) => {
   await withBox(async ({ origin, boards: [board] }) => {
     const editor = await browser.newPage({ viewport: page.viewportSize() });
     try {
       await editor.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
       await editor.routeWebSocket('**/cursor-socket*', (route) => route.close());
-      const connected = page.waitForEvent('websocket');
+      const connected = page.waitForEvent('websocket', { predicate: (ws) => ws.url().includes('/cursor-socket') });
       await page.addInitScript(() => {
         window.WebSocket = class extends WebSocket {
           constructor(url: string | URL) {
             super(url);
-            window.addEventListener('drop-stream', () => this.close(), { once: true });
+            if (String(url).includes('/cursor-socket'))
+              window.addEventListener('drop-stream', () => this.close(), { once: true });
           }
         };
       });
@@ -314,6 +394,8 @@ test('Hosted cursor stream isolates boards and closes on live revocation', async
       }
       const socket = await stream;
       const closed = socket.waitForEvent('close');
+      const viewers = page.getByRole('button', { name: /^Here now:/ });
+      await expect(viewers).toHaveAccessibleName('Here now: 2 people, including you');
       await second.mouse.move(800, 320);
       await page.mouse.move(500, 320);
       await expect(editor.locator('.human-cursor')).toBeVisible();
@@ -342,6 +424,7 @@ test('Hosted cursor stream isolates boards and closes on live revocation', async
       await page.mouse.move(700, 320);
       await closed;
       expect(frames).toHaveLength(count);
+      await expect(viewers).toBeHidden();
     } finally {
       await editor.close();
       await second.close();

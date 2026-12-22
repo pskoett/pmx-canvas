@@ -102,6 +102,11 @@ if (process.argv[3] === 'voting')
     height: 180,
   });
 grants.set('Alex', `board:${boards[0]}`, 'comment');
+if (process.argv[3] === 'viewers') {
+  canvasState.setTheme('daylight');
+  grants.set('Peter', `board:${boards[0]}`, 'edit');
+  grants.set('Peter', `board:${boards[1]}`, 'read');
+}
 grants.set('Robin', `board:${boards[0]}`, 'read');
 grants.set('Editor', `board:${boards[0]}`, 'edit');
 grants.set('Past reviewer', 'board:retired', 'read');

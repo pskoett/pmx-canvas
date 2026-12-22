@@ -1315,6 +1315,7 @@ export const GUIDE: GuideRow[] = [
       'Home and boards offer personal MCP setup before consent. Connected boards copy the canonical board link or open one private Amp task for the selected cards, the person’s pinned cards or the whole board; the joined agent receives that scope with its cards, a stale pinned scope is refused, and a direct board read carries only the person’s own pins. With multiple personal connections the composer preselects Amp web, allows switching, and only the selected OAuth connection can join the handoff.',
       'Hosted MCP offers compact placement reads and session-specific refreshes. Pins refresh without a revision change, structure changes reset the snapshot, and rejoining returns current selected text.',
       'Hosted avatars, comments, editing cursors and live agent attribution use signed-in profile labels. Local guest nicknames cannot change hosted identities.',
+      'Here now counts current board viewers once per account across tabs. The separate account button stays fixed as people arrive, switch boards and leave; at 480px the stack folds to one peer plus overflow.',
       'Every hosted role can open and dismiss the account menu. Browser sign-out clears both browser cookies and leaves personal OAuth MCP clients connected.',
       'Back after sign-in skips the callback. Reloading a used or expired sign-in link opens Home with a session, or offers a fresh sign-in without one, without exchanging the old code.',
       'Two owner tabs keep independent boards and cameras across reloads, and neither retargets a board-bound agent. Reloading during a guest’s zoom animation restores the requested zoom.',
@@ -1352,6 +1353,7 @@ export const GUIDE: GuideRow[] = [
       'scripts/audit-box.sh',
       'tests/e2e/packaged-box-audit.ts',
       'tests/e2e/packaged-card-viewers.ts',
+      'src/client/canvas/BoardViewers.tsx',
       'src/client/canvas/IdeaVoting.tsx',
       'hosted/idea-voting.ts',
       'tests/e2e/cursor-labels.ts',
@@ -1370,6 +1372,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'Box tabs keep their boards and cameras',
+      'Here now counts viewers once across tabs',
       'Idea voting keeps two people',
       'Hosted board WebMCP',
       'Tool focus does not start a newly visible viewer in a writable tab',

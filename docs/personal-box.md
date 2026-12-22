@@ -88,6 +88,8 @@ To add GitHub to an existing Amp Box, keep the Amp client, owner, session secret
 
 The Box refreshes your display name and optional account picture at sign-in. Board comments, including earlier replies, and editing cursors use your account label. Without a name, the Box shows a stable member label. Only the standalone workbench uses an editable guest nickname.
 
+On a board, select the initials beside your account avatar to open **Here now**. It lists each signed-in person viewing this board once, even with several tabs open. **Share** still manages who can access the board.
+
 Open your account avatar and choose **Sign out** to leave the workbench in this browser. Your personal MCP clients stay connected. Choose **Sign in** on the signed-out page to start a new browser session.
 
 If you reopen an old sign-in link, Canvas takes you to Home or your shared access page if you’re still signed in. Otherwise, choose **Sign in again** to start a fresh sign-in. Bookmark the board address, not the sign-in link.

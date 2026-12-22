@@ -1,6 +1,7 @@
 import { exportDialogOpen } from './ExportDialog';
 import { activeBoard, activeBoardId, boardsLoaded, browsingMemory } from '../state/boards-store';
 import { BoardSwitcher } from './BoardSwitcher';
+import { BoardViewers } from './BoardViewers';
 import { BoardPinButton } from './BoardPinButton';
 import { ContextChip } from './ContextChip';
 import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
@@ -648,11 +649,15 @@ export function TopBar() {
           <span class="human-name-control">
             {accountName ? (
               <span
+                class="account-cluster"
                 onKeyDown={(event) => {
                   // Let the open popover own Tab and Escape before canvas shortcuts.
                   if (event.currentTarget.querySelector(':popover-open')) event.stopPropagation();
                 }}
               >
+                {!onHome && activeBoardId.value && (
+                  <BoardViewers key={activeBoardId.value} board={activeBoardId.value} self={accountName} />
+                )}
                 <button
                   type="button"
                   class="top-bar-btn human-name-button account-avatar"
