@@ -113,6 +113,8 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     sub = 'verified-viewer';
     grants.set(sub, `board:${boardId}`, 'read');
     const viewer = await login(boardId);
+    expect((await start(viewer, { instruction: 'Read this board' })).status).toBe(403);
+    expect(grants.toggleAgents(sub, true, grants.policy(sub).version)).toBe(true);
     expect((await start(viewer, { instruction: 'x', nodeIds: ['missing-card'] })).status).toBe(409);
     const viewerAgent = await launchAndConnect(viewer);
     expect(viewerAgent.launch.role).toBe('read');

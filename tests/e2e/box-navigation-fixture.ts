@@ -108,14 +108,14 @@ if (process.argv[3] === 'voting')
     width: 300,
     height: 180,
   });
-grants.set('Alex', `board:${boards[0]}`, 'comment');
+grants.set('Alex', `board:${boards[0]}`, 'comment', null, true);
 if (process.argv[3] === 'viewers') {
   canvasState.setTheme('daylight');
-  grants.set('Peter', `board:${boards[0]}`, 'edit');
+  grants.set('Peter', `board:${boards[0]}`, 'edit', null, true);
   grants.set('Peter', `board:${boards[1]}`, 'read');
 }
-grants.set('Robin', `board:${boards[0]}`, 'read');
-grants.set('Editor', `board:${boards[0]}`, 'edit');
+grants.set('Robin', `board:${boards[0]}`, 'read', null, true);
+grants.set('Editor', `board:${boards[0]}`, 'edit', null, true);
 grants.set('Past reviewer', 'board:retired', 'read');
 if (oauth) {
   using db = new Database(join(directory, 'grants.sqlite'));

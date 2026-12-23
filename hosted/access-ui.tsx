@@ -87,6 +87,7 @@ function Access({
   onClose: () => void;
 }) {
   const [scope, setScope] = useState(board ? `board:${board}` : all);
+  const [manualSubject, setManualSubject] = useState('');
   const [data, setData] = useState<Model | null>(null),
     [tab, setTab] = useState(section ? sections[section] : mode === 'settings' ? 'People' : 'Share');
   const [role, setRole] = useState<Role>('read'),
@@ -348,14 +349,23 @@ function Access({
         })}
       <details>
         <summary>Add person manually</summary>
-        <Form onSave={(f) => void save({ ...f, action: 'grant', scope })}>
+        <Form key={`${scope}:${data.grants.length}`} onSave={(f) => void save({ ...f, action: 'grant', scope })}>
           <label>
             Person ID
-            <input name="subject" required placeholder="Provider subject ID" />
+            <input
+              name="subject"
+              required
+              placeholder="Provider subject ID"
+              onInput={(e) => setManualSubject(e.currentTarget.value)}
+            />
           </label>
           <label>
             Role<select name="level">{roleOptions()}</select>
           </label>
+          <label>
+            <input key={manualSubject} type="checkbox" name="agents" value="yes" /> Allow agents
+          </label>
+          <small>Applies across all boards for new people. Existing teammates keep their agent setting.</small>
           <button>Add person</button>
         </Form>
       </details>

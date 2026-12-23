@@ -104,6 +104,37 @@ async function admin(p: Page, origin: string, section: string, board?: string) {
   await btn(p, section).click();
   if (board) await p.getByLabel('Access scope').selectOption(`board:${board}`);
 }
+test('Box OAuth access: manual grants opt in once per person', async ({ page }) => {
+  await withBox(async ({ origin, boards }) => {
+    await admin(page, origin, 'People');
+    await page.getByText('Add person manually').click();
+    const agents = page.getByRole('checkbox', { name: 'Allow agents' });
+    const add = async (subject: string, allow: boolean) => {
+      await page.getByLabel('Person ID').fill(subject);
+      await expect(agents).not.toBeChecked();
+      if (allow) await agents.check();
+      await btn(page, 'Add person').click();
+      await expect(page.getByLabel('Person ID')).toHaveValue('');
+    };
+    const row = (subject: string) => page.locator('.share-row').filter({ hasText: `(${subject})` });
+    await page.getByLabel('Person ID').fill('Taylor');
+    await agents.check();
+    await add('Sam', true);
+    await expect(row('Sam')).toContainText('Agent access: on');
+    await add('Lee', false);
+    await expect(row('Lee')).toContainText('Agent access: off');
+    await page.getByLabel('Access scope').selectOption(`board:${boards[1]}`);
+    await add('Sam', false);
+    await add('Lee', true);
+    await add('Kai', false);
+    await add('Jo', true);
+    await expect(agents).not.toBeChecked();
+    await expect(row('Sam')).toContainText('Agent access: on');
+    await expect(row('Lee')).toContainText('Agent access: off');
+    await expect(row('Kai')).toContainText('Agent access: off');
+    await expect(row('Jo')).toContainText('Agent access: on');
+  }, 'oauth');
+});
 test('Box OAuth access: owner policy and independent client consents', async ({ page, browser }) => {
   await withBox(async ({ origin, boards }) => {
     await admin(page, origin, 'People', boards[0]);

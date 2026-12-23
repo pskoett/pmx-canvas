@@ -253,8 +253,8 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       200,
     );
     sub = 'verified-guest';
-    grants.set(sub, `board:${boardId}`, 'comment');
-    const agent = writers.issue('guest-agent', sub);
+    grants.set(sub, `board:${boardId}`, 'comment', null, true);
+    const agent = writers.issue('guest-agent', sub, grants.policy(sub).version);
     expect((await request(`/mcp?board=${second}`, { headers: { authorization: `Bearer ${agent}` } })).status).toBe(403);
     expect((await login(second)).status).toBe(403);
     const guest = await login(boardId);
@@ -548,7 +548,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       .getSetCookie()
       .find((s) => s.startsWith('__Host-pmx-session='))!
       .split(';')[0]!;
-    grants.set('verified-guest', `board:${boardId}`, 'read');
+    grants.set('verified-guest', `board:${boardId}`, 'read', null, true);
     expect((await request('/mcp', { headers: { authorization: `Bearer ${agent}` } })).status).toBe(401);
     const asGuest = (path: string) => request(path, { headers: { cookie: guestCookie } });
     const beforeEdits = (await (await asGuest(shared('poll'))).json()).tag;
@@ -772,7 +772,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       );
     try {
       for (const scope of [`board:${boardId}` as const, 'canvas' as const]) {
-        grants.set('verified-guest', scope, 'edit');
+        grants.set('verified-guest', scope, 'edit', undefined, true);
         await connectEditor();
         expect(await (await asGuest('/api/canvas/imports')).json()).toEqual({ ok: true, imports: [] });
         const write = async (command: Record<string, unknown>) => {
@@ -897,7 +897,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         grants.revoke('verified-guest', scope);
         await editorClient.close();
       }
-      grants.set('verified-guest', `board:${boardId}`, 'edit');
+      grants.set('verified-guest', `board:${boardId}`, 'edit', null, true);
       await connectEditor();
       const revision = async () => (await (await asGuest(shared('snapshot'))).json()).board.revision as number;
       const historyWrite = (direction: 'undo' | 'redo', rev: number, key = crypto.randomUUID()) =>
@@ -1176,10 +1176,10 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(edited.layout.nodes).toContainEqual(
       expect.objectContaining({ type: 'graph', size: { width: 480, height: 340 } }),
     );
-    grants.set('guest', 'canvas', 'comment');
+    grants.set('guest', 'canvas', 'comment', null, true);
     grants.set('guest', `board:${a}`, 'edit');
     grants.set('guest', `board:${b}`, 'read');
-    const guest = await connect(writers.issue('guest-agent', 'guest'));
+    const guest = await connect(writers.issue('guest-agent', 'guest', grants.policy('guest').version));
     const c = create('Private Gamma');
     expect(await list(owner)).toContainEqual({ id: c, name: 'Private Gamma', permission: 'edit' });
     expect(await list(guest)).toEqual(
@@ -1990,6 +1990,35 @@ test('Stage C comments keep their retry result while a sponsor and agent can use
       }
     }
   } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('manual grants initialize agent access only on the first active scope', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-grants-'));
+  const grants = boardGrants(directory);
+  try {
+    for (const scope of ['canvas', 'board:A'] as const) {
+      for (const enabled of [false, true]) {
+        const subject = `${scope}-${enabled}`;
+        const other = scope === 'canvas' ? 'board:A' : 'canvas';
+        if (enabled) grants.set(subject, scope, 'read', null, true);
+        else grants.set(subject, scope, 'read');
+        const policy = grants.policy(subject);
+        expect(policy.enabled).toBe(Number(enabled));
+        expect(grants.agentGeneration(subject, 'owner')).toBe(enabled ? policy.version : null);
+        expect(grants.set(subject, scope, 'edit', 'read')).toBe(true);
+        expect(grants.policy(subject)).toEqual(policy);
+        expect(grants.set(subject, other, 'comment', null, !enabled)).toBe(true);
+        grants.revoke(subject, scope);
+        expect(grants.policy(subject)).toEqual(policy);
+        grants.revoke(subject, other);
+        grants.set(subject, scope, 'read');
+        expect(grants.agentGeneration(subject, 'owner')).toBeNull();
+      }
+    }
+  } finally {
+    grants.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });

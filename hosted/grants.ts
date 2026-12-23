@@ -133,7 +133,8 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   };
   const rank = (s: string, b: string) =>
     Math.max(current.get(s, 'canvas')?.rank ?? 0, current.get(s, `board:${b}`)?.rank ?? 0);
-  const writeGrant = (subject: string, scope: Scope, level: GrantLevel, attached: boolean) => {
+  const writeGrant = (subject: string, scope: Scope, level: GrantLevel, attached: boolean, agents = false) => {
+    if (!anyGrant(subject)) setPolicy(subject, agents);
     start(subject, scope, attached);
     if (current.get(subject, scope)?.rank !== levels.indexOf(level) + 1) supersede(subject, scope);
     db.query('INSERT OR REPLACE INTO grants VALUES (?,?,?)').run(subject, scope, levels.indexOf(level) + 1);
@@ -312,9 +313,8 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
           WHERE digest=? AND provider IN (SELECT value FROM json_each(?)) AND expires>? AND revoked=0 AND joined IS NULL`)
           .get(digest(code), namespaces(provider), Date.now());
         if (!invite || !available(invite.scope)) return null;
-        if (!anyGrant(subject)) setPolicy(subject, !!invite.agents);
         if ((current.get(subject, invite.scope)?.rank ?? 0) < levels.indexOf(invite.level) + 1)
-          writeGrant(subject, invite.scope, invite.level, attached);
+          writeGrant(subject, invite.scope, invite.level, attached, !!invite.agents);
         db.query('UPDATE invites SET joined=? WHERE id=?').run(subject, invite.id);
         return invite.scope;
       });
@@ -326,10 +326,10 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         .get(subject);
       return row ? (levels[row.rank - 1] ?? null) : null;
     },
-    set(subject: string, scope: Scope, level: GrantLevel, expected?: GrantLevel | null) {
+    set(subject: string, scope: Scope, level: GrantLevel, expected?: GrantLevel | null, agents = false) {
       return atHead((attached) => {
         if (!matches(subject, scope, expected)) return false;
-        writeGrant(subject, scope, level, attached);
+        writeGrant(subject, scope, level, attached, agents);
         return true;
       });
     },

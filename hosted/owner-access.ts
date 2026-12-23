@@ -17,7 +17,14 @@ const level = z.enum(['read', 'comment', 'edit']);
 const agentOption = z.literal('yes').optional();
 const upgrade = z.enum(['', 'comment', 'edit']);
 const mutation = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('grant'), subject: text, scope: text, level, previous: level.optional() }),
+  z.strictObject({
+    action: z.literal('grant'),
+    subject: text,
+    scope: text,
+    level,
+    previous: level.optional(),
+    agents: agentOption,
+  }),
   z.strictObject({ action: z.literal('revokeGrant'), subject: text, scope: text, previous: level }),
   z.strictObject({
     action: z.literal('invite'),
@@ -122,7 +129,7 @@ export async function ownerAccess(
         (m.scope !== 'canvas' && !boards.some((b) => `board:${b.id}` === m.scope))
       )
         return json({ error: 'Choose a current board and a subject from the configured provider.' }, 400);
-      if (!grants.set(m.subject, m.scope, m.level, m.previous ?? null)) return conflict();
+      if (!grants.set(m.subject, m.scope, m.level, m.previous ?? null, !!m.agents)) return conflict();
     }
     return json({ ok: true });
   }

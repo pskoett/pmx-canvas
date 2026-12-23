@@ -264,7 +264,7 @@ test(
       const a = canvasState.createBoard('Research')!.id,
         b = canvasState.createBoard('Private')!.id;
       grants.saveProfile('Alex', { label: 'Alex West', picture: null });
-      grants.set('Alex', `board:${a}`, 'edit');
+      grants.set('Alex', `board:${a}`, 'edit', null, true);
       grants.set('Alex', `board:${b}`, 'edit');
       const alex = await browser('Alex');
       const denied = await authorize('Alex', 'amp-cli', true);
@@ -306,7 +306,7 @@ test(
         const subject = 'github:73';
         const a = canvasState.createBoard('Promotion')!.id;
         const b = canvasState.createBoard('Viewer only')!.id;
-        grants.set(subject, `board:${a}`, 'comment');
+        grants.set(subject, `board:${a}`, 'comment', null, true);
         grants.set(subject, `board:${b}`, 'read');
         const guest = await connect(subject, 'amp-cli');
         const mine = (await (await (await browser(subject))('/access?format=json')).json()).connections;
