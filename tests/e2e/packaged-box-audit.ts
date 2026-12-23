@@ -817,6 +817,8 @@ try {
       })
     ).error,
   ).toContain('Tool canvas_edit_board not found');
+  // The sign-out and permission checks can outlast the previous read's focus window.
+  expect((await viewer('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
   await expect(node).toHaveAttribute('data-task-focus', 'Amp · Reading');
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
@@ -1838,6 +1840,19 @@ try {
       onCard,
       tasks.slice(3).map((t) => t.sessionId),
     );
+    // Even a fast run must pan after the dock has settled, before the next read wakes it.
+    const parked = zoom.locator('.agent-cursor[data-corner].phase-idle');
+    await expect(parked).toHaveCount(2, { timeout: 7000 });
+    const before = await parked.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+    const world = zoom.locator('.canvas-world');
+    const camera = await world.evaluate((el) => getComputedStyle(el).transform);
+    await zoom.mouse.move(800, 420);
+    await zoom.mouse.wheel(60, 0);
+    await expect.poll(() => world.evaluate((el) => getComputedStyle(el).transform)).not.toBe(camera);
+    for (const [i, x] of before.entries()) {
+      await expect(parked.nth(i)).toBeHidden();
+      expect(Math.abs((await parked.nth(i).evaluate((el) => el.getBoundingClientRect().x)) - x)).toBeLessThan(1);
+    }
     const zoomVideo = zoom.video()!;
     await zoom.close();
     await zoomVideo.saveAs(`${out}/cursor-zoom.webm`);
@@ -1845,22 +1860,20 @@ try {
     expect(error).toBeLessThan(1);
     const page = await five.newPage();
     await page.goto(`${origin}/?board=${fiveBoard}`);
-    await Promise.all(
-      tasks.map(async ({ id, sessionId, client }) => {
-        expect((await client('canvas_get_layout', { sessionId, id })).data.id).toBe(id);
-      }),
-    );
-    // Keep clients active across viewport captures; the server expires idle cursors after 60 seconds.
-    const contact = () =>
+    // Session status keeps the connection alive, but only actual reads should show Reading.
+    const readCards = () =>
       Promise.all(
-        tasks.map(async ({ sessionId, client }) => {
-          expect((await client('canvas_session', { sessionId, action: 'status' })).data.state).toBe('connected');
+        tasks.map(async ({ id, sessionId, client }) => {
+          expect((await client('canvas_get_layout', { sessionId, id })).data.id).toBe(id);
         }),
       );
     for (const t of tasks.slice(0, 4)) {
-      await contact();
+      expect((await t.client('canvas_session', { sessionId: t.sessionId, action: 'status' })).data.state).toBe(
+        'connected',
+      );
       const observer = t.role === 'owner' ? page : t.member;
       for (const width of [390, 1440, 2560]) {
+        await readCards();
         await observer.setViewportSize({ width, height: 844 });
         const count = observer.getByRole('button', { name: 'Show all 5 agents on this board' });
         await expect(count).toBeInViewport({ ratio: 1 });
@@ -1879,11 +1892,14 @@ try {
         await expect(list).toBeHidden();
       }
     }
-    await contact();
+    await readCards();
     await checkCursorLabels(
       page,
       tasks.map((t) => t.sessionId),
-      (width) => capture(page, `five-hosted-${width}`),
+      async (width) => {
+        await readCards();
+        await capture(page, `five-hosted-${width}`);
+      },
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.keyboard.press('f');

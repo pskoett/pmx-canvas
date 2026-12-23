@@ -348,7 +348,8 @@ export function AgentPresenceLayer() {
         <div
           key={presence.sessionId}
           ref={(el) => {
-            if (el && (presence.phase !== 'idle' || presence.cursor || !playing.has(el)))
+            // A dock is screen-fixed even during fade. Only freeze idle world targets.
+            if (el && (!position || presence.phase !== 'idle' || presence.cursor || !playing.has(el)))
               moveCursor(el, position, trail);
           }}
           class={`agent-cursor phase-${presence.phase}${presence.cursor ? ' has-explicit-cursor' : ''}${presence.attached ? '' : ' is-external'}${presence.parentAgentId ? ' is-worker' : ''}`}
