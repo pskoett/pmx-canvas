@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { withBox } from './with-box.js';
 import { expect, test } from './workspace-fixture.js';
 
@@ -40,10 +41,10 @@ for (const transport of ['poll', 'sse']) {
   });
 }
 
-test('image patches replace served bytes and refresh the open card', async ({ page, request }, testInfo) => {
+test('image patches replace served bytes and refresh the open card', async ({ page, request, workspaceFiles }) => {
   expect((await request.post('/api/canvas/clear')).ok()).toBe(true);
   const image = (width: number) => {
-    const path = testInfo.outputPath(`${width}.svg`);
+    const path = join(workspaceFiles, `${width}.svg`);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="80"><rect width="100%" height="100%" fill="teal"/></svg>`;
     writeFileSync(path, svg);
     return { path, svg, width };

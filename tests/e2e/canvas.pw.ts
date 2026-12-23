@@ -10,6 +10,7 @@ import {
   renderedCamera,
 } from './workspace-fixture.js';
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -3657,9 +3658,9 @@ test('step cards keep one compact footer and a complete status at common widths 
   for (const id of [panelId, anchor, step]) await request.delete(`/api/canvas/node/${id}`);
 });
 
-test('file cards load uncached CSV and reload changed rows from disk', async ({ page, request }, testInfo) => {
+test('file cards load uncached CSV and reload changed rows from disk', async ({ page, request, workspaceFiles }) => {
   // Create before the file exists so neither the creation cache nor fs.watch can supply the rows.
-  const path = testInfo.outputPath('assignments.csv');
+  const path = join(workspaceFiles, 'assignments.csv');
   const created = await request.post('/api/canvas/node', {
     data: { type: 'file', content: path, x: 80, y: 160 },
   });
@@ -3865,7 +3866,8 @@ async function checkBoardPaste(page: Page) {
       }),
     ]);
   }, png.toString('base64'));
-  const image = page.locator('.canvas-node[data-node-type="image"] img');
+  const imageCard = page.locator('.canvas-node[data-node-type="image"]');
+  const image = imageCard.locator('img');
   await paste();
   await expect(image).toBeInViewport();
   await expect(cards).toHaveCount(initial + 2);
@@ -3875,7 +3877,40 @@ async function checkBoardPaste(page: Page) {
   await paste();
   await expect(image).toBeVisible();
   await page.reload();
-  await expect(image).toHaveJSProperty('naturalWidth', Math.ceil(box.width));
+  // The PNG's IHDR counts device pixels. Clipboard encoders can change the
+  // compressed bytes, so compare the decoded pixels at their original size.
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const dpr = await page.evaluate(() => window.devicePixelRatio);
+  expect(width).toBe(Math.round(box.width * dpr));
+  expect(height).toBe(Math.round(box.height * dpr));
+  await expect(image).toHaveJSProperty('naturalWidth', width);
+  await expect(image).toHaveJSProperty('naturalHeight', height);
+  const preserved = await image.evaluate(async (img: HTMLImageElement, base64) => {
+    const original = new Image();
+    original.src = `data:image/png;base64,${base64}`;
+    await original.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = original.naturalWidth;
+    canvas.height = original.naturalHeight;
+    const ctx = canvas.getContext('2d')!;
+    ctx.globalCompositeOperation = 'copy';
+    const pixels = (source: HTMLImageElement) => {
+      ctx.drawImage(source, 0, 0);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const expected = pixels(original);
+    return pixels(img).every((channel, i) => channel === expected[i]);
+  }, png.toString('base64'));
+  expect(preserved).toBe(true);
+  await expect(imageCard).toHaveCSS('width', '400px');
+  await expect(imageCard).toHaveCSS('height', '300px');
+  await expect(image).toBeInViewport();
+  const frame = (await imageCard.locator('.image-node-viewport').boundingBox())!;
+  const displayed = (await image.boundingBox())!;
+  const fit = Math.min(frame.width / width, frame.height / height);
+  expect(Math.abs(displayed.width - width * fit)).toBeLessThan(1);
+  expect(Math.abs(displayed.height - height * fit)).toBeLessThan(1);
   await expect(note).toBeVisible();
   await expect(cards).toHaveCount(initial + 2);
   await page.evaluate(() => navigator.clipboard.writeText('Plain text with several words'));

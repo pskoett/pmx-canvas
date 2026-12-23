@@ -3259,6 +3259,7 @@ test('Home Map persists human positions and explores without opening a board', a
 test('Map card drill-down preserves board-qualified duplicate IDs, directed facts and Escape hierarchy', async ({
   page,
   request,
+  canvasDb,
 }) => {
   const library: Array<{ id: string; card: string }> = [];
   for (const name of ['Qualified Alpha', 'Qualified Beta']) {
@@ -3271,7 +3272,7 @@ test('Map card drill-down preserves board-qualified duplicate IDs, directed fact
   const shared = library[0].card;
   // As in the switch-acceptance fixture, only storage seeding needs SQLite:
   // the create API generates fresh IDs, but restored boards may share raw card IDs.
-  const db = new DatabaseSync(process.env.PMX_PLAYWRIGHT_DB_PATH ?? 'test-results/playwright/canvas.db');
+  const db = new DatabaseSync(canvasDb);
   try {
     expect(
       db.prepare('UPDATE nodes SET id = ? WHERE board_id = ? AND id = ?').run(shared, library[1].id, library[1].card)
@@ -3789,6 +3790,7 @@ test.describe('save and board ownership boundaries', () => {
   test('switch acceptance detaches old same-ID cards until the new layout arrives and retains the original draft', async ({
     page,
     request,
+    canvasDb,
   }) => {
     const ids: string[] = [];
     const cardIds: string[] = [];
@@ -3803,7 +3805,7 @@ test.describe('save and board ownership boundaries', () => {
     // Fixture only: closed boards can contain IDs repeated by imports/restores.
     // The public create API generates fresh IDs, so qualify this stored row
     // before exercising the real board-open response and browser save boundary.
-    const db = new DatabaseSync(process.env.PMX_PLAYWRIGHT_DB_PATH ?? 'test-results/playwright/canvas.db');
+    const db = new DatabaseSync(canvasDb);
     try {
       expect(
         db.prepare('UPDATE nodes SET id = ? WHERE board_id = ? AND id = ?').run(sharedId, ids[1]!, cardIds[1]!).changes,

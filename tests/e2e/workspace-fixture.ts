@@ -1,4 +1,6 @@
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 export * from '@playwright/test';
 
@@ -30,7 +32,35 @@ export async function setWorkspaceFeatures(
   expect(response.ok()).toBe(true);
 }
 
-export const test = base.extend<{ workspaceFeaturesReset: undefined }>({
+// The report directory can be outside the server's workspace. Resolve inputs
+// against the same working directory and environment as Playwright's server.
+export const test = base.extend<{
+  workspaceFeaturesReset: undefined;
+  serverCwd: string;
+  canvasDb: string;
+  workspaceFiles: string;
+}>({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright requires destructuring even for a fixture with no dependencies.
+  serverCwd: async ({}, use, { config }) => {
+    await use(resolve(dirname(config.configFile!), config.webServer?.cwd ?? '.'));
+  },
+  canvasDb: async ({ serverCwd }, use, { config }) => {
+    const db = config.webServer?.env?.PMX_CANVAS_DB_PATH;
+    if (!db) throw new Error('SQLite fixtures require webServer.env.PMX_CANVAS_DB_PATH');
+    await use(resolve(serverCwd, db));
+  },
+  workspaceFiles: async ({ serverCwd }, use, { config }) => {
+    const root = resolve(
+      serverCwd,
+      config.webServer?.env?.PMX_CANVAS_WORKSPACE_ROOT || process.env.PMX_CANVAS_WORKSPACE_ROOT || '.',
+    );
+    const directory = mkdtempSync(join(root, '.playwright-files-'));
+    try {
+      await use(directory);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
   workspaceFeaturesReset: [
     async ({ request }, use) => {
       const defaults = { agentSessions: false, knowledgeLifecycle: false };

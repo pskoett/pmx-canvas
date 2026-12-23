@@ -18,6 +18,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : [['list']],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
+    deviceScaleFactor: Number(process.env.PMX_PLAYWRIGHT_DPR ?? 1),
     headless: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
@@ -49,7 +50,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `PMX_CANVAS_STATE_FILE=${stateFile} PMX_CANVAS_DB_PATH=${dbPath} bun run src/cli/index.ts --no-open --port=${port}`,
+    command: `bun run src/cli/index.ts --no-open --port=${port}`,
+    env: { PMX_CANVAS_STATE_FILE: stateFile, PMX_CANVAS_DB_PATH: dbPath },
     url: `http://127.0.0.1:${port}/health`,
     reuseExistingServer: false,
     stdout: 'pipe',
