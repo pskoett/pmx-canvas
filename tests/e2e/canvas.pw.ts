@@ -3894,29 +3894,37 @@ test('native board paste keeps markdown and one screenshot through undo and relo
   await checkBoardPaste(page);
 });
 
-test('native board paste on Box respects board permissions', async ({ page, context }) => {
+test('native board paste on Box respects board permissions', async ({ page, browser }) => {
   await withBox(async ({ origin, boards }) => {
     await page.goto(`${origin}/?board=${boards[1]}`);
     await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
     await checkBoardPaste(page);
     for (const subject of ['Robin', 'Alex']) {
-      await context.clearCookies();
-      await context.addCookies([{ name: 'fixture-subject', value: subject, url: origin }]);
-      await page.goto(`${origin}/?board=${boards[0]}`);
-      await expect(page.locator('html')).toHaveAttribute('data-board-role', subject === 'Robin' ? 'read' : 'comment');
-      await expect(page.locator('.canvas-viewport')).toBeVisible();
-      await page.evaluate(() => navigator.clipboard.writeText('Restricted paste'));
-      await page.evaluate(() =>
-        document.addEventListener(
-          'paste',
-          (e) => {
-            document.body.dataset.handled = String(e.defaultPrevented);
-          },
-          { once: true },
-        ),
-      );
-      await page.keyboard.press('ControlOrMeta+v');
-      await expect(page.locator('body')).toHaveAttribute('data-handled', 'false');
+      const guest = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+      try {
+        await guest.addCookies([{ name: 'fixture-subject', value: subject, url: origin }]);
+        const guestPage = await guest.newPage();
+        await guestPage.goto(`${origin}/?board=${boards[0]}`);
+        await expect(guestPage.locator('html')).toHaveAttribute(
+          'data-board-role',
+          subject === 'Robin' ? 'read' : 'comment',
+        );
+        await expect(guestPage.locator('.canvas-viewport')).toBeVisible();
+        await guestPage.evaluate(() => navigator.clipboard.writeText('Restricted paste'));
+        await guestPage.evaluate(() =>
+          document.addEventListener(
+            'paste',
+            (e) => {
+              document.body.dataset.handled = String(e.defaultPrevented);
+            },
+            { once: true },
+          ),
+        );
+        await guestPage.keyboard.press('ControlOrMeta+v');
+        await expect(guestPage.locator('body')).toHaveAttribute('data-handled', 'false');
+      } finally {
+        await guest.close();
+      }
     }
   });
 });
