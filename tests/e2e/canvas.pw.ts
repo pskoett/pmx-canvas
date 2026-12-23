@@ -3822,8 +3822,127 @@ test('presentation mode focuses iframe keyboard navigation and hides review hint
   await expect(dialog.frameLocator('iframe').getByRole('heading', { name: 'Second slide' })).toBeVisible();
 });
 
-test('pasting a URL onto the canvas creates a webpage node', async ({ page, request }) => {
+async function checkBoardPaste(page: Page) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await expect(page.locator('.canvas-viewport')).toBeVisible();
+  const cards = page.locator('.canvas-node');
+  const initial = await cards.count();
+  const paste = () => page.keyboard.press('ControlOrMeta+v');
+  // Point at the board itself, outside the empty state's action buttons.
+  await page.mouse.move(350, 420);
+  await page.evaluate(() =>
+    navigator.clipboard.writeText('# Field notes\n\nSee https://example.org/ for **details**.'),
+  );
+  await paste();
+  const note = cards.filter({ hasText: 'Field notes' });
+  await expect(note.locator('strong')).toHaveText('details');
+  await expect(cards).toHaveCount(initial + 1);
+  const box = (await note.boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - 350)).toBeLessThan(5);
+  const png = await note.screenshot();
+  await page.mouse.move(1080, 470);
+  await page.evaluate(async (base64) => {
+    const image = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'image/png': image,
+        'text/plain': new Blob(['https://example.org/image'], { type: 'text/plain' }),
+      }),
+    ]);
+  }, png.toString('base64'));
+  const image = page.locator('.canvas-node[data-node-type="image"] img');
+  await paste();
+  await expect(image).toBeInViewport();
+  await expect(cards).toHaveCount(initial + 2);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(image).toHaveCount(0);
+  await expect(cards).toHaveCount(initial + 1);
+  await paste();
+  await expect(image).toBeVisible();
+  await page.reload();
+  await expect(image).toHaveJSProperty('naturalWidth', Math.ceil(box.width));
+  await expect(note).toBeVisible();
+  await expect(cards).toHaveCount(initial + 2);
+  await page.evaluate(() => navigator.clipboard.writeText('Plain text with several words'));
+  await paste();
+  const plain = cards.filter({ hasText: 'Plain text with several words' });
+  await expect(plain).toBeInViewport();
+  await expect(cards).toHaveCount(initial + 3);
+  await page.evaluate(() => navigator.clipboard.writeText('https://example.com/source'));
+  await plain.getByRole('button', { name: 'Edit' }).click();
+  const editor = page.getByRole('textbox', { name: 'Note body' });
+  await editor.click();
+  await paste();
+  await expect(editor).toContainText('https://example.com/source');
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(cards).toHaveCount(initial + 3);
+  await paste();
+  await expect(page.locator('.canvas-node[data-node-type="webpage"]')).toBeInViewport();
+  await expect(cards).toHaveCount(initial + 4);
+}
+
+async function openPasteBoard(page: Page) {
+  const { board } = await (await page.request.post('/api/canvas/boards', { data: { name: 'Clipboard' } })).json();
+  await page.request.post('/api/canvas/boards/open', { data: { id: board.id } });
   await page.goto('/workbench');
+  await expect(page.getByRole('button', { name: /^Board: Clipboard/ })).toBeVisible();
+}
+
+test('native board paste keeps markdown and one screenshot through undo and reload', async ({ page }) => {
+  await openPasteBoard(page);
+  await checkBoardPaste(page);
+});
+
+test('native board paste on Box respects board permissions', async ({ page, context }) => {
+  await withBox(async ({ origin, boards }) => {
+    await page.goto(`${origin}/?board=${boards[1]}`);
+    await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
+    await checkBoardPaste(page);
+    for (const subject of ['Robin', 'Alex']) {
+      await context.clearCookies();
+      await context.addCookies([{ name: 'fixture-subject', value: subject, url: origin }]);
+      await page.goto(`${origin}/?board=${boards[0]}`);
+      await expect(page.locator('html')).toHaveAttribute('data-board-role', subject === 'Robin' ? 'read' : 'comment');
+      await expect(page.locator('.canvas-viewport')).toBeVisible();
+      await page.evaluate(() => navigator.clipboard.writeText('Restricted paste'));
+      await page.evaluate(() =>
+        document.addEventListener(
+          'paste',
+          (e) => {
+            document.body.dataset.handled = String(e.defaultPrevented);
+          },
+          { once: true },
+        ),
+      );
+      await page.keyboard.press('ControlOrMeta+v');
+      await expect(page.locator('body')).toHaveAttribute('data-handled', 'false');
+    }
+  });
+});
+
+test('board paste prefers explicit Markdown and deduplicates URI lists', async ({ page }) => {
+  await openPasteBoard(page);
+  const paste = (formats: Record<string, string>) =>
+    page.evaluate((entries) => {
+      const clipboardData = new DataTransfer();
+      for (const [type, body] of Object.entries(entries)) clipboardData.setData(type, body);
+      return document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+    }, formats);
+  await paste({ 'text/plain': 'Fallback', 'text/markdown': '**Original**' });
+  await expect(page.locator('.canvas-node strong')).toHaveText('Original');
+  await paste({ 'text/uri-list': '# Source\r\nhttps://example.com\r\nhttps://example.com/', 'text/plain': 'Label' });
+  await expect(page.locator('.canvas-node[data-node-type="webpage"]')).toBeInViewport();
+  await expect(page.locator('.canvas-node')).toHaveCount(2);
+  await paste({ 'text/markdown': '  ', 'text/plain': 'Usable fallback' });
+  await expect(page.getByText('Usable fallback', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
+  expect(await paste({ 'text/plain': 'Do not add behind the dialog' })).toBe(true);
+});
+
+test('pasting a URL onto the canvas creates a webpage node', async ({ page, request }) => {
+  await openPasteBoard(page);
   await page.evaluate(() => {
     const viewport = document.querySelector('.canvas-viewport');
     if (!(viewport instanceof HTMLElement)) throw new Error('Canvas viewport not found');

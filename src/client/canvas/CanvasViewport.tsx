@@ -3,7 +3,8 @@ import { isReadOnlyBoard } from '../state/workbench-transport';
 import { Component } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { askText } from './TextPrompt';
-import { boardIncarnation } from '../state/boards-store';
+import { activeBoardId, boardIncarnation, boardsLoaded, browsingMemory } from '../state/boards-store';
+import { IMAGE_MIME_MAP } from '../../shared/workbench-images';
 import { ContextNode } from '../nodes/ContextNode';
 import { DiffNode } from '../nodes/DiffNode';
 import { FileNode } from '../nodes/FileNode';
@@ -221,24 +222,36 @@ function normalizeUrlCandidate(raw: string): string | null {
   }
 }
 
-function extractUrlsFromText(text: string): string[] {
+function extractUrlsFromText(text: string, linksOnly = false): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
 
-  const rawCandidates = trimmed.includes('\n') ? trimmed.split(/\r?\n/) : trimmed.split(/\s+/);
-  const seen = new Set<string>();
-  const urls: string[] = [];
+  const rawCandidates = !linksOnly && trimmed.includes('\n') ? trimmed.split(/\r?\n/) : trimmed.split(/\s+/);
+  const urls = new Set<string>();
 
   for (const candidate of rawCandidates) {
     const value = candidate.trim();
+    // A paste can be prose. Never turn words into hosts or discard a note
+    // because one line happens to be a link. Drops can include URI comments.
+    if (linksOnly && !/^(?:https?:\/\/|(?:[\p{L}\d-]+\.)+[\p{L}]{2,}(?:[/?#]|$))/iu.test(value)) return [];
     if (!value || value.startsWith('#')) continue;
     const normalized = normalizeUrlCandidate(value);
-    if (!normalized || seen.has(normalized)) continue;
-    seen.add(normalized);
-    urls.push(normalized);
+    if (!normalized && linksOnly) return [];
+    if (normalized) urls.add(normalized);
   }
+  return [...urls];
+}
 
-  return urls;
+function clipboardImages(data: DataTransfer): File[] {
+  const files = data.files.length ? Array.from(data.files) : Array.from(data.items, (item) => item.getAsFile());
+  return files.flatMap((file) => {
+    if (!file) return [];
+    const ext = Object.keys(IMAGE_MIME_MAP).find((key) => IMAGE_MIME_MAP[key] === file.type);
+    if (!ext) return [];
+    // Some clipboard providers supply a MIME type but no usable file name.
+    if (IMAGE_MIME_MAP[file.name.split('.').pop()!.toLowerCase()] === file.type) return [file];
+    return [new File([file], `image.${ext}`, { type: file.type })];
+  });
 }
 
 function getTransferUrls(dataTransfer: DataTransfer): string[] {
@@ -254,7 +267,7 @@ function hasUrlPayload(dataTransfer: DataTransfer | null): boolean {
 
 function isEditableElement(element: Element | null): boolean {
   if (!(element instanceof HTMLElement)) return false;
-  return Boolean(element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
+  return element.isContentEditable || Boolean(element.closest('input, textarea, select, [role="textbox"]'));
 }
 
 export function getRenderableWorldNodes(
@@ -381,6 +394,7 @@ export function CanvasViewport({
 
   const createWebpageNodes = useCallback(async (urls: string[], centerX: number, centerY: number) => {
     if (urls.length === 0) return;
+    const board = boardIncarnation;
 
     const nodeW = WEBPAGE_NODE_SIZE.width;
     const nodeH = WEBPAGE_NODE_SIZE.height;
@@ -391,6 +405,7 @@ export function CanvasViewport({
     const totalH = rows * nodeH + Math.max(0, rows - 1) * spacing;
 
     for (let index = 0; index < urls.length; index++) {
+      if (board !== boardIncarnation || isReadOnlyBoard()) return;
       const col = index % cols;
       const row = Math.floor(index / cols);
       const x = centerX - totalW / 2 + col * (nodeW + spacing);
@@ -398,6 +413,7 @@ export function CanvasViewport({
       await createNodeFromClient({
         type: 'webpage',
         content: urls[index],
+        expectedBoardId: activeBoardId.value ?? undefined,
         x,
         y,
         width: nodeW,
@@ -837,24 +853,46 @@ export function CanvasViewport({
 
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
-      if (e.defaultPrevented) return;
+      const data = e.clipboardData;
+      if (!data || e.defaultPrevented || isReadOnlyBoard() || expandedNodeId.value) return;
+      if (!boardsLoaded.value || !activeBoardId.value || browsingMemory.value) return;
       if (isEditableElement(e.target instanceof Element ? e.target : null)) return;
       if (isEditableElement(document.activeElement)) return;
-
-      const text = e.clipboardData?.getData('text/plain') ?? '';
-      const urls = extractUrlsFromText(text);
-      if (urls.length === 0) return;
-
+      if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], .shortcut-overlay-backdrop'))
+        return;
       const container = containerRef.current;
       if (!container) return;
-
-      e.preventDefault();
-
       const rect = container.getBoundingClientRect();
       const vp = viewport.value;
-      const centerX = (rect.width / 2 - vp.x) / vp.scale;
-      const centerY = (rect.height / 2 - vp.y) / vp.scale;
-      await createWebpageNodes(urls, centerX, centerY);
+      const point = lastPointerScreen.current;
+      const inside =
+        point && point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
+      const x = ((inside ? point.x - rect.left : rect.width / 2) - vp.x) / vp.scale;
+      const y = ((inside ? point.y - rect.top : rect.height / 2) - vp.y) / vp.scale;
+
+      const images = clipboardImages(data);
+      if (images.length) {
+        e.preventDefault();
+        return importFiles(images, x, y);
+      }
+      const source = data.getData('text/markdown');
+      const markdown = source.trim() ? source : '';
+      const text = markdown || data.getData('text/plain');
+      const uriList = data.getData('text/uri-list').replace(/^#.*$/gm, '').trim();
+      const urls = markdown ? [] : extractUrlsFromText(uriList || text, true);
+      if (!urls.length && !text.trim()) return;
+      e.preventDefault();
+      if (urls.length) return createWebpageNodes(urls, x, y);
+      await createNodeFromClient({
+        type: 'markdown',
+        title: 'Pasted note',
+        content: text,
+        x: x - 260,
+        y: y - 180,
+        width: 520,
+        height: 360,
+        expectedBoardId: activeBoardId.value,
+      });
     };
 
     document.addEventListener('paste', handlePaste);

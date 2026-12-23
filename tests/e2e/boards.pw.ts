@@ -166,6 +166,18 @@ test('Settings and the board switcher dismiss on the canvas and on cards', async
   await expect(page.getByRole('dialog', { name: /agent's context/ })).toBeHidden();
 });
 
+test('board paste on Home does not create a board', async ({ page, request }) => {
+  await page.goto('/workbench');
+  await expect(page.getByRole('button', { name: /^Board: Home/ })).toBeVisible();
+  const untouched = await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'Private notes');
+    return document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+  });
+  expect(untouched).toBe(true);
+  expect((await boards(request)).boards).toHaveLength(0);
+});
+
 test('command palette selects every registered theme on Home and an open board', async ({ page, request }) => {
   for (const onHome of [true, false]) {
     if (!onHome) await note(request, 'Theme reference');
