@@ -18,6 +18,7 @@ export type CursorTrail = {
     points: CursorPoint[];
     annotationId?: string;
     relationTargetId?: string;
+    edgeId?: string;
 };
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
@@ -25,8 +26,9 @@ export interface BoardCursor {
     trail?: CursorTrail;
     provider: string;
     ownerLabel: string;
+    idle?: boolean;
     focusNodeId: string | null;
-    action: 'Reading' | 'Editing' | 'Commenting' | 'Deleting' | 'Connected';
+    action: 'Reading' | 'Editing' | 'Commenting' | 'Deleting' | 'Connected' | 'Drawing' | 'Connecting';
 }
 export declare const AGENT_PHASES: readonly AgentPhase[];
 export interface AgentPresence {

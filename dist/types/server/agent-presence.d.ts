@@ -174,6 +174,7 @@ export declare class AgentPresenceRegistry {
     refresh(): void;
     /** Bumped when an agent read is recorded: the live lens's read list changed. */
     private readVersion;
+    focusRead(source: string, agentId: string | null, focusNodeId: string): void;
     /** A read landed (server.ts's read listener): re-count and re-emit. */
     noteRead(): void;
     /** A board opened: attached sessions record it as they find it, before any write lands. */

@@ -693,6 +693,17 @@ export class AgentPresenceRegistry {
   /** Bumped when an agent read is recorded: the live lens's read list changed. */
   private readVersion = 0;
 
+  focusRead(source: string, agentId: string | null, focusNodeId: string): void {
+    const writer = { source, agentId };
+    const key = this.attributedKey(writer);
+    const current = this.presences.get(key);
+    // Reads need a known channel, never the sole-writer guess used for mutations.
+    if (!agentId?.trim() && (!current || source === 'api' || (key !== source && this.aliases.get(source) !== key)))
+      return;
+    if (current?.phase === 'waiting-approval' || current?.cursor) return;
+    this.touch({ ...writer, focusNodeId, phase: 'tooling', derivedTooling: true, detail: 'node.get' });
+  }
+
   /** A read landed (server.ts's read listener): re-count and re-emit. */
   noteRead(): void {
     this.readVersion += 1;

@@ -307,8 +307,19 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
   // A recorded agent read changes what the workbench marks as read; tell the
   // browser only (an MCP notification would make a read cause more reads).
   subscriptions.push(
-    canvasState.onContextRead((boardId) => {
+    canvasState.onContextRead((boardId, read) => {
       workbench.emitPrimaryWorkbenchEvent('context-status-changed', { boardId });
+      // Only a delivered, addressed card has a public target. Never tour a context or pin list.
+      if (
+        !gate &&
+        boardId &&
+        boardId === canvasState.visibleBoardId &&
+        read.channel === 'operation' &&
+        read.resource === 'node.get'
+      ) {
+        const ids = Object.keys(read.readNodes);
+        if (ids.length === 1) agentPresence.focusRead(read.source, read.agentId, ids[0]!);
+      }
       // The live session lens counts reads (AgentContext.dc.html).
       agentPresence.noteRead();
     }),

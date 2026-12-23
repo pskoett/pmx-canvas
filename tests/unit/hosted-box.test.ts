@@ -1516,6 +1516,14 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
     const pinned = sessions.start('Editor', request).sessionId;
     const joined = sessions.join(pinned, connectionId);
     expect(joined.scope).toBe('pinned');
+    expect(sessions.list('owner', boardId).find((c) => c.sessionId === pinned)).toMatchObject({
+      focusNodeId: null,
+      visibleTouches: [],
+    });
+    expect(sessions.cursors(boardId).cursors.find((c) => c.sessionId === pinned)).toMatchObject({
+      focusNodeId: null,
+      action: 'Connected',
+    });
     expect(joined.selected.map((n) => ('title' in n ? n.title : n.id))).toEqual(['Finance ceiling', 'Offer']);
     const picked = sessions.start('Editor', task('selected', ['notes'])).sessionId;
     const whole = sessions.start('Editor', task('board', [])).sessionId;
@@ -1632,6 +1640,8 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
       requestId: crypto.randomUUID(),
     });
     const link = sessions.cursors(boardId).cursors.find((c) => c.sessionId === picked);
+    expect(link?.action).toBe('Connecting');
+    expect(link?.trail?.edgeId).toBeTruthy();
     expect(link?.trail?.relationTargetId).toBe(note.id);
     expect(link?.trail?.points).toHaveLength(2);
     expect(await refresh(delta.cursor)).toMatchObject({ reset: true, edges: [{ from: 'offer', to: note.id }] });

@@ -112,7 +112,7 @@ declare class CanvasStateManager {
      */
     onChange(cb: (type: CanvasChangeType) => void): () => void;
     private readonly contextReadListeners;
-    onContextRead(listener: (boardId: string | null) => void): () => void;
+    onContextRead(listener: (boardId: string | null, read: ContextRead) => void): () => void;
     private readonly workItemListeners;
     onWorkItemsChanged(listener: () => void): () => void;
     private notifyWorkItemsChanged;

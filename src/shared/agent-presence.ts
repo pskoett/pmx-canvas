@@ -12,7 +12,13 @@
 export type AgentPhase = 'idle' | 'thinking' | 'tooling' | 'waiting-approval';
 
 export type CursorPoint = { x: number; y: number };
-export type CursorTrail = { id: string; points: CursorPoint[]; annotationId?: string; relationTargetId?: string };
+export type CursorTrail = {
+  id: string;
+  points: CursorPoint[];
+  annotationId?: string;
+  relationTargetId?: string;
+  edgeId?: string;
+};
 
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
@@ -20,8 +26,9 @@ export interface BoardCursor {
   trail?: CursorTrail;
   provider: string;
   ownerLabel: string;
+  idle?: boolean;
   focusNodeId: string | null;
-  action: 'Reading' | 'Editing' | 'Commenting' | 'Deleting' | 'Connected';
+  action: 'Reading' | 'Editing' | 'Commenting' | 'Deleting' | 'Connected' | 'Drawing' | 'Connecting';
 }
 
 export const AGENT_PHASES: readonly AgentPhase[] = ['idle', 'thinking', 'tooling', 'waiting-approval'];

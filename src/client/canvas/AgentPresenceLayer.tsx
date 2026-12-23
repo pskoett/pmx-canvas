@@ -3,8 +3,21 @@ import { agentPhaseLabel, type CursorPoint, type CursorTrail } from '../../share
 import { activeBoardId } from '../state/boards-store';
 import { boardCursors, watchBoardCursors } from '../state/box-agents';
 import { isBoxWorkbench } from '../state/workbench-transport';
-import { annotations, nodes, viewport } from '../state/canvas-store';
+import { annotations, edges, nodes, viewport } from '../state/canvas-store';
 import { agentPresences, presenceWorldPosition, writerColor } from '../state/presence-store';
+
+const cursorActions = new Map([
+  ['node.get', 'Reading'],
+  ['node.add', 'Creating'],
+  ['node.update', 'Editing'],
+  ['node.remove', 'Deleting'],
+  ['annotation.add', 'Drawing'],
+  ['annotation.update', 'Drawing'],
+  ['annotation.remove', 'Erasing'],
+  ['edge.add', 'Connecting'],
+  ['edge.remove', 'Disconnecting'],
+  ['edge.update', 'Editing'],
+]);
 
 // Find the closest empty rectangle to the preferred spot just above the tip. Free
 // horizontal spans change only at obstacle edges; there is no pixel-by-pixel search.
@@ -104,7 +117,9 @@ const playing = new WeakMap<HTMLElement, { id?: string; destination: string; ani
 const BOX_GLIDE_MS = 85;
 
 function trailDuration(trail: CursorTrail) {
-  return isBoxWorkbench() ? BOX_GLIDE_MS : Math.min(1200, Math.max(450, trail.points.length * 60));
+  // A complete stroke needs time to show its bends. Hosted extensions carry only the new tip.
+  if (isBoxWorkbench() && (!trail.annotationId || trail.points.length === 1)) return BOX_GLIDE_MS;
+  return Math.min(1200, Math.max(450, trail.points.length * 60));
 }
 
 type Stroke = {
@@ -143,11 +158,23 @@ function translate({ x, y }: CursorPoint) {
 
 function moveCursor(el: HTMLElement | null, position: CursorPoint | undefined, trail?: CursorTrail) {
   if (!el) return;
+  const prior = playing.get(el);
+  if (trail?.edgeId) {
+    // Presence and layout arrive independently. Follow the actual world-space curve once it exists.
+    if (prior?.id === trail.id) return;
+    const curve = el
+      .closest('.canvas-region')
+      ?.querySelector<SVGPathElement>(`path[data-edge-id="${CSS.escape(trail.edgeId)}"]`);
+    if (!curve) return;
+    const length = curve.getTotalLength();
+    const points = Array.from({ length: 25 }, (_, i) => curve.getPointAtLength((length * i) / 24));
+    position = points.at(-1);
+    trail = { ...trail, points };
+  }
   const camera = viewport.peek();
   const destination = position
     ? translate(position)
     : `translate(${(32 - camera.x) / camera.scale}px, ${(32 - camera.y) / camera.scale}px)`;
-  const prior = playing.get(el);
   if (prior?.destination === destination && prior.id === trail?.id) return;
   // Read the painted position before cancelling. The previous destination may still be a board away.
   const interrupted = prior?.animation && prior.animation.playState !== 'finished';
@@ -158,11 +185,14 @@ function moveCursor(el: HTMLElement | null, position: CursorPoint | undefined, t
   let animation: Animation | undefined;
   if (glide && trail && trail.points.length > 1) {
     const path = trail.points.map(translate);
-    if (from && (interrupted || prior?.destination !== path[0])) path.unshift(from);
+    const approach = from && (interrupted || prior?.destination !== path[0]);
+    const offset =
+      trail.edgeId && approach ? [0, ...path.map((_, i) => 0.25 + (0.75 * i) / (path.length - 1))] : undefined;
+    if (from && approach) path.unshift(from);
     animation = el.animate(
-      { transform: path },
+      { transform: path, offset },
       {
-        duration: trailDuration(trail),
+        duration: trail.edgeId ? 560 : trailDuration(trail),
         fill: 'backwards',
       },
     );
@@ -219,27 +249,31 @@ export function AgentPresenceLayer() {
     ? boardCursors.value.map((c) => ({
         ...c,
         label: sharedProvider ? c.ownerLabel : `${c.provider} · ${c.ownerLabel}`,
-        phase: 'tooling',
+        phase: c.idle ? 'idle' : 'tooling',
         cursor: null,
         attached: true,
         parentAgentId: null,
       }))
-    : agentPresences.value.map((p) => ({ ...p, action: agentPhaseLabel(p) }));
-  const occupied = new Map<string, number>();
+    : agentPresences.value.map((p) => ({
+        ...p,
+        action:
+          p.phase === 'tooling' && p.detail ? (cursorActions.get(p.detail) ?? agentPhaseLabel(p)) : agentPhaseLabel(p),
+      }));
+  let parked = 0;
   const cursors = writers.flatMap((presence) => {
     const last = lastPositions.current.get(presence.sessionId);
     // Creating a card then linking to it is one visit. Don't fly back to the source and repeat it.
     const alreadyThere = presence.trail?.relationTargetId && presence.trail.relationTargetId === last?.focusNodeId;
-    const trail = alreadyThere ? undefined : presence.trail;
+    const trail = alreadyThere || presence.cursor ? undefined : presence.trail;
     // Presence can arrive before the geometry. Wait at the first sample, not the far end of the unseen curve.
     const tip = trail?.annotationId ? (ink.get(trail.annotationId)?.points.at(-1) ?? trail.points[0]) : undefined;
     const resolved = tip ?? trail?.points.at(-1) ?? presenceWorldPosition(presence, (id) => nodeMap.get(id));
-    if (resolved) lastPositions.current.set(presence.sessionId, { ...resolved, focusNodeId: presence.focusNodeId });
+    if (resolved && !alreadyThere)
+      lastPositions.current.set(presence.sessionId, { ...resolved, focusNodeId: trail ? null : presence.focusNodeId });
     const position = resolved ?? last;
-    if (!position && !box) return [];
-    const anchor = position ? `${position.x}:${position.y}` : 'corner';
-    const slot = occupied.get(anchor) ?? 0;
-    occupied.set(anchor, slot + 1);
+    if ((!position && !box) || (trail?.edgeId && !edges.value.has(trail.edgeId) && !last)) return [];
+    // Only docked badges have arbitrary positions. On the board separate labels, never tips.
+    const slot = position ? 0 : parked++;
     return [{ presence, position, slot, trail }];
   });
   for (const id of lastPositions.current.keys())
@@ -313,12 +347,15 @@ export function AgentPresenceLayer() {
       {cursors.map(({ presence, position, slot, trail }) => (
         <div
           key={presence.sessionId}
-          ref={(el) => moveCursor(el, position, trail)}
+          ref={(el) => {
+            if (el && (presence.phase !== 'idle' || presence.cursor || !playing.has(el)))
+              moveCursor(el, position, trail);
+          }}
           class={`agent-cursor phase-${presence.phase}${presence.cursor ? ' has-explicit-cursor' : ''}${presence.attached ? '' : ' is-external'}${presence.parentAgentId ? ' is-worker' : ''}`}
           data-session-id={presence.sessionId}
           data-corner={position ? undefined : ''}
           style={{
-            transition: !position || trail?.annotationId ? 'none' : undefined,
+            transition: presence.phase !== 'idle' && (!position || trail?.annotationId) ? 'none' : undefined,
             '--identity-color': writerColor(presence.sessionId),
           }}
         >

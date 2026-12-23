@@ -7997,6 +7997,35 @@ test('standalone stdio MCP cursor moves between created cards', async ({ page })
         })
         .toBe(true);
     }
+    const first = await page
+      .locator('.canvas-node')
+      .filter({ hasText: 'Cursor check 120' })
+      .getAttribute('data-node-id');
+    const second = await page
+      .locator('.canvas-node')
+      .filter({ hasText: 'Cursor check 640' })
+      .getAttribute('data-node-id');
+    const cursor = page.locator('.agent-cursor[data-session-id="cursor-audit"]');
+    const run = async (name: string, args: object) => {
+      const result = await client.callTool({ name, arguments: { agentId: 'cursor-audit', ...args } });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    };
+    await run('canvas_node', { action: 'get', id: first, full: true });
+    await expect(cursor).toContainText('Reading');
+    await run('canvas_node', { action: 'update', id: first, content: 'Updated evidence' });
+    await expect(cursor).toContainText('Editing');
+    await run('canvas_edge', { action: 'add', from: first, to: second, type: 'references' });
+    await expect(cursor).toContainText('Connecting');
+    await expect
+      .poll(() =>
+        cursor.evaluate((el) => {
+          const path = document.querySelector<SVGPathElement>('path[data-edge-id]')!;
+          const end = path.getPointAtLength(path.getTotalLength());
+          const tip = new DOMMatrix(getComputedStyle(el).transform);
+          return Math.hypot(tip.e - end.x, tip.f - end.y);
+        }),
+      )
+      .toBeLessThan(1);
     const ink = await client.callTool({
       name: 'canvas_view',
       arguments: {
@@ -8015,7 +8044,7 @@ test('standalone stdio MCP cursor moves between created cards', async ({ page })
       'transform',
       'matrix(1, 0, 0, 1, 255, 270)',
     );
-    const cursor = page.locator('.agent-cursor[data-session-id="cursor-audit"]');
+    await expect(cursor).toContainText('Drawing');
     const points = [
       { x: 95, y: 270 },
       { x: 180, y: 215 },

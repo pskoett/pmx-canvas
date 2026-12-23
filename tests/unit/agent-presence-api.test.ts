@@ -88,6 +88,34 @@ beforeEach(async () => {
 });
 
 describe('agent presence over HTTP', () => {
+  test('only targeted content reads move the agent without adding writes', async () => {
+    const { id } = await (
+      await postJson('/api/canvas/node', { type: 'markdown', title: 'Evidence', content: 'Saved' })
+    ).json();
+    agentPresence.reset();
+    const url = `${baseUrl}/api/canvas/node/${id}?agentId=reviewer`;
+    expect((await fetch(`${url}&contextDelivery=false`)).ok).toBe(true);
+    expect((await fetch(`${baseUrl}/api/canvas/node/${id}`)).ok).toBe(true);
+    expect((await getPresence()).presences).toEqual([]);
+    expect((await fetch(url)).ok).toBe(true);
+    const snapshot = await getPresence();
+    expect(snapshot.presences).toMatchObject([
+      { sessionId: 'reviewer', focusNodeId: id, detail: 'node.get', opCount: 0 },
+    ]);
+    expect(snapshot.activity).toEqual([]);
+    agentPresence.touch({ source: 'api', agentId: 'reviewer', phase: 'waiting-approval' });
+    await fetch(url);
+    expect((await getPresence()).presences[0]?.phase).toBe('waiting-approval');
+  });
+
+  test('a background fetch cannot borrow the sole attached writer', async () => {
+    const { id } = await (await postJson('/api/canvas/node', { type: 'markdown', content: 'Background' })).json();
+    agentPresence.reset();
+    agentPresence.touch({ source: 'reviewer', attached: true, phase: 'thinking' });
+    expect((await fetch(`${baseUrl}/api/canvas/node/${id}`)).ok).toBe(true);
+    expect((await getPresence()).presences).toMatchObject([{ phase: 'thinking', focusNodeId: null }]);
+  });
+
   test('starts empty: no writers, no session', async () => {
     const snapshot = await getPresence();
     expect(snapshot.ok).toBe(true);

@@ -401,6 +401,11 @@ function notePresence(
         ? canvasState.getAnnotations().find((a) => a.id === asRecord(asRecord(result).annotation).id)
         : undefined;
     const points = erasedStroke ?? annotation?.points;
+    const edge = name === 'edge.add' ? asRecord(result) : null;
+    const destination =
+      edge && (!edge.toBoardId || edge.toBoardId === canvasState.activeBoardId) && typeof edge.to === 'string'
+        ? canvasState.getNode(edge.to)
+        : undefined;
     const { summary, nodeId } = describeWrite(name, rawInput, result);
     const consumerIdentity =
       isDeliveryOp && typeof input.consumer === 'string' && input.consumer.trim() ? input.consumer.trim() : null;
@@ -410,7 +415,10 @@ function notePresence(
       phase: 'tooling',
       derivedTooling: true,
       detail: name,
-      ...(focusNodeId ? { focusNodeId } : {}),
+      ...(edge && nodeId ? { focusNodeId: nodeId } : focusNodeId ? { focusNodeId } : {}),
+      ...(destination && typeof edge?.id === 'string'
+        ? { trail: { id: crypto.randomUUID(), edgeId: edge.id, relationTargetId: destination.id, points: [] } }
+        : {}),
       ...(points?.length
         ? {
             trail: {

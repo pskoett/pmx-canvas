@@ -146,6 +146,10 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
                   id: crypto.randomUUID(),
                   points,
                   annotationId: target.annotationId,
+                  edgeId:
+                    activity.operation === 'edge.add' && target.relationTargetId
+                      ? target.key.slice('edge:'.length)
+                      : undefined,
                   relationTargetId: target.relationTargetId,
                 }
               : undefined,

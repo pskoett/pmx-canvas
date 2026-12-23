@@ -1345,35 +1345,47 @@ try {
     const cursor = tab.locator(`.agent-cursor[data-session-id="${taskId}"]`);
     await expect(cursor).toBeAttached();
     await tab.bringToFront();
+    const initialScale = await tab
+      .locator('.canvas-world')
+      .evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
     // Both ends have y=320. A straight glide to the last point misses the bend entirely.
     const following = cursor.evaluate(
-      (el) =>
-        new Promise<boolean>((resolve) => {
+      (el, scale) =>
+        new Promise<{ bent: boolean; zoomed: boolean; finished: boolean; maxGap: number }>((resolve) => {
           const deadline = performance.now() + 7000;
-          let bent = false;
+          const motion = { bent: false, zoomed: false, finished: false, maxGap: 0 };
           function frame() {
             const path = document.querySelector<SVGPathElement>('.annotation-layer path');
             if (path) {
               const visible = path.getTotalLength() - (parseFloat(getComputedStyle(path).strokeDashoffset) || 0);
               const point = path.getPointAtLength(visible);
-              const screen = point.matrixTransform(path.getScreenCTM()!);
-              const tip = el.querySelector('svg')!.getBoundingClientRect();
-              if (path.style.strokeDasharray && Math.hypot(tip.x - screen.x, tip.y - screen.y) > 1)
-                return resolve(false);
-              if (Math.abs(point.x - 480) < 70 && point.y < 160) bent = true;
-              if (bent && Math.abs(point.x - 820) < 2 && Math.abs(point.y - 320) < 2) return resolve(true);
+              if (path.style.strokeDasharray) {
+                const matrix = path.getScreenCTM()!;
+                const screen = point.matrixTransform(matrix);
+                const tip = el.querySelector('svg')!.getBoundingClientRect();
+                motion.maxGap = Math.max(motion.maxGap, Math.hypot(tip.x - screen.x, tip.y - screen.y));
+                if (matrix.a > scale) motion.zoomed = true;
+                if (Math.abs(point.x - 480) < 70 && point.y < 160) motion.bent = true;
+              } else if (motion.bent && Math.abs(point.x - 820) < 2 && Math.abs(point.y - 320) < 2) {
+                motion.finished = true;
+                return resolve(motion);
+              }
             }
-            if (performance.now() > deadline) return resolve(false);
+            if (performance.now() > deadline) return resolve(motion);
             requestAnimationFrame(frame);
           }
           frame();
         }),
+      initialScale,
     );
     const drawing = await edit('annotation.add', { points, label: 'Test arrow' });
     expect(drawing.data?.id, drawing.error).toBeTruthy();
     await tab.mouse.move(480, 210);
     await tab.mouse.wheel(0, -60);
-    expect(await following).toBe(true);
+    const motion = await following;
+    console.log('Drawing during zoom:', motion);
+    expect(motion).toMatchObject({ bent: true, zoomed: true, finished: true });
+    expect(motion.maxGap).toBeLessThanOrEqual(1);
     await expect(tab.locator('.annotation-layer path')).toBeInViewport();
     const shaft = [
       { x: 690, y: 130 },

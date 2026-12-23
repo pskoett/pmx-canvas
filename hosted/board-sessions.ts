@@ -3,7 +3,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { BoardCursor, CursorPoint, CursorTrail } from '../src/shared/agent-presence.js';
+import {
+  PRESENCE_TOOLING_SETTLE_MS,
+  type BoardCursor,
+  type CursorPoint,
+  type CursorTrail,
+} from '../src/shared/agent-presence.js';
 import { strokeTrail } from '../src/shared/annotation-stroke.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
@@ -141,10 +146,22 @@ export function boardSessions(
     node = '',
     title?: string,
     trail?: CursorTrail,
+    spatial = true,
   ) {
     const stamp = Date.now();
-    if (!(kind === 'read' && !node))
-      db.query('UPDATE board_sessions SET cursor_trail=? WHERE id=?').run(trail ? JSON.stringify(trail) : null, s.id);
+    // Keep one latest target, independent of session heartbeats and receipt upserts.
+    if (spatial && (node || trail || kind === 'comment')) {
+      const action =
+        kind === 'edit' && trail?.annotationId
+          ? 'Drawing'
+          : kind === 'edit' && trail?.edgeId
+            ? 'Connecting'
+            : ({ read: 'Reading', edit: 'Editing', delete: 'Deleting', comment: 'Commenting' } as const)[kind];
+      db.query('UPDATE board_sessions SET cursor_trail=? WHERE id=?').run(
+        JSON.stringify({ stamp, node, action, trail }),
+        s.id,
+      );
+    }
     db.query(
       'INSERT INTO session_touches(session,node,kind,stamp,title) VALUES(?,?,?,?,?) ON CONFLICT(session,node,kind) DO UPDATE SET stamp=excluded.stamp,title=coalesce(excluded.title,title)',
     ).run(s.id, node, kind, stamp, title ?? null);
@@ -345,11 +362,10 @@ export function boardSessions(
       const cursors: BoardCursor[] = [];
       for (const s of live) {
         if (refresh(s).state !== 'connected') continue;
-        const touch = db
-          .query<{ node: string; kind: 'read' | 'edit' | 'delete' | 'comment' }, [string]>(
-            'SELECT node,kind FROM session_touches WHERE session=? ORDER BY stamp DESC,rowid DESC LIMIT 1',
-          )
-          .get(s.id);
+        const latest: { stamp: number; node: string; action: BoardCursor['action']; trail?: CursorTrail } | null =
+          s.cursor_trail && JSON.parse(s.cursor_trail);
+        const touch =
+          latest && latest.stamp >= since && Date.now() - latest.stamp < PRESENCE_TOOLING_SETTLE_MS ? latest : null;
         const focusNodeId =
           touch?.node && canvasState.withBoard(board, () => !!canvasState.getNode(touch.node)) ? touch.node : null;
         cursors.push({
@@ -357,10 +373,9 @@ export function boardSessions(
           provider: s.provider,
           ownerLabel: grants.profile(s.subject).label,
           focusNodeId,
-          ...(s.cursor_trail ? { trail: JSON.parse(s.cursor_trail) as CursorTrail } : {}),
-          action: touch
-            ? ({ read: 'Reading', edit: 'Editing', delete: 'Deleting', comment: 'Commenting' } as const)[touch.kind]
-            : 'Connected',
+          ...(touch?.trail ? { trail: touch.trail } : {}),
+          action: touch?.action ?? 'Connected',
+          idle: !touch && Date.now() - s.created >= PRESENCE_TOOLING_SETTLE_MS,
         });
       }
       return { cursors, version: changes.get(board)!.version };
@@ -442,17 +457,19 @@ export function boardSessions(
       const ids = z.array(z.string()).parse(JSON.parse(s.selection));
       if (!ids.length) view.requireBoard();
       const nodes = ids.length > 1 ? view.snapshot().board.nodes : null;
+      const scope =
+        start.shape.scope.safeParse(s.body && JSON.parse(s.body).scope).data ?? (ids.length ? 'selected' : 'board');
       return {
         sessionId: id,
         boardId: s.board,
         role: effective,
         instruction: s.instruction,
         // selected holds the cards of the starter's chosen scope; a board scope sends none.
-        scope:
-          start.shape.scope.safeParse(s.body && JSON.parse(s.body).scope).data ?? (ids.length ? 'selected' : 'board'),
+        scope,
         selected: ids.map((id) => {
           const node = nodes ? nodes.find((n) => n.id === id) : view.readCard(id)?.card;
-          if (node) activity(s, 'read', id);
+          // Personal pins are delivered to the agent, never copied into shared receipts.
+          if (node && scope === 'selected') activity(s, 'read', id, undefined, undefined, ids.length === 1);
           return node ?? { id, unavailable: true };
         }),
       };

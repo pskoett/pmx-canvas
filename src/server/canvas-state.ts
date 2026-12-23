@@ -501,8 +501,8 @@ class CanvasStateManager {
     };
   }
 
-  private readonly contextReadListeners = new Set<(boardId: string | null) => void>();
-  onContextRead(listener: (boardId: string | null) => void): () => void {
+  private readonly contextReadListeners = new Set<(boardId: string | null, read: ContextRead) => void>();
+  onContextRead(listener: (boardId: string | null, read: ContextRead) => void): () => void {
     this.contextReadListeners.add(listener);
     return () => {
       this.contextReadListeners.delete(listener);
@@ -3761,7 +3761,7 @@ class CanvasStateManager {
       const read = appendContextReadToDB(this._db, input, boardId, readNodes, seenLinks);
       for (const listener of [...this.contextReadListeners]) {
         try {
-          listener(boardId);
+          listener(boardId, read);
         } catch (error) {
           logCanvasStateWarning('context-read listener failed', error, { boardId });
         }

@@ -133,7 +133,7 @@ async function invokeMcpOperation(
             resource: op.name,
             source: agentSourceLabel('mcp'),
             consumer,
-            agentId: null,
+            agentId: typeof routing.agentId === 'string' ? routing.agentId : null,
             pinnedNodeIds: readTarget.pinnedNodeIds,
             boardId: readTarget.boardId,
           },
