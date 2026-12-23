@@ -1333,7 +1333,9 @@ export function expandNode(id: string, intent: 'read' | 'edit' = 'read'): void {
   }
   pendingExpandedNodeCloseId.value = null;
   pendingCloseInitialCheckpointAt = undefined;
-  bringToFront(id);
+  // The only card is already in front. Its create response can beat the layout revision.
+  if (nodes.value.size === 1) activeNodeId.value = id;
+  else bringToFront(id);
   pendingEditorFocusId.value = intent === 'edit' ? id : null;
   expandedNodeId.value = id;
 }
