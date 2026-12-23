@@ -375,7 +375,7 @@ export function boardSessions(
           focusNodeId,
           ...(touch?.trail ? { trail: touch.trail } : {}),
           action: touch?.action ?? 'Connected',
-          idle: !touch && Date.now() - s.created >= PRESENCE_TOOLING_SETTLE_MS,
+          ...(!touch && Date.now() - s.created >= PRESENCE_TOOLING_SETTLE_MS ? { idle: true } : {}),
         });
       }
       return { cursors, version: changes.get(board)!.version };
