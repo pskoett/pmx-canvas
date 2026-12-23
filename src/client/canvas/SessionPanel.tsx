@@ -7,6 +7,7 @@ import { formatCountdown, gateRemainingMs } from '../../shared/approval-gates.js
 import { focusNode, nodes, selectedNodeIds } from '../state/canvas-store';
 import { activeBoardId } from '../state/boards-store';
 import { createNodeFromClient } from '../state/intent-bridge';
+import { AgentMessages } from './AgentMessages';
 import { activeSession, agentPresences, attachedSessions, writerColor } from '../state/presence-store';
 import {
   type ApprovalGateView,
@@ -64,7 +65,7 @@ const WORK_STATUS_TEXT: Record<WorkItemStatus, string> = {
 const TIMELINE_FILTERS: Array<{ id: TimelineFilter; label: string; hint: string }> = [
   { id: 'all', label: 'All', hint: 'Everything below in one feed, newest first' },
   { id: 'update', label: 'Updates', hint: 'Board edits agents made — cards, edges, pins, work items' },
-  { id: 'steer', label: 'Steer', hint: 'Instructions sent to agents — by you from the composer, or agent-to-agent' },
+  { id: 'steer', label: 'Steer', hint: 'Instructions you sent to agents from the workbench' },
   { id: 'assistant', label: 'Assistant', hint: 'Messages agents posted for you to read' },
   { id: 'event', label: 'Events', hint: 'Run telemetry — tool runs, approvals, failures, policy notes' },
   { id: 'evidence', label: 'Evidence', hint: 'Proof agents recorded — test results, artifacts, links' },
@@ -354,7 +355,7 @@ export function AgentControls() {
         </button>
       </header>
       <ScopeRow />
-      <div class="session-panel-scroll">
+      <div class="session-panel-body">
         <ul class="session-list" aria-label="Approvals">
           {gates.map((gate) => (
             <GateRow key={gate.id} gate={gate} now={now} />
@@ -366,6 +367,7 @@ export function AgentControls() {
             <ResolvedGateRow key={gate.id} gate={gate} />
           ))}
         </ul>
+        <AgentMessages key={activeBoardId.value} />
         {attachedSessions.value.map((session) => (
           <div key={session.sessionId} class="session-item">
             <span class="session-item-main">{session.label}</span>
@@ -556,6 +558,7 @@ export function SessionPanel() {
           })()}
         </section>
 
+        <AgentMessages key={activeBoardId.value} />
         <section class="session-section">
           <h3 class="session-section-title">Timeline</h3>
           <div class="session-timeline-filters" role="group" aria-label="Filter timeline">

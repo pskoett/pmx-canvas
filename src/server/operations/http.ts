@@ -168,6 +168,7 @@ export async function dispatchOperationRoute(req: Request, url: URL): Promise<Re
           humanAuthor,
           source,
           proxiedRead: req.headers.get('x-pmx-proxied-read') === '1',
+          session: req.headers.get('x-pmx-session') ?? undefined,
         });
         return responseJson(result, route.status ? route.status(result) : 200);
       };

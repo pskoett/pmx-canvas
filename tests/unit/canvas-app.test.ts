@@ -650,14 +650,23 @@ test('local and attached app profiles cannot launch saved backends, forge source
           })
         ).status,
       ).toBe(403);
+      // The app profile is an agent transport: it can neither steer nor emit a steer interaction.
       const steer = await request('/api/canvas/ax/steer', 'POST', {
         message: 'Embedded feedback',
         source: 'system',
         agentId: 'forged-writer',
       });
-      expect(steer.status).toBe(200);
-      expect(JSON.parse(steer.body).steering.source).toBe('mcp');
-      expect(JSON.parse(steer.body).steering.agentId).not.toBe('forged-writer');
+      expect(steer.status).toBe(403);
+      const steerInteraction = await request('/api/canvas/ax/interaction', 'POST', {
+        type: 'ax.steer',
+        sourceNodeId: saved.id,
+        payload: { message: 'Embedded feedback' },
+      });
+      expect(steerInteraction.status).toBe(403);
+      const steering = (await (await fetch(`${base}/api/canvas/ax/timeline?limit=200`)).json()).steering as Array<{
+        message: string;
+      }>;
+      expect(steering.some((row) => row.message === 'Embedded feedback')).toBe(false);
       const gateState = await (await fetch(`${base}/api/canvas/ax/approval/${gateId}`)).json();
       expect(gateState.approvalGate.status).toBe('pending');
 

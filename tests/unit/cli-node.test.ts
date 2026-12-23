@@ -621,14 +621,13 @@ describe('agent CLI node commands', () => {
     expect(contextOutput.focus.nodeIds).toEqual([second.id]);
   });
 
-  test('ax timeline commands record events, steering, and evidence with the cli source', async () => {
+  test('ax timeline commands record events and evidence with the cli source', async () => {
     const log = mock((..._args: unknown[]) => {});
     const originalLog = console.log;
     console.log = log;
 
     try {
       await runAgentCli(['ax', 'event', 'add', '--kind', 'tool-start', '--summary', 'ran tests']);
-      await runAgentCli(['ax', 'steer', 'focus on the failing test']);
       await runAgentCli(['ax', 'evidence', 'add', '--kind', 'test-output', '--title', 'unit pass']);
       await runAgentCli(['ax', 'timeline']);
     } finally {
@@ -639,49 +638,17 @@ describe('agent CLI node commands', () => {
       ok: boolean;
       event: { kind: string; source: string };
     };
-    const steerOut = JSON.parse(log.mock.calls[1]?.[0] as string) as {
-      ok: boolean;
-      steering: { message: string; source: string };
-    };
-    const evidenceOut = JSON.parse(log.mock.calls[2]?.[0] as string) as { ok: boolean; evidence: { kind: string } };
-    const timelineOut = JSON.parse(log.mock.calls[3]?.[0] as string) as {
+    const evidenceOut = JSON.parse(log.mock.calls[1]?.[0] as string) as { ok: boolean; evidence: { kind: string } };
+    const timelineOut = JSON.parse(log.mock.calls[2]?.[0] as string) as {
       events: Array<{ id: string }>;
       steering: Array<{ id: string }>;
       evidence: Array<{ id: string }>;
     };
 
     expect(eventOut.event).toMatchObject({ kind: 'tool-start', source: 'cli' });
-    expect(steerOut.steering).toMatchObject({ message: 'focus on the failing test', source: 'cli' });
     expect(evidenceOut.evidence.kind).toBe('test-output');
     expect(timelineOut.events.length).toBeGreaterThan(0);
-    expect(timelineOut.steering.length).toBeGreaterThan(0);
     expect(timelineOut.evidence.length).toBeGreaterThan(0);
-  });
-
-  test('ax steer forwards --agent-id and --target onto the steering row', async () => {
-    const log = mock((..._args: unknown[]) => {});
-    const originalLog = console.log;
-    console.log = log;
-
-    try {
-      await runAgentCli(['ax', 'steer', 'wave 2 is unblocked', '--agent-id', 'orchestrator', '--target', 'builder-1']);
-    } finally {
-      console.log = originalLog;
-    }
-
-    const steerOut = JSON.parse(log.mock.calls[0]?.[0] as string) as {
-      ok: boolean;
-      steering: { id: string; message: string; agentId: string | null; target: string | null };
-    };
-    expect(steerOut.steering).toMatchObject({
-      message: 'wave 2 is unblocked',
-      agentId: 'orchestrator',
-      target: 'builder-1',
-    });
-
-    const stored = canvasState.getAxTimeline().steering.find((s) => s.id === steerOut.steering.id);
-    expect(stored?.agentId).toBe('orchestrator');
-    expect(stored?.target).toBe('builder-1');
   });
 
   test('ax canvas-bound commands manage work items, approvals, reviews, and host capability', async () => {

@@ -36,6 +36,7 @@ import {
   registerOperationHelpTool,
 } from '../server/operations/index.js';
 import { agentSourceLabel } from '../server/operations/invoker.js';
+import { McpMessageSession } from './message-session.js';
 import { contextReadFromPayload, pinnedBoardReads, graphReads } from '../server/context-reads.js';
 import type { MemoryGraph } from '../shared/memory-graph.js';
 import { createCanvasAccess, refreshCanvasAccess, type CanvasAccess } from './canvas-access.js';
@@ -111,7 +112,10 @@ function buildSummaryFromLayout(
   };
 }
 
-export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServer> {
+export async function createMcpServer(
+  era: 'legacy' | 'modern',
+  messages = new McpMessageSession(),
+): Promise<McpServer> {
   const server = new McpServer(
     { name: 'pmx-canvas', version: readPackageVersion() },
     {
@@ -178,7 +182,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
   // and canvas_batch. Remaining standalone tool names and compact/full payload
   // behavior are frozen (tests/unit/mcp-tool-freeze.test.ts, operation-parity.test.ts).
   registerOperationHelpTool(server);
-  registerOperationTools(server, ensureCanvas);
+  registerOperationTools(server, ensureCanvas, messages);
 
   // ── Composite (action-discriminated) tools (plan-006) ───────────
   // Consolidate single-purpose tools into action-routed composites
@@ -201,7 +205,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
     'canvas_ax_interaction',
     {
       description:
-        'Submit a capability-gated node AX interaction (work, evidence, approval, review, focus, steering or event). Rejected interactions return isError with { ok: false, code, error }.',
+        'Submit a capability-gated node AX interaction (work, evidence, approval, review, focus or event). Steering comes only from the human in the workbench. Rejected interactions return isError with { ok: false, code, error }.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       outputSchema: interactionResult,
       inputSchema: {
@@ -209,6 +213,7 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
         agentId: z.string().optional(),
         type: z
           .enum(AX_INTERACTION_TYPES)
+          .exclude(['ax.steer'])
           .describe('Interaction type, e.g. ax.work.create, ax.evidence.add, ax.focus.set.'),
         sourceNodeId: z.string().describe('The node emitting the interaction.'),
         payload: z
@@ -989,14 +994,16 @@ export async function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServ
 }
 
 export async function startMcpServer(): Promise<void> {
-  serveStdio(({ era }) => createMcpServer(era));
+  const messages = new McpMessageSession();
+  serveStdio(({ era }) => createMcpServer(era, messages));
 
   // Exit when the stdio channel closes (0.4.5 report Finding Y): without this,
   // a client that completes the official close sequence leaves this process
   // orphaned — the auto-started canvas server and its timers keep the event
   // loop alive forever. stopCanvasServer() checkpoints the SQLite DB before
   // exit and is a no-op when this process only attached to a remote daemon.
-  const shutdown = (): void => {
+  const shutdown = async (): Promise<void> => {
+    await messages.endAll(1000);
     try {
       stopCanvasServer();
       process.exit(0);

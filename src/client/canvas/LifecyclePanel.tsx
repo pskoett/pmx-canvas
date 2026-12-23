@@ -18,6 +18,7 @@ import {
   retirementUndo,
 } from '../state/knowledge-store';
 import { sendSteering } from '../state/session-store';
+import { isHostedWorkbench } from '../state/workbench-transport';
 import { hasUnsavedMarkdown } from '../nodes/MarkdownNode';
 import { cleanLifecycle, DEFAULT_LIFECYCLE, LifecycleFields } from './LifecycleFields';
 import { submitWithoutNavigation } from './submit-without-navigation';
@@ -501,25 +502,28 @@ function LifecycleDialog({ target }: { target: NonNullable<typeof lifecycleTarge
                   <p>
                     {recipe.recipe.tool} · {recipe.recipe.prompt}
                   </p>
-                  <button
-                    type="button"
-                    aria-disabled={busy}
-                    onClick={async () => {
-                      if (!ownsDialog() || busy) return;
-                      setBusy(true);
-                      const ok = await sendSteering(
-                        `Refresh this board using the recorded recipe for ${target.boardId}/${target.nodeId}. Review the recipe before running it. Tool: ${recipe.recipe!.tool}\nInput: ${JSON.stringify(recipe.recipe!.input ?? null)}\nPrompt: ${recipe.recipe!.prompt}\nRegeneration is not validation. Preserve source observations and report evidence separately.`,
-                      );
-                      setBusy(false);
-                      setError(
-                        ok
-                          ? 'Recipe request sent. No tool was executed by Canvas.'
-                          : 'Could not send the request. No tool was executed.',
-                      );
-                    }}
-                  >
-                    Ask agent to refresh this board
-                  </button>
+                  {/* Steering is the human's channel; an embedded app transport cannot send it. */}
+                  {!isHostedWorkbench() && (
+                    <button
+                      type="button"
+                      aria-disabled={busy}
+                      onClick={async () => {
+                        if (!ownsDialog() || busy) return;
+                        setBusy(true);
+                        const ok = await sendSteering(
+                          `Refresh this board using the recorded recipe for ${target.boardId}/${target.nodeId}. Review the recipe before running it. Tool: ${recipe.recipe!.tool}\nInput: ${JSON.stringify(recipe.recipe!.input ?? null)}\nPrompt: ${recipe.recipe!.prompt}\nRegeneration is not validation. Preserve source observations and report evidence separately.`,
+                        );
+                        setBusy(false);
+                        setError(
+                          ok
+                            ? 'Recipe request sent. No tool was executed by Canvas.'
+                            : 'Could not send the request. No tool was executed.',
+                        );
+                      }}
+                    >
+                      Ask agent to refresh this board
+                    </button>
+                  )}
                 </section>
               )}
               <section>

@@ -19,6 +19,8 @@ import type { ExportManifest } from './board-export.js';
 import { diffLayouts } from './mutation-history.js';
 import { fitCanvasView, gcCanvasSnapshots, listCanvasSnapshots } from './canvas-operations.js';
 import { type OpenMcpAppCoreResult } from './operations/index.js';
+import type { PeerMessageRequest, PeerMessageResult } from './peer-sessions.js';
+export type { PeerMessageRequest, PeerMessageResult } from './peer-sessions.js';
 import { type SerializedCanvasNode } from './canvas-serialization.js';
 import type { HtmlPrimitiveKind } from './html-primitives.js';
 import { type ExternalMcpTransportConfig } from './mcp-app-runtime.js';
@@ -133,6 +135,32 @@ export declare class PmxCanvas extends EventEmitter {
     addAnnotation(input: Pick<CanvasAnnotation, 'points'> & Partial<Pick<CanvasAnnotation, 'id' | 'type' | 'color' | 'width' | 'text' | 'label'>>): Promise<string>;
     updateAnnotation(id: string, patch: Partial<Pick<CanvasAnnotation, 'points' | 'width' | 'color' | 'text' | 'label' | 'type'>>): Promise<void>;
     removeAnnotation(id: string): Promise<boolean>;
+    /**
+     * Start an agent-message session bound to the open board, or to
+     * `targetBoardId` without opening it. Keep the returned bearer private: it
+     * is the only proof of this session. Renew within `ttlSeconds` (default 60).
+     */
+    startMessageSession(input?: {
+        label?: string;
+        starterLabel?: string;
+        agentId?: string;
+        ttlSeconds?: number;
+        targetBoardId?: string;
+    }): Promise<{
+        session: string;
+        board: string;
+        expiresAt: number;
+    }>;
+    /** peers, send, claim or mark as `session`. Pass the session's `targetBoardId` when it was started with one. */
+    messages(session: string, input: PeerMessageRequest & {
+        targetBoardId?: string;
+    }): Promise<PeerMessageResult>;
+    renewMessageSession(session: string): Promise<{
+        board: string;
+        expiresAt: number;
+    }>;
+    /** End the session; its undelivered messages expire. */
+    endMessageSession(session: string): Promise<void>;
     removeEdge(id: string): void;
     /**
      * Create a group node and optionally add child nodes to it.
@@ -205,11 +233,6 @@ export declare class PmxCanvas extends EventEmitter {
         source?: PmxAxSource;
         agentId?: string | null;
     }): PmxAxEvent;
-    sendSteering(message: string, options?: {
-        source?: PmxAxSource;
-        agentId?: string | null;
-        target?: string | null;
-    }): PmxAxSteeringMessage;
     markSteeringDelivered(id: string, consumer?: string | null): boolean;
     /**
      * Ghost Cursor of Intent — announce a spatial move before making it. The ghost

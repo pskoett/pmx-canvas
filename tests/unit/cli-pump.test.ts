@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { runAgentCli } from '../../src/cli/agent.ts';
 import { renderExecTemplate } from '../../src/cli/commands/pump.ts';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
+import { workbenchToken } from '../../src/server/workbench-auth.ts';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
 
 describe('pmx-canvas pump', () => {
@@ -53,7 +54,7 @@ describe('pmx-canvas pump', () => {
   async function steer(message: string, target: string): Promise<string> {
     const res = await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-pmx-workbench-token': workbenchToken },
       body: JSON.stringify({ message, source: 'browser', target }),
     });
     expect(res.ok).toBe(true);

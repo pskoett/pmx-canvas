@@ -219,7 +219,7 @@ async function steeringHarness(path: SteeringPath, session?: Parameters<typeof l
   const opened = path === 'panel' ? await adapter.open({ instanceId: 'steering', input: { autoStart: false } }) : null;
   available = true;
   if (opened) {
-    // The fallback panel must rediscover its target before it can mirror instructions.
+    // The fallback panel must rediscover its target before it accepts instructions.
     const status = await (await fetch(`${opened.url}status`)).json();
     expect(status.ok).toBe(true);
   }
@@ -242,7 +242,7 @@ async function steeringHarness(path: SteeringPath, session?: Parameters<typeof l
       } else {
         await adapter.runSteeringOnce();
       }
-      // Settle the action's asynchronous timeline mirror before checking side effects.
+      // Settle any asynchronous Canvas write before checking side effects.
       await new Promise((resolve) => setTimeout(resolve, 0));
     },
   };
@@ -271,9 +271,8 @@ describe('Copilot immediate steering', () => {
           { prompt: 'Use the checked source', mode: 'immediate' },
           { prompt: 'Use the checked source', mode: 'immediate' },
         ]);
-        expect(harness.writes).toEqual([
-          path === 'pump' ? '/api/canvas/ax/delivery/steer-mode/mark' : '/api/canvas/ax/steer',
-        ]);
+        // Panel and action instructions go to Copilot only; they never become Canvas steering.
+        expect(harness.writes).toEqual(path === 'pump' ? ['/api/canvas/ax/delivery/steer-mode/mark'] : []);
       } finally {
         await harness.close();
       }

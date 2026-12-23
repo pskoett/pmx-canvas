@@ -444,7 +444,7 @@ const DESCRIPTORS: HtmlPrimitiveDescriptor[] = [
   {
     kind: 'ax-board',
     title: 'AX Board',
-    description: 'Live agent work board: hand the agent tasks, watch status, steer, and run bounded task loops.',
+    description: 'Live agent work board: hand the agent tasks, watch status, and run bounded task loops.',
     useWhen: 'Use when the human needs a control surface over the agent queue rather than a static write-up.',
     defaultSize: { width: 1000, height: 800 },
     dataShape: '{ note?: string, defaultRuns?: number }',
@@ -453,11 +453,11 @@ const DESCRIPTORS: HtmlPrimitiveDescriptor[] = [
       title: 'Agent Board',
       data: { note: 'Tasks added here land in the canvas AX work queue.', defaultRuns: 3 },
     },
-    // The only AX-emitting primitive: it creates and advances work items, steers,
-    // and records loop lifecycle events.
+    // The only AX-emitting primitive: it creates and advances work items and
+    // records loop lifecycle events. Steering stays in the workbench's own composer.
     axCapabilities: {
       enabled: true,
-      allowed: ['ax.work.create', 'ax.work.update', 'ax.steer', 'ax.event.record'],
+      allowed: ['ax.work.create', 'ax.work.update', 'ax.event.record'],
     },
   },
   {
@@ -485,7 +485,7 @@ const DESCRIPTORS: HtmlPrimitiveDescriptor[] = [
     // turns the drawn flow into real canvas nodes and edges.
     axCapabilities: {
       enabled: true,
-      allowed: ['ax.work.create', 'ax.work.update', 'ax.steer', 'ax.event.record', 'ax.flow.materialize'],
+      allowed: ['ax.work.create', 'ax.work.update', 'ax.event.record', 'ax.flow.materialize'],
     },
   },
 ];
@@ -1663,17 +1663,6 @@ function elem(tag, className, textContent) {
   if (className) node.className = className;
   if (textContent !== undefined) node.textContent = textContent;
   return node;
-}
-async function sendSteer() {
-  const message = el('ax-steer-message').value.trim();
-  if (!message) { flash('ax-steer-status', 'Write a steering message first.'); return; }
-  const result = await axEmit('ax.steer', { message });
-  if (result && result.ok) {
-    el('ax-steer-message').value = '';
-    flash('ax-steer-status', 'Queued for the agent\\'s next turn ✓');
-  } else {
-    flash('ax-steer-status', 'Failed: ' + axFailure(result));
-  }
 }`;
 
 /**
@@ -1711,11 +1700,6 @@ async function openRun(session, run) {
   session.workItemId = result.primitive.id;
   renderLoop();
   axRenderSurface();
-  await axEmit('ax.steer', {
-    message:
-      'Loop run ' + run + ' of ' + session.maxRuns + ' for "' + session.baseTitle +
-      '". Mark work item ' + session.workItemId + ' done when this run is complete.',
-  });
   return true;
 }
 /**
@@ -1803,19 +1787,10 @@ const AX_SURFACE_STYLE = `<style>
   #ax-offline { border-color: var(--color-danger, #ef4444); margin-bottom: 14px; }
 </style>`;
 
-/** The Steer panel markup — identical on both AX control surfaces. */
-const AX_STEER_PANEL = `<div class="panel">
-    <h2>Steer</h2>
-    <div class="ax-field"><textarea id="ax-steer-message" placeholder="Prioritize the auth refactor" style="min-height:92px"></textarea></div>
-    <div class="ax-row"><button type="button" id="ax-send-steer">Queue steering message</button></div>
-    <p class="small">Queued for the agent's next turn — steering is recorded on the timeline, it does not wake a running agent.</p>
-    <p class="small" id="ax-steer-status"></p>
-  </div>`;
-
 /** The bounded-loop panel markup — identical on both AX control surfaces. */
 const AX_LOOP_PANEL = `<section class="panel" id="ax-loop-panel" hidden style="margin-top:14px">
   <div class="ax-work-head"><h2 id="ax-loop-title">Loop</h2><span class="badge info" id="ax-loop-run">run 0 of 0</span></div>
-  <p class="small">Each run is its own work item. When you mark the current run <strong>done</strong>, the surface opens the next run and steers again — until the cap or Stop.</p>
+  <p class="small">Each run is its own work item. When you mark the current run <strong>done</strong>, the surface opens the next run — until the cap or Stop.</p>
   <div class="ax-row"><button type="button" id="ax-stop-loop">Stop loop</button><span class="small" id="ax-loop-status"></span></div>
   <p class="small">Loop control lives in this panel, so reloading it stops the loop — the work items stay as the durable record.</p>
 </section>`;
@@ -1832,7 +1807,7 @@ function renderAxBoard({ title, data, descriptor }: Parameters<PrimitiveRenderer
   const defaultRuns = Math.min(20, Math.max(1, Math.round(number(data.defaultRuns, 3))));
   const body = `${AX_SURFACE_STYLE}
 <section class="panel" id="ax-offline" hidden><h2>AX bridge unavailable</h2><p class="small">This board is not running as an AX-enabled canvas node, so its controls are inert.</p></section>
-<section class="two">
+<section>
   <div class="panel">
     <h2>Give the agent a task</h2>
     ${fieldSection(data, 'note', `<p class="small">${escapeHtml(note)}</p>`)}
@@ -1845,7 +1820,6 @@ function renderAxBoard({ title, data, descriptor }: Parameters<PrimitiveRenderer
       <button type="button" id="ax-start-loop">Start loop</button>
     </div>
   </div>
-  ${AX_STEER_PANEL}
 </section>
 ${AX_LOOP_PANEL}
 <section class="panel" style="margin-top:14px">
@@ -1936,7 +1910,6 @@ async function startLoop() {
 el('ax-add-task').addEventListener('click', addTask);
 el('ax-start-loop').addEventListener('click', startLoop);
 el('ax-stop-loop').addEventListener('click', stopLoop);
-el('ax-send-steer').addEventListener('click', sendSteer);
 window.__pmxGetCopyJson = () => ({
   ...PMX_DATA,
   workItems: axWorkItems(),
@@ -2028,7 +2001,7 @@ function renderAxFlow({ title, data, descriptor }: Parameters<PrimitiveRenderer>
     </div>
   </div>
 </section>
-<section class="two" style="margin-top:14px">
+<section style="margin-top:14px">
   <div class="panel">
     <h2>Run the flow</h2>
     <div class="ax-row"><button type="button" id="ax-flow-queue-all">Queue every step</button><span class="small" id="ax-flow-status"></span></div>
@@ -2039,7 +2012,6 @@ function renderAxFlow({ title, data, descriptor }: Parameters<PrimitiveRenderer>
       <button type="button" id="ax-start-loop">Start loop</button>
     </div>
   </div>
-  ${AX_STEER_PANEL}
 </section>
 ${AX_LOOP_PANEL}
 <section class="panel" style="margin-top:14px">
@@ -2190,7 +2162,6 @@ el('ax-flow-queue-all').addEventListener('click', queueAllSteps);
 el('ax-flow-materialize').addEventListener('click', materializeFlow);
 el('ax-start-loop').addEventListener('click', startFlowLoop);
 el('ax-stop-loop').addEventListener('click', stopLoop);
-el('ax-send-steer').addEventListener('click', sendSteer);
 window.__pmxGetCopyJson = () => ({
   ...PMX_DATA,
   steps: AX_FLOW_STEPS.map((step, index) => {

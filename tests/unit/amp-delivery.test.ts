@@ -11,6 +11,7 @@ import { canvasState } from '../../src/server/canvas-state.js';
 import type { ContextBriefDocument } from '../../src/server/context-brief.js';
 import { HttpOperationInvoker } from '../../src/server/operations/invoker.js';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.js';
+import { workbenchToken } from '../../src/server/workbench-auth.js';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.js';
 
 let root: string;
@@ -55,9 +56,14 @@ afterEach(() => {
   else process.env.PMX_CANVAS_URL = originalUrl;
 });
 
+// The human steers from the workbench; only its boot token carries that authority.
 async function steer(message: string, target?: string) {
-  const result = (await api.invoke('ax.steer', { message, target, source: 'browser' })) as { steering: { id: string } };
-  return result.steering.id;
+  const res = await fetch(`${process.env.PMX_CANVAS_URL}/api/canvas/ax/steer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-pmx-workbench-token': workbenchToken },
+    body: JSON.stringify({ message, target, source: 'browser' }),
+  });
+  return ((await res.json()) as { steering: { id: string } }).steering.id;
 }
 
 function thread() {

@@ -52,7 +52,7 @@ the MCP server when the host runs several agents side by side, and pass
 
 ## Steering is queued first, then pushed by capable adapters (#54)
 
-A board action (e.g. an `ax.steer` emit from a surface button) always enqueues a steering message
+A human using the workbench composer enqueues a steering message
 first. A capable adapter can immediately claim it, call the host's native send, and mark it after
 the host accepts the prompt. The GitHub Copilot reference adapter implements this delivery loop.
 
@@ -80,7 +80,7 @@ count-bearing block), not `timeline.pendingSteering`.
 
 ### Canvas-origin steering requires an adapter-owned wake (#59)
 
-Recording a browser-origin `ax.steer` (and the `ok:true` ack a surface button gets — report #55)
+Recording a human workbench steer
 means the steer is durably queued on the timeline. PMX deliberately does not import a host SDK, so
 the *wake* is adapter-owned: a cooperating host adapter drains
 `…/delivery/pending?consumer=<id>`, calls its native send, then marks the delivery. The GitHub

@@ -803,8 +803,15 @@ export const GUIDE: GuideRow[] = [
       'Two humans see each other’s cursors; a human grab locks the node against agent writes.',
       'Your name saves a self-reported cursor label across reload and reconnect; Cancel, Escape and blank input keep the name, and equal names never merge visitors.',
       'A session-less writer still shows where it wrote.',
+      'Agent messages show receipts outside steering. Disabling delivery expires pending messages, and retrying never duplicates a send.',
     ],
     touches: [
+      'src/client/canvas/AgentMessages.tsx',
+      'src/server/peer-messages.ts',
+      'src/server/peer-sessions.ts',
+      'src/server/operations/ops/messages.ts',
+      'src/mcp/message-session.ts',
+      'src/cli/commands/messages.ts',
       'src/client/canvas/TopBar.tsx',
       'src/client/canvas/TextPrompt.tsx',
       'src/client/canvas/use-focus-trap.ts',
@@ -838,8 +845,11 @@ export const GUIDE: GuideRow[] = [
       'an external (sessionless) writer paints a dashed cursor',
       'polling collaborators follow cursor motion promptly',
       'external steering',
+      'local agent messages show receipts',
     ],
     unit: [
+      'tests/unit/peer-messages.test.ts',
+      'tests/unit/peer-messages-local.test.ts',
       'tests/unit/agent-presence.test.ts',
       'tests/unit/human-presence.test.ts',
       'tests/client/agent-presence-surfaces.test.tsx',
@@ -1161,6 +1171,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Agent work surfaces: flows, steps & workboard',
     pass: [
       'AX board and flow primitives create real work, advance bounded loops and stop on Stop.',
+      'A sandboxed panel cannot send steering, even when a person clicks inside it. Human steering remains available in native controls.',
       'Step controls drive the work item; step cards keep one compact footer at common widths and zooms.',
       'The live workboard fills its width with equal columns in dark and light.',
     ],
@@ -1177,6 +1188,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'AX read path',
+      'html bridge: a panel cannot steer',
       'ax-board primitive',
       'ax-flow primitive',
       'native step controls on a materialized flow node',
@@ -1435,6 +1447,7 @@ export const GUIDE: GuideRow[] = [
       'The cursor stays at the growing stroke tip and its label avoids text annotations. Static responses, live prompt revisions, linked-board counts, full trace summaries, clean context text and webpage retargets are checked in the packaged audit.',
       'On a Box, only an agent’s starter can steer it from the workbench composer. Broadcasts and steers to another person’s agent are refused, and the agent receives addressed steering through canvas_steering.',
       'The Box confirms queueing without predicting a turn for a connected agent; only an idle session says queued for next turn.',
+      'Only participating starters see agent messages. Different starters must both enable sharing and retain edit access through delivery.',
     ],
     touches: [
       'src/server/agent-launch.ts',
@@ -1446,6 +1459,7 @@ export const GUIDE: GuideRow[] = [
       'src/cli/commands/pump.ts',
       'hosted/agent-launch.ts',
       'hosted/board-sessions.ts',
+      'src/server/peer-messages.ts',
       'hosted/oauth-gateway.ts',
       'hosted/oauth/*',
       'hosted/session-mcp.ts',
@@ -1460,8 +1474,9 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'launch passes selected cards and continues the same client on steer',
       'One hosted workbench for all four roles',
+      'Hosted agent messages show only in the starter’s session details',
     ],
-    unit: ['tests/unit/hosted-agent-launch.test.ts', 'hosted/oauth/runtime.test.ts'],
+    unit: ['tests/unit/hosted-agent-launch.test.ts', 'tests/unit/hosted-box.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',
       'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',

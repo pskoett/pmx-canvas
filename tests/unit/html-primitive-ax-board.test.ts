@@ -15,7 +15,7 @@ import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from '.
  * `html` is AX-opt-in, so the descriptor's declared capabilities have to reach the
  * created node's `data.axCapabilities` or the board renders but stays inert.
  */
-const AX_BOARD_CAPABILITIES: AxInteractionType[] = ['ax.work.create', 'ax.work.update', 'ax.steer', 'ax.event.record'];
+const AX_BOARD_CAPABILITIES: AxInteractionType[] = ['ax.work.create', 'ax.work.update', 'ax.event.record'];
 
 interface CreatedNode {
   node: { id: string; type: string; data: Record<string, unknown> };
@@ -44,12 +44,12 @@ describe('ax-board html primitive', () => {
     // Reads the live board, never a private mirror of the work list.
     expect(built.html).toContain('window.PMX_AX.state');
     expect(built.html).toContain('pmx-ax-update');
-    // The three sandbox footguns: no storage APIs, awaited emits, honest steering copy.
+    // The sandbox footguns: no storage APIs, awaited emits. Steering stays in the workbench composer.
     expect(built.html).not.toContain('localStorage');
     expect(built.html).not.toContain('sessionStorage');
     expect(built.html).not.toContain('document.cookie');
     expect(built.html).toContain('await window.PMX_AX.emit');
-    expect(built.html).toContain("agent's next turn");
+    expect(built.html).not.toContain("'ax.steer'");
     // Bounded loop: capped, human-stoppable, never auto-started.
     expect(built.html).toContain('AX_MAX_RUNS = 20');
     expect(built.html).toContain('ax-stop-loop');

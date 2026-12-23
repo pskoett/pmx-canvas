@@ -11,6 +11,7 @@ import { agentSessionsEnabled } from './workspace-settings';
 
 /** Explicit panel expansion, shared by the panel handle and the agent popover. */
 export const sessionPanelOpened = signal(false);
+export const peerMessagesRevision = signal(0);
 
 // Structural views of the AX wire shapes (the client never imports server
 // modules; the status/kind unions come from shared/). Only the fields the

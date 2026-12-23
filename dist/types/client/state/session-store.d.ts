@@ -1,6 +1,7 @@
 import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../../shared/ax-kinds.js';
 /** Explicit panel expansion, shared by the panel handle and the agent popover. */
 export declare const sessionPanelOpened: import("@preact/signals-core").Signal<boolean>;
+export declare const peerMessagesRevision: import("@preact/signals-core").Signal<number>;
 export type WorkItemStatus = AxWorkItemStatus;
 export interface WorkItemView {
     id: string;

@@ -192,12 +192,7 @@ describe('file node repoint', () => {
 describe('roster pump health', () => {
   test('pendingSteers counts the writer queue and lastClaimAt records proof-of-polling', async () => {
     agentPresence.touch({ source: 'api', agentId: 'codex', label: 'Codex', attached: true });
-    await executeOperation('ax.steer', {
-      message: 'do the thing',
-      source: 'claude-code',
-      agentId: 'claude-code',
-      target: 'codex',
-    });
+    await executeOperation('ax.steer', { message: 'do the thing', target: 'codex' }, { humanAuthor: true });
 
     let row = agentPresence.snapshot().presences.find((p) => p.sessionId === 'codex');
     expect(row?.steerable).toBe(true);

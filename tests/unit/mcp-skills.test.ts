@@ -221,7 +221,7 @@ describe('Skills extension', () => {
           }
         }
       }
-      expect((await client.listTools()).tools).toHaveLength(25);
+      expect((await client.listTools()).tools).toHaveLength(26);
       // Discovery and file reads should not start a daemon or write a consumer board.
       expect(readdirSync(workspace)).toEqual([]);
     } finally {

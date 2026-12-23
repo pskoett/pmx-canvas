@@ -141,6 +141,7 @@ describe('tool rail tooltips', () => {
       'Keyboard shortcuts',
       'Agent sessions (Beta)',
       'Knowledge lifecycle (Beta)',
+      'Agent controls',
       'Trace',
       'Send feedback',
     ]);

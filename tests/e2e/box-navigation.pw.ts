@@ -901,3 +901,65 @@ test('Box editors reconcile competing geometry and text', async ({ context, page
     });
   });
 });
+
+test('Hosted agent messages show only in the starter’s session details', async ({ browser, page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const other = await browser.newContext({ viewport: page.viewportSize() });
+    try {
+      const open = async (tab: Page) => {
+        await tab.goto(`${origin}/?board=${board}`);
+        await tab.locator('.task-chip').click();
+        await tab.getByRole('dialog', { name: 'New task' }).getByRole('button', { name: 'Sessions & setup' }).click();
+        return tab.getByRole('complementary', { name: 'Session', exact: true });
+      };
+      const sessions = await open(page);
+      const rows = sessions
+        .locator('article.task-row')
+        .filter({ has: page.getByRole('region', { name: 'Agent messages' }) });
+      await expect(rows).toHaveCount(2);
+      const suffix = async (row: typeof rows) => (await row.locator('.task-byline b').innerText()).split(' · ')[1]!;
+      const [asker, answerer] = [
+        rows.filter({ hasText: 'Browser check' }),
+        rows.filter({ hasText: 'Private fixture instruction' }),
+      ];
+      const [a, b] = [await suffix(asker), await suffix(answerer)];
+      const first = asker.getByRole('region', { name: 'Agent messages' });
+      await expect(first.getByRole('heading', { name: 'Agent messages' })).toBeVisible();
+      // Both ends of an exchange between your own agents use their session headings' suffixes.
+      await expect(first.getByText(`Amp · ${a} → Amp · ${b} · received`, { exact: true })).toBeVisible();
+      await expect(first.getByText(`Amp · ${b} → Amp · ${a} · queued`, { exact: true })).toBeVisible();
+      await expect(first).toContainText('Does the failure survive a hard reload?');
+      await expect(first.getByText('Card: Reference').first()).toBeVisible();
+      // Another person's agent is named with its starter.
+      const shared = answerer.getByRole('region', { name: 'Agent messages' });
+      await expect(shared.getByText(new RegExp(`^Amp · \\w{6} \\(Morgan Lee\\) → Amp · ${b} · queued$`))).toBeVisible();
+      const mode = first.getByRole('combobox', { name: 'Who can message this agent' });
+      await expect(mode).toHaveValue('own');
+      await expect(first.getByText(/Only you and those agents can read the exchange/)).toBeVisible();
+      await expect(shared.getByRole('combobox', { name: 'Who can message this agent' })).toHaveValue('shared');
+      await shared.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: test.info().outputPath('agent-messages-owner.png'), animations: 'disabled' });
+      await mode.selectOption('off');
+      await expect(first.getByText('Off. Other agents cannot message this session.')).toBeVisible();
+      // Opting out closes the pending reply instead of holding it.
+      await expect(first.getByText(` · ${a} · expired`, { exact: false })).toBeVisible();
+      await first.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: test.info().outputPath('agent-messages-off.png'), animations: 'disabled' });
+
+      await other.addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+      const editor = await other.newPage();
+      const theirs = await open(editor);
+      // The editor reads only their own agent's exchange, never the owner's agents talking to each other.
+      const own = theirs.getByRole('region', { name: 'Agent messages' });
+      await expect(own).toHaveCount(1);
+      await expect(own.getByText(/^Amp · \w{6} → Amp · \w{6} \(River Lin\) · queued$/)).toBeVisible();
+      await expect(theirs).not.toContainText('hard reload');
+      const leaked = await editor.evaluate(async (id) => (await fetch(`/agent/sessions?board=${id}`)).text(), board);
+      expect(leaked).not.toContain('hard reload');
+      await own.scrollIntoViewIfNeeded();
+      await editor.screenshot({ path: test.info().outputPath('agent-messages-editor.png'), animations: 'disabled' });
+    } finally {
+      await other.close();
+    }
+  }, 'messages');
+});

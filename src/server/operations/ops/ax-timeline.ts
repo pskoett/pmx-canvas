@@ -4,7 +4,7 @@
  * invoke —
  *   ax.event.record   / canvas_record_ax_event
  *   ax.evidence.add   / canvas_add_evidence
- *   ax.steer          / canvas_send_steering
+ *   ax.steer          (HTTP only: the human workbench's steering composer)
  *   ax.timeline.get   / canvas_get_ax_timeline
  *   ax.delivery.pending / canvas_claim_ax_delivery
  *   ax.delivery.mark  / canvas_mark_ax_delivery
@@ -193,12 +193,10 @@ const axEvidenceAddOperation = defineOperation<z.infer<typeof axEvidenceAddSchem
   },
 });
 
-// ── ax.steer (canvas_send_steering) ───────────────────────────
+// ── ax.steer (human-only; the registry refuses agent callers) ──────
 
 const axSteerShape = {
   message: z.unknown().optional().describe('The steering instruction to deliver to the active agent session.'),
-  source: z.unknown().optional().describe('Optional host/source label. Defaults to mcp.'),
-  agentId: z.unknown().optional().describe('Optional per-agent identity within the host.'),
   target: z.unknown().optional().describe('Optional agentId/consumer this steer is addressed to. Omit to broadcast.'),
 };
 
@@ -213,31 +211,13 @@ const axSteerOperation = defineOperation<z.infer<typeof axSteerSchema>, Record<s
     method: 'POST',
     path: '/api/canvas/ax/steer',
   },
-  mcp: {
-    toolName: 'canvas_send_steering',
-    description:
-      'Record a steering message: a user instruction from the surface to the active agent session. Persisted on the AX timeline and exposed via canvas://ax-timeline.',
-    extraShape: {
-      message: z.string().describe('The steering instruction to deliver to the active agent session.'),
-      source: AX_SOURCE_SHAPE,
-      agentId: AX_AGENT_ID_SHAPE,
-      target: z
-        .string()
-        .min(1)
-        .max(80)
-        .optional()
-        .describe('The agentId/consumer this steer is addressed to. Omit to broadcast to all consumers.'),
-    },
-    buildInput: (input) => ({ ...input, source: normalizeAxSource(input.source, 'mcp') }),
-    formatResult: axJsonResult,
-  },
   handler: (input, ctx) => {
     if (typeof input.message !== 'string' || !input.message.trim()) {
       throw new OperationError('steer requires a non-empty message.');
     }
+    // Only the human reaches this handler, so the steer is always theirs.
     const steering = canvasState.recordSteeringMessage(input.message, {
-      source: normalizeAxSource(input.source, 'api'),
-      ...(typeof input.agentId === 'string' ? { agentId: input.agentId } : {}),
+      source: 'browser',
       ...(typeof input.target === 'string' ? { target: input.target } : {}),
     });
     ctx.emit('ax-event-created', { steering });

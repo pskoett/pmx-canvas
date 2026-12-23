@@ -1,4 +1,4 @@
-// AX commands: every 'ax *' command (status, context, focus, event, steer,
+// AX commands: every 'ax *' command (status, context, focus, event,
 // interaction, delivery, elicitation, mode, command, policy, timeline, work,
 // approval, evidence, review, host).
 
@@ -71,36 +71,6 @@ cmd(
         ...(detail ? { detail } : {}),
         ...(agentId ? { agentId } : {}),
         ...(positional.length > 0 ? { nodeIds: positional } : {}),
-        source: resolveAxSource(flags),
-      }),
-    );
-  },
-);
-
-cmd(
-  'ax steer',
-  'Send a steering message to the active agent session',
-  [
-    'pmx-canvas ax steer "focus on the failing test first"',
-    'pmx-canvas ax steer --message "stop and re-plan"',
-    'pmx-canvas ax steer "wave 2 is unblocked" --agent-id orchestrator --target builder-1',
-  ],
-  async (args) => {
-    const { positional, flags } = parseFlags(args);
-    if (flags.help || flags.h) return showCommandHelp('ax steer');
-
-    const message = getStringFlag(flags, 'message') ?? positional.join(' ').trim();
-    if (!message) {
-      die('Missing steering message', 'pmx-canvas ax steer <message>');
-    }
-    const agentId = getStringFlag(flags, 'agent-id');
-    const target = getStringFlag(flags, 'target');
-
-    output(
-      await invokeOperation('ax.steer', {
-        message,
-        ...(agentId ? { agentId } : {}),
-        ...(target ? { target } : {}),
         source: resolveAxSource(flags),
       }),
     );

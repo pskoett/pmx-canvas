@@ -96,6 +96,8 @@ import {
 import { streamJsonRenderCore } from './operations/ops/json-render.js';
 import { boardsPayload } from './operations/ops/boards.js';
 import { executeOperation, runCanvasBatchOperation, type OpenMcpAppCoreResult } from './operations/index.js';
+import type { PeerMessageRequest, PeerMessageResult } from './peer-sessions.js';
+export type { PeerMessageRequest, PeerMessageResult } from './peer-sessions.js';
 import { validateCanvasLayout } from './canvas-validation.js';
 import { describeCanvasSchema, validateStructuredCanvasPayload } from './canvas-schema.js';
 import { serializeCanvasNode, type SerializedCanvasNode } from './canvas-serialization.js';
@@ -524,6 +526,55 @@ export class PmxCanvas extends EventEmitter {
     return result.ok;
   }
 
+  /**
+   * Start an agent-message session bound to the open board, or to
+   * `targetBoardId` without opening it. Keep the returned bearer private: it
+   * is the only proof of this session. Renew within `ttlSeconds` (default 60).
+   */
+  async startMessageSession(
+    input: {
+      label?: string;
+      starterLabel?: string;
+      agentId?: string;
+      ttlSeconds?: number;
+      targetBoardId?: string;
+    } = {},
+  ): Promise<{ session: string; board: string; expiresAt: number }> {
+    const { ok: _, ...started } = (await executeOperation('messages.session.start', input, { source: 'sdk' })) as {
+      ok: true;
+      session: string;
+      board: string;
+      expiresAt: number;
+    };
+    return started;
+  }
+
+  /** peers, send, claim or mark as `session`. Pass the session's `targetBoardId` when it was started with one. */
+  async messages(session: string, input: PeerMessageRequest & { targetBoardId?: string }): Promise<PeerMessageResult> {
+    const { ok: _, ...result } = (await executeOperation('messages.run', input, { source: 'sdk', session })) as {
+      ok: true;
+    } & PeerMessageResult;
+    return result as PeerMessageResult;
+  }
+
+  async renewMessageSession(session: string): Promise<{ board: string; expiresAt: number }> {
+    const { ok: _, ...renewed } = (await executeOperation(
+      'messages.session.renew',
+      {},
+      { source: 'sdk', session },
+    )) as {
+      ok: true;
+      board: string;
+      expiresAt: number;
+    };
+    return renewed;
+  }
+
+  /** End the session; its undelivered messages expire. */
+  async endMessageSession(session: string): Promise<void> {
+    await executeOperation('messages.session.end', {}, { source: 'sdk', session });
+  }
+
   removeEdge(id: string): void {
     const edge = canvasState.getEdges().find((entry) => entry.id === id);
     if (edge)
@@ -725,19 +776,6 @@ export class PmxCanvas extends EventEmitter {
     return event;
   }
 
-  sendSteering(
-    message: string,
-    options?: { source?: PmxAxSource; agentId?: string | null; target?: string | null },
-  ): PmxAxSteeringMessage {
-    const steering = canvasState.recordSteeringMessage(message, {
-      source: options?.source ?? 'sdk',
-      agentId: options?.agentId,
-      target: options?.target,
-    });
-    emitPrimaryWorkbenchEvent('ax-event-created', { steering });
-    return steering;
-  }
-
   markSteeringDelivered(id: string, consumer?: string | null): boolean {
     const ok = canvasState.markSteeringDelivered(id, consumer);
     if (ok) emitPrimaryWorkbenchEvent('ax-event-created', { steeringDelivered: id });
@@ -778,6 +816,14 @@ export class PmxCanvas extends EventEmitter {
    * operation, and emits the outcome + state SSE events.
    */
   submitAxInteraction(input: AxInteractionInput, options?: { source?: PmxAxSource }): AxInteractionPublicResult {
+    // Steering is the human's channel; the SDK is an agent transport for it.
+    if (input.type === 'ax.steer')
+      return {
+        ok: false,
+        status: 403,
+        code: 'human-only',
+        error: 'Only the human in the workbench can send steering.',
+      };
     const { result, events } = applyAxInteraction(canvasState, input, options?.source ?? 'sdk');
     for (const e of events) emitPrimaryWorkbenchEvent(e.event, e.payload);
     return result;

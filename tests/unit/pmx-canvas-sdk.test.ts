@@ -267,16 +267,16 @@ describe('PmxCanvas SDK surface', () => {
     const event = canvas.recordAxEvent({ kind: 'tool-start', summary: 'ran tests' }, { agentId: 'builder-1' });
     expect(event.agentId).toBe('builder-1');
 
-    // Steering carries agentId + target (addressed steering).
-    const steering = canvas.sendSteering('wave 2 is unblocked', { agentId: 'orchestrator', target: 'builder-1' });
-    expect(steering.agentId).toBe('orchestrator');
-    expect(steering.target).toBe('builder-1');
+    // Steering is the human's channel: the agent SDK cannot send it, not even as a node interaction.
+    expect('sendSteering' in canvas).toBe(false);
+    const { id: note } = canvas.addNode({ type: 'markdown', title: 'Step', content: 'x' });
+    expect(
+      canvas.submitAxInteraction({ type: 'ax.steer', sourceNodeId: note, payload: { message: 'sdk steer' } }),
+    ).toMatchObject({ ok: false, status: 403, code: 'human-only' });
+    expect(canvas.getAxTimeline().steering.some((s) => s.message === 'sdk steer')).toBe(false);
 
     const timeline = canvas.getAxTimeline();
     expect(timeline.events.find((e) => e.id === event.id)?.agentId).toBe('builder-1');
-    const storedSteering = timeline.steering.find((s) => s.id === steering.id);
-    expect(storedSteering?.agentId).toBe('orchestrator');
-    expect(storedSteering?.target).toBe('builder-1');
   });
 
   test('linked SDK mutations settle only after a successful mutation', () => {

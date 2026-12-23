@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { intentRegistry } from '../../src/server/intent-registry.ts';
+import { workbenchToken } from '../../src/server/workbench-auth.ts';
 import {
   readSseEvent,
   resetServerApiState,
@@ -13,6 +14,8 @@ import {
 describe('canvas server HTTP API: AX', () => {
   let suite: ServerApiSuite | null = null;
   let baseUrl = '';
+  // Steering is the human's channel: only the workbench's boot token may write it.
+  const HUMAN_JSON = { 'Content-Type': 'application/json', 'x-pmx-workbench-token': workbenchToken };
 
   async function jsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`${baseUrl}${path}`, init);
@@ -267,13 +270,13 @@ describe('canvas server HTTP API: AX', () => {
     }
   });
 
-  test('delivery mark is compare-and-set and steering accepts the amp source', async () => {
+  test('delivery mark is compare-and-set and a workbench steer is always booked as the human', async () => {
     const steer = (await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'CAS mark probe', source: 'amp' }),
-    }).then((r) => r.json())) as { steering: { id: string; source: string } };
-    expect(steer.steering.source).toBe('amp');
+      headers: HUMAN_JSON,
+      body: JSON.stringify({ message: 'CAS mark probe', source: 'amp', agentId: 'forged' }),
+    }).then((r) => r.json())) as { steering: { id: string; source: string; agentId: string | null } };
+    expect(steer.steering).toMatchObject({ source: 'browser', agentId: null });
 
     const first = (await fetch(`${baseUrl}/api/canvas/ax/delivery/${steer.steering.id}/mark`, {
       method: 'POST',
@@ -289,6 +292,50 @@ describe('canvas server HTTP API: AX', () => {
       body: '{}',
     }).then((r) => r.json())) as { delivered: boolean };
     expect(second.delivered).toBe(false);
+  });
+
+  test('agents cannot steer over HTTP, directly or as a node interaction; the human workbench still can', async () => {
+    canvasState.addNode({
+      id: 'ax-steer-note',
+      type: 'markdown',
+      position: { x: 0, y: 0 },
+      size: { width: 300, height: 200 },
+      zIndex: 1,
+      collapsed: false,
+      pinned: false,
+      data: { title: 'Step', content: 'x' },
+    });
+    const tag = `agent-steer-${Date.now()}`;
+    const post = (path: string, headers: Record<string, string>, body: Record<string, unknown>) =>
+      fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      });
+    const attempts = [
+      post('/api/canvas/ax/steer', {}, { message: tag, target: 'builder-1' }),
+      // The UI marker alone is not human authority; neither is an agent tab's source label.
+      post('/api/canvas/ax/steer', { 'x-pmx-workbench': '1' }, { message: tag, source: 'browser' }),
+      post('/api/canvas/ax/steer', { 'x-pmx-source': 'orchestrator' }, { message: tag }),
+      post(
+        '/api/canvas/ax/interaction',
+        {},
+        { type: 'ax.steer', sourceNodeId: 'ax-steer-note', payload: { message: tag }, source: 'browser' },
+      ),
+    ];
+    for (const res of await Promise.all(attempts)) {
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toContain('Only the human');
+    }
+    expect(canvasState.getAxTimeline().steering.some((s) => s.message === tag)).toBe(false);
+
+    const human = await post(
+      '/api/canvas/ax/interaction',
+      { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': workbenchToken },
+      { type: 'ax.steer', sourceNodeId: 'ax-steer-note', payload: { message: `${tag}-human` }, source: 'browser' },
+    );
+    expect(human.status).toBe(200);
+    expect(canvasState.getAxTimeline().steering.find((s) => s.message === `${tag}-human`)?.source).toBe('browser');
   });
 
   test('a quietly expired ghost does not block its mutation nor poison a batch; vetoes still do', async () => {
@@ -452,7 +499,7 @@ describe('canvas server HTTP API: AX', () => {
     const steer = (await (
       await fetch(`${baseUrl}/api/canvas/ax/steer`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: HUMAN_JSON,
         body: JSON.stringify({ message: 'quiet-mark probe', source: 'browser' }),
       })
     ).json()) as { steering: { id: string } };
@@ -482,7 +529,7 @@ describe('canvas server HTTP API: AX', () => {
     const steer = (await (
       await fetch(`${baseUrl}/api/canvas/ax/steer`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: HUMAN_JSON,
         body: JSON.stringify({ message: 'all workers: stop', source: 'browser' }),
       })
     ).json()) as { steering: { id: string } };
@@ -546,7 +593,7 @@ describe('canvas server HTTP API: AX', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: HUMAN_JSON,
       body: JSON.stringify({ message: 'wake up and fix it', source: 'browser', target: 'longpoll-agent' }),
     });
     const res = await waiting;
@@ -620,7 +667,7 @@ describe('canvas server HTTP API: AX', () => {
     });
     const res = await fetch(`${baseUrl}/api/canvas/ax/interaction`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: HUMAN_JSON,
       body: JSON.stringify({ type: 'ax.steer', sourceNodeId: 'ax-file', payload: { message: 'go' } }),
     });
     expect(res.status).toBe(403);
@@ -692,12 +739,8 @@ describe('canvas server HTTP API: AX', () => {
   });
 
   test('ax delivery: pending query, loop prevention, and mark', async () => {
-    const steer = await fetch(`${baseUrl}/api/canvas/ax/steer`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'focus on the failing test', source: 'copilot' }),
-    });
-    const steering = ((await steer.json()) as { steering: { id: string } }).steering;
+    // Server-side steering keeps its origin's label; a consumer never claims its own.
+    const steering = canvasState.recordSteeringMessage('focus on the failing test', { source: 'copilot' });
 
     const seenByMcp = async () => {
       const r = await fetch(`${baseUrl}/api/canvas/ax/delivery/pending?consumer=mcp`);
@@ -896,7 +939,7 @@ describe('canvas server HTTP API: AX', () => {
       '/api/canvas/ax/steer',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: HUMAN_JSON,
         body: JSON.stringify({ message: 'focus on the failing test', source: 'api' }),
       },
     );
@@ -1144,17 +1187,16 @@ describe('canvas server HTTP API: AX', () => {
       '/api/canvas/ax/steer',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: tag, agentId: 'researcher', target: 'impl-auth', source: 'api' }),
+        headers: HUMAN_JSON,
+        body: JSON.stringify({ message: tag, target: 'impl-auth', source: 'browser' }),
       },
     );
-    expect(targeted.steering.agentId).toBe('researcher');
     expect(targeted.steering.target).toBe('impl-auth');
 
     const broadcastTag = `${tag}-broadcast`;
     await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: HUMAN_JSON,
       body: JSON.stringify({ message: broadcastTag, source: 'api' }),
     });
 
@@ -1177,7 +1219,7 @@ describe('canvas server HTTP API: AX', () => {
     const composerTag = `${tag}-composer`;
     await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-pmx-workbench': '1' },
+      headers: HUMAN_JSON,
       body: JSON.stringify({ message: composerTag, source: 'browser', target: 'copilot' }),
     });
     const forCopilot = await jsonRequest<Pending>('/api/canvas/ax/delivery/pending?consumer=copilot&limit=200');
@@ -1429,7 +1471,7 @@ describe('canvas server HTTP API: AX', () => {
     });
     await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: HUMAN_JSON,
       body: JSON.stringify({ message: 'focus on auth', source: 'browser' }),
     });
 
@@ -1453,7 +1495,7 @@ describe('canvas server HTTP API: AX', () => {
     for (let i = 0; i < n; i += 1) {
       await fetch(`${baseUrl}/api/canvas/ax/steer`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: HUMAN_JSON,
         body: JSON.stringify({ message: `${tag}-${i}`, source: 'api' }),
       });
     }
@@ -1486,12 +1528,8 @@ describe('canvas server HTTP API: AX', () => {
 
   test('loop prevention also keys on agentId: a consumer never claims a broadcast steer it originated as an agent', async () => {
     const tag = `loop-agent-${Date.now()}`;
-    // Orchestrator (agentId within the mcp host) posts a BROADCAST steer.
-    await fetch(`${baseUrl}/api/canvas/ax/steer`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: tag, source: 'mcp', agentId: 'orchestrator' }),
-    });
+    // A BROADCAST steer recorded server-side for an agent identity within the mcp host.
+    canvasState.recordSteeringMessage(tag, { source: 'mcp', agentId: 'orchestrator' });
     type Pending = { pending: Array<{ message: string }> };
     const pendingFor = async (consumer: string) =>
       (
@@ -1514,7 +1552,7 @@ describe('canvas server HTTP API: AX', () => {
     for (let i = 0; i < n; i += 1) {
       await fetch(`${baseUrl}/api/canvas/ax/steer`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: HUMAN_JSON,
         body: JSON.stringify({ message: `${tag}-${i}`, source: 'api' }),
       });
     }

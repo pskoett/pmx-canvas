@@ -27,6 +27,16 @@ layout and live changes without changing the shared board. This header grants no
 Standalone browsers and Box owners reconnect in the same tab without reloading the document.
 Box guests reload on navigation so the destination can establish their role.
 
+## Local agent messages
+
+Start one session per agent with `POST /api/canvas/messages/session` and JSON `{ "label": "Browser" }`. Keep the returned `session` secret and send it as `X-PMX-Session` on subsequent calls. The session binds to the open board or an explicit `targetBoardId`. Use the same target for subsequent messages. Another board cannot inherit the inbox.
+
+- `POST /api/canvas/messages` accepts the [four MCP actions](mcp.md#agent-messages) as JSON. `peers` returns public routes, never bearer tokens.
+- Each call renews the lease (default 60 seconds, `ttlSeconds` from 15 to 86400). Renew without reading via `POST /api/canvas/messages/session/renew` with `{}`. End with `DELETE /api/canvas/messages/session`.
+- Only the human workbench can read `GET /api/canvas/messages/sessions` or change a session’s `mode` (`own` or `off`) with `POST /api/canvas/messages/mode`. The workbench uses the roster’s session ID, never the bearer.
+
+Local messages live in the server process. Restarting it ends all registrations and clears the inbox. Neither `agentId` nor the display label authorizes access. The local machine and its workbench are trusted.
+
 ## Operation cancellation and progress (0.10)
 
 Registry-backed operation routes use the request's abort signal. Disconnecting
@@ -741,7 +751,7 @@ curl -X POST http://localhost:4313/api/canvas/node \
 # POST add and PATCH update (and may also be nested under `data`).
 curl -X POST http://localhost:4313/api/canvas/node \
   -H "Content-Type: application/json" \
-  -d '{"type":"html","title":"AX board","html":"<p>steering board</p>","axCapabilities":{"enabled":true,"allowed":["ax.steer"]}}'
+  -d '{"type":"html","title":"AX board","html":"<p>work board</p>","axCapabilities":{"enabled":true,"allowed":["ax.work.create"]}}'
 ```
 
 A node creation request must resolve a `type` — pass it in the body (`{ "type":
@@ -1069,10 +1079,8 @@ curl -X POST http://localhost:4313/api/canvas/ax/event \
   -H "Content-Type: application/json" \
   -d '{"kind":"tool-start","summary":"ran tests","source":"api"}'
 
-# Timeline — send a steering message; `target` addresses ONE consumer, omit to broadcast
-curl -X POST http://localhost:4313/api/canvas/ax/steer \
-  -H "Content-Type: application/json" \
-  -d '{"message":"focus on the failing test first","source":"api","target":"copilot"}'
+# POST /api/canvas/ax/steer is reserved for the human workbench.
+# Agents exchange context through the separate peer inbox.
 
 # Timeline — record an evidence item (logs/tool-result/screenshot/file/diff/test-output)
 curl -X POST http://localhost:4313/api/canvas/ax/evidence \

@@ -1708,6 +1708,254 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
   }
 });
 
+test('hosted agent messages reach only the proven session and stay private to the two starters', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-peer-messages-'));
+  const grants = boardGrants(directory),
+    sessions = boardSessions(directory, grants, 'owner', 'fixture', 'https://canvas.example');
+  const db = new Database(join(directory, 'grants.sqlite'));
+  try {
+    canvasState.setWorkspaceRoot(directory);
+    canvasState.loadFromDisk({ clearExisting: true });
+    const boardId = canvasState.createBoard('Release')!.id;
+    canvasState.withBoard(boardId, () =>
+      canvasState.addNode({
+        id: 'repro',
+        type: 'markdown',
+        position: { x: 0, y: 0 },
+        size: { width: 200, height: 100 },
+        zIndex: 0,
+        collapsed: false,
+        pinned: false,
+        data: { title: 'Repro', content: 'Reload failure' },
+      }),
+    );
+    db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp-cli', 'https://ampcode.com', 'Amp');
+    const connect = (subject: string, level: 'read' | 'edit') => {
+      grants.set(subject, `board:${boardId}`, level);
+      grants.toggleAgents(subject, true, grants.policy(subject).version, 'owner');
+      const id = crypto.randomUUID();
+      db.query('INSERT INTO oauth_connections VALUES(?,?,?,?,NULL,NULL,?,?)').run(
+        id,
+        grants.oauthAccount('fixture', subject, 'owner'),
+        'amp-cli',
+        Date.now(),
+        'v1',
+        Date.now() + 60_000,
+      );
+      return id;
+    };
+    const alex = connect('Alex', 'edit'),
+      blake = connect('Blake', 'edit'),
+      casey = connect('Casey', 'read');
+    const handoff = (subject: string, connectionId: string) =>
+      sessions.start(subject, {
+        boardId,
+        connectionId,
+        instruction: 'Check the release',
+        provider: 'Amp',
+        scope: 'board',
+        selectedNodeIds: [],
+        requestId: crypto.randomUUID(),
+      }).sessionId;
+    const call = async (connection: string, name: string, args: object) => {
+      const req = new Request('https://canvas.example/mcp', {
+        method: 'POST',
+        headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+      });
+      const response = await sessionMcp(req, sessions, connection).catch((error: Error) => error);
+      // A failed delivery check refuses the whole response.
+      if (response instanceof Error) return { error: response.message };
+      const { result } = await response.json();
+      const body = mcpText(result.content);
+      return result.isError ? { error: body } : JSON.parse(body);
+    };
+    // Two identically labelled agents share Alex's OAuth connection.
+    const api = handoff('Alex', alex),
+      browser = handoff('Alex', alex);
+    // Each agent generates its own key and binds it with its first join.
+    const join = (connection: string, sessionId: string, messageKey?: string) =>
+      call(connection, 'canvas_session', { action: 'join', sessionId, ...(messageKey && { messageKey }) });
+    const [apiKey, browserKey] = [crypto.randomUUID(), crypto.randomUUID()];
+    expect(await join(alex, api, apiKey)).not.toHaveProperty('messageKey');
+    await join(alex, browser, browserKey);
+    // A lost join response is retried with the same key; someone who learns the ID cannot rebind it.
+    expect((await join(alex, api, apiKey)).sessionId).toBe(api);
+    expect((await join(alex, api, crypto.randomUUID())).error).toContain('Message key');
+    expect((await join(alex, api)).sessionId).toBe(api);
+    const as = (sessionId: string, messageKey: string) => (input: object) =>
+      call(alex, 'canvas_messages', { sessionId, messageKey, ...input });
+    const fromApi = as(api, apiKey),
+      fromBrowser = as(browser, browserKey);
+    expect((await call(alex, 'canvas_messages', { sessionId: api, action: 'claim' })).error).toContain('messageKey');
+    expect((await as(api, browserKey)({ action: 'claim' })).error).toContain('messageKey');
+    // Without a key at the first join the session has no mailbox, and a later join cannot add one.
+    const keyless = handoff('Alex', alex);
+    await join(alex, keyless);
+    expect((await join(alex, keyless, crypto.randomUUID())).error).toContain('Message key');
+    // An empty claim is a poll and leaves the idle session idle.
+    const seen = () =>
+      db.query<{ seen: number }, [string]>('SELECT seen FROM board_sessions WHERE id=?').get(api)!.seen;
+    const quiet = Date.now() - 120_000;
+    db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(quiet, api);
+    expect((await fromApi({ action: 'claim' })).messages).toEqual([]);
+    expect(seen()).toBe(quiet);
+    // An idle session still receives queued messages.
+    expect((await fromBrowser({ action: 'peers' })).peers).toHaveLength(1);
+    db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), api);
+    // The default direct session is shared by every agent on the connection and has no mailbox.
+    const shared = await call(alex, 'canvas_get_layout', { boardId, compact: true });
+    expect((await call(alex, 'canvas_messages', { sessionId: shared.sessionId, action: 'peers' })).error).toBeTruthy();
+
+    const { peers } = await fromApi({ action: 'peers' });
+    expect(peers).toEqual([{ id: expect.any(String), label: 'Amp', starterLabel: expect.any(String) }]);
+    expect(JSON.stringify(peers)).not.toContain(browser);
+    const send = {
+      action: 'send',
+      target: peers[0].id,
+      message: 'Does the failure survive a hard reload?',
+      cardId: 'repro',
+      requestId: crypto.randomUUID(),
+    };
+    const sent = await fromApi(send);
+    expect(sent).toEqual({ id: expect.any(String), status: 'queued' });
+    expect(await fromApi(send)).toEqual(sent);
+    expect((await fromApi({ ...send, message: 'Deploy now' })).error).toContain('already used');
+    expect((await fromApi({ action: 'claim' })).messages).toEqual([]);
+    const [question] = (await fromBrowser({ action: 'claim' })).messages;
+    expect(question).toMatchObject({ id: sent.id, message: send.message, cardId: 'repro', status: 'queued' });
+    expect((await fromApi({ action: 'mark', id: sent.id })).error).toBeTruthy();
+    expect(await fromBrowser({ action: 'mark', id: sent.id })).toEqual({ id: sent.id, status: 'received' });
+    expect(await fromBrowser({ action: 'mark', id: sent.id })).toEqual({ id: sent.id, status: 'received' });
+    // A linked private board stays a locked card in the exchange.
+    const privateBoard = canvasState.createBoard('Secret plan')!.id;
+    canvasState.withBoard(boardId, () =>
+      canvasState.addNode({
+        id: 'link',
+        type: 'board',
+        position: { x: 300, y: 0 },
+        size: { width: 200, height: 100 },
+        zIndex: 0,
+        collapsed: false,
+        pinned: false,
+        data: { title: 'Secret plan', boardId: privateBoard },
+      }),
+    );
+    const linked = { action: 'send', target: peers[0].id, message: 'See link', cardId: 'link' };
+    expect(await fromApi({ ...linked, requestId: crypto.randomUUID() })).toMatchObject({ status: 'queued' });
+    expect((await fromApi({ ...linked, cardId: 'missing', requestId: crypto.randomUUID() })).error).toContain(
+      'unavailable',
+    );
+    // A peer message never becomes steering.
+    expect(db.query('SELECT count(*) AS n FROM session_inbox').get()).toEqual({ n: 0 });
+
+    // A direct session proves itself with its private threadKey.
+    const threadKey = crypto.randomUUID();
+    const direct = await call(alex, 'canvas_messages', { boardId, threadKey, action: 'peers' });
+    expect(direct.peers.map((p: { label: string }) => p.label)).toEqual(['Amp', 'Amp']);
+
+    // Different starters need both to opt in, and only editors can.
+    const blakes = handoff('Blake', blake);
+    const blakeKey = crypto.randomUUID();
+    await join(blake, blakes, blakeKey);
+    const fromBlake = (input: object) =>
+      call(blake, 'canvas_messages', { sessionId: blakes, messageKey: blakeKey, ...input });
+    expect((await fromBlake({ action: 'peers' })).peers).toEqual([]);
+    sessions.messageMode(api, 'Alex', { mode: 'shared' });
+    expect((await fromBlake({ action: 'peers' })).peers).toEqual([]);
+    expect(() => sessions.messageMode(api, 'Blake', { mode: 'shared' })).toThrow('Session unavailable');
+    sessions.messageMode(blakes, 'Blake', { mode: 'shared' });
+    const opted = (await fromBlake({ action: 'peers' })).peers;
+    expect(opted).toHaveLength(1);
+    const [apiRoute] = opted;
+    // Consent withdrawn between claim and response refuses the claimed text and closes it.
+    const raced = await fromBlake({
+      action: 'send',
+      target: apiRoute.id,
+      message: 'Raced',
+      requestId: crypto.randomUUID(),
+    });
+    const claim = sessions.messages;
+    const race = spyOn(sessions, 'messages').mockImplementation((...args) => {
+      const result = claim(...args);
+      sessions.messageMode(blakes, 'Blake', { mode: 'own' });
+      return result;
+    });
+    try {
+      expect((await fromApi({ action: 'claim' })).error).toBe('Message unavailable.');
+    } finally {
+      race.mockRestore();
+    }
+    sessions.messageMode(blakes, 'Blake', { mode: 'shared' });
+    expect((await fromApi({ action: 'claim' })).messages).toEqual([]);
+    const caseys = handoff('Casey', casey);
+    await join(casey, caseys, crypto.randomUUID());
+    expect(() => sessions.messageMode(caseys, 'Casey', { mode: 'shared' })).toThrow('Session unavailable');
+
+    const cross = await fromBlake({
+      action: 'send',
+      target: apiRoute.id,
+      message: 'Private finding',
+      requestId: crypto.randomUUID(),
+    });
+    // Only the two starters read the exchange, never the board owner or another member.
+    const transcript = (subject: string, id: string) =>
+      sessions.list(subject, boardId).find((r) => r.sessionId === id) as { messages?: { messages: unknown[] } };
+    expect(JSON.stringify(transcript('Alex', api)?.messages)).toContain('Private finding');
+    expect(JSON.stringify(transcript('Blake', blakes)?.messages)).toContain('Private finding');
+    expect(JSON.stringify(transcript('Alex', api)?.messages)).toContain('"cardTitle":"Repro"');
+    const statuses = () =>
+      Object.fromEntries(
+        (transcript('Alex', api)?.messages?.messages as { id: string; status: string; cardTitle?: string }[]).map(
+          (m) => [m.id, m],
+        ),
+      );
+    expect(statuses()[raced.id]?.status).toBe('expired');
+    expect(JSON.stringify(transcript('Alex', api)?.messages)).toContain('"cardTitle":"Locked board"');
+    expect(JSON.stringify(transcript('Alex', api)?.messages)).not.toContain('Secret plan');
+    for (const viewer of ['owner', 'Casey', 'Blake'])
+      expect(JSON.stringify(sessions.list(viewer, boardId).filter((r) => !r.mine))).not.toMatch(
+        /Private finding|hard reload/,
+      );
+    const exported = await call(alex, 'canvas_export_board', { boardId, threadKey });
+    expect(JSON.stringify(exported)).not.toMatch(/Private finding|hard reload/);
+    expect(JSON.stringify(sessions.cursors(boardId))).not.toMatch(/Private finding|hard reload/);
+
+    // Revocation between send and claim closes delivery instead of redirecting it.
+    grants.revoke('Blake', `board:${boardId}`);
+    expect((await fromApi({ action: 'claim' })).messages).toEqual([]);
+    expect(
+      (transcript('Alex', api)?.messages?.messages as { id: string; status: string }[]).find((m) => m.id === cross.id)
+        ?.status,
+    ).toBe('expired');
+    // Ending the recipient expires its pending messages; a replacement under the same label gets none.
+    const pending = await fromApi({
+      action: 'send',
+      target: peers[0].id,
+      message: 'Still there?',
+      requestId: crypto.randomUUID(),
+    });
+    sessions.end(browser, 'Alex');
+    const replacement = handoff('Alex', alex);
+    const replacementKey = crypto.randomUUID();
+    await join(alex, replacement, replacementKey);
+    expect(
+      (await call(alex, 'canvas_messages', { sessionId: replacement, messageKey: replacementKey, action: 'claim' }))
+        .messages,
+    ).toEqual([]);
+    expect(
+      (transcript('Alex', api)?.messages?.messages as { id: string; status: string }[]).find((m) => m.id === pending.id)
+        ?.status,
+    ).toBe('expired');
+  } finally {
+    db.close();
+    sessions.close();
+    grants.close();
+    canvasState.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('Stage C comments keep their retry result while a sponsor and agent can use the same request ID', () => {
   const directory = mkdtempSync(join(tmpdir(), 'pmx-note-retries-'));
   const path = join(directory, 'canvas.db');

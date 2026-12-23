@@ -18,7 +18,6 @@ import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from '.
 const AX_FLOW_CAPABILITIES: AxInteractionType[] = [
   'ax.work.create',
   'ax.work.update',
-  'ax.steer',
   'ax.event.record',
   'ax.flow.materialize',
 ];
@@ -69,12 +68,12 @@ describe('ax-flow html primitive', () => {
     expect(built.html).toContain('window.PMX_AX.state');
     expect(built.html).toContain('pmx-ax-update');
     expect(built.html).toContain('axFlowWorkIds');
-    // The three sandbox footguns: no storage APIs, awaited emits, honest steering copy.
+    // The sandbox footguns: no storage APIs, awaited emits. Steering stays in the workbench composer.
     expect(built.html).not.toContain('localStorage');
     expect(built.html).not.toContain('sessionStorage');
     expect(built.html).not.toContain('document.cookie');
     expect(built.html).toContain('await window.PMX_AX.emit');
-    expect(built.html).toContain("agent's next turn");
+    expect(built.html).not.toContain("'ax.steer'");
     // Bounded loop: capped, human-stoppable, never auto-started.
     expect(built.html).toContain('AX_MAX_RUNS = 20');
     expect(built.html).toContain('ax-stop-loop');

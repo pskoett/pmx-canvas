@@ -231,7 +231,7 @@ export function boxGate(
         }
       }
       if (path.startsWith('/agent/') || path === '/api/canvas/ax/steer') {
-        const action = /^\/agent\/sessions\/([\w-]+)\/(steer|end)$/.exec(path);
+        const action = /^\/agent\/sessions\/([\w-]+)\/(steer|end|messages)$/.exec(path);
         const presence = path === '/agent/presence' && req.method === 'GET';
         if (!action && path !== '/agent/sessions' && !presence) return new Response(null, { status: 404 });
         if (req.headers.has('authorization') || (req.method === 'POST' && origin !== config.origin))
@@ -262,7 +262,9 @@ export function boxGate(
               : json(
                   action[2] === 'steer'
                     ? sessions.steer(action[1]!, principal, body)
-                    : sessions.end(action[1]!, principal),
+                    : action[2] === 'messages'
+                      ? sessions.messageMode(action[1]!, principal, body)
+                      : sessions.end(action[1]!, principal),
                 ),
           );
         } catch (error) {
@@ -392,7 +394,7 @@ export function boxGate(
             'ax.steer',
             { message: body?.message, source: 'browser', target },
             // The human's own message: never booked as an agent writer.
-            { source: 'browser', suppressAutoGhost: true, fromWorkbench: true },
+            { source: 'browser', suppressAutoGhost: true, fromWorkbench: true, humanAuthor: true },
           ),
         );
       } catch (error) {

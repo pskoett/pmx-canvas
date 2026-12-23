@@ -13,6 +13,8 @@ const task = first ? args[args.indexOf(config.mcpServers ? '-p' : '-x') + 1]! : 
 const uuid = '95d0164c-9d9e-41d2-8ded-b69fb41db4bb';
 if (first) {
   assert.match(task, /Selected cards.*"Local note" \(id /s);
+  assert.match(task, /private threadKey UUID.*canvas_messages/);
+  if (config.mcpServers) assert.ok(args.some((arg) => arg.includes('canvas_messages')));
   console.log(
     JSON.stringify(
       copilot
@@ -28,6 +30,11 @@ if (first) {
 const client = new Client({ name: 'offline-audit', version: '1' });
 try {
   await client.connect(new StdioClientTransport({ ...server, cwd: process.cwd(), stderr: 'inherit' }));
+  const peers = await client.callTool({
+    name: 'canvas_messages',
+    arguments: { action: 'peers', threadKey: crypto.randomUUID() },
+  });
+  assert.notEqual(peers.isError, true);
   const result = await client.callTool({
     name: 'canvas_node',
     arguments: {

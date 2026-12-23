@@ -269,7 +269,6 @@ pmx-canvas ax context
 pmx-canvas ax focus <node-id>
 pmx-canvas ax work add --title "Wire up auth" --status in-progress <node-id>
 pmx-canvas ax approval request --title "Deploy to prod"
-pmx-canvas ax steer "focus on the failing test first"
 pmx-canvas ax timeline --limit 50
 pmx-canvas snapshot save --name "before-refactor"
 pmx-canvas code-graph
@@ -292,7 +291,7 @@ pmx-canvas spatial
   `focus --no-pan` when you only need to select/raise a node without hijacking the human's camera.
 - `ax status|context|focus` — inspect the host-agnostic AX layer; `ax context`
   combines pinned context and AX focus for adapter prompt injection.
-- `ax event add`, `ax steer`, `ax evidence add`, `ax timeline` — the AX timeline
+- `ax event add`, `ax evidence add`, `ax timeline` — the AX timeline
   (agent-events, steering messages, evidence). Persisted for diagnostics,
   retention-bounded, and excluded from snapshots.
 - `ax work add|update|list`, `ax approval request|resolve|list`,
@@ -430,8 +429,8 @@ When you do set a color (group/graph), use this palette consistently to convey m
 
 ## MCP Tools Reference
 
-PMX Canvas exposes **18 action-discriminated composites** (the whole recommended surface) plus
-**7 first-class standalones** — 25 tools total. The composites fold the older
+PMX Canvas exposes **19 action-discriminated composites** (the whole recommended surface) plus
+**7 first-class standalones** for 26 tools total. The composites fold the older
 single-purpose tools behind an `action` (and, for `canvas_ax_gate`, a `kind`) discriminator —
 **field names are unchanged**; only the tool name + the `action`/`kind` selector differ.
 
@@ -445,7 +444,7 @@ enforce conditional requirements. Non-registry tools use `tools/list` instead.
 > registered — use the composites below and fresh MCP `tools/list` for the installed runtime's
 > authoritative action schemas. This skill does not re-enumerate the removed names.
 
-### The 18 composites
+### The 19 composites
 
 | Composite | `action` values | What it does |
 |-----------|-----------------|--------------|
@@ -464,7 +463,8 @@ enforce conditional requirements. Non-registry tools use `tools/list` instead.
 | `canvas_ax_state` | `get` · `set-focus` · `set-policy` · `report-capability` · `presence` · `set-presence` | Read AX state; set AX focus; patch tool/prompt policy (the scope fence is human-set, read-only here); report host capability; read / set agent presence (phase, cursor, focus, attached session) |
 | `canvas_ax_work` | `add` · `update` · `annotate` | Canvas-bound work items + review annotations |
 | `canvas_ax_gate` | `request` · `resolve` · `await` × `kind` `approval` \| `elicitation` \| `mode` | Attributed gate lifecycle (request → await → resolve); attribution does not itself grant authority |
-| `canvas_ax_timeline` | `read` · `record-event` · `add-evidence` · `send-steering` · `reads` · `read-status` | The bounded AX diagnostics timeline, and the context read log (`reads`) |
+| `canvas_ax_timeline` | `read` · `record-event` · `add-evidence` · `reads` · `read-status` | The bounded AX diagnostics timeline, and the context read log (`reads`) |
+| `canvas_messages` | `peers` · `send` · `claim` · `mark` | Exchange untrusted context on this board. Reuse a private per-session `threadKey` UUID on every call |
 | `canvas_ax_delivery` | `claim` · `mark` | Adapterless steering delivery (claim → act → mark) |
 | `canvas_intent` | `signal` · `update` · `clear` | Ghost Cursor of Intent — announce a move before making it |
 
@@ -550,7 +550,7 @@ AX excerpts and annotation anchors, including `canvas://ax-context` and
 or brief relation entry instead.
 Single-card and layout reads record content delivery, not incident relations.
 Reads never switch boards or record full content reads. Pull cards in full
-when needed. Counts are 25 tools, 15 static canvas resources; there are now two
+when needed. Counts are 26 tools, 15 static canvas resources; there are now two
 canvas templates, context and graph, besides the skill file template.
 
 Markdown save resolves `[[Board]]`, `[[Board#Card]]`, and `|alias` forms into
@@ -1162,7 +1162,7 @@ Spec elements support an `on` map (`on.press`, `on.change`, …) binding events 
 
 ## MCP results and cancellation (0.10)
 
-The 25-tool catalog remains on MCP SDK v1. Each tool advertises `outputSchema`
+Each tool advertises `outputSchema`
 and effect annotations. Help returns `structuredContent.result` with operation
 metadata (or the name list); it records no content reads. Registry-dispatched tools expose
 `structuredContent.result = { operation, outcome, data }`, where `outcome` is
@@ -1280,18 +1280,7 @@ nodes.
     live. Clients that **poll** instead should poll `canvas_ax_delivery { action: "claim" }` —
     `pendingActivity` is how non-steering browser changes reach them. Only steering
     flows through the claim/ack queue.
-  - **Steering is gated, not pushed (and does NOT wake the agent).** A surface button
-    that emits `ax.steer` *records/queues* a steer (the `ok:true` emit ack means
-    "recorded", not "the agent woke") — it does NOT interrupt or notify the active
-    session. With a prompt-injecting host adapter (e.g. Copilot), it reaches the next
-    turn only when (1) the **pin/focus gate is open** (something pinned or focused — so
-    keep a steering board pinned, or have its button also emit `ax.focus.set` on
-    itself), (2) a **human message** fires the turn, and (3) the agent **acts then acks**
-    (`canvas_ax_delivery { action: "mark" }`), or the steer re-injects every gated turn.
-    Immediate wake (turning a queued steer into a visible turn) is **host-adapter-owned**
-    — the adapter must drain `canvas_ax_delivery { action: "claim" }` and call its native
-    send. So a steering button should label itself honestly ("queued for the agent's next
-    turn"), never imply it steers the agent *now*. `GET /api/canvas/ax/context?consumer=<id>`
+  - **Only a human can send steering.** Use the workbench composer. Sandboxed surfaces cannot steer. Host adapters may deliver a human steer immediately. Peer messages never enter this queue. `GET /api/canvas/ax/context?consumer=<id>`
     adds a compact, loop-safe `delivery: { pendingSteering, totalPending, omittedPending,
     pendingActivity }` lead block an adapter injects un-truncated; `pendingSteering` is
     **newest-first** (most recent first), capped at 10, so a fresh steer is visible even
@@ -1391,7 +1380,7 @@ and `PATCH /api/canvas/node/<id>`**, or nested under `data` — both work, top-l
 
 | Node type | Allowed AX interaction types |
 |-----------|------------------------------|
-| `html` / `html-primitive` | the full set: `ax.work.create`, `ax.work.update`, `ax.steer`, `ax.approval.request`, `ax.review.add`, `ax.evidence.add`, `ax.focus.set`, `ax.elicitation.request`, `ax.mode.request`, `ax.command.invoke`, `ax.event.record` |
+| `html` / `html-primitive` | the full set: `ax.work.create`, `ax.work.update`, `ax.approval.request`, `ax.review.add`, `ax.evidence.add`, `ax.focus.set`, `ax.elicitation.request`, `ax.mode.request`, `ax.command.invoke`, `ax.event.record` |
 | `mcp-app` (incl. **web-artifact**) | `ax.event.record`, `ax.evidence.add`, `ax.work.create`, `ax.work.update`, `ax.focus.set`, `ax.elicitation.request` |
 
 **Never (anchor-only):** internal `prompt` / `response` thread nodes — `ax.event.record`
@@ -1402,7 +1391,7 @@ The 11 interaction types and what they create: `ax.work.create` / `ax.work.updat
 `cancelled` — **hyphens, not underscores**; `POST`/`PATCH /api/canvas/ax/work` reject an
 unknown token like `in_progress` with `400`), `ax.evidence.add`
 (timeline evidence), `ax.review.add` (review annotation), `ax.focus.set` (agent focus
-pointer), `ax.steer` (a steering message delivered to the agent), `ax.approval.request`
+pointer), `ax.steer` (human workbench only), `ax.approval.request`
 (approval gate), `ax.elicitation.request` (structured human input), `ax.mode.request`
 (plan/execute/autonomous transition), `ax.command.invoke` (registry command), and
 `ax.event.record` (diagnostic agent-event).
@@ -1472,9 +1461,7 @@ items, and the board reflects them live.
 > - **`window.PMX_AX.emit` is async — `await` it** (or use `.then`/`window.PMX_AX.on('ack')`);
 >   don't read a result synchronously. It's injected only when the node is opted in
 >   (`axCapabilities.enabled = true`).
-> - **`ax.steer` is recorded, not delivered** — a successful emit means the steer is
->   *queued for the agent's next turn*, not that the agent woke (see "Steering is gated").
->   Label steering buttons accordingly.
+> - Sandboxed panels cannot emit `ax.steer`. Use the human workbench composer.
 
 > Security note: an AX-enabled surface can READ the whole canvas AX board (all
 > work items, focus, approval gates, etc. — human review comment text is redacted),

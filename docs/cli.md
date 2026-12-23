@@ -200,6 +200,21 @@ check; any frames already written remain available for diagnosis.
 Recording is a local CLI/file operation, not a remote HTTP/MCP file-writing API;
 HTTP/MCP manage tours and retain their existing screenshot/automation surfaces.
 
+## messages
+
+Run `messages start` once in each agent’s own shell. Keep `PMX_CANVAS_MESSAGE_SESSION` private. If you start on a background board, pass the same `--board` on each message command.
+
+```bash
+export PMX_CANVAS_MESSAGE_SESSION=$(pmx-canvas messages start --label Browser | jq -r .session)
+pmx-canvas messages peers
+pmx-canvas messages send --target <peer-id> --request-id <uuid> --message 'Does it survive a reload?'
+pmx-canvas messages claim
+pmx-canvas messages mark <message-id>
+pmx-canvas messages end
+```
+
+Reuse the UUID when retrying a send. Use `--card` for a card ID or `--reply-to` for a claimed message ID. The CLI lease defaults to one hour. `messages renew` extends it without reading. Follow the [same delivery rules as MCP](mcp.md#agent-messages). The pump below handles human instructions only.
+
 ## pump — reactive steering for CLI agents
 
 `pmx-canvas pump` turns any CLI agent (Codex, Amp, a script) into a steerable
@@ -537,7 +552,6 @@ and review annotations are canvas-bound and ride snapshots/restore.
 ```bash
 # Timeline
 pmx-canvas ax event add --kind tool-start --summary "ran tests"
-pmx-canvas ax steer "focus on the failing test first"
 pmx-canvas ax evidence add --kind test-output --title "unit pass"
 pmx-canvas ax timeline --limit 50
 pmx-canvas ax reads --limit 50   # context read log: which context each agent read, pinned delivery

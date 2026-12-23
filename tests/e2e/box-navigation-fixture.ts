@@ -255,7 +255,7 @@ if (process.argv[3] === 'edge-authors') {
     }
   });
 }
-if (process.argv[3] === 'sessions') {
+if (process.argv[3] === 'sessions' || process.argv[3] === 'messages') {
   sharedBoard('Editor', 'owner', grants, boards[0]!).replacePins(['reference-card']);
   const provider = JSON.stringify(['Amp', 'fixture']);
   const sessions = boardSessions(directory, grants, 'owner', provider, origin);
@@ -302,12 +302,54 @@ if (process.argv[3] === 'sessions') {
   sessions.join(completed.sessionId, 'owner');
   sessions.end(completed.sessionId, 'owner');
   const { sessionId } = sessions.start('owner', task);
-  sessions.join(sessionId, 'owner');
+  sessions.join(sessionId, 'owner', crypto.randomUUID());
   const { s } = sessions.access(sessionId, 'owner');
   setInterval(() => {
     sessions.contact(sessionId);
     sessions.activity(s, 'read', 'reference-card');
   }, 1000);
+  if (process.argv[3] === 'messages') {
+    // A second owner agent asks the first about the reference card; the first answers.
+    const second = sessions.start('owner', { ...task, requestId: crypto.randomUUID(), instruction: 'Browser check' });
+    sessions.join(second.sessionId, 'owner', crypto.randomUUID());
+    const [route] = sessions.messages(second.sessionId, 'owner', { action: 'peers' }).peers;
+    const asked = sessions.messages(second.sessionId, 'owner', {
+      action: 'send',
+      target: route.id,
+      message: 'Does the failure survive a hard reload?',
+      cardId: 'reference-card',
+      requestId: crypto.randomUUID(),
+    });
+    sessions.messages(sessionId, 'owner', { action: 'claim' });
+    sessions.messages(sessionId, 'owner', { action: 'mark', id: asked.id });
+    const [back] = sessions.messages(sessionId, 'owner', { action: 'peers' }).peers;
+    sessions.messages(sessionId, 'owner', {
+      action: 'send',
+      target: back.id,
+      message: 'Yes. See the recording on the reference card.',
+      replyTo: asked.id,
+      requestId: crypto.randomUUID(),
+    });
+    // Another editor's agent reaches the owner's first agent once both starters allow it.
+    grants.saveProfile('owner', { label: 'River Lin', picture: null });
+    grants.saveProfile('Editor', { label: 'Morgan Lee', picture: null });
+    const theirs = sessions.start('Editor', {
+      ...task,
+      connectionId: 'Editor',
+      requestId: crypto.randomUUID(),
+      instruction: 'Editor check',
+    }).sessionId;
+    sessions.join(theirs, 'Editor', crypto.randomUUID());
+    sessions.messageMode(sessionId, 'owner', { mode: 'shared' });
+    sessions.messageMode(theirs, 'Editor', { mode: 'shared' });
+    const [ownerAgent] = sessions.messages(theirs, 'Editor', { action: 'peers' }).peers;
+    sessions.messages(theirs, 'Editor', {
+      action: 'send',
+      target: ownerAgent.id,
+      message: 'API logs show the same failure.',
+      requestId: crypto.randomUUID(),
+    });
+  }
   db.close();
 }
 canvasState.flushToDisk();

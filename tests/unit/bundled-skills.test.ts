@@ -5,6 +5,7 @@ import { schema } from '@json-render/react/schema';
 import { z } from 'zod';
 import { normalizeAndValidateJsonRenderSpec } from '../../src/json-render/server.ts';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
+import { workbenchToken } from '../../src/server/workbench-auth.ts';
 import { findBundledSkillsRoot, listBundledSkills, readBundledSkill } from '../../src/server/bundled-skills.ts';
 import { CANVAS_THEMES } from '../../src/shared/themes.ts';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
@@ -295,9 +296,10 @@ describe('shipped skill examples execute', () => {
     try {
       expect(baseUrl).toBeTruthy();
       const agentId = 'skill-worker';
+      // The human steers the worker from the workbench.
       const steer = await fetch(`${baseUrl}/api/canvas/ax/steer`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-pmx-workbench-token': workbenchToken },
         body: JSON.stringify({ message: 'take the next lane', source: 'browser', target: agentId }),
       });
       const steeringId = ((await steer.json()) as { steering: { id: string } }).steering.id;

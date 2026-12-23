@@ -11,7 +11,12 @@ export interface OperationToolHost extends OperationMcpToolHost {
     }>;
     recordContextRead(read: ContextReadInput): Promise<void>;
 }
-export declare function registerOperationTools(server: McpServer, getHost: () => Promise<OperationToolHost>): void;
+/** One agent-message session per MCP server (see `OperationMcpTool.session`). */
+export interface MessageSessionHost {
+    token(invoker: OperationInvoker, threadKey: string, targetBoardId: string | undefined): Promise<string>;
+    reset(threadKey: string): void;
+}
+export declare function registerOperationTools(server: McpServer, getHost: () => Promise<OperationToolHost>, messages: MessageSessionHost): void;
 /** Registry metadata only: never boots a canvas or records a content read. */
 export declare function registerOperationHelpTool(server: McpServer): void;
 /**

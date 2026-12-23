@@ -20,5 +20,6 @@
  * ```
  */
 import { McpServer } from '@modelcontextprotocol/server';
-export declare function createMcpServer(era: 'legacy' | 'modern'): Promise<McpServer>;
+import { McpMessageSession } from './message-session.js';
+export declare function createMcpServer(era: 'legacy' | 'modern', messages?: McpMessageSession): Promise<McpServer>;
 export declare function startMcpServer(): Promise<void>;

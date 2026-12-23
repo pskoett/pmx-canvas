@@ -52,7 +52,7 @@ needing a separate sidecar server.
 ### Actions and persistence boundaries
 
 - Bind buttons with `on.press`, for example an action named `ax.work.create` or
-  `ax.steer`, with its AX payload in `params`. PMX forwards only registered handlers;
+  `ax.event.record`, with its AX payload in `params`. PMX forwards only registered handlers;
   invented action names cannot execute arbitrary tools, shell commands, or requests.
   The server still validates the payload and the node's AX capabilities.
 - AX handlers are **fire-and-forget** postMessages. Their `onSuccess` callbacks mean

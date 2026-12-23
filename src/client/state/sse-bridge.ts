@@ -78,7 +78,13 @@ import {
   stopHumanPresence,
 } from './human-store';
 import type { HumanPresenceSnapshot } from '../../shared/human-presence.js';
-import { activityLens, applySessionReceipt, dismissSessionReceipt, refreshTimeline } from './session-store';
+import {
+  activityLens,
+  applySessionReceipt,
+  dismissSessionReceipt,
+  peerMessagesRevision,
+  refreshTimeline,
+} from './session-store';
 import { initSessionThemeOverride, themeOverrideActive } from './theme-override';
 import { DEFAULT_POSITIONS, makeNodeState } from './node-factory';
 import { invalidateTokenCache } from '../theme/tokens';
@@ -595,6 +601,7 @@ function handleConnected(data: Record<string, unknown>): void {
   void loadBoards().then(reportClientViewportSize);
   // Reconnect marker for holders of server-minted URLs (Finding S).
   workbenchConnectionEpoch.value += 1;
+  peerMessagesRevision.value++;
   reloadIfServerUpgraded(data.version, data.bundleStamp);
   // Both transports send an ordered `agent-presence` connect snapshot, then
   // live frames. A separate HTTP read can arrive late and overwrite newer state.
@@ -1381,6 +1388,9 @@ export const EVENT_HANDLERS: Record<string, (data: Record<string, unknown>) => v
   'canvas-response-complete': handleCanvasResponseComplete,
   'ax-state-changed': handleAxStateChanged,
   'ax-event-created': handleAxStateChanged,
+  'peer-messages-changed': () => {
+    peerMessagesRevision.value++;
+  },
   'ax-intent': handleAxIntent,
   'ax-intent-clear': handleAxIntentClear,
   'agent-presence': handleAgentPresence,

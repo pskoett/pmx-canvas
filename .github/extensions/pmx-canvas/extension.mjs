@@ -323,17 +323,6 @@ async function startPanelServer(instanceId, ctx, pmx) {
                     jsonResponse(res, 500, { ok: false, error: "Host refused the send." });
                     return;
                 }
-                // Explicit user instruction from the panel → mirror onto the AX
-                // timeline as a steering message (fire-and-forget).
-                const target = await verifiedEntryTarget(entry);
-                if (target.ok && target.baseUrl) {
-                    void fetchJson(target.baseUrl, "/api/canvas/ax/steer", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ message: body.prompt, source: "copilot" }),
-                        timeoutMs: 2_000,
-                    }).catch(() => {});
-                }
                 jsonResponse(res, 200, { ok: true });
                 return;
             }
@@ -508,12 +497,6 @@ async function getCopilotPresence() {
     }
 }
 
-// Fire-and-forget mirror of a copilot-originated action onto the AX timeline.
-// Never throws — adapter UX must not depend on the canvas being reachable.
-function recordCopilotSteering(ctx, message) {
-    void postAxRecord(ctx, "/api/canvas/ax/steer", { message }).catch(() => {});
-}
-
 async function claimCopilotSteering(consumer) {
     const workspaceRoot = sessionWorkspaceRoot;
     const resolved = await resolvePmxServer(
@@ -649,10 +632,6 @@ const pmxCanvas = createCanvas({
                 if (!prompt) throw new CanvasError("prompt_required", "prompt is required");
                 if (!copilotSession) throw new CanvasError("copilot_unavailable", "Copilot session is unavailable.");
                 await copilotSession.send({ prompt, mode: "immediate" });
-                // Mirror the explicit user instruction onto the AX timeline as a
-                // steering message (fire-and-forget). This is an explicit action
-                // flow, never a sync from the prompt hook.
-                recordCopilotSteering(ctx, prompt);
                 return { ok: true };
             },
         },

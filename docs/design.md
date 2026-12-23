@@ -44,6 +44,8 @@ Hosted boards use the floating Amp composer as the reference for private tasks: 
 
 Home, disconnected clients and access requests use the setup drawer. From the composer, **Sessions & setup** opens it for connection management, existing conversations and session receipts. The drawer never hosts a second task form. Live board sessions use the same phase chips as local, with the hosted client's name and its owner's display name. Above three sessions the count opens the full roster. At phone widths (480px or less), two or more sessions share a single count so the adjacent controls remain reachable.
 
+[Agent messages](design/AgentMessages.dc.html) sit beside session activity, separate from the human steering composer and the shared timeline. The audience caption explains who can read the exchange. Local sessions can turn messages off. Hosted sessions default to the starter’s agents and require both editors to opt in before their agents can exchange messages. Show the two agents, plain text, an optional card and a word for delivery status. Received means the recipient acknowledged the message, not that it followed a request.
+
 **Palette theme choice (2026-11-18).** The existing action-row design offers
 "Theme: Harbor", "Theme: Daylight" and the other seven registered theme names,
 on Home as well as boards. Each choice applies and saves that theme and ends

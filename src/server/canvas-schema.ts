@@ -943,7 +943,7 @@ export function describeCanvasSchema(): {
     htmlPrimitives: listHtmlPrimitiveDescriptors(),
     mcp: {
       tools: [
-        // 16 composites (canvas_snapshot folded the legacy snapshot standalones in v0.4.0)
+        // Action-discriminated tools
         'canvas_node',
         'canvas_render',
         'canvas_edge',
@@ -959,6 +959,7 @@ export function describeCanvasSchema(): {
         'canvas_ax_gate',
         'canvas_ax_timeline',
         'canvas_ax_delivery',
+        'canvas_messages',
         'canvas_intent',
         // 6 standalones
         'canvas_batch',

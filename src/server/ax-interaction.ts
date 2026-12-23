@@ -144,7 +144,7 @@ export const DEFAULT_NODE_AX_CAPABILITIES: Record<CanvasNodeType, NodeAxCapabili
     [
       'ax.work.create',
       'ax.work.update',
-      'ax.steer',
+      // No 'ax.steer': surface script could put any text in a human's click.
       'ax.approval.request',
       'ax.review.add',
       'ax.evidence.add',

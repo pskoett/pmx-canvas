@@ -1336,7 +1336,7 @@ describe('MCP AX composite tools (plan-007 Slice C)', () => {
     expect(annotated.reviewAnnotation?.id).toBeTruthy();
   }, 30000);
 
-  test('canvas_ax_timeline read/record-event/add-evidence/send-steering', async () => {
+  test('canvas_ax_timeline read/record-event/add-evidence; agents cannot send steering', async () => {
     const { client } = await createMcpSession();
 
     const event = parseJsonText<{ ok?: boolean; event?: { id?: string; kind?: string } }>(
@@ -1351,34 +1351,47 @@ describe('MCP AX composite tools (plan-007 Slice C)', () => {
     expect(evidence.ok).toBe(true);
     expect(evidence.evidence?.kind).toBe('logs');
 
-    const steering = parseJsonText<{ ok?: boolean; steering?: { id?: string; message?: string } }>(
-      await call(client, 'canvas_ax_timeline', { action: 'send-steering', message: 'focus on tests' }),
-    );
-    expect(steering.ok).toBe(true);
-    expect(steering.steering?.message).toBe('focus on tests');
+    // Steering is the human's channel: no MCP action or node interaction writes it.
+    const refusedAction = await call(client, 'canvas_ax_timeline', {
+      action: 'send-steering',
+      message: 'focus on tests',
+    });
+    expect(refusedAction.isError).toBe(true);
+    const refusedInteraction = await call(client, 'canvas_ax_interaction', {
+      type: 'ax.steer',
+      sourceNodeId: 'any-node',
+      payload: { message: 'focus on tests' },
+    });
+    expect(refusedInteraction.isError).toBe(true);
 
     // ax.timeline.get's known shape { ok, events, evidence, steering, summary }
     // (canvas_get_ax_timeline no longer exists standalone) — confirm the three
-    // rows just recorded are present.
+    // rows just recorded are present and the refused steers left no row.
     const readComposite = parseJsonText<{
       ok?: boolean;
       events?: Array<{ id?: string }>;
       evidence?: Array<{ id?: string }>;
-      steering?: Array<{ id?: string }>;
+      steering?: Array<{ message?: string }>;
     }>(await call(client, 'canvas_ax_timeline', { action: 'read' }));
     expect(readComposite.ok).toBe(true);
     expect(readComposite.events?.some((row) => row.id === event.event?.id)).toBe(true);
     expect(readComposite.evidence?.some((row) => row.id === evidence.evidence?.id)).toBe(true);
-    expect(readComposite.steering?.some((row) => row.id === steering.steering?.id)).toBe(true);
+    expect(readComposite.steering?.some((row) => row.message === 'focus on tests')).toBe(false);
   }, 30000);
 
   test('canvas_ax_delivery claim/mark', async () => {
-    const { client } = await createMcpSession();
-    // Steering originated by `browser` so the `mcp` consumer can claim it (loop-safe).
-    const steering = parseJsonText<{ steering?: { id: string } }>(
-      await call(client, 'canvas_ax_timeline', { action: 'send-steering', message: 'do the thing', source: 'browser' }),
-    );
-    const steeringId = steering.steering!.id;
+    const { client, port } = await createMcpSession();
+    await call(client, 'canvas_ax_timeline', { action: 'read' });
+    // The human steers from the workbench; the `mcp` consumer claims it.
+    const base = await resolveBaseUrl(port);
+    const steering = (await (
+      await fetch(`${base}/api/canvas/ax/steer`, {
+        method: 'POST',
+        headers: await trustedHumanHeaders(base),
+        body: JSON.stringify({ message: 'do the thing', source: 'browser' }),
+      })
+    ).json()) as { steering: { id: string } };
+    const steeringId = steering.steering.id;
 
     // ax.delivery.pending's known shape { ok, pending, pendingActivity }
     // (canvas_claim_ax_delivery no longer exists standalone) — the just-sent

@@ -12,6 +12,12 @@ including the last opened board's id and name, or `null`. `getContextBrief()` re
 `{boardContext}` on Home instead of rejecting. `getLayout({board: id})` still reads
 that board without opening it. Existing write behavior is unchanged.
 
+## Agent messages
+
+Use `const { session } = await canvas.startMessageSession({ label: 'Browser' })` once per agent. Keep the session private. Pass it to `await canvas.messages(session, { action: 'peers' })` or the other [message actions](mcp.md#agent-messages). If you supplied `targetBoardId` at registration, include it in every message action.
+
+Calls refresh the lease (60 seconds by default). Use `await canvas.renewMessageSession(session)` to renew without claiming anything and `await canvas.endMessageSession(session)` when done. Separate processes should connect to the same server over HTTP rather than opening independent in-memory inboxes.
+
 ## Opening a saved app
 
 Build a self-contained HTML file outside Canvas and put it in `.pmx-canvas/artifacts/`.
@@ -271,7 +277,6 @@ console.log(await canvas.getBackupStatus());
 // Timeline (persisted for diagnostics, retention-bounded, not snapshotted)
 canvas.recordAxEvent({ kind: 'tool-start', summary: 'ran tests' }, { source: 'sdk' });
 canvas.addEvidence({ kind: 'test-output', title: 'unit pass' }, { source: 'sdk' });
-canvas.sendSteering('focus on the failing test first', { source: 'sdk' });
 console.log(canvas.getAxTimeline({ limit: 50 }));
 console.log(canvas.getContextReads(50)); // context read log + per-consumer delivery summary
 console.log(canvas.getNodeReadStatus()); // per node: last agent read, by whom, at which content revision

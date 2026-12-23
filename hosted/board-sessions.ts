@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -7,6 +7,7 @@ import type { BoardCursor, CursorPoint, CursorTrail } from '../src/shared/agent-
 import { strokeTrail } from '../src/shared/annotation-stroke.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { OperationError } from '../src/server/operations/types.js';
+import { peerMessages } from '../src/server/peer-messages.js';
 import type { boardGrants } from './grants.js';
 import { sharedBoard, type SharedSnapshot } from './shared-board.js';
 import type { BoardActivity } from './mcp.js';
@@ -39,6 +40,7 @@ type Session = {
   request: string;
   body: string;
   cursor_trail: string | null;
+  message_key: string | null;
 };
 const deny = (): never => {
   throw new OperationError('Session unavailable.', 403);
@@ -60,6 +62,8 @@ export function boardSessions(
     db.exec('ALTER TABLE session_touches ADD COLUMN title TEXT');
   if (!db.query("SELECT 1 FROM pragma_table_info('board_sessions') WHERE name='cursor_trail'").get())
     db.exec('ALTER TABLE board_sessions ADD COLUMN cursor_trail TEXT');
+  if (!db.query("SELECT 1 FROM pragma_table_info('board_sessions') WHERE name='message_key'").get())
+    db.exec('ALTER TABLE board_sessions ADD COLUMN message_key TEXT');
   const since = Date.now();
   const changes = new Map<string, { version: string; wake: AbortController }>();
   function changed(board: string) {
@@ -71,6 +75,31 @@ export function boardSessions(
   const epoch = (s: string, b: string) => (s === owner ? 'owner' : grants.historyWindow(s, b)?.epoch);
   const row = (id: string) => db.query<Session, [string]>('SELECT * FROM board_sessions WHERE id=?').get(id) ?? deny();
   const connected = (id: string) => grants.connection(id, namespace, owner) ?? deny();
+  const keyHash = (key: string) => createHash('sha256').update(key).digest();
+  // Board viewers see session IDs, so a mailbox needs a proof only its agent holds: the
+  // handoff's join-once messageKey or a direct session's threadKey. The default direct session
+  // is shared by every agent on a connection and cannot message. This callback runs inside the
+  // mailbox's IMMEDIATE transaction; it writes only through this connection and only reads grants.
+  const peers = peerMessages(db, (board) =>
+    db
+      .query<Session, [string]>(
+        "SELECT * FROM board_sessions WHERE board=? AND state='connected' AND (message_key IS NOT NULL OR (body='' AND request LIKE '[%')) ORDER BY created,id",
+      )
+      .all(board)
+      .filter((s) => refresh(s).state === 'connected')
+      .map((s) => ({
+        id: s.id,
+        label: s.provider,
+        owner: s.subject,
+        starterLabel: grants.profile(s.subject).label,
+        canShare: role(s.subject, board) === 'edit',
+        visible: (card: string) => !!sharedBoard(s.subject, owner, grants, board, true).readCard(card),
+      })),
+  );
+  // Enforce retention even on a quiet server with no inbox reads.
+  peers.prune();
+  const retention = setInterval(peers.prune, 60_000);
+  retention.unref();
   function refresh(s: Session) {
     if (s.state !== 'waiting' && s.state !== 'connected') return s;
     const p = grants.policy(s.subject);
@@ -83,8 +112,10 @@ export function boardSessions(
     )
       s.state = 'revoked';
     else if (Date.now() - (s.seen ?? s.created) > (s.state === 'waiting' ? 900000 : 86400000)) s.state = 'expired';
-    if (s.state === 'revoked' || s.state === 'expired')
+    if (s.state === 'revoked' || s.state === 'expired') {
       db.query('UPDATE board_sessions SET state=? WHERE id=?').run(s.state, s.id);
+      peers.end(s.id);
+    }
     return s;
   }
   function access(id: string, connection: string, join = false) {
@@ -120,13 +151,41 @@ export function boardSessions(
     changed(s.board);
   }
   function handoff(s: Session) {
-    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Between steps check canvas_steering. End this session when finished.`;
+    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Generate a private messageKey UUID, pass it with that join and keep it for canvas_messages. Between steps check canvas_steering, then canvas_messages claim. End this session when finished.`;
     return {
       prompt,
       ...(s.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
       ...(s.provider === 'GitHub Copilot'
         ? { url: copilotLauncher(`ghapp://session/new?prompt=${encodeURIComponent(prompt)}`) }
         : {}),
+    };
+  }
+  // For the starter only: name their own sessions by the suffix their session heading shows.
+  // Agents see routes alone; this browser projection never reaches MCP.
+  function transcript(s: Session, titles: Map<string, string>) {
+    const { mode, messages } = peers.view(s.board, s.id);
+    const own = new Map(
+      db
+        .query<{ route: string; session: string }, [string, string]>(
+          'SELECT r.route,r.session FROM peer_routes r JOIN board_sessions b ON b.id=r.session WHERE r.board=? AND b.subject=?',
+        )
+        .all(s.board, s.subject)
+        .map((r) => [r.route, r.session]),
+    );
+    const party = ({ id, label, starterLabel }: { id: string; label: string; starterLabel?: string }) => {
+      const session = own.get(id);
+      return session
+        ? { label, suffix: session.slice(0, 6), mine: true }
+        : { label, suffix: id.slice(0, 6), mine: false, ...(starterLabel && { starterLabel }) };
+    };
+    return {
+      mode,
+      messages: messages.map(({ from, to, ...m }) => ({
+        ...m,
+        from: party(from),
+        to: party(to),
+        ...(m.cardId ? { cardTitle: titles.get(m.cardId) ?? 'Removed card' } : {}),
+      })),
     };
   }
   function project(s: Session, subject: string, titles: Map<string, string>) {
@@ -174,6 +233,14 @@ export function boardSessions(
         ? {
             instruction: s.instruction,
             ...(s.state === 'waiting' ? { handoff: handoff(s) } : {}),
+            ...(s.message_key || (s.body === '' && s.request.startsWith('['))
+              ? {
+                  messages: {
+                    ...transcript(s, titles),
+                    canShare: live && role(subject, s.board) === 'edit',
+                  },
+                }
+              : {}),
             steering: db
               .query<{ queued: number; received: number }, [string]>(
                 'SELECT count(*) FILTER(WHERE acked IS NULL) AS queued,count(acked) AS received FROM session_inbox WHERE session=?',
@@ -342,7 +409,7 @@ export function boardSessions(
       if (!create) return null;
       const id = crypto.randomUUID(),
         now = Date.now();
-      db.query("INSERT INTO board_sessions VALUES(?,?,?,?,?,?,'','[]',?,'connected',?,?,?,'',NULL)").run(
+      db.query("INSERT INTO board_sessions VALUES(?,?,?,?,?,?,'','[]',?,'connected',?,?,?,'',NULL,NULL)").run(
         id,
         board,
         c.subject,
@@ -361,8 +428,15 @@ export function boardSessions(
     activity,
     connected,
     admit: <T>(run: () => T) => db.transaction(run).immediate(),
-    join(id: string, c: string) {
+    join(id: string, c: string, messageKey?: string) {
       const { s, effective, view } = access(id, c, true);
+      // The agent's own key binds the mailbox on the first join only; a retry must repeat it.
+      // Anyone else who learns the advertised ID can neither set nor replace it.
+      const hash = messageKey && keyHash(messageKey).toString('hex');
+      if (s.state === 'waiting') {
+        if (hash) db.query('UPDATE board_sessions SET message_key=? WHERE id=?').run(hash, id);
+      } else if (hash && hash !== s.message_key)
+        throw new OperationError('Message key does not match this session.', 403);
       contact(id);
       changed(s.board);
       const ids = z.array(z.string()).parse(JSON.parse(s.selection));
@@ -386,10 +460,46 @@ export function boardSessions(
     end(id: string, subject: string) {
       const s = refresh(row(id));
       if (subject !== s.subject || !role(subject, s.board)) deny();
-      if (s.state === 'waiting' || s.state === 'connected')
+      if (s.state === 'waiting' || s.state === 'connected') {
         db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
+        peers.end(id);
+      }
       changed(s.board);
       return { ok: true };
+    },
+    // Resolve the caller's mailbox from a proof, never from a sessionId alone.
+    messageSession(
+      t: { boardId?: string; sessionId?: string; threadKey?: string; messageKey?: string },
+      c: string,
+      create: boolean,
+    ) {
+      if (t.threadKey && t.boardId) {
+        const id = this.direct(t.boardId, c, create, t.threadKey);
+        if (id && t.sessionId && t.sessionId !== id) deny();
+        return id;
+      }
+      const s = t.sessionId && t.messageKey ? row(t.sessionId) : null;
+      if (!s?.message_key || !timingSafeEqual(keyHash(t.messageKey!), Buffer.from(s.message_key, 'hex')))
+        throw new OperationError(
+          'Pass sessionId with the messageKey you joined with, or boardId with your threadKey.',
+          403,
+        );
+      return s.id;
+    },
+    messages(id: string, c: string, input: unknown) {
+      const { s } = access(id, c);
+      return peers.run(s.board, s.id, input);
+    },
+    // Recheck both participants and consent just before claimed text leaves the server.
+    assertDelivery(id: string, c: string, ids: string[]) {
+      const { s } = access(id, c);
+      peers.assertDelivery(s.board, s.id, ids);
+    },
+    messageMode(id: string, subject: string, input: unknown) {
+      const { mode } = z.strictObject({ mode: z.enum(['off', 'own', 'shared']) }).parse(input);
+      const s = refresh(row(id));
+      if (s.subject !== subject || s.state !== 'connected' || !role(subject, s.board)) deny();
+      return peers.setMode(s.board, s.id, mode);
     },
     inbox(id: string, c: string, mark?: string) {
       access(id, c);
@@ -477,7 +587,7 @@ export function boardSessions(
         if (current.length !== task.selectedNodeIds.length || current.some((n) => !task.selectedNodeIds.includes(n.id)))
           throw new OperationError('Pinned cards changed. Review the task scope.', 409);
       }
-      db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?,NULL)").run(
+      db.query("INSERT OR IGNORE INTO board_sessions VALUES(?,?,?,?,?,?,?,?,?,'waiting',?,NULL,?,?,NULL,NULL)").run(
         crypto.randomUUID(),
         b,
         subject,
@@ -493,7 +603,10 @@ export function boardSessions(
       );
       return result(lookup()!);
     },
-    close: () => db.close(true),
+    close() {
+      clearInterval(retention);
+      db.close(true);
+    },
   };
 }
 export type BoardSessions = ReturnType<typeof boardSessions>;

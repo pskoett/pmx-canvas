@@ -170,13 +170,19 @@ describe('native step control payloads', () => {
     expect(node(step.nodeId).data.axWorkStatus).toBe('in-progress');
   });
 
-  test('a step node may steer from its anchor controls', async () => {
+  test('the human may steer from a step node anchor controls; an agent may not', async () => {
     const flow = await materialize();
-    const result = (await executeOperation('ax.interaction.submit', {
+    const steer = {
       type: 'ax.steer',
       sourceNodeId: flow.steps[0].nodeId,
       sourceSurface: 'native-node',
       payload: { message: 'focus on the failing case' },
+    };
+    await expect(executeOperation('ax.interaction.submit', steer)).rejects.toThrow('Only the human');
+    expect(canvasState.getAxSteering().some((s) => s.message === 'focus on the failing case')).toBe(false);
+    const result = (await executeOperation('ax.interaction.submit', steer, {
+      fromWorkbench: true,
+      humanAuthor: true,
     })) as unknown as { ok: boolean };
     expect(result.ok).toBe(true);
     expect(canvasState.getAxSteering().at(-1)?.message).toBe('focus on the failing case');

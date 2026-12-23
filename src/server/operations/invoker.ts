@@ -139,6 +139,7 @@ export class HttpOperationInvoker implements OperationInvoker {
     let url = `${this.baseUrl}${path}`;
     const proxyHeaders: Record<string, string> = this.proxiedRead ? { 'x-pmx-proxied-read': '1' } : {};
     if (options.onProgress) proxyHeaders.accept = 'application/x-ndjson';
+    if (options.session) proxyHeaders['x-pmx-session'] = options.session;
     const init: RequestInit = {
       method: route.method,
       signal: options.signal,
@@ -179,11 +180,19 @@ export class HttpOperationInvoker implements OperationInvoker {
       // service) is not that envelope — fall through to the throw path so the
       // caller still fails loudly with a nonzero exit.
       if (route.errorBodyAsResult && parsedAsJson) return parsed;
+      const body =
+        parsedAsJson && parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
       const message =
-        parsedAsJson && parsed !== null && typeof parsed === 'object' && 'error' in parsed
-          ? String((parsed as { error?: unknown }).error)
+        body && 'error' in body
+          ? String(body.error)
           : `HTTP ${response.status}${text.length > 0 ? `: ${text.slice(0, 200)}` : ''}`;
-      throw new OperationError(message, toOperationErrorStatus(response.status));
+      // Keep the server's structured fields, as a local invocation would.
+      const { ok: _ok, error: _error, ...details } = body ?? {};
+      throw new OperationError(
+        message,
+        toOperationErrorStatus(response.status),
+        Object.keys(details).length > 0 ? details : undefined,
+      );
     }
     return parsed;
   }

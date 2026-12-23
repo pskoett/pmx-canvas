@@ -7,6 +7,7 @@
  * Command modules in src/cli/commands/ import from here only — this module
  * must never import from agent.ts or any command module (cycle-free).
  */
+import type { OperationExecutionOptions } from '../server/operations/types.js';
 declare function getBaseUrl(): string;
 /**
  * Extract the global `--port <n>` / `--server-url <url>` flags (any position,
@@ -18,7 +19,7 @@ declare function getBaseUrl(): string;
 export declare function extractGlobalTargetFlags(args: string[]): string[];
 declare function die(message: string, hint?: string): never;
 declare function output(data: unknown): void;
-declare function invokeOperation(name: string, input: Record<string, unknown>): Promise<unknown>;
+declare function invokeOperation(name: string, input: Record<string, unknown>, options?: OperationExecutionOptions): Promise<unknown>;
 /**
  * `options.boolFlags` marks flags that are boolean FOR THIS COMMAND, while
  * `options.valueFlags` overrides a globally boolean flag for one command. Value

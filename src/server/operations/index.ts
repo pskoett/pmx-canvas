@@ -31,6 +31,7 @@ import { humanPresenceOperations } from './ops/human-presence.js';
 import { canvasWireOperations } from './ops/canvas-wire.js';
 import { importOperations } from './ops/imports.js';
 import { lifecycleOperations } from './ops/lifecycle.js';
+import { messageOperations } from './ops/messages.js';
 
 for (const op of [
   ...lifecycleOperations,
@@ -61,6 +62,7 @@ for (const op of [
   ...humanPresenceOperations,
   ...canvasWireOperations,
   ...importOperations,
+  ...messageOperations,
 ]) {
   registerOperation(op);
 }

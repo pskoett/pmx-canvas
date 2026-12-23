@@ -15,7 +15,7 @@ import {
 } from '../state/session-store';
 import { IconClose, IconPin } from '../icons';
 import { GLYPHS } from './NodeContextMark';
-import { workbenchFetch } from '../state/workbench-transport';
+import { isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
 import { agentSessionsEnabled } from '../state/workspace-settings';
 
 /**
@@ -120,19 +120,22 @@ function ReceiptContext({
             {titles(context.changedSinceRead)} changed after {label} read{' '}
             {context.changedSinceRead.length === 1 ? 'it' : 'them'}.
           </span>
-          <button
-            type="button"
-            class="session-receipt-mini"
-            disabled={told}
-            onClick={() => {
-              const them = context.changedSinceRead.length === 1 ? 'it' : 'them';
-              void sendSteering(
-                `${context.changedSinceRead.map((node) => `“${node.title}”`).join(', ')} changed after you read ${them} — read ${them} again before relying on ${them}.`,
-              ).then((ok) => setTold(ok));
-            }}
-          >
-            {told ? 'Told' : `Tell ${label}`}
-          </button>
+          {/* Steering is the human's channel; an embedded app transport cannot send it. */}
+          {!isHostedWorkbench() && (
+            <button
+              type="button"
+              class="session-receipt-mini"
+              disabled={told}
+              onClick={() => {
+                const them = context.changedSinceRead.length === 1 ? 'it' : 'them';
+                void sendSteering(
+                  `${context.changedSinceRead.map((node) => `“${node.title}”`).join(', ')} changed after you read ${them} — read ${them} again before relying on ${them}.`,
+                ).then((ok) => setTold(ok));
+              }}
+            >
+              {told ? 'Told' : `Tell ${label}`}
+            </button>
+          )}
         </div>
       )}
       {present.map((row) => (

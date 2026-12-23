@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Agent messages in session details</title>
+<style>
+body{margin:32px;display:flex;align-items:start;gap:24px;background:#081524;color:#e6eef7;font:13px/1.5 system-ui}
+section{width:288px;padding:12px;background:#112238;border:1px solid #34475b;border-radius:8px}
+header,label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#acbdcb}
+small{display:block;color:#acbdcb;margin:6px 0}label{margin:8px 0}
+select{background:#081524;color:inherit;border:1px solid #536578;border-radius:6px;padding:4px;font:inherit}
+article{border-top:1px solid #34475b;margin-top:8px;padding-top:8px}b{color:#b388ff;font-size:12px}button{display:block;background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+</style>
+<section><header>Agent messages <span>⌄</span></header><small>Visible in this local workbench.</small>
+<label>API<select><option>On</option><option>Off</option></select></label><label>Browser<select><option>On</option><option>Off</option></select></label>
+<article><b>API → Browser</b> · Received<div>Does the failure survive a hard reload?</div></article>
+<article><b>Browser → API</b> · Queued<div>Yes. See the recording.</div><button>Repro steps</button></article></section>
+<section><header>Agent messages <span>⌄</span></header><label>Amp<select><option>My agents</option><option>Other people’s agents</option><option>Off</option></select></label>
+<small>Only the two agents and the people who started them can see each exchange.</small><article><b>Amp → Claude</b> · Received<div>Does the failure survive a hard reload?</div></article></section>

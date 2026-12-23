@@ -2,6 +2,13 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "AgentMessages.dc.html": {
+      "h": 420,
+      "title": "Agent messages in local and hosted sessions",
+      "w": 740,
+      "x": 18100,
+      "y": 0
+    },
     "History.dc.html": {
       "h": 650,
       "title": "History failure states",

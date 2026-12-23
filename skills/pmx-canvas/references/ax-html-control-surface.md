@@ -1,7 +1,7 @@
 # AX HTML Control Surface — a blessed, copy-paste-safe recipe
 
 A canvas `html` node can be a live **AX control surface**: it emits AX interactions
-(create work, request approval, steer the agent, …) and reflects the current AX board
+(create work, request approval, …) and reflects the current AX board
 back, all from inside the sandboxed iframe. The bridge is already injected for you —
 you do **not** need to read `axToken` from the URL or hand-post `pmx-canvas-ax`
 messages. Just opt the node in and use `window.PMX_AX`.
@@ -15,7 +15,7 @@ canvas_node({
   type: "html",
   title: "AX Control Room",
   html: "<!-- see below -->",
-  axCapabilities: { enabled: true, allowed: ["ax.work.create", "ax.steer"] },
+  axCapabilities: { enabled: true, allowed: ["ax.work.create"] },
 });
 // HTTP: POST /api/canvas/node  { type:"html", title, html, axCapabilities }  (top-level html + axCapabilities both accepted)
 ```
@@ -40,13 +40,9 @@ result. On 0.8.0, late enabling required a deliberate remount; upgrading fixes t
 2. **`window.PMX_AX.emit(type, payload)` is async.** It returns a Promise that resolves
    with the result once the canvas acks it. `await` it (or `.then` / `window.PMX_AX.on('ack', cb)`).
    Reading a result synchronously gets you `undefined`.
-3. **`ax.steer` is recorded, not delivered.** A successful emit (`{ ok: true }`) means
-   the steer was **queued** on the timeline — it does **not** wake or notify the active
-   agent. A cooperating host adapter must drain the delivery queue and call its native
-   send to create a visible turn (host-owned). Otherwise the steer is picked up on the
-   human's next turn. Label steering buttons honestly ("Queued for the agent's next turn").
+3. **Steering belongs to the human workbench.** A sandboxed panel cannot emit `ax.steer`. Use the workbench composer to direct an agent.
 
-## Drop-in template (work + steer, with ack + live reflection)
+## Drop-in template (work, with ack + live reflection)
 
 ```html
 <style>
@@ -56,7 +52,6 @@ result. On 0.8.0, late enabling required a deliberate remount; upgrading fixes t
   ul { padding-left: 18px; }
 </style>
 <button id="add">+ Work item</button>
-<button id="steer">Steer agent</button>
 <span id="s"></span>
 <ul id="q"></ul>
 <script>
@@ -72,11 +67,6 @@ result. On 0.8.0, late enabling required a deliberate remount; upgrading fixes t
   $('add').onclick = async () => {
     const r = await window.PMX_AX.emit('ax.work.create', { title: 'New task' });
     flash(r && r.ok ? 'queued ✓' : ('failed: ' + (r && (r.error || r.code))));
-  };
-  $('steer').onclick = async () => {
-    const r = await window.PMX_AX.emit('ax.steer', { message: 'Prioritize the auth refactor' });
-    // Honest: recorded/queued, NOT delivered to the live agent.
-    flash(r && r.ok ? 'queued for next turn ✓' : 'failed');
   };
 
   // Reflect: seeded once at load, then live via the pmx-ax-update event.

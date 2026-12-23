@@ -360,6 +360,12 @@ const PRESENCE_EXEMPT_OPS = new Set([
   'tour.exit',
   'camera.move',
   'ax.focus.set',
+  // Agent messages are not board edits and stay out of the shared activity feed.
+  'messages.run',
+  'messages.session.start',
+  'messages.session.renew',
+  'messages.session.end',
+  'messages.mode.set',
 ]);
 
 /** Layout mutations AND non-GET AX writes (work items, gates, evidence, steering) are agent activity. */
@@ -550,7 +556,15 @@ async function executeOnCurrentBoard(name: string, rawInput: unknown, meta: Exec
 
 /** Workspace preferences, board deletion and import review require the human workbench. */
 const HUMAN_ONLY_OPS = new Set(['settings.set', 'board.delete', 'import.request', 'import.cancel', 'import.commit']);
-const TRUSTED_HUMAN_ONLY_OPS = new Set(['board.delete', 'import.request', 'import.cancel', 'import.commit']);
+const TRUSTED_HUMAN_ONLY_OPS = new Set([
+  'board.delete',
+  'import.request',
+  'import.cancel',
+  'import.commit',
+  // Agent-message transcripts and consent belong to the person at the workbench.
+  'messages.sessions.get',
+  'messages.mode.set',
+]);
 
 /**
  * Writes that need a board beyond the layout mutations: canvas-bound AX items,
@@ -612,6 +626,8 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     emit: emitOperationEvent,
     signal: meta.signal,
     proxiedRead: meta.proxiedRead,
+    session: meta.session,
+    source: meta.source,
     // Progress is observational. A disconnected observer must not erase the
     // receipt of a completed write or strand a batch's final layout emit.
     onProgress: meta.onProgress
@@ -633,6 +649,18 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
   }
   if (TRUSTED_HUMAN_ONLY_OPS.has(name) && !meta.humanAuthor) {
     throw new OperationError('This action requires trusted human authority.', 403);
+  }
+  // Steering is the human's channel to agents; no agent transport may write it,
+  // directly or as a node interaction.
+  if (
+    (name === 'ax.steer' || (name === 'ax.interaction.submit' && asRecord(rawInput).type === 'ax.steer')) &&
+    !meta.humanAuthor
+  ) {
+    // Same envelope as an interaction rejection, so transports that relay one keep the 403.
+    throw new OperationError('Only the human in the workbench can send steering.', 403, {
+      status: 403,
+      code: 'human-only',
+    });
   }
   const writer = canvasState.boardWriter;
   const batch = name === 'canvas.batch' && meta.boardBatch;

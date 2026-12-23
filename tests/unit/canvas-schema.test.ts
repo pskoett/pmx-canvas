@@ -3,7 +3,7 @@
 //
 // The high-value invariant here is stale-tool drift (the M12 bug class):
 // every MCP tool name mentioned anywhere in the schema text must be one of
-// the 27 frozen public tool names, and every nodeTypeRouting entry must point
+// the frozen public tool names, and every nodeTypeRouting entry must point
 // at a composite in action syntax — never at a removed legacy standalone
 // (e.g. canvas_add_html_node). FROZEN_TOOL_NAMES mirrors
 // tests/unit/mcp-tool-freeze.test.ts; update both deliberately.
@@ -31,6 +31,7 @@ const FROZEN_TOOL_NAMES = [
   'canvas_ingest_activity',
   'canvas_intent',
   'canvas_invoke_command',
+  'canvas_messages',
   'canvas_node',
   'canvas_pin_nodes',
   'canvas_query',
@@ -56,6 +57,7 @@ const COMPOSITE_TOOL_NAMES = [
   'canvas_ax_gate',
   'canvas_ax_timeline',
   'canvas_ax_delivery',
+  'canvas_messages',
   'canvas_intent',
 ];
 

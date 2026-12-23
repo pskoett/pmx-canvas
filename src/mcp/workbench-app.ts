@@ -60,7 +60,6 @@ const writes = new Set([
   'ax.review.update',
   'ax.elicitation.respond',
   'ax.mode.resolve',
-  'ax.steer',
   'ax.event.record',
   'ax.presence.set',
   'ax.interaction.submit',

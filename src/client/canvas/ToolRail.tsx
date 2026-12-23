@@ -613,17 +613,18 @@ export function ToolRail({
                   Could not save settings. Try again.
                 </p>
               )}
-              {!agentSessionsEnabled.value &&
-                (attachedSessions.value.length > 0 ||
-                  pendingGates.value.length > 0 ||
-                  heldGates.value.length > 0 ||
-                  scopeFence.value) && (
-                  <SettingsItem
-                    label="Agent controls"
-                    description="Review pending approvals, inspect or clear the write scope, or end an existing attachment without enabling the session beta."
-                    onClick={choose(() => (sessionPanelOpened.value = true))}
-                  />
-                )}
+              {((!onHome && !isHostedWorkbench() && !isBoxWorkbench() && !attachedSessions.value.length) ||
+                (!agentSessionsEnabled.value &&
+                  (attachedSessions.value.length > 0 ||
+                    pendingGates.value.length > 0 ||
+                    heldGates.value.length > 0 ||
+                    scopeFence.value))) && (
+                <SettingsItem
+                  label="Agent controls"
+                  description="Review agent messages and approvals, change the write scope or end an attachment."
+                  onClick={choose(() => (sessionPanelOpened.value = true))}
+                />
+              )}
               <div class="toolbar-menu-divider" role="separator" />
               {!isHostedWorkbench() && !browsingMemory.value && (
                 <>

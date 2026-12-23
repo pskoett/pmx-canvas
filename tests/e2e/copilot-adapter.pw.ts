@@ -18,15 +18,14 @@ test('Copilot context excludes its own instructions and pickups without consumin
   // Steering is workspace-wide, not board-local. Keep prior tests' deliveries.
   const before = await (await request.get('/api/canvas/ax/context?consumer=copilot')).json();
   expect(await action('send_instruction').handler(ctx)).toEqual({ ok: true });
-  // The timeline mirror is asynchronous, and is deliberately still available to other consumers.
-  await expect
-    .poll(async () => {
-      const context = await (await request.get('/api/canvas/ax/context?consumer=other-agent')).json();
-      return context.delivery.pendingSteering.some((s: { message: string }) => s.message === ctx.input.prompt);
-    })
-    .toBe(true);
+  // The human steers from the workbench; Copilot picks it up.
+  const html = await (await request.get('/workbench')).text();
+  const token = JSON.parse(html.match(/window\.__PMX_WORKBENCH_TOKEN = ("[^"]+")/)![1]!) as string;
   const { steering } = await (
-    await request.post('/api/canvas/ax/steer', { data: { message: 'Picked up by Copilot', source: 'browser' } })
+    await request.post('/api/canvas/ax/steer', {
+      headers: { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': token },
+      data: { message: 'Picked up by Copilot', source: 'browser' },
+    })
   ).json();
   await request.post(`/api/canvas/ax/delivery/${steering.id}/mark`, { data: { consumer: 'copilot' } });
   const context = (await action('get_ax_context').handler(ctx)) as {
@@ -35,9 +34,10 @@ test('Copilot context excludes its own instructions and pickups without consumin
   expect(context.delivery.pendingSteering).toEqual(before.delivery.pendingSteering);
   expect(context.delivery.totalPending).toBe(before.delivery.totalPending);
   const other = await (await request.get('/api/canvas/ax/context?consumer=other-agent')).json();
-  expect(other.delivery.pendingSteering.map((s: { message: string }) => s.message)).toEqual(
-    expect.arrayContaining(['Picked up by Copilot', ctx.input.prompt]),
-  );
+  const otherMessages = other.delivery.pendingSteering.map((s: { message: string }) => s.message);
+  expect(otherMessages).toContain('Picked up by Copilot');
+  // A Copilot instruction goes to Copilot only: it never becomes Canvas steering for other agents.
+  expect(otherMessages).not.toContain(ctx.input.prompt);
 });
 
 for (const recovery of ['automatic', 'button']) {

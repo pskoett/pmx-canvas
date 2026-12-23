@@ -92,15 +92,8 @@ describe('AX neutral-primitive parity and host isolation', () => {
         accessMethod: 'recordAxEvent(',
         migrated: true,
       },
-      {
-        label: 'steering-message',
-        sdkMethod: 'sendSteering(',
-        httpRoute: '/api/canvas/ax/steer',
-        mcpTool: "'canvas_send_steering'",
-        cliCommand: "'ax steer',",
-        accessMethod: 'sendSteering(',
-        migrated: true,
-      },
+      // Steering is deliberately absent: only the human workbench sends it, so it
+      // has no SDK, MCP or CLI surface (server-api-ax covers the refusal).
       {
         label: 'timeline-read',
         sdkMethod: 'getAxTimeline(',

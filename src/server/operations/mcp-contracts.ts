@@ -55,6 +55,28 @@ const batch = z.discriminatedUnion('ok', [
 ]);
 
 /** Required stable fields, keyed by dispatched operation (including every composite action). */
+const peerRoute = z.strictObject({ id: z.string(), label: z.string(), starterLabel: z.string().optional() });
+const peerMessageStatus = z.enum(['queued', 'received', 'expired']);
+const peerMessagesResult = z.union([
+  z.strictObject({ ok: z.literal(true), peers: z.array(peerRoute) }),
+  z.strictObject({ ok: z.literal(true), id: z.string(), status: peerMessageStatus }),
+  z.strictObject({
+    ok: z.literal(true),
+    messages: z.array(
+      z.strictObject({
+        id: z.string(),
+        from: peerRoute,
+        to: peerRoute,
+        message: z.string(),
+        cardId: z.string().optional(),
+        replyTo: z.string().optional(),
+        createdAt: z.number(),
+        status: peerMessageStatus,
+      }),
+    ),
+  }),
+]);
+
 const payloads: Record<string, ZodType> = {
   'pin.set': z.looseObject({ ok: z.boolean(), pinnedNodeIds: z.array(id) }),
   'ax.command.invoke': entity('event'),
@@ -225,7 +247,6 @@ const payloads: Record<string, ZodType> = {
   'ax.timeline.get': ok,
   'ax.event.record': entity('event'),
   'ax.evidence.add': entity('evidence'),
-  'ax.steer': entity('steering'),
   'ax.reads.list': ok,
   'ax.reads.status': z.looseObject({ ok: z.boolean(), boardId: id.nullable() }),
   'ax.delivery.pending': z.looseObject({ ok: z.boolean(), pending: z.array(identified) }),
@@ -233,6 +254,7 @@ const payloads: Record<string, ZodType> = {
   'intent.signal': entity('intent'),
   'intent.update': entity('intent'),
   'intent.clear': z.looseObject({ ok: z.boolean(), cleared: z.boolean() }),
+  'messages.run': peerMessagesResult,
 };
 
 function payloadSchema(operation: string): ZodType {
@@ -337,7 +359,7 @@ export function operationToolError(error: unknown): CallToolResult {
 }
 
 /**
- * Explicit worst-case audit of all 21 generated tools. `mutates` only controls
+ * Explicit worst-case audit of all 22 generated tools. `mutates` only controls
  * layout events and is intentionally absent here. Tuple = destructive,
  * idempotent, open-world. All tools have a write action, including query's
  * durable consumer cursor. Read logging alone would not make a tool a write.
@@ -364,6 +386,7 @@ const annotations: Record<string, readonly [boolean, boolean, boolean]> = {
   canvas_ax_timeline: [false, false, false], // appends events/evidence/steering
   canvas_ax_delivery: [false, false, false], // claim/mark consume delivery state
   canvas_intent: [true, false, false], // update/clear; signal generates an ID and TTL
+  canvas_messages: [false, false, false], // send appends; claim leases; mark acknowledges
 };
 
 export function operationToolAnnotations(toolName: string): ToolAnnotations {

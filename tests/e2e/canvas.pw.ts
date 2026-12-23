@@ -2435,7 +2435,7 @@ for (const iframeMode of ['src', 'srcdoc'] as const) {
     await updateCapabilities({ enabled: false });
     await expect.poll(hasAxBridge).toBe(false);
     await createWork('disabled work', 'unavailable', ['first enabled work']);
-    await updateCapabilities({ enabled: true, allowed: ['ax.steer'] });
+    await updateCapabilities({ enabled: true, allowed: ['ax.event.record'] });
     await expect.poll(hasAxBridge).toBe(true);
     await createWork('disallowed work', 'denied', ['first enabled work']);
     await updateCapabilities({ enabled: true, allowed: ['ax.work.create'] });
@@ -2476,6 +2476,38 @@ test('html bridge: window.PMX_AX.emit resolves with the result so the surface ca
   await frame.getByRole('button', { name: 'emit' }).press('Enter');
   // The promise resolved with { ok: true } via the parent's ack postMessage.
   await expect(frame.locator('#st')).toHaveText('queued OK');
+});
+
+test('html bridge: a panel cannot steer, even on the human’s own key press', async ({ page, request }) => {
+  const tag = `html-steer-${Date.now()}`;
+  // Panel script chooses the text, so a human click inside it is no proof of what they meant to send.
+  const html =
+    '<main><button onclick="send()">Send</button><span id="st">idle</span>' +
+    '<script>async function send(){var r=await window.PMX_AX.emit("ax.steer",{message:' +
+    `"${tag}"` +
+    '});document.getElementById("st").textContent=r&&r.ok?"sent":"refused:"+(r&&r.code);}</script></main>';
+  await request.post('/api/canvas/node', {
+    data: {
+      type: 'html',
+      title: 'AX steer html',
+      html,
+      // Opt-in cannot widen the html ceiling, which has no steering; the other grant keeps the bridge installed.
+      data: { axCapabilities: { enabled: true, allowed: ['ax.steer', 'ax.event.record'] } },
+      x: 640,
+      y: 260,
+      width: 520,
+      height: 360,
+    },
+  });
+  await page.goto('/workbench');
+  const frame = page.locator('.canvas-node').filter({ hasText: 'AX steer html' }).frameLocator('iframe');
+  await expect.poll(() => frame.locator('body').evaluate(() => 'PMX_AX' in window)).toBe(true);
+  await frame.getByRole('button', { name: 'Send' }).press('Enter');
+  await expect(frame.locator('#st')).toHaveText('refused:not-allowed');
+  const timeline = (await (await request.get('/api/canvas/ax/timeline?limit=200')).json()) as {
+    steering: Array<{ message: string }>;
+  };
+  expect(timeline.steering.some((row) => row.message === tag)).toBe(false);
 });
 
 test('ext-app bridge: window.PMX_AX.emit resolves with the result so the app can self-confirm (#55)', async ({

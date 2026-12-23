@@ -10,6 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import { HttpOperationInvoker, OperationError } from '../server/operations/index.js';
+import type { OperationExecutionOptions } from '../server/operations/types.js';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -115,10 +116,14 @@ function output(data: unknown): void {
 // Operation failures and connection failures die with the same JSON error
 // shape ({ error, hint? } on stderr, exit 1); routes declaring
 // errorBodyAsResult return their failure envelope instead of throwing.
-async function invokeOperation(name: string, input: Record<string, unknown>): Promise<unknown> {
+async function invokeOperation(
+  name: string,
+  input: Record<string, unknown>,
+  options?: OperationExecutionOptions,
+): Promise<unknown> {
   const base = getBaseUrl();
   try {
-    return await new HttpOperationInvoker(base, 'cli').invoke(name, input);
+    return await new HttpOperationInvoker(base, 'cli').invoke(name, input, options);
   } catch (error) {
     if (error instanceof OperationError) {
       die(error.message);

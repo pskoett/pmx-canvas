@@ -30,6 +30,7 @@ import './commands/boards.js';
 import './commands/backup.js';
 import './commands/export.js';
 import './commands/history.js';
+import './commands/messages.js';
 import './commands/ax.js';
 import './commands/pump.js';
 import './commands/webview.js';
@@ -108,6 +109,9 @@ Context pins:
   pmx-canvas pin <id1> <id2> ...      Set pinned nodes (same as --set)
   pmx-canvas pin --list               List pinned context
   pmx-canvas pin --clear              Clear all pins
+
+Agent messages:
+  pmx-canvas messages --help          Start a session, find peers and exchange messages
 
 History:
   pmx-canvas undo                     Undo last mutation

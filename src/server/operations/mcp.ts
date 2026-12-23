@@ -157,7 +157,27 @@ async function invokeMcpOperation(
   return formatted;
 }
 
-export function registerOperationTools(server: McpServer, getHost: () => Promise<OperationToolHost>): void {
+/** One agent-message session per MCP server (see `OperationMcpTool.session`). */
+export interface MessageSessionHost {
+  token(invoker: OperationInvoker, threadKey: string, targetBoardId: string | undefined): Promise<string>;
+  reset(threadKey: string): void;
+}
+
+/** The caller's private conversation key; a session tool's schema requires it (see ops/messages.ts). */
+function threadKey(input: Record<string, unknown>): string {
+  const key = z.uuid().safeParse(input.threadKey);
+  if (!key.success) throw new OperationError('threadKey must be a UUID you generated for this conversation.');
+  return key.data;
+}
+
+const ENDED_SESSION =
+  'Your message session ended because the board changed, its lease lapsed or the canvas restarted. Nothing was sent or claimed. Call canvas_messages again to join the open board as a new session; earlier peers and pending messages do not carry over.';
+
+export function registerOperationTools(
+  server: McpServer,
+  getHost: () => Promise<OperationToolHost>,
+  messages: MessageSessionHost,
+): void {
   // Ops folded by a composite are NOT registered standalone: their legacy
   // single-purpose tools were removed in v0.3.0 (docs/api-stability.md). The op
   // itself is untouched — it stays reachable via its composite and canvas_batch.
@@ -185,15 +205,26 @@ export function registerOperationTools(server: McpServer, getHost: () => Promise
           const host = await getHost();
           extra.mcpReq.signal.throwIfAborted();
           const opInput = tool.buildInput ? tool.buildInput(input) : input;
+          const options = executionOptions(extra);
+          if (tool.session)
+            options.session = await messages.token(
+              host.invoker(),
+              threadKey(input),
+              typeof input.targetBoardId === 'string' ? input.targetBoardId : undefined,
+            );
           return await invokeMcpOperation(
             host,
             op,
             opInput,
             input,
             server.server.getClientVersion()?.name ?? null,
-            executionOptions(extra),
+            options,
           );
         } catch (error) {
+          if (tool.session && error instanceof OperationError && error.details?.sessionEnded === true) {
+            messages.reset(threadKey(input));
+            return operationToolError(new OperationError(ENDED_SESSION, error.status));
+          }
           return operationToolError(error);
         }
       },

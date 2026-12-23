@@ -170,7 +170,11 @@ function Workbench() {
   const sessionIsActive = sessionChromeActive.value;
   const sessionsEnabled = agentSessionsEnabled.value;
   const hasAgentControls =
-    sessionActive.value || pendingGates.value.length > 0 || heldGates.value.length > 0 || !!scopeFence.value;
+    (boardOpen && sessionPanelOpened.value && !isBoxWorkbench() && !isHostedWorkbench()) ||
+    sessionActive.value ||
+    pendingGates.value.length > 0 ||
+    heldGates.value.length > 0 ||
+    !!scopeFence.value;
   const reviewOpen = reviewIsOpen.value;
 
   useLayoutEffect(() => {

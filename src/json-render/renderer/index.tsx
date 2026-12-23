@@ -121,7 +121,6 @@ declare global {
 // opt-in: spec authors name the action handler after the AX interaction type.
 const AX_INTERACTION_HANDLER_NAMES = [
   'ax.event.record',
-  'ax.steer',
   'ax.work.create',
   'ax.work.update',
   'ax.evidence.add',

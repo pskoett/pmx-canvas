@@ -550,7 +550,7 @@ Two kinds are **live AX control surfaces** rather than static documents, and are
 the only primitives created with AX enabled:
 
 - **`ax-board`** — give the agent tasks, watch their status change as it works,
-  send steering, and run a bounded task loop. Task rows read from live AX state,
+  and run a bounded task loop. Task rows read from live AX state,
   so a status the agent sets anywhere shows up here.
 - **`ax-flow`** — the same controls drawn as a task flow with an explicit
   loop-back rail, plus **Materialize to board**: the flow is laid out as real
@@ -558,9 +558,8 @@ the only primitives created with AX enabled:
   each linked to a work item so the node's status chip tracks progress.
   Re-materializing replaces the previous flow instead of duplicating it.
 
-A steer emitted from either surface is *queued* on the timeline — it reaches the
-agent on its next turn rather than waking it. Both stop their loop if the panel
-reloads; the work items are the durable record.
+Use the workbench composer for human steering. Sandboxed panels cannot send instructions.
+Both panels stop their loop on reload; the work items are the durable record.
 
 ### The flow on ordinary nodes
 

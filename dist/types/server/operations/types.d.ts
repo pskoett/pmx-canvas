@@ -29,10 +29,14 @@ export interface OperationProgress {
 export interface OperationExecutionOptions {
     signal?: AbortSignal;
     onProgress?: (progress: OperationProgress) => void | Promise<void>;
+    /** Bearer of a live agent-message session (`x-pmx-session`), kept out of operation input. */
+    session?: string;
 }
 export interface OperationContext extends OperationExecutionOptions {
     /** The MCP proxy records delivery after formatting the response. */
     proxiedRead?: boolean;
+    /** The caller's presence writer label ('mcp', 'cli', …). */
+    source?: string;
     /** Emit a workbench SSE event (e.g. extra `canvas-layout-update` frames, focus, viewport). */
     emit(event: string, payload?: Record<string, unknown>): void;
 }
@@ -77,6 +81,8 @@ export interface OperationMcpTool {
      * input shape when advertising the tool schema (e.g. `full` / `verbose`).
      */
     extraShape?: ZodRawShape;
+    /** Invoke with this MCP server's own agent-message session (`OperationToolHost.messageSession`). */
+    session?: boolean;
     /** Map raw MCP args onto operation input. May throw OperationError. */
     buildInput?: (input: Record<string, unknown>) => Record<string, unknown>;
     /** Format the wire-shaped operation result into a tool result. */

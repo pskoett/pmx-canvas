@@ -5,6 +5,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ## Unreleased
 
+- Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
 - Choose a colour for drawings and text notes, or use Auto to follow the board theme.
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
 - Agent summaries of json-render cards now follow visible rows in saved data and exclude unsaved viewer edits.
@@ -12,6 +13,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Breaking
 
+- Only people can send steering from the workbench. Use `canvas_messages` instead of `canvas_ax_timeline`’s `send-steering` action, `ax steer` or direct steering API calls to coordinate agents. Sandboxed panels can no longer send `ax.steer`. Use the workbench composer instead.
 - Removed the built-in React app builder from the CLI, MCP, HTTP API and SDK. Existing apps still open. Use HTML cards or build a standalone HTML file externally and open it with `openWebArtifactInCanvas`.
 
 ### Fixed

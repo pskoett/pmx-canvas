@@ -21,6 +21,7 @@ import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, ser
 import { boardName, commentInput, createHostedBoard, requestId, type SharedSnapshot } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 import { connectorInfo } from './connector-brand.js';
+import { messageDescription, messageShape } from '../src/server/peer-messages.js';
 
 let skills: ReturnType<typeof loadCanvasSkills> | undefined;
 
@@ -292,15 +293,19 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_session',
     {
       description:
-        'Join, check or end your task. Join returns current text and contentRevision for the original selection. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
+        'Join, check or end your task. Join returns current text and contentRevision for the original selection. On your first join pass a private messageKey UUID you generate and keep for canvas_messages; repeat it on a retry. Without it this session has no agent messages. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      inputSchema: z.strictObject({ sessionId, action: z.enum(['join', 'status', 'end']) }),
+      inputSchema: z.strictObject({
+        sessionId,
+        action: z.enum(['join', 'status', 'end']),
+        messageKey: z.uuid().optional(),
+      }),
     },
-    ({ sessionId: id, action }) =>
+    ({ sessionId: id, action, messageKey }) =>
       store.admit(() => {
         if (action === 'join') {
           deliveryChecks.push(() => store.access(id, connection));
-          return text(store.join(id, connection));
+          return text(store.join(id, connection, messageKey));
         }
         const { s, effective } = store.access(id, connection);
         if (action === 'status') {
@@ -368,6 +373,33 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         ({ s }) => store.inbox(s.id, connection, input.action === 'mark' ? z.uuid().parse(input.id) : undefined),
         input.action === 'claim',
       ),
+  );
+  server.registerTool(
+    'canvas_messages',
+    {
+      description: `${messageDescription} For a handoff pass sessionId and the private messageKey UUID you generated and passed to your first join. For direct work pass boardId and your threadKey. Another agent on your connection cannot use your mailbox without that proof.`,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      inputSchema: z.strictObject({
+        ...sessionTarget,
+        threadKey: z.uuid().optional(),
+        messageKey: z.uuid().optional(),
+        ...messageShape,
+      }),
+    },
+    ({ boardId, sessionId, threadKey, messageKey, ...input }) =>
+      store.admit(() => {
+        const claim = input.action === 'claim';
+        const id = store.messageSession({ boardId, sessionId, threadKey, messageKey }, connection, !claim);
+        if (!id) return text({ messages: [] });
+        if (boardId && store.access(id, connection).s.board !== boardId)
+          throw new OperationError('Board does not match the session.', 400);
+        const result = store.messages(id, connection, input);
+        const claimed = claim ? (result.messages ?? []).map((m) => m.id) : [];
+        deliveryChecks.push(() => store.assertDelivery(id, connection, claimed));
+        // An empty claim is a poll: it must not keep an idle session looking active.
+        if (!claim || claimed.length) store.contact(id);
+        return text(result);
+      }),
   );
   return serveMcp(server, req, () => {
     for (const check of deliveryChecks) check();

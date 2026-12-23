@@ -17,6 +17,25 @@ type Row = {
   instruction?: string;
   handoff?: { prompt: string; url?: string };
   steering?: { queued: number; received: number };
+  messages?: { mode: Mode; canShare: boolean; messages: PeerMessage[] };
+};
+type Mode = 'off' | 'own' | 'shared';
+type Peer = { label: string; suffix: string; mine: boolean; starterLabel?: string };
+type PeerMessage = {
+  id: string;
+  from: Peer;
+  to: Peer;
+  message: string;
+  cardTitle?: string;
+  createdAt: number;
+  status: 'queued' | 'received' | 'expired';
+};
+// Your sessions carry their heading suffix; another person's agent carries its starter.
+const peer = (p: Peer) => `${p.label} · ${p.suffix}${!p.mine && p.starterLabel ? ` (${p.starterLabel})` : ''}`;
+const audience: Record<Mode, string> = {
+  off: 'Off. Other agents cannot message this session.',
+  own: 'Your other agents on this board can message it. Only you and those agents can read the exchange.',
+  shared: 'Both editors must opt in. Only the two agents and the people who started them can see each exchange.',
 };
 type Access = {
   owner: boolean;
@@ -770,6 +789,51 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
           <small>
             Instructions: {r.steering.queued} queued · {r.steering.received} received
           </small>
+        )}
+        {r.messages && (r.canSteer || r.messages.messages.length > 0) && (
+          <section class="task-messages" aria-label="Agent messages">
+            <h3>Agent messages</h3>
+            {r.canSteer && (
+              <select
+                aria-label="Who can message this agent"
+                value={r.messages.mode}
+                disabled={busy}
+                onChange={(e) => {
+                  const mode = e.currentTarget.value;
+                  void run(async () => {
+                    const next = await request<{ mode: Mode }>(`/agent/sessions/${r.sessionId}/messages`, { mode });
+                    setRows((all) =>
+                      all.map((x) =>
+                        x.sessionId === r.sessionId && x.messages
+                          ? { ...x, messages: { ...x.messages, mode: next.mode } }
+                          : x,
+                      ),
+                    );
+                  });
+                }}
+              >
+                <option value="off">Off</option>
+                <option value="own">My agents</option>
+                <option value="shared" disabled={!r.messages.canShare}>
+                  Other people’s agents
+                </option>
+              </select>
+            )}
+            <small>
+              {r.canSteer
+                ? audience[r.messages.mode]
+                : 'Only the two agents and the people who started them can see each exchange.'}
+            </small>
+            {r.messages.messages.map((m) => (
+              <div key={m.id} class="task-message">
+                <small>
+                  {peer(m.from)} → {peer(m.to)} · {m.status}
+                </small>
+                <p>{m.message}</p>
+                {m.cardTitle && <small>Card: {m.cardTitle}</small>}
+              </div>
+            ))}
+          </section>
         )}
         {isPast(r) && (
           <details>

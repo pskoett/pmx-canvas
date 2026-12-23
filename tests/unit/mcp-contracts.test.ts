@@ -19,6 +19,7 @@ import {
 } from '../../src/server/operations/index.js';
 import { operationOutputSchema, operationToolAnnotations } from '../../src/server/operations/mcp-contracts.js';
 import type { OperationExecutionOptions } from '../../src/server/operations/types.js';
+import { McpMessageSession } from '../../src/mcp/message-session.js';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests, waitForCondition } from './helpers.js';
 
 let root: string;
@@ -53,7 +54,7 @@ async function session(invoker: OperationInvoker = new LocalOperationInvoker('mc
     await beforeHost?.();
     return host;
   };
-  registerOperationTools(server, getHost);
+  registerOperationTools(server, getHost, new McpMessageSession());
   registerCompositeTools(server, getHost);
   const client = new Client({ name: 'contract-consumer', version: '1' });
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
@@ -99,9 +100,9 @@ describe('registry MCP output contracts', () => {
     });
   });
 
-  test('all 21 tools advertise validating schemas and audited worst-case annotations', async () => {
+  test('all 22 tools advertise validating schemas and audited worst-case annotations', async () => {
     const { tools } = await session();
-    expect(tools).toHaveLength(21);
+    expect(tools).toHaveLength(22);
     for (const tool of tools) {
       expect(tool.outputSchema?.type).toBe('object');
       expect(tool.annotations).toEqual(operationToolAnnotations(tool.name));
@@ -386,6 +387,41 @@ describe('registry MCP output contracts', () => {
     await call('canvas_history', { action: 'undo' });
     await call('canvas_snapshot', { action: 'restore', id: snapshot });
     await call('canvas_snapshot', { action: 'gc', dryRun: true });
+  });
+
+  test('canvas_messages keys each session by its private threadKey, never by agentId', async () => {
+    const { call, client } = await session();
+    const visible = canvasState.createBoard('Human view')!.id;
+    const bound = canvasState.createBoard('Bound threads')!.id;
+    await call('canvas_board', { action: 'open', id: visible });
+    const [first, second, impostor, unrouted] = [1, 2, 3, 4].map(() => crypto.randomUUID());
+    const onBound = (threadKey: string, input: Record<string, unknown>, error = false) =>
+      call('canvas_messages', { ...input, threadKey, targetBoardId: bound, agentId: 'amp:T-1' }, error);
+
+    // A session tool call without a key reaches no mailbox.
+    const missing = await client.callTool({ name: 'canvas_messages', arguments: { action: 'peers' } });
+    expect(missing.isError).toBe(true);
+
+    // Same agentId, different keys: distinct peers on the bound board, not one shared mailbox.
+    expect(dataOf(await onBound(first!, { action: 'peers' })).peers).toEqual([]);
+    const peers = dataOf(await onBound(second!, { action: 'peers' })).peers as Array<{ id: string }>;
+    expect(peers).toHaveLength(1);
+    const sent = dataOf(
+      await onBound(second!, { action: 'send', target: peers[0]!.id, requestId: crypto.randomUUID(), message: 'Hi' }),
+    );
+    // Claiming with the same agentId under another key neither reads nor acknowledges it.
+    expect(dataOf(await onBound(impostor!, { action: 'claim' })).messages).toEqual([]);
+    await onBound(impostor!, { action: 'mark', id: sent.id }, true);
+    const claimed = dataOf(await onBound(first!, { action: 'claim' })).messages as Array<{ id: string }>;
+    expect(claimed.map((row) => row.id)).toEqual([sent.id as string]);
+
+    // A key without a route is its own session on the open board.
+    expect(dataOf(await call('canvas_messages', { action: 'peers', threadKey: unrouted })).peers).toEqual([]);
+    // The server checks the resolved board: a bound key reused elsewhere ends rather than moving.
+    const moved = await call('canvas_messages', { action: 'claim', threadKey: first }, true);
+    expect(textOf(moved)).toContain('Nothing was sent or claimed');
+    const after = dataOf(await onBound(second!, { action: 'peers' })).peers as Array<{ id: string }>;
+    expect(after.map((peer) => peer.id)).not.toContain(peers[0]!.id);
   });
 
   test('SDK progress is opt-in and signal/options reach formatter follow-up invocations', async () => {
