@@ -19,8 +19,10 @@ side. Then you curate it:
 - **See what the agent has read**, what changed since, and what it added or edited.
 
 Ask your agent to put its findings back on the board as new material to
-review, present, and build on. Boards save locally and link to one another,
-so the evidence for your work keeps building up across sessions.
+review, present, and build on. By default, your boards stay in your project
+folder. You can link them across sessions, export an offline HTML copy, or
+[set up hosted Canvas](docs/self-hosting.md) for people to work on a live board
+together. Installing or upgrading local Canvas doesn't upload or sync your boards.
 
 ![Harbor dark theme: a fictional bicycle-library board with research, charts, interactive views, files, and labeled relationships](docs/screenshots/workbench-live-dark.png)
 
@@ -49,7 +51,12 @@ own tab when you need more space.
 - **Save and share.** Use undo, snapshots, and backups. Present a board as a
   tour or export it as a self-contained HTML file.
 
-## Install and start
+## Quick start: local Canvas
+
+Start Canvas in the project folder where you want to keep your boards. You'll
+need internet access to install it. After installation, you can open and edit
+local boards offline, without an account or a hosted server. Cloud agents and
+embedded web content may still need a connection.
 
 ### With your agent (recommended)
 
@@ -71,45 +78,28 @@ walks you through setup and any permissions it needs. No repository clone is nee
 
 ### Run it yourself
 
-Install [Bun](https://bun.sh) 1.4.4 or newer, then run this command from the
-folder where you want to keep your boards:
+With [Bun](https://bun.sh) 1.4.4 or newer installed, install Canvas once while online:
 
-```bash
-bunx pmx-canvas
+```sh
+bun add -g pmx-canvas
 ```
 
-The command starts the canvas and opens it in your browser. To explore a
-sample board first, run `bunx pmx-canvas --demo` in an empty folder.
+If Bun asks you to add its global bin directory to your `PATH`, follow that
+instruction. From your project folder, start the installed app:
 
-For a permanent installation:
-
-```bash
-bun add -g pmx-canvas
+```sh
 pmx-canvas
 ```
 
-## Connect your agent
+Open the local address printed in the terminal if your browser doesn't open
+automatically. To return to your boards, run `pmx-canvas` from the same folder.
+You don't need to run the install command again.
 
-PMX Canvas works with Claude Code, Codex, GitHub Copilot, Amp, and other agents
-through MCP, the protocol agents use to call tools. If your agent handled setup
-above, you're ready to make your first board. Otherwise,
-use a plugin or configure MCP directly. You don't need both for the same agent.
+## Connect your local agent
 
-### Connect to a hosted board
-
-Local Canvas works offline without signing in. For sharing, a [personal Box](docs/personal-box.md#set-up-the-deployment) or [Bun or Docker host](docs/self-hosting.md) can offer Amp, GitHub, both together, or a single custom OpenID Connect provider. Choose the account with board access. Amp and GitHub accounts stay separate, even with the same email.
-
-On a Box, choose **Connect agent** on Home or a board and select your client. **Connect in VS Code** opens the Copilot MCP installer. **Connect in Claude** opens a prefilled connector for Claude web and desktop. **Connect in Amp** opens the setup prompt. For another Box, replace the example server address below with **Copy MCP URL**.
-
-For Claude Code, paste this line in your project to add the hosted server and open sign-in:
-
-```sh
-claude mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp && claude mcp login pmx-canvas
-```
-
-For Copilot CLI, run `copilot mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp`, then `/mcp auth pmx-canvas` in Copilot. For ChatGPT web, choose **Copy MCP URL** and **Open ChatGPT Plugins**. Add a custom MCP server using OAuth with client metadata, then install it.
-
-Signing in does not authorize an agent. Check the client and account before choosing **Allow access**. The client can use all boards you can access, within your role on each. See [permissions and connection setup](docs/personal-box.md#connect-from-a-shared-board-link).
+If your agent handled setup with the skill above, you're ready to make your
+first board. Otherwise, install a plugin or configure MCP, the protocol agents
+use to call Canvas tools. You only need one of the two for a given agent.
 
 ### Plugins
 
@@ -159,7 +149,7 @@ canvas on its first tool call.
 Settings differ by app. Follow the [setup guide](skills/pmx-canvas/references/installing-pmx-canvas.md)
 for your client, including [Amp and orbs](skills/pmx-canvas/references/installing-pmx-canvas.md#amp-connect-the-agent-separately-from-the-portal).
 
-## Make your first board
+## Make your first local board
 
 Ask your connected agent:
 
@@ -174,14 +164,58 @@ agent to use. Then ask it to read the pinned cards and help you continue the wor
 You can also add notes and files yourself. Press `?` on the board for keyboard
 shortcuts.
 
-Boards auto-save in `.pmx-canvas/canvas.db` inside your project folder.
-Use the same folder when you return. Autosave isn't a backup; see the
-[backup commands](docs/cli.md#backup-and-restore) to keep a separate copy.
+Local Canvas saves boards in `.pmx-canvas/canvas.db` in your project folder.
+Autosave isn't a backup; use the [backup commands](docs/cli.md#backup-and-restore)
+to keep a separate copy. To share a copy someone can read offline, export a
+board as self-contained HTML. Later edits won't change that copy.
 
-PMX Canvas runs locally and has no built-in multi-user accounts. Connected
-agents share the same open board. Content you ask an agent to read goes
-through that agent's tools and model provider; web content and hosted apps
-also use their external services.
+The local workbench has no multi-user accounts. Content you ask an agent to
+read goes through that agent's tools and model provider.
+
+## Self-host Canvas for live sharing
+
+Follow the [Bun or Docker self-hosting guide](docs/self-hosting.md) to run Canvas
+on your own domain with HTTPS, persistent storage, and browser sign-in. Use the
+guide's source-build path for now. **Do not expose npm `pmx-canvas@0.14.1` as a
+hosted server:** it accepts the hosted command but serves the local workbench
+without sign-in. Before exposing a host, [check that a signed-out visit requires
+sign-in](docs/self-hosting.md#3-start-privately-and-verify-sign-in). A successful
+health check alone doesn't establish that.
+
+You can also deploy Canvas on a [personal Amp Box](docs/personal-box.md#set-up-the-deployment).
+A new Box starts empty. Neither hosting option automatically moves your local boards.
+
+### Join a hosted board
+
+If someone invited you, open the invitation in your browser. You don't need a
+local install. A host can offer Amp, GitHub, both together, or a custom OpenID
+Connect provider on its own. A new invite issued with both Amp and GitHub enabled
+works once with either account. Older single-provider invites require the original
+provider. Matching email addresses don't link accounts.
+
+Bookmark the **board URL** after accepting. To return, open that URL with the
+same provider and account. Reusing a spent invite can look like signing in with
+the wrong account. You don't need a new grant while your access remains valid.
+
+On a personal Amp Box, the owner can open **Share** on a board, choose **Can view**,
+**Can comment**, or **Can edit**, then choose **Copy invite link**. Send it privately:
+the first other person to claim it gets that role on the whole board, including
+attachments and future edits. Sharing from Home covers all boards, including
+future ones. Sending an ordinary board URL grants no access.
+
+### Connect an agent to a hosted board
+
+Browser sign-in doesn't authorize an agent. On a Box, agent access is off by
+default for new invitees. Once the owner allows agents for your account, choose
+**Connect agent** and select your client. Before choosing **Allow access**, check
+the requesting client, your Canvas account, and its provider. Consent covers every
+board you can access, within your current role on each. If the account is wrong,
+choose **Decline** and sign in with the right account. Revoke an existing connection
+in **Settings → Access → Connections**. See [Box client setup](docs/personal-box.md#connect-from-a-shared-board-link).
+
+On plain Bun or Docker hosts, agents use separate Canvas writer tokens. Before
+approving a connection, match the code on the approval page to the one your agent
+shows and review the listed board permissions.
 
 ## Documentation and development
 
