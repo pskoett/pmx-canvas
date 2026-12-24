@@ -35,7 +35,11 @@ Pick the narrowest command that proves the change, then escalate if the change c
 bun run test                # Fast Bun suite for server/state/API coverage
 bun run test:coverage       # Same Bun suite with coverage output
 bun run test:web-canvas     # Browser smoke against a real running app
-bun run test:all            # Bun suite + browser smoke
+bun run test:client         # Client unit tests
+bun run test:all            # Server units, client units and browser smoke
+bun run test:e2e-cli        # Public CLI coverage
+bun run test:proof          # Browser proof suite (CI filters changed paths)
+bun run acceptance          # Affected acceptance guide rows and video report
 ```
 
 **Direct `bun test` is side-effect-guarded by `tests/preload.ts`** (wired via `bunfig.toml`
@@ -52,7 +56,10 @@ and check `$?`, then read the file.
 
 - Server/state/API-only changes: run `bun run test`
 - Test-only changes: run `bun run test` and `bun run test:coverage` if coverage matters
-- Client/UI/browser interaction changes: run `bun run test:web-canvas`
+- Client/UI/browser interaction changes: run `bun run test:client` and `bun run test:web-canvas`. Update affected criteria in `tests/acceptance/guide.ts`, run acceptance and inspect `test-results/acceptance/report.md` and recordings. Report native-host gaps separately.
+- CLI changes: include `test:e2e-cli`.
+- Hosted roles, session or schema changes: run `bun test tests/unit/hosted-box.test.ts` and, with the separate OAuth dependencies installed (`bun install --cwd hosted/oauth --frozen-lockfile`), `bun test hosted/oauth/runtime.test.ts`. Check both permitted and denied actions.
+- For skill or tool changes, run `bun test tests/unit/bundled-skills.test.ts tests/unit/mcp-contracts.test.ts tests/unit/mcp-tool-freeze.test.ts tests/unit/mcp-skills.test.ts tests/unit/amp-plugin.test.ts`. Check hosted guidance with the hosted suite above.
 - Cross-stack or non-trivial changes: run `bun run test:all`
 - Bundled skill/documentation-only changes: run
   `bun test tests/unit/bundled-skills.test.ts tests/unit/no-native-tooltips.test.ts`
@@ -67,7 +74,7 @@ and check `$?`, then read the file.
 
 - `bun run test:coverage` covers the Bun unit suite under `tests/unit/`
 - Coverage output is written to `coverage/lcov.info` and also printed as a text summary
-- CI currently uses that same unit-test coverage command, then runs browser smoke separately
+- CI also runs client units, browser smoke and CLI coverage separately.
 - Do not describe `test:coverage` as full-stack coverage; Playwright coverage is not wired in here
 
 ## Current Project Test Surface
@@ -80,7 +87,6 @@ and check `$?`, then read the file.
   `wide-1920`. The workbench lives anywhere from a narrow side pane to a full window, so every
   node type must paint at all three. A new node type fails its coverage test until it gets a
   reference case. Run one width alone with `bash scripts/run-playwright.sh --project=narrow-600`.
-- Product CI runs those checkout suites: Bun coverage plus the browser smoke flow.
 - An isolated installed consumer instead tests the package's public transports and host behavior;
   it does not run or depend on the product checkout's source suites.
 

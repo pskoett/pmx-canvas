@@ -223,8 +223,7 @@ The agent must not run this approval itself or move the command to global settin
 `--mcp-config` to bypass workspace trust. Approval authorizes execution of this MCP
 command; it is not a new Canvas import consent or permission to mutate arbitrary boards.
 After approval, reload MCP connections (`reload_mcp` in Amp) and require `connected`.
-Discover `canvas` tools with `tool_search`; the full unfiltered server has 26 tools,
-including `canvas_help`. If still absent, inspect the server status, command/PATH and target instead
+Discover `canvas` tools with `tool_search`. Refresh after connecting the workspace: a plugin may switch from a source catalog to a pinned npm runtime. Check `canvas_help` and the connected action schemas, not a fixed tool count. If absent, inspect the server status, command/PATH and target instead
 of reinstalling blindly. See [Amp MCP documentation](https://ampcode.com/docs/customize/mcp).
 
 ### Verify native tools, then steering

@@ -16,11 +16,10 @@ it, or the board silently diverges from reality.
 - **Bound Amp threads:** the plugin supplies `agentId: "amp:<thread-id>"` from the host thread. Keep that identity unchanged; role names and run prefixes belong in labels, not the bound identity. Bind each participating thread explicitly to the shared board. Read and write through its bound MCP tools: `canvas_query` for context, `canvas_node` for full card content, and `canvas_ax_state` for work items. CLI, raw HTTP and MCP resource reads bypass this routing. See [Amp setup](../pmx-canvas/references/installing-pmx-canvas.md#amp-plugin-bound-threads).
 - **Unbound/raw hosts:** every participant picks a stable `agentId` (kebab-case role name: `orchestrator`,
   `researcher`, `impl-auth`, …) and passes it on EVERY AX write that supports it (work items,
-  timeline events, steering). `source` stays the host label (`mcp`, `cli`, `amp`, …);
+  timeline events). `source` stays the host label (`mcp`, `cli`, `amp`, …);
   `agentId` is who within the host.
-- One canvas node + one work item per subagent, created BY THE ORCHESTRATOR at spawn time
-  (title = the agentId). The subagent updates its own work item; it never creates its own
-  identity row.
+- For a custom graph, the orchestrator creates one node and one work item per subagent at
+  spawn time (title = the agentId). The subagent updates its assigned work item.
 - Tag every run: put the same `data.runId` on every NODE and retain the run's work-item IDs. Work items carry no free-form data. Unbound/raw hosts may also prefix their `agentId`, e.g. `run7:impl-auth`; bound Amp identities stay unchanged.
 
 ## Presence (rail-chrome-v2)
@@ -40,6 +39,8 @@ it, or the board silently diverges from reality.
   keep the subagent's step `blocked` until the human reopens and answers.
 
 ## Graph semantics
+
+For an existing queue, use `canvas_render { action: "workboard" }`. For a human-controlled sequence, use `ax-flow` and reuse the materialized steps and task IDs. For interactive task entry, use `ax-board`. Build a custom graph only when you need explicit worker lanes or dependencies. The host schedules workers in every case.
 
 - `flow` edges = planned sequence. `depends-on` edges = blocking dependency (the visual DAG).
   `relation`/`references` = context only — never scheduling.
@@ -72,6 +73,8 @@ it, or the board silently diverges from reality.
   text is never approval.
 
 ## Agent messages
+
+Check the connected schema first. Peer messaging is absent in npm 0.14.1. If unavailable, use the host's coordination channel, never impersonate human steering. On unbound source runtimes, CLI `messages start` returns a private session for `--session` or `PMX_CANVAS_MESSAGE_SESSION`; use `messages renew` and `messages end`. SDK clients use `startMessageSession`, `messages`, `renewMessageSession` and `endMessageSession`. Keep these leases separate from MCP thread keys.
 
 For questions or findings between workers, each participating agent generates its own private `threadKey` UUID and calls `canvas_messages` with that key and `action: "peers"`. Reuse the key on every call. Target one returned `id` with `action: "send"`, `target`, `message` and a fresh UUID `requestId`. Reuse the request ID on retry. Never disclose the thread key or substitute a worker name for a route.
 
@@ -130,8 +133,7 @@ After human steering, `claim` once between existing steps. Deduplicate by messag
 ## Run lifecycle
 
 1. Orchestrator: snapshot the board (`canvas_snapshot save`) before the run.
-2. Orchestrator: one `canvas_batch` creating the run's nodes + edges (+ `data.runId`), one
-   work item per step/subagent, intent-signaled.
+2. For a custom graph, signal intent and create nodes and edges with `data.runId` on the nodes in `canvas_batch`. Link each intent on its supported leaf. Check `failedIndex` and committed results before retrying. Then call `canvas_ax_work` with `action: "add"`, `title` and returned `nodeIds` separately for each worker. AX work is outside the batch allowlist.
 3. Spawn subagents; each loads this skill, learns its `agentId`, node id, and work-item id
    from the spawn prompt.
 4. Subagents: flip work item to `in-progress`, do the work, attach evidence (`canvas_ax_timeline { action: "add-evidence" }`), then flip to `done`. Between steps, handle bound Amp steering tokens or poll on unbound/raw hosts as described above.

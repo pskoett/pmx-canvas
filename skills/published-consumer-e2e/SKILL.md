@@ -39,6 +39,8 @@ Use the `files` allowlist in `package.json` to identify which public docs and RE
 
 This proves a local packed install, not the identity or integrity of a registry release.
 
+For skill or connector changes, also compare the packed `skills/` tree and generated Amp skill files with source. Check `skills/list` and read a reference through `resources/read` on local stdio. List plugin tools before and after `canvas_connect_workspace` on the disposable project. Compare connected actions to the runtime actually launched: the plugin can resolve a published npm pin rather than the packed checkout. Report each result separately. The hosted OAuth skill is a separate deployment.
+
 ## Flags
 
 - `--port=4600` to change the server port

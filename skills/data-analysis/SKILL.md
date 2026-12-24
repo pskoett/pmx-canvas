@@ -17,7 +17,7 @@ output format (`markdown` by default or `html`), and whether to include charts (
 Return findings, tables, interpretation and recommendations, with visual charts for HTML output.
 Discover available MCP tools before choosing a source; metadata does not configure integrations.
 
-In `pmx-canvas`, prefer `canvas_render { action: "add-graph" }` for charts and trend lines and
+For a hosted board, follow `working-on-canvas` and check `graph.add` or `jsonrender.add` before sending authorized data. In standalone `pmx-canvas`, prefer `canvas_render { action: "add-graph" }` for charts and trend lines and
 `canvas_render { action: "add-json-render" }` when the analysis should land as a richer dashboard
 or table inside the canvas.
 

@@ -7,7 +7,9 @@ description: Builds interactive json-render panels with PMX Canvas native tools 
 
 MCP Apps integration that serves json-render UIs as interactive MCP Apps inside Claude, ChatGPT, Cursor, VS Code, and other MCP-capable clients.
 
-In `pmx-canvas`, prefer the native `canvas_render { action: "add-json-render" }` and
+For a hosted Box, follow `working-on-canvas` and check `canvas_help` for `jsonrender.add` or `graph.add`. The following local tools and AX interactions do not transfer to a hosted edit.
+
+In standalone `pmx-canvas`, prefer the native `canvas_render { action: "add-json-render" }` and
 `canvas_render { action: "add-graph" }` composite actions first. They store validated specs
 directly in canvas node state and render them through the local `pmx-canvas` viewer route without
 needing a separate sidecar server.

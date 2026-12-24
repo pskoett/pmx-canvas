@@ -83,7 +83,7 @@ realize them with PMX Canvas `graph` / `json-render` nodes. Color must encode da
 
 ## Mapping to the PMX Canvas chart catalog
 
-Realize these designs with `canvas_render { action: "add-graph" }` (graph nodes) and
+On a hosted Box, use `working-on-canvas` and check `canvas_help` for `graph.add` or `jsonrender.add`. In standalone Canvas use `canvas_render { action: "add-graph" }` (graph nodes) and
 `canvas_render { action: "add-json-render" }`.
 The chart catalog: `LineChart`, `BarChart`, `PieChart`, `AreaChart`, `ScatterChart`, `RadarChart`,
 `StackedBarChart`, `ComposedChart`, plus the Tufte primitives `Sparkline`, `DotPlot`, `BulletChart`,

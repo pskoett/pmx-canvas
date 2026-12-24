@@ -40,6 +40,8 @@ Do not copy upstream demo HTML verbatim; use the PMX primitive catalog and data 
 | `triage-board` | Human-reorderable Now/Next/Later/Cut boards with markdown export |
 | `config-editor` | Feature flag or config editors with dependency warnings and diff export |
 | `prompt-tuner` | Prompt/template editors with variable previews and copy export |
+| `ax-board` | Create tasks, watch the live queue and control bounded loops |
+| `ax-flow` | Drive ordered steps and materialize them as linked cards and work items |
 
 ## Request Shape
 
@@ -50,11 +52,13 @@ pmx-canvas html primitive schema --summary
 pmx-canvas html primitive schema --kind explainer
 ```
 
-MCP shape:
+Local MCP: pass one of these objects to `canvas_node`. For an explanation:
 
 ```json
 {
-  "kind": "explainer",
+  "action": "add",
+  "type": "html",
+  "primitive": "explainer",
   "title": "HTML Primitives",
   "data": {
     "summary": "Reusable generated HTML nodes for rich agent-to-human communication.",
@@ -69,6 +73,20 @@ MCP shape:
 }
 ```
 
+For a task queue:
+
+```json
+{"action":"add","type":"html","primitive":"ax-board","data":{"note":"Add review tasks here","defaultRuns":2}}
+```
+
+For an ordered review:
+
+```json
+{"action":"add","type":"html","primitive":"ax-flow","data":{"steps":[{"title":"Read the change"},{"title":"Check the result"}],"loop":{"enabled":true,"maxRuns":2}}}
+```
+
+Only these two AX controls default to enabled through local registry creation. Creating a panel does not run a worker. **Materialize to board** creates cards and tasks. Before repeating it, inspect the [existing flow and task history](workbench-workflows.md#ready-made-control-surfaces-047--prefer-these-over-hand-rolling).
+
 CLI shape:
 
 ```bash
@@ -80,11 +98,11 @@ pmx-canvas html primitive add \
 
 Important details:
 
-- `kind` is required.
+- MCP uses `primitive` (`kind` is an alias). CLI uses `--kind`. The Bun SDK uses `canvas.addHtmlPrimitive({kind: "explainer", data: {summary: "Release notes"}})`. That SDK method does not copy descriptor AX grants. For live controls use registry creation and verify the saved capabilities and actual interaction.
 - `title`, `data`, `x`, `y`, `width`, `height`, and `strictSize` are optional.
 - The persisted node type is `html`, not a separate durable `html-primitive` node type.
 - `html-primitive` is accepted by schema validation and convenience creation paths as a virtual type.
-- Batch `node.add` does not create HTML primitives; use the dedicated primitive tool first or batch the generated `html` node.
+- Local `canvas_batch` accepts `node.add` with the same `args` minus `action`. Keep generated primitives on the active board, without `destinationBoardId` or the static creation `requestId`. Hosted Box edits use a separate schema.
 
 ## Payload Rules
 

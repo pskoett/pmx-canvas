@@ -9,6 +9,7 @@ import {
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
 import { canvasState } from '../../src/server/canvas-state.js';
+import { listHtmlPrimitiveDescriptors } from '../../src/server/html-primitives.js';
 import type { ContextReadInput } from '../../src/server/context-reads.js';
 import {
   registerOperationTools,
@@ -88,6 +89,32 @@ function dataOf(result: CallToolResult): Record<string, unknown> {
 }
 
 describe('registry MCP output contracts', () => {
+  test('the skill covers every HTML primitive and its examples create working registry cards', async () => {
+    const guide = await Bun.file(
+      new URL('../../skills/pmx-canvas/references/html-primitives.md', import.meta.url),
+    ).text();
+    const kinds = [...guide.matchAll(/^\| `([\w-]+)` \|/gm)].map((row) => row[1]);
+    const descriptors = listHtmlPrimitiveDescriptors();
+    expect(kinds.sort()).toEqual(descriptors.map(({ kind }) => kind).sort());
+    const { call } = await session();
+    const examples = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) => JSON.parse(match[1]!));
+    expect(examples.map((example) => example.primitive)).toEqual(
+      expect.arrayContaining(['explainer', 'ax-board', 'ax-flow']),
+    );
+    for (const example of examples) await call('canvas_node', example);
+    for (const { kind, example, axCapabilities } of descriptors) {
+      const card = canvasState.getLayout().nodes.find((node) => node.data.htmlPrimitive === kind);
+      if (!card) await call('canvas_node', { action: 'add', type: 'html', primitive: kind, data: example.data });
+      const saved = canvasState.getLayout().nodes.find((node) => node.data.htmlPrimitive === kind)!;
+      expect(saved.type).toBe('html');
+      expect(saved.data.axCapabilities).toEqual(axCapabilities);
+    }
+    const { action, ...args } = examples[0];
+    expect(action).toBe('add');
+    await call('canvas_batch', { operations: [{ op: 'node.add', args }] });
+    expect(canvasState.getLayout().nodes.filter((node) => node.data.htmlPrimitive === args.primitive)).toHaveLength(2);
+  });
+
   test('canvas_view advertises annotation coordinates, kinds and text fields', async () => {
     const { tools } = await session();
     const schema = tools.find((tool) => tool.name === 'canvas_view')!.inputSchema;

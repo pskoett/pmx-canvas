@@ -9,7 +9,7 @@ messages. Just opt the node in and use `window.PMX_AX`.
 ## Opt in
 
 ```js
-// MCP / SDK
+// Local MCP
 canvas_node({
   action: "add",
   type: "html",
@@ -17,6 +17,8 @@ canvas_node({
   html: "<!-- see below -->",
   axCapabilities: { enabled: true, allowed: ["ax.work.create"] },
 });
+// Bun SDK (html contains the template below)
+canvas.addHtmlNode({ html, title: "AX Control Room", axCapabilities: { enabled: true, allowed: ["ax.work.create"] } });
 // HTTP: POST /api/canvas/node  { type:"html", title, html, axCapabilities }  (top-level html + axCapabilities both accepted)
 ```
 
@@ -61,7 +63,11 @@ result. On 0.8.0, late enabling required a deliberate remount; upgrading fixes t
 
   function render(state) {
     const items = (state && state.workItems) || [];
-    $('q').innerHTML = items.map((w) => '<li>[' + w.status + '] ' + w.title + '</li>').join('');
+    $('q').replaceChildren(...items.map((w) => {
+      const item = document.createElement('li');
+      item.textContent = '[' + w.status + '] ' + w.title;
+      return item;
+    }));
   }
 
   $('add').onclick = async () => {

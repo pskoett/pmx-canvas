@@ -408,9 +408,13 @@ describe('Amp Canvas session', () => {
     expect(build.exitCode).toBe(0);
     const output = join(sourceRoot, 'dist/amp-plugin/pmx-canvas');
     for (const name of ['pmx-canvas', 'pmx-canvas-testing', 'pmx-canvas-orchestration']) {
-      expect(readFileSync(join(output, 'skills', name, 'SKILL.md'), 'utf8')).toBe(
-        readFileSync(join(sourceRoot, 'skills', name, 'SKILL.md'), 'utf8'),
-      );
+      const source = join(sourceRoot, 'skills', name);
+      const bundled = join(output, 'skills', name);
+      const files = new Bun.Glob('**/*');
+      const expected = Array.from(files.scanSync(source)).sort();
+      const actual = Array.from(files.scanSync(bundled)).filter((path) => name !== 'pmx-canvas' || path !== 'mcp.json');
+      expect(actual.sort()).toEqual(expected);
+      for (const path of expected) expect(readFileSync(join(bundled, path))).toEqual(readFileSync(join(source, path)));
     }
     const mcp = JSON.parse(readFileSync(join(output, 'skills/pmx-canvas/mcp.json'), 'utf8'));
     expect(mcp['pmx-canvas'].includeTools).toContain('canvas_connect_workspace');

@@ -231,7 +231,7 @@ when you need deterministic scripted changes or you are acting without a visible
 ## Agent CLI
 
 PMX Canvas also ships an agent-native CLI that talks to the running HTTP server and returns JSON.
-Use it when MCP is not available but you still want structured, scriptable canvas operations.
+Use it for unbound local workspaces. These are separate examples. Replace `node-a` and `node-b` with real card IDs.
 
 ```bash
 pmx-canvas --help                           # Top-level help
@@ -253,21 +253,21 @@ pmx-canvas edge add --from node-a --to node-b --type depends-on
 pmx-canvas search "auth"
 pmx-canvas open
 pmx-canvas arrange --layout flow
-pmx-canvas focus <node-id> --no-pan             # Select/raise without moving the user's viewport
+pmx-canvas focus node-a --no-pan                # Select/raise without moving the user's viewport
 pmx-canvas fit --width 1440 --height 900        # Fit the whole board for screenshots/review
 pmx-canvas screenshot --output ./canvas.png     # Shorthand for `webview screenshot`
 pmx-canvas json-render --schema --summary       # Inspect json-render component catalog
 pmx-canvas json-render --example --component Table
 pmx-canvas node add --type markdown --title "Long doc" --strict-size  # Scroll instead of auto-fit
 pmx-canvas node add --type graph --graphType pie --data-file metrics.json --show-legend false --show-labels false
-pmx-canvas node update <node-id> --spec-file ./dashboard.json
+pmx-canvas node update node-a --spec-file ./dashboard.json
 pmx-canvas validate spec --type json-render --spec-file ./dashboard.json --summary
 pmx-canvas node list --type web-artifact --summary
 pmx-canvas node list --type external-app --summary
 pmx-canvas pin --list
 pmx-canvas ax context
-pmx-canvas ax focus <node-id>
-pmx-canvas ax work add --title "Wire up auth" --status in-progress <node-id>
+pmx-canvas ax focus node-a
+pmx-canvas ax work add --title "Wire up auth" --status in-progress node-a
 pmx-canvas ax approval request --title "Deploy to prod"
 pmx-canvas ax timeline --limit 50
 pmx-canvas snapshot save --name "before-refactor"
@@ -429,8 +429,7 @@ When you do set a color (group/graph), use this palette consistently to convey m
 
 ## MCP Tools Reference
 
-PMX Canvas exposes **19 action-discriminated composites** (the whole recommended surface) plus
-**7 first-class standalones** for 26 tools total. The composites fold the older
+This table describes the source checkout. Refresh `tools/list` after connecting a plugin; see the entry guide for differences from npm 0.14.1. The composites fold the older
 single-purpose tools behind an `action` (and, for `canvas_ax_gate`, a `kind`) discriminator —
 **field names are unchanged**; only the tool name + the `action`/`kind` selector differ.
 
@@ -444,7 +443,7 @@ enforce conditional requirements. Non-registry tools use `tools/list` instead.
 > registered — use the composites below and fresh MCP `tools/list` for the installed runtime's
 > authoritative action schemas. This skill does not re-enumerate the removed names.
 
-### The 19 composites
+### Tools with actions
 
 | Composite | `action` values | What it does |
 |-----------|-----------------|--------------|
@@ -550,7 +549,7 @@ AX excerpts and annotation anchors, including `canvas://ax-context` and
 or brief relation entry instead.
 Single-card and layout reads record content delivery, not incident relations.
 Reads never switch boards or record full content reads. Pull cards in full
-when needed. Counts are 26 tools, 15 static canvas resources; there are now two
+when needed. Discover resources separately. The source exposes two
 canvas templates, context and graph, besides the skill file template.
 
 Markdown save resolves `[[Board]]`, `[[Board#Card]]`, and `|alias` forms into
@@ -669,13 +668,13 @@ veto-linked by wrapping them in a batch. Use `seq` to order separate staged prev
 
 These stay separate by design (trust-boundary, firehose, execution-intent, or not-yet-consolidated
 surfaces): `canvas_batch`, `canvas_pin_nodes`, `canvas_screenshot`, `canvas_ax_interaction`,
-`canvas_ingest_activity`, `canvas_invoke_command`. Snapshots moved into the `canvas_snapshot`
-composite in v0.4.0 (actions `save | list | restore | delete | gc | diff`); the 6 legacy snapshot
+`canvas_ingest_activity`, `canvas_invoke_command`, `canvas_help`. Snapshots moved into the `canvas_snapshot`
+composite in v0.4.0 (actions `save | list | restore | restore-node | delete | gc | diff`); the 6 legacy snapshot
 standalones were removed after their deprecated 0.3.x window.
 
 `canvas_batch` supports exactly these ops: `node.add`, `node.update`, `node.remove`, `graph.add`,
 `edge.add`, `edge.remove`, `group.create`, `group.add`, `group.remove`, `annotation.add`,
-`annotation.remove`, `pin.set`, `pin.add`, `pin.remove`, `snapshot.save`, and `arrange`.
+`annotation.update`, `annotation.remove`, `pin.set`, `pin.add`, `pin.remove`, `snapshot.save`, and `arrange`.
 `edge.update` is not supported. Anything else fails with "Unsupported canvas_batch
 operation" — batch is non-atomic, so earlier ops stay applied and the response carries
 `failedIndex`, `results` and `refs`. Inspect that committed prefix before retrying; an
@@ -750,7 +749,7 @@ adding the ID creates a mark again; this is not a durable creation receipt.
 **`canvas_view { action: "remove-annotation", id }`** — Erase a whole human or agent mark,
 not the underlying card. An absent mark returns not-found. Context gives you IDs;
 inspect the canvas first when identifying a mark by shape or location.
-CLI and MCP batches accept `annotation.add` / `annotation.remove` with the same arguments.
+For `canvas_view` action `update-annotation`, pass `id`, `points` and changed fields. Keep the original points when changing only color or width. Local source batches accept `annotation.add`, `annotation.update` and `annotation.remove`.
 
 Humans and agents share this layer. Use marks when helpful, not for every task.
 The human may answer in the external agent host's composer; no PMX session,
@@ -1096,7 +1095,7 @@ server's `ui://` resource as an iframe node on the canvas
 - PMX stores a semantic sidecar (`agentSummary`, `contentSummary`, embedded references) so HTML nodes remain understandable in search, pinned context, and spatial context
 
 **`canvas_node { action: "add", type: "html", primitive, data }`** — Generate a reusable HTML communication primitive as a sandboxed `html` node
-- Required: `kind`; run `canvas_render { action: "describe-schema" }` and read `htmlPrimitives` for the current catalog
+- Supply `primitive` (`kind` is an alias); run `canvas_render { action: "describe-schema" }` and read `htmlPrimitives` for the current catalog
 - Optional: `title`, `data`, `x`, `y`, `width`, `height`, `strictSize`
 - Use when markdown would be too dense and a structured visual artifact is clearer: tradeoff grids, implementation plans, PR reviews, module maps, design sheets, explainers, reports, and lightweight human-editable boards/editors
 - When the human asks for a PowerPoint-like output, pitch deck, briefing, or presentation, use `kind: "presentation"` unless a bespoke raw HTML deck is required. Include `slides` with short titles, one idea per slide, optional `metrics`, `note` fields for speaker notes, and optional `theme: "canvas" | "midnight" | "paper" | "aurora"` or a custom theme object.
@@ -1380,7 +1379,7 @@ and `PATCH /api/canvas/node/<id>`**, or nested under `data` — both work, top-l
 
 | Node type | Allowed AX interaction types |
 |-----------|------------------------------|
-| `html` / `html-primitive` | the full set: `ax.work.create`, `ax.work.update`, `ax.approval.request`, `ax.review.add`, `ax.evidence.add`, `ax.focus.set`, `ax.elicitation.request`, `ax.mode.request`, `ax.command.invoke`, `ax.event.record` |
+| `html` / `html-primitive` | Opt-in ceiling: `ax.work.create`, `ax.work.update`, `ax.approval.request`, `ax.review.add`, `ax.evidence.add`, `ax.focus.set`, `ax.elicitation.request`, `ax.mode.request`, `ax.command.invoke`, `ax.event.record`, `ax.flow.materialize` (text steps only; the server creates cards, edges and tasks) |
 | `mcp-app` (incl. **web-artifact**) | `ax.event.record`, `ax.evidence.add`, `ax.work.create`, `ax.work.update`, `ax.focus.set`, `ax.elicitation.request` |
 
 **Never (anchor-only):** internal `prompt` / `response` thread nodes — `ax.event.record`

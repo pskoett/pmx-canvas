@@ -55,7 +55,8 @@ playwright-cli -s=canvas close
 
 ## PMX Canvas Guidance
 
-- Start the canvas first: `bun run src/cli/index.ts --no-open`
+- For a hosted link use `working-on-canvas` and the authorized board URL. Do not start a local replacement.
+- For standalone work verify the workspace and reuse its running service. Only in a source checkout without a managed service, start with `bun run src/cli/index.ts --no-open` on a dedicated port.
 - Prefer visible browser automation for UI investigation so the human can follow along
 - Store screenshots and snapshots on disk, then only read back the specific files you need
 

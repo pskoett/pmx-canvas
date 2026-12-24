@@ -267,9 +267,7 @@ Use the lightest tier that communicates the result.
 
 ## Current MCP Composites
 
-The live MCP surface is **26 tools**: the 19 composites below plus 7 standalones. This table is
-kept in sync with the server's composite registry; `tools/list` on a fresh `pmx-canvas --mcp` is
-always authoritative, independent of the installed release version.
+The source catalog has **26 tools**: the 19 composites below plus 7 standalones. For a released package or plugin, refresh `tools/list` after connecting and use only advertised actions. See the release boundary in the entry guide.
 
 Use `canvas_help {}` to list MCP registry operation names, then `canvas_help { op: "node.add" }`
 for that operation's public tool, argument schema and guidance. Help does not start or read a
@@ -326,7 +324,7 @@ Write a note with `canvas_view { action: "add-annotation", type: "text",
 points: [{ x: 160, y: 320 }], text: "Use option B?" }`. For freehand ink, omit
 `type` and provide at least two points. Coordinates are canvas world coordinates,
 not screen pixels. Erase a whole mark with `canvas_view { action: "remove-annotation", id }`.
-CLI and MCP batches accept `annotation.add` and `annotation.remove`.
+CLI and MCP batches accept `annotation.add` and `annotation.remove`. On source, `annotation.update` also works in batches. For `canvas_view` action `update-annotation`, include the ID and existing points when changing only `width` or `color` (`currentColor` or `#rrggbb`).
 
 For smooth circles, rounded outlines and curved arrows, sample the curve into closely
 spaced points instead of supplying a few corners. The renderer joins points with straight
@@ -631,7 +629,7 @@ interactive AX-enabled HTML node.
 
 ### Ready-made control surfaces (0.4.7+) — prefer these over hand-rolling
 
-Two HTML primitives ship AX-enabled, so you do not need to author a control surface or pass
+Local registry creation enables AX for two HTML primitives, so you do not need to author a control surface or pass
 `axCapabilities` yourself. They are the ONLY primitives created with AX on; every other kind is
 still a static document.
 
@@ -643,7 +641,7 @@ still a static document.
 narrow: you supply TEXT ONLY (<= 12 steps, title <= 120 chars) and the server owns the result —
 one `markdown` node per step, `flow` edges between them, a dashed `references` loop edge, and one
 work item per step linked to its node. Re-materializing REPLACES the previous flow (the source
-node keeps a manifest of what it created), so it is safe to call repeatedly.
+node keeps a manifest of what it created). Old work items survive without the removed card links. Inspect edits, links and task history before replacing a flow. Do not retry blindly.
 
 **The flow also works without the panel.** Materialized step nodes carry `data.axStep`, and the
 canvas renders native Start / Done / Blocked controls on them, with Run loop / Stop and a steer box
@@ -725,8 +723,7 @@ AX excerpts and annotation anchors never mark incident relations seen, including
 Single-card and layout reads record content delivery, not incident relations.
 Graph cards and complete brief relations carry a captured `linksRevision`: reads
 acknowledge that version, not later changes. Brief delivery is qualified by source board.
-Reads never switch boards or mark full content read; pull needed cards in full separately. MCP remains
-26 tools and 15 static canvas resources, with two canvas templates (context/graph).
+Reads never switch boards or mark full content read; pull needed cards in full separately.
 
 Markdown saves bind `[[Board]]`, `[[Board#Card]]`, and `|alias` forms to durable
 IDs; code spans/fences are ignored. Ambiguous/missing targets never guess or
