@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { useFocusTrap } from './use-focus-trap';
 
 /**
@@ -74,12 +74,12 @@ export function TextPrompt() {
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, request !== null, { initial: inputRef });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!request) return;
     // Esc closes the dialog wherever focus sits (a click can move focus off the
-    // input, and the global shortcut layer must never see this Esc). Focus and
-    // the prefill are NOT here: an effect runs a frame after the dialog paints,
-    // and a key (or a test's fill) inside that gap lands on the wrong target.
+    // input, and the global shortcut layer must never see this Esc). A layout
+    // effect, like the focus trap: useEffect runs a frame after the dialog
+    // paints, and an Esc inside that gap would be lost.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();

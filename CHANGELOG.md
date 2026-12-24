@@ -18,6 +18,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Escape closes a prompt or confirmation, such as Arrange, as soon as it opens.
 - When several links arrive together, Updates names the cards they point to.
 - Local card edits survive an immediate restart after a successful save.
 - Saving a snapshot now keeps changes to drawings, pins, links and focus even when no card text changed.

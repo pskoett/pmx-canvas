@@ -36,6 +36,26 @@ test('hosted Arrange records a distinct history entry and restores the board on 
   });
 });
 
+test('Escape closes the Arrange preview before the next frame', async ({ page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    await page.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    const now = new Date();
+    await page.clock.install({ time: now });
+    await page.goto(`${origin}/?board=${board}`);
+    await expect(page.locator('.canvas-node')).toHaveCount(3);
+    const arrange = page.getByRole('button', { name: /^Arrange \(/ });
+    await expect(arrange).toBeEnabled();
+    // A stopped clock holds back frames and timers, so only work done while the
+    // dialog opens can handle this key.
+    await page.clock.pauseAt(new Date(now.getTime() + 30_000));
+    await arrange.click();
+    const dialog = page.getByRole('dialog', { name: 'Arrange entire board?' });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+});
+
 async function action(page: Page, name: 'Comments' | 'Export') {
   const button = page.getByRole('button', { name, exact: true });
   if (await button.isVisible()) return button.click();
