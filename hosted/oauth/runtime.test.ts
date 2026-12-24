@@ -124,13 +124,18 @@ test(
           body: body ? JSON.stringify(body) : undefined,
         });
     }
+    const vscode = 'https://vscode.dev/oauth/client-metadata.json';
     async function authorize(sub: string, client: string, decline = false) {
       const who = await browser(sub),
         probe = await who('/access?format=json');
       expect(probe.ok).toBe(true);
       const verifier = randomBytes(32).toString('base64url'),
         redirect =
-          client === 'claude-code' ? 'http://localhost:19876/callback' : 'http://localhost:8976/oauth/callback',
+          client === vscode
+            ? 'http://127.0.0.1:33418/'
+            : client === 'claude-code'
+              ? 'http://localhost:19876/callback'
+              : 'http://localhost:8976/oauth/callback',
         resource = origin + '/mcp';
       const cookie = await new EncryptJWT({ sub })
         .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
@@ -156,7 +161,13 @@ test(
         let r = await send(path, { headers });
         if (path.startsWith('/oauth/interaction/') && r.status === 200) {
           const html = await r.text();
-          expect(html).toContain(client === 'amp-cli' ? 'Amp (amp-cli)' : 'Claude Code (claude-code)');
+          expect(html).toContain(
+            client === vscode
+              ? `GitHub Copilot (${vscode})`
+              : client === 'amp-cli'
+                ? 'Amp (amp-cli)'
+                : 'Claude Code (claude-code)',
+          );
           expect(html).toContain(sub.startsWith('github:') ? 'via GitHub' : 'via Amp');
           if (sub === 'Alex') expect(html).toContain('Alex West');
           const account = /name="account" value="([\w-]+)"/.exec(html)![1];
@@ -267,6 +278,7 @@ test(
       grants.set('Alex', `board:${a}`, 'edit', null, true);
       grants.set('Alex', `board:${b}`, 'edit');
       const alex = await browser('Alex');
+      expect((await authorize('Alex', vscode, true)).next.searchParams.get('error')).toBe('access_denied');
       const denied = await authorize('Alex', 'amp-cli', true);
       expect(denied.next.searchParams.get('error')).toBe('access_denied');
       expect(denied.next.searchParams.get('state')).toBe('fixture');
@@ -670,6 +682,7 @@ test(
       expect(started.status).toBe(201);
       const { sessionId, handoff } = await started.json();
       expect(handoff.prompt).not.toContain(body.instruction);
+      expect(handoff.prompt).toContain('canvas_session with action end');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
       expect((await otherClaude.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);

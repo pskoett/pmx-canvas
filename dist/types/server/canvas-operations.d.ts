@@ -137,6 +137,7 @@ export declare function attachBoardFile(input: {
     bytes: Uint8Array;
     x: number;
     y: number;
+    atClick?: boolean;
     boardLimit?: {
         bytes: number;
         files: number;

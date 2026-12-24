@@ -481,7 +481,7 @@ function buildCanvasMenuItems(canvasX: number, canvasY: number): MenuItem[] {
     input.accept = accept;
     input.onchange = () => {
       if (input.files?.length && incarnation === boardIncarnation) {
-        void importFiles(Array.from(input.files), canvasX, canvasY);
+        void importFiles(Array.from(input.files), canvasX, canvasY, 'click');
       }
     };
     input.click();

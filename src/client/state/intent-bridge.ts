@@ -71,8 +71,15 @@ async function readJsonBody(res: Response): Promise<unknown> {
   }
 }
 
-export async function attachDocumentFromClient(file: File, boardId: string, x: number, y: number): Promise<void> {
+export async function attachDocumentFromClient(
+  file: File,
+  boardId: string,
+  x: number,
+  y: number,
+  placement: 'auto' | 'click',
+): Promise<void> {
   const query = new URLSearchParams({ boardId, name: file.name, mime: file.type, x: String(x), y: String(y) });
+  if (placement === 'click') query.set('placement', placement);
   let title = 'Attachment not confirmed';
   let detail = 'Check the board before retrying.';
   try {

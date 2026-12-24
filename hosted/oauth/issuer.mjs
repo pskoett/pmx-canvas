@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import Provider, { errors } from 'oidc-provider';
 import { oauthPage } from './page.ts';
 import { storage } from './storage.mjs';
-import { clients, clientName, copilotId, copilotDesktopId, chatgptId } from './clients.ts';
+import { clients, clientName, copilotId, copilotDesktopId, vscodeId, chatgptId } from './clients.ts';
 
 process.umask(0o077);
 const env = process.env;
@@ -60,6 +60,7 @@ const provider = new Provider(origin, {
   cookies: { keys: [createHash('sha256').update(`issuer cookies:${env.APP_SESSION_SECRET}`).digest('hex')] },
   clients: [
     ...clients,
+    { id: vscodeId, callbacks: ['http://127.0.0.1:33418/', 'https://vscode.dev/redirect'] },
     {
       id: copilotDesktopId,
       callbacks: ['github-app://oauth/callback', 'http://127.0.0.1/', 'http://127.0.0.1/callback'],

@@ -1687,6 +1687,21 @@ for (const host of ['Box', 'local']) {
       });
       const note = cards.filter({ hasText: 'brief.md' });
       await expect(note).toBeVisible();
+      if (host === 'Box') {
+        // Outside the first card, but close enough for the second footprint to overlap it.
+        await (await choose('file', 650)).setFiles({
+          name: 'second.md',
+          mimeType: 'text/markdown',
+          buffer: Buffer.from('Second attachment'),
+        });
+        const second = cards.filter({ hasText: 'second.md' });
+        await expect(second).toBeVisible();
+        await page.reload();
+        await expect(second).toBeInViewport();
+        const bounds = (await second.boundingBox())!;
+        expect(bounds.x + bounds.width / 2).toBeCloseTo(650, 0);
+        expect(bounds.y + bounds.height / 2).toBeCloseTo(635, 0);
+      }
       for (const [card, x] of [
         [picture, 1100],
         [note, 300],
@@ -1698,7 +1713,7 @@ for (const host of ['Box', 'local']) {
         expect(635).toBeLessThan(box.y + box.height);
       }
       await page.reload();
-      await expect(cards).toHaveCount(count + 2);
+      await expect(cards).toHaveCount(count + (host === 'Box' ? 3 : 2));
       await expect(picture).toBeInViewport();
       await expect(note).toBeInViewport();
       await expect(preview).toBeVisible();

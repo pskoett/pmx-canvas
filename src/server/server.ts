@@ -529,7 +529,10 @@ function listen(options: CanvasServerOptions, gate?: BoxGate, host = DEFAULT_HOS
               return responseJson({ ok: false, error: 'An upload request ID is required.' }, 400);
             try {
               const receipt = withCurrentActor({ actor: 'human', source: 'browser' }, () =>
-                attachBoardFile({ boardId, name, mime, bytes, x, y }, gate ? requestId! : undefined),
+                attachBoardFile(
+                  { boardId, name, mime, bytes, x, y, atClick: url.searchParams.get('placement') === 'click' },
+                  gate ? requestId! : undefined,
+                ),
               );
               return responseJson(receipt, 201);
             } catch (error) {

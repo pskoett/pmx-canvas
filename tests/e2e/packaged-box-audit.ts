@@ -1674,7 +1674,10 @@ try {
     const call = cli
       ? await connect(owner, 'https://github.com/copilot/desktop/client-metadata.json', 'github-app://oauth/callback')
       : await connect(provider === 'ChatGPT' ? await open('Owner') : owner, clientId);
-    const vsCode = provider === 'GitHub Copilot' ? await connect(owner, clientId, 'https://vscode.dev/redirect') : null;
+    const vsCode =
+      provider === 'GitHub Copilot'
+        ? await connect(owner, 'https://vscode.dev/oauth/client-metadata.json', 'https://vscode.dev/redirect')
+        : null;
     await button(owner, 'Close sessions').click();
     const { id } = await (
       await post(

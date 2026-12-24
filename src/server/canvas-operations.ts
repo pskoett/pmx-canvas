@@ -759,6 +759,7 @@ export function attachBoardFile(
     bytes: Uint8Array;
     x: number;
     y: number;
+    atClick?: boolean;
     boardLimit?: { bytes: number; files: number };
   },
   requestId?: string,
@@ -768,9 +769,10 @@ export function attachBoardFile(
   let added = false;
   const attach = () => {
     const obstacles = canvasState.getLayout().nodes;
-    const position = overlapsAny({ x, y }, 440, 360, obstacles, 48)
-      ? findOpenCanvasPosition(obstacles, 440, 360, 48)
-      : { x, y };
+    const position =
+      !input.atClick && overlapsAny({ x, y }, 440, 360, obstacles, 48)
+        ? findOpenCanvasPosition(obstacles, 440, 360, 48)
+        : { x, y };
     checkPosition?.(position);
     const attachment = canvasState.storeAttachment(input);
     if (!attachment) throw new OperationError('Board not found.', 404);
@@ -792,7 +794,14 @@ export function attachBoardFile(
     ? canvasState.commitEdit(
         requestId,
         'attachment.add',
-        JSON.stringify([name, mime, x, y, new Bun.CryptoHasher('sha256').update(bytes).digest('hex')]),
+        JSON.stringify([
+          name,
+          mime,
+          x,
+          y,
+          new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+          ...(input.atClick ? ['click'] : []),
+        ]),
         attach,
       )
     : attach();

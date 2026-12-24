@@ -30,20 +30,29 @@ async function readImage(file: File, mime: string): Promise<string | null> {
  * file picker. Images become image nodes (data URI), markdown becomes
  * markdown, everything else a file node with the text inlined.
  */
-export async function importFiles(files: File[], baseWx: number, baseWy: number): Promise<void> {
+export async function importFiles(
+  files: File[],
+  baseWx: number,
+  baseWy: number,
+  placement: 'auto' | 'click' = 'auto',
+): Promise<void> {
   const boardId = activeBoardId.value;
   const box = isBoxWorkbench();
   const nodeW = 400;
   const nodeH = 300;
   const spacing = 20;
+  const cellW = placement === 'click' ? 440 : nodeW;
+  const cellH = placement === 'click' ? 360 : nodeH;
   const cols = Math.ceil(Math.sqrt(files.length));
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i]!;
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const wx = baseWx - nodeW / 2 + (col - (cols - 1) / 2) * (nodeW + spacing);
-    const wy = baseWy - nodeH / 2 + row * (nodeH + spacing);
+    const centerX = baseWx + (col - (cols - 1) / 2) * (cellW + spacing);
+    const centerY = baseWy + row * (cellH + spacing);
+    const wx = centerX - nodeW / 2;
+    const wy = centerY - nodeH / 2;
 
     const fileName = file.name;
     const ext = fileName.split('.').pop()!.toLowerCase();
@@ -55,7 +64,7 @@ export async function importFiles(files: File[], baseWx: number, baseWy: number)
         continue;
       }
       if (!mime) {
-        await attachDocumentFromClient(file, boardId, wx, wy);
+        await attachDocumentFromClient(file, boardId, centerX - 220, centerY - 180, placement);
         continue;
       }
     }

@@ -4,4 +4,4 @@
  * file picker. Images become image nodes (data URI), markdown becomes
  * markdown, everything else a file node with the text inlined.
  */
-export declare function importFiles(files: File[], baseWx: number, baseWy: number): Promise<void>;
+export declare function importFiles(files: File[], baseWx: number, baseWy: number, placement?: 'auto' | 'click'): Promise<void>;

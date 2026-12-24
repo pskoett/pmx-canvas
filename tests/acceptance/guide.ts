@@ -1062,7 +1062,7 @@ export const GUIDE: GuideRow[] = [
       'Nested group drill-in retains original nodes, outside links and parent camera/selection, without creating boards.',
       'Both group creation routes accept nested groups and reject invalid membership without changing the board.',
       'Double-click and the context menu offer creation actions without creating a card; the rail and keyboard create in the current viewport, with in-canvas prompts.',
-      'Local and Box file and image actions open a chooser at the click. Cancel adds nothing, imports survive reload and local workspace links remain separate.',
+      'Local and Box file and image actions open a chooser at the click. Box attachments stay centered on the click even near another card. Cancel adds nothing, imports survive reload and local workspace links remain separate.',
       'Connect drags an edge; lasso, title-bar selection, grouping and group snapping work; ungroup is the same action for human and agent.',
       'Dragging a selected title moves the selection together, survives reload, and takes one Undo.',
       'A layout arriving while a selection drag is paused keeps every selected card under the pointer, and the release saves them all over SSE and polling.',
