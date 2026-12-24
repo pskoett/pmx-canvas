@@ -97,7 +97,7 @@ describe('registry MCP output contracts', () => {
     const descriptors = listHtmlPrimitiveDescriptors();
     expect(kinds.sort()).toEqual(descriptors.map(({ kind }) => kind).sort());
     const { call } = await session();
-    const examples = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) => JSON.parse(match[1]!));
+    const examples = [...guide.matchAll(/```json\r?\n([\s\S]*?)\r?\n```/g)].map((match) => JSON.parse(match[1]!));
     expect(examples.map((example) => example.primitive)).toEqual(
       expect.arrayContaining(['explainer', 'ax-board', 'ax-flow']),
     );

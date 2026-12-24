@@ -1157,7 +1157,7 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(chart.argsSchema.properties.height.description).toContain('chart content');
     expect(chart.argsSchema.properties.nodeHeight.description).toContain('frame');
     const guide = await Bun.file(new URL('../../hosted/skills/working-on-canvas/SKILL.md', import.meta.url)).text();
-    const example = JSON.parse(guide.match(/```json\n([\s\S]*?)\n```/)![1]!);
+    const example = JSON.parse(guide.match(/```json\r?\n([\s\S]*?)\r?\n```/)![1]!);
     expect(example.operation).toBe(chart.operation);
     expect(example.args).toEqual(chart.exampleArgs);
     for (const key of ['primitive', 'axCapabilities']) expect(node.argsSchema.properties).not.toHaveProperty(key);
