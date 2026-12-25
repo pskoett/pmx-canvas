@@ -1,5 +1,5 @@
 import { BoardPinButton } from './BoardPinButton';
-import { BarPortal } from './BarHint';
+import { BarHint, BarPortal } from './BarHint';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { activeBoard, activeBoardId, boardList, boardsLoaded, browsingMemory, openBoard } from '../state/boards-store';
 import { IconLogo, IconArrange, IconChevronDown, IconPlus } from '../icons';
@@ -56,10 +56,17 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
   return (
     <span class="board-switcher" ref={rootRef}>
       {typeof window.history?.state?.portalFrom === 'string' && (
-        <button type="button" class="present-button portal-return" onClick={() => history.back()}>
-          <span aria-hidden="true">←</span>
-          <span class="board-switcher-name">Back to {history.state.portalFrom}</span>
-        </button>
+        <BarHint label={`Back to ${history.state.portalFrom}`} align="start">
+          <button
+            type="button"
+            class="present-button portal-return"
+            aria-label={`Back to ${history.state.portalFrom}`}
+            onClick={() => history.back()}
+          >
+            <span aria-hidden="true">←</span>
+            <span class="board-switcher-name">Back to {history.state.portalFrom}</span>
+          </button>
+        </BarHint>
       )}
       <button
         ref={buttonRef}

@@ -8227,6 +8227,26 @@ html.is-node-dragging .intent-line-layer {
   color: var(--c-text-soft);
   font: inherit;
 }
+.board-switcher > .toolbar-tooltip-anchor {
+  min-width: 0;
+}
+/* The hint names the board only while the button does not. */
+.top-bar:not(.is-back-short) .portal-return + .toolbar-tooltip,
+.top-bar.is-back-short .portal-return > .board-switcher-name {
+  display: none;
+}
+/* The arrow comes on top of the room every board name keeps. */
+.top-bar.is-back-short .portal-return {
+  flex-shrink: 0;
+  width: 40px;
+}
+.top-bar.is-back-short:not(.is-compact) .board-switcher:has(.portal-return) {
+  min-width: 128px;
+}
+.top-bar.is-compact .portal-return {
+  width: 28px;
+  padding-inline: 6px;
+}
 .board-switcher-caret {
   display: inline-flex;
   flex-shrink: 0;

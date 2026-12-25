@@ -1008,9 +1008,20 @@ test('a guest portal visit folds the top bar before it shortens the board names'
           .toEqual([0, 0]);
         await page.locator('.top-bar').screenshot({ path: info.outputPath(`guest-bar-${width}.png`) });
       }
-      await page.setViewportSize({ width: 600, height: 900 });
-      await page.waitForTimeout(300);
-      await page.locator('.top-bar').screenshot({ path: info.outputPath('guest-bar-600.png') });
+      // Below that the Back button is an arrow, which still names its board to screen readers and on hover.
+      const back = page.getByRole('button', { name: 'Back to Research', exact: true });
+      for (const width of [700, 600, 540, 400]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(names.first()).toBeHidden();
+        await expect.poll(() => names.last().evaluate((name) => name.scrollWidth - name.clientWidth)).toBe(0);
+        await expect(back).toBeInViewport({ ratio: 1 });
+        await expect(more).toBeInViewport({ ratio: 1 });
+        await page.locator('.top-bar').screenshot({ path: info.outputPath(`guest-bar-${width}.png`) });
+      }
+      await back.hover();
+      await expect(page.getByRole('tooltip', { name: 'Back to Research' })).toBeVisible();
+      await back.click();
+      await expect(page.getByText('Reading Research', { exact: true })).toBeVisible();
     } finally {
       await guest.close();
     }

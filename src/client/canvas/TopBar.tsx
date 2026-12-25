@@ -448,11 +448,13 @@ export function TopBar() {
     // resize or ended session can unfold it again.
     const fit = () => {
       const menuOpen = bar.querySelector('.top-bar-more [aria-expanded="true"]');
-      bar.classList.remove('is-folded', 'is-compact');
+      bar.classList.remove('is-folded', 'is-compact', 'is-back-short');
       const overflow = () => controls.getBoundingClientRect().right > bar.getBoundingClientRect().right - 14;
       // A resize or updated count must not hide the menu under its pointer.
       // The board names shrink before anything overflows, so fold as soon as no free space is left.
       if (menuOpen || spacer.offsetWidth === 0) bar.classList.add('is-folded');
+      // Folding was not enough: the Back button keeps only its arrow.
+      if (spacer.offsetWidth === 0) bar.classList.add('is-back-short');
       if (overflow()) bar.classList.add('is-compact');
     };
     const resize = new ResizeObserver(fit);

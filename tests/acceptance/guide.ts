@@ -102,7 +102,7 @@ export const GUIDE: GuideRow[] = [
       'Below 100% zoom, panning does not force a world layer. Card hints show on hover without backdrop filters.',
       'Connection handles leave card controls clickable and do not animate invisible hit areas.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
-      'A full top bar folds its buttons into ⋯ before it shortens the board name or the portal’s Back button.',
+      'A full top bar folds its buttons into ⋯ before it shortens the board name or the portal’s Back button. In a narrow window, Back is an arrow and the board name stays whole.',
       'On touch, the top-bar board pin and rail tools have distinct 44 px targets at 390 and 600 px.',
       'Settings and the board switcher close when a person clicks a card or empty canvas.',
       'A pointer click on Send queues addressed steering with the Session panel expanded or collapsed, including at 600 px.',
