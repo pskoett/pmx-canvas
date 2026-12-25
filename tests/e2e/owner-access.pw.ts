@@ -236,6 +236,60 @@ test('Box OAuth access: owner policy and independent client consents', async ({ 
     }
   }, 'oauth');
 });
+test('Box OAuth access: the owner adds an admin and removes them while their tab is open', async ({
+  page,
+  browser,
+}) => {
+  await withBox(async ({ origin, boards }) => {
+    const person = (p: Page, name: string) => p.locator('.share-row').filter({ has: p.getByText(name) });
+    await admin(page, origin, 'People', boards[0]);
+    await person(page, 'Alex').getByRole('button', { name: 'Make admin' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Only you can add or remove admins.');
+    await btn(page, 'Confirm').click();
+    await expect(person(page, 'Alex')).toContainText('Admin');
+    // An admin whose roles are per board still shows in the workspace list.
+    await page.getByLabel('Access scope').selectOption('canvas');
+    await expect(person(page, 'Alex')).toContainText('Admin');
+    await page.getByRole('dialog').screenshot({ path: test.info().outputPath('owner-view.png') });
+
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([{ url: origin, name: 'fixture-subject', value: 'Alex' }]);
+      const alex = await context.newPage();
+      await alex.goto(`${origin}/?board=${boards[0]}`);
+      await btn(alex, 'Share').click();
+      await expect(alex.getByRole('dialog', { name: 'Share board' })).toBeVisible();
+      await btn(alex, 'Copy invite link').click();
+      await expect(alex.getByLabel('Invite link', { exact: true })).toHaveValue(/invite=/);
+      await alex.getByRole('button', { name: /people$/ }).click();
+      await expect(person(alex, 'River Lin').getByRole('button')).toHaveCount(0);
+      await expect(person(alex, 'Alex')).toContainText('(You)');
+      await expect(alex.getByRole('button', { name: /(Make|Remove) admin/ })).toHaveCount(0);
+      await alex.getByLabel('Role for Robin').selectOption('comment');
+      await expect(alex.getByRole('dialog').getByRole('status')).toContainText('Role saved');
+      await alex.getByRole('dialog').screenshot({ path: test.info().outputPath('admin-view.png') });
+      await alex.getByLabel('Access scope').selectOption('canvas');
+
+      // One failed check, such as a proxy error, neither ends the role nor stops later checks.
+      await alex.route('**/access?format=json', (route) => route.fulfill({ status: 502 }), { times: 1 });
+      await alex.waitForResponse((r) => r.status() === 502);
+      await alex.waitForResponse((r) => r.url().endsWith('/access?format=json') && r.ok());
+      await expect(btn(alex, 'People')).toBeVisible();
+
+      await btn(page, 'Remove admin').click();
+      await btn(page, 'Confirm').click();
+      await expect(btn(page, 'Remove admin')).toHaveCount(0);
+      // No click in the removed admin's tab.
+      await expect(alex.getByRole('dialog').getByRole('status')).toContainText('no longer an admin');
+      await expect(btn(alex, 'People')).toHaveCount(0);
+      await expect(alex.getByLabel('Access scope')).toHaveValue(`board:${boards[0]}`);
+      await expect(alex.getByRole('dialog')).not.toContainText('Robin');
+      await alex.getByRole('dialog').screenshot({ path: test.info().outputPath('removed-view.png') });
+    } finally {
+      await context.close();
+    }
+  }, 'oauth');
+});
 test('Box OAuth access: overlapping roles and stale forms', async ({ browser, page }) => {
   await withBox(async ({ origin, boards }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });

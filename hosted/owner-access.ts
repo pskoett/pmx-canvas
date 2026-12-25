@@ -33,6 +33,7 @@ const mutation = z.discriminatedUnion('action', [
     days: z.enum(['1', '7', '30']),
     agents: agentOption,
   }),
+  z.strictObject({ action: z.literal('setAdmin'), subject: text, admin: z.literal('yes').optional() }),
   z.strictObject({ action: z.literal('toggleAgents'), subject: text, version: text, agents: agentOption }),
   z.strictObject({ action: z.literal('request'), board: text, level: upgrade, agents: agentOption }),
   z.strictObject({ action: z.literal('approveRequest'), id: z.uuid(), level: upgrade, agents: agentOption }),
@@ -60,6 +61,10 @@ export async function ownerAccess(
   const json = (body: unknown, status = 200) => Response.json(body, { headers, status });
   const accepts = (id: string) => acceptsPrincipal(loginIssuer(config), id, !!config.additionalGitHub);
   const owner = principal === config.owner;
+  // Read live, after any await, so a removed admin's request in flight is refused.
+  const manages = () => owner || grants.isAdmin(principal);
+  const covers = (subject: string | null) =>
+    owner || subject === principal || (subject !== config.owner && grants.isAdmin(principal));
   if (url.pathname !== '/owner/access' && url.pathname !== '/access')
     return json({ error: 'Method unavailable.' }, 405);
   const boards = canvasState.listBoards();
@@ -70,8 +75,12 @@ export async function ownerAccess(
     const result = mutation.safeParse(await req.json().catch(() => null));
     if (!result.success) return json({ error: 'Check the fields and try again.' }, 400);
     const m = result.data;
-    if (!owner && m.action !== 'revokeToken' && m.action !== 'request' && m.action !== 'disconnectClient')
+    if (!manages() && m.action !== 'revokeToken' && m.action !== 'request' && m.action !== 'disconnectClient')
+      return json({ error: 'Owner or admin session required.' }, 403);
+    // A token acts as its sponsor, so issuing one for someone else stays with the owner.
+    if (!owner && (m.action === 'setAdmin' || m.action === 'issueToken'))
       return json({ error: 'Owner session required.' }, 403);
+    if ('subject' in m && !covers(m.subject)) return json({ error: 'Only the owner can change their access.' }, 403);
     const conflict = () => json({ error: 'Access changed. Refresh and check the current row.' }, 409);
     if (m.action === 'disconnectClient') {
       if (!grants.connections(provider, principal, config.owner).some((c) => c.id === m.id))
@@ -82,6 +91,8 @@ export async function ownerAccess(
         return json({ error: 'Board unavailable.' }, 403);
       if (!grants.request(principal, m.board, m.level || null, !!m.agents))
         return json({ error: 'Choose additional access, or check your pending request.' }, 409);
+    } else if (m.action === 'setAdmin') {
+      if (!grants.setAdmin(m.subject, !!m.admin)) return conflict();
     } else if (m.action === 'toggleAgents') {
       if (!grants.toggleAgents(m.subject, !!m.agents, m.version, config.owner)) return conflict();
     } else if (m.action === 'approveRequest' || m.action === 'denyRequest') {
@@ -92,7 +103,7 @@ export async function ownerAccess(
           approve,
           approve ? m.level || null : null,
           approve && !!m.agents,
-          (subject, id) => accepts(subject) && boards.some((b) => b.id === id),
+          (subject, id) => accepts(subject) && covers(subject) && boards.some((b) => b.id === id),
         )
       )
         return conflict();
@@ -108,7 +119,7 @@ export async function ownerAccess(
     } else if (m.action === 'revokeToken') {
       if (!pairing) return json({ error: 'Connect your personal MCP client with OAuth.' }, 400);
       const { writers } = pairing;
-      if (!owner && !writers.list().some((w) => w.name === m.name && w.sponsor === principal))
+      if (!owner && !writers.list().some((w) => w.name === m.name && covers(w.sponsor)))
         return json({ error: 'Agent unavailable.' }, 403);
       if (!writers.revoke(m.name, m.version)) return conflict();
     } else if (m.action === 'revokeInvite') {
@@ -117,7 +128,14 @@ export async function ownerAccess(
     else if (m.action === 'invite') {
       if (m.scope !== 'canvas' && !boards.some((b) => `board:${b.id}` === m.scope))
         return json({ error: 'Board unavailable.' }, 400);
-      const { id, code } = grants.invite(inviteNamespace(provider), m.scope, m.level, Number(m.days), !!m.agents);
+      const { id, code } = grants.invite(
+        inviteNamespace(provider),
+        m.scope,
+        m.level,
+        Number(m.days),
+        !!m.agents,
+        principal,
+      );
       return json({ url: `${config.origin}/auth/signin?invite=${code}`, reference: id.slice(0, 8) }, 201);
     } else if (m.action === 'revokeGrant') {
       if (!grants.revoke(m.subject, m.scope, m.previous)) return conflict();
@@ -143,10 +161,12 @@ export async function ownerAccess(
     if (board) query.set('board', board.id);
     return new Response(null, { status: 303, headers: { ...headers, Location: `/?${query}` } });
   }
-  const entries = owner ? grants.list() : [];
+  const manage = manages();
+  const entries = manage ? grants.list().filter((g) => covers(g.subject)) : [];
   const canStart = !!grants.agentGeneration(principal, config.owner);
   return json({
     owner,
+    manage,
     principal,
     ...(!pairing
       ? {
@@ -163,23 +183,36 @@ export async function ownerAccess(
             : null,
         }
       : { line: pairing.line(principal) }),
-    boards: available.map(({ id, name }) => ({ id, name, level: owner ? 'edit' : grants.permission(principal, id) })),
+    boards: (manage ? boards : available).map(({ id, name }) => ({
+      id,
+      name,
+      level: owner ? 'edit' : grants.permission(principal, id),
+    })),
     grants: entries,
-    people: owner
-      ? [...new Set([principal, ...entries.map((g) => g.subject)])].map((subject) => ({
+    people: manage
+      ? [...new Set([config.owner, ...entries.map((g) => g.subject)])].map((subject) => ({
           subject,
           label: grants.adminLabel(subject),
-          ...grants.policy(subject),
-          generation: accepts(subject) ? grants.agentGeneration(subject, config.owner) : null,
+          owner: subject === config.owner,
+          // An admin who has since become the owner is just the owner.
+          admin: subject !== config.owner && grants.isAdmin(subject),
+          ...(covers(subject) && {
+            ...grants.policy(subject),
+            generation: accepts(subject) ? grants.agentGeneration(subject, config.owner) : null,
+          }),
         }))
       : [],
-    invites: owner ? grants.invites() : [],
+    invites: manage ? grants.invites() : [],
     requests: grants
-      .requests(owner ? null : principal)
-      .filter((r) => (owner ? r.status === 'pending' && accepts(r.subject) : available.some((b) => b.id === r.board)))
+      .requests(manage ? null : principal)
+      .filter((r) =>
+        manage
+          ? r.status === 'pending' && accepts(r.subject) && covers(r.subject)
+          : available.some((b) => b.id === r.board),
+      )
       .map((r) => ({
         ...r,
-        label: owner ? grants.adminLabel(r.subject) : 'you',
+        label: manage ? grants.adminLabel(r.subject) : 'you',
         current: grants.permission(r.subject, r.board),
       })),
     ...(!pairing
@@ -187,7 +220,7 @@ export async function ownerAccess(
       : {
           tokens: pairing.writers
             .list()
-            .filter((w) => owner || w.sponsor === principal)
+            .filter((w) => covers(w.sponsor))
             .map(({ name, sponsor, version, generation }) => ({
               name,
               sponsor,

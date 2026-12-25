@@ -87,7 +87,36 @@ canvas.example.org {
 2. Open that board and choose **Share → Can view → Copy invite link**. Choose **Can comment** or **Can edit** only if needed. Sharing from Home covers all boards, including future ones. Keep **Allow agents** off for this first invite.
 3. Send the link privately. The first other account to claim it gets the role. The link expires after seven days by default. Ask your teammate to sign in with GitHub, open the board and bookmark its URL. Have them reopen that URL with the same account and check the role you chose. A viewer can read but cannot edit. They need no local install. Nobody else can use the invite; its expiry does not remove access.
 
-Keep the same working directory, environment and data path when you put the process under a supervisor. To install a newer revision, follow [Upgrade and roll back](#upgrade-and-roll-back). To replace the owner, verify the new numeric ID, change `PMX_OWNER_ID` and restart. Check both accounts and review any separate grants and agent connections for the former owner.
+Keep the same working directory, environment and data path when you put the process under a supervisor. To install a newer revision, follow [Upgrade and roll back](#upgrade-and-roll-back). If a team will use this server, [add a second admin](#add-admins-and-replace-the-owner) next.
+
+## Add admins and replace the owner
+
+Each server has one owner, set by `PMX_OWNER_ID`. For a team, make at least one other person an admin so access does not depend on the owner. Invite them first, because an admin needs a role on at least one board. Then, as the owner, open **Settings → Access → People** and choose **Make admin** beside their name.
+
+| | Owner | Admin |
+| --- | --- | --- |
+| Invite people and revoke unused invites | Yes | Yes |
+| Change or remove anyone's board roles | Yes | Yes, except the owner's |
+| Approve or deny access requests | Yes | Yes |
+| Allow agents and disconnect them | Yes | Yes, except the owner's |
+| Add or remove admins | Yes | No |
+| Open and edit every board | Yes | Only with a board role |
+| Create, rename or delete boards, organize the Library, change the workspace theme | Yes | No |
+
+**Make only people you trust with every board an admin.** An admin sees every board's name and can change their own board role. An admin's agents get that person's board roles and cannot manage access.
+
+**Remove admin** takes effect on the person's next request, including in tabs they already have open. They keep their board roles and agent connections, and unused invites they created are revoked. To remove someone completely, remove each of their board roles. Removing the last one also ends their admin role, and an admin can do this to another admin.
+
+### When the owner leaves
+
+Admins can keep inviting and removing people, changing roles and managing agents. They cannot add admins, create boards or manage the Library. For that, someone with access to the server names a new owner:
+
+1. Have the new owner sign in once with a role on any board. An admin can find their account ID in brackets beside their name under **People**. If it shows only `Member …`, get the ID from your sign-in provider. Verify that it is the right account.
+2. Set `PMX_OWNER_ID` to that ID and restart. With Docker Compose, edit `canvas.env` and run `docker compose up -d`. Boards, people, admins and agent connections stay in place. Agents the new owner already connected now act with the owner's access to every board.
+3. Sign in as the new owner and open a board. The former owner loses all access unless they also have separate board roles or were an admin before. Remove any you find under **People**. Under **Invites**, revoke unused links they may still hold.
+4. If the former owner could read `canvas.env`, replace the sign-in client secret and `APP_SESSION_SECRET`, then restart. Everyone signs in again. If they own the GitHub OAuth App or Amp client, move it to an account the team controls.
+
+Keep server access and the sign-in client with more than one person. An admin cannot do these steps from the browser.
 
 ## Configure sign-in
 
@@ -263,7 +292,7 @@ sudo systemctl start pmx-canvas
 ### Check the upgrade
 
 1. `curl -fsS http://127.0.0.1:4313/health` must return `"ok":true` and `"configured":true`. Repeat the [signed-out checks](#3-start-privately-and-verify-sign-in).
-2. Sign in as the owner on the public URL. Open a known board and download an uploaded file. Check the people and invitations under **Settings → Access**.
+2. Sign in as the owner on the public URL. Open a known board and download an uploaded file. Check the people, admins and invitations under **Settings → Access**.
 3. Ask a guest to sign in and open their board. Check that an existing agent connection still lists its boards.
 
 ### Roll back
@@ -292,7 +321,7 @@ bun install --frozen-lockfile && bun run build
 sudo systemctl start pmx-canvas
 ```
 
-Repeat the checks above. **Access also returns to its state at the snapshot.** Revoke again anyone or any agent you removed since then. An invitation claimed after the snapshot can be claimed again.
+Repeat the checks above. **Access also returns to its state at the snapshot.** Revoke again any person, admin or agent you removed since then, and add again any admin you made. An invitation claimed after the snapshot can be claimed again.
 
 ## Back up and recover content
 

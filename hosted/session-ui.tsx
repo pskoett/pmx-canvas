@@ -38,11 +38,11 @@ const audience: Record<Mode, string> = {
   shared: 'Both editors must opt in. Only the two agents and the people who started them can see each exchange.',
 };
 type Access = {
-  owner: boolean;
+  manage: boolean;
   myAgentPolicy: { enabled: boolean };
   requests: { board: string; status: string }[];
   board: { canStart: boolean; role: string; blockedReason: string | null } | null;
-  boards: { id: string; name: string }[];
+  boards: { id: string; name: string; level: string | null }[];
   connections: {
     id: string;
     grantedAt: number;
@@ -702,11 +702,13 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                     <>
                       {!allowed && <p>Agent access is off.</p>}
                       <h3>Choose a board</h3>
-                      {access.boards.map((b) => (
-                        <a key={b.id} href={`/?${new URLSearchParams({ board: b.id, agent: client })}`}>
-                          {b.name}
-                        </a>
-                      ))}
+                      {access.boards
+                        .filter((b) => b.level)
+                        .map((b) => (
+                          <a key={b.id} href={`/?${new URLSearchParams({ board: b.id, agent: client })}`}>
+                            {b.name}
+                          </a>
+                        ))}
                     </>
                   )}
                   {board && allowed && connectionId && !newTask && (
@@ -728,7 +730,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                   {board && !allowed && (
                     <>
                       <p>{access.board?.blockedReason}</p>
-                      {access.owner ? (
+                      {access.manage ? (
                         <button onClick={() => window.dispatchEvent(new Event('pmx-access-settings'))}>
                           Manage agent access
                         </button>

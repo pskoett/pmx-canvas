@@ -8,6 +8,7 @@ const levels = Object.keys(roles) as Role[];
 type Fields = Record<string, string>;
 type Model = {
   owner: boolean;
+  manage: boolean; // The owner or an admin.
   principal: string;
   line?: string | null; // Plain self-hosted servers signal policy here; never display the pairing line.
   mcp?: { url: string; auth: 'oauth' };
@@ -24,9 +25,16 @@ type Model = {
     state: string;
     canDisconnect: boolean;
   }[];
-  boards: { id: string; name: string; level: Role }[];
+  boards: { id: string; name: string; level: Role | null }[];
   grants: { subject: string; scope: string; level: Role }[];
-  people: { subject: string; label: string; enabled: number; version: string }[];
+  people: {
+    subject: string;
+    label: string;
+    owner: boolean;
+    admin: boolean;
+    enabled: number;
+    version: string;
+  }[];
   invites: {
     id: string;
     scope: string;
@@ -114,7 +122,12 @@ function Access({
       throw Error('Access unavailable. Sign in again.');
     }
     const model: Model = await res.json();
-    if (!model.owner && !model.board && !model.boards.length) setTab('Connections');
+    if (!model.manage && !model.board && !model.boards.length) setTab('Connections');
+    // A removed admin may have been looking at a scope they can no longer choose.
+    if (!model.manage) {
+      const allowed = (s: string) => model.boards.some((b) => `board:${b.id}` === s);
+      setScope((s) => [s, `board:${board}`].find(allowed) ?? all);
+    }
     setData(model);
   }
   useLayoutEffect(() => {
@@ -125,6 +138,22 @@ function Access({
   useEffect(() => {
     refresh().catch((e) => message(e.message));
   }, []);
+  // An admin can be removed while this dialog is open. Drop the management view then, without waiting for a click.
+  useEffect(() => {
+    if (!data?.manage || data.owner) return;
+    const timer = setInterval(async () => {
+      const res = await fetch('/access?format=json', { cache: 'no-store' }).catch(() => null);
+      if (!res || res.status >= 500 || (res.ok && (await res.json()).manage)) return;
+      clearInterval(timer);
+      confirm(null);
+      setIssued('');
+      await refresh().then(
+        () => message('You’re no longer an admin.'),
+        (e) => message(e.message),
+      );
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [data?.manage, data?.owner]);
   function reset(s: string) {
     setScope(s);
     setRole('read');
@@ -182,22 +211,26 @@ function Access({
       new CustomEvent('pmx-access-settings', { detail: { boardId: selected?.id ?? null, section } }),
     );
   const tabs = settings
-    ? data?.owner
+    ? data?.manage
       ? ['People', 'Invites', 'Requests']
       : ['Requests']
-    : [data?.owner ? 'Share' : 'Request access'];
+    : [data?.manage ? 'Share' : 'Request access'];
   if (settings && data?.mcp) tabs.push('Connections');
   const active = tabs.includes(tab) ? tab : tabs[0];
   const connectionsTab = active === 'Connections';
   const agentsEnabled = data?.myAgentPolicy?.enabled ?? Boolean(data?.line);
   const requests = data?.requests.filter((r) => scope === all || `board:${r.board}` === scope) ?? [];
-  const peopleCount =
-    data &&
-    new Set([data.principal, ...data.grants.filter((g) => g.scope === all || g.scope === scope).map((g) => g.subject)])
-      .size;
+  // Admin applies to the whole workspace, so All boards lists admins whose only role is on one board.
+  const listed =
+    data?.people.filter(
+      (p) =>
+        (p.admin && scope === all) ||
+        data.grants.some((g) => g.subject === p.subject && (g.scope === all || g.scope === scope)),
+    ) ?? [];
+  const peopleCount = listed.filter((p) => !p.owner).length + 1;
   const title = settings
     ? 'Settings'
-    : data && !data.owner
+    : data && !data.manage
       ? 'Your access'
       : scope === all
         ? 'Share workspace'
@@ -302,51 +335,70 @@ function Access({
       <small>Role changes save immediately. Agent access applies across a person’s boards.</small>
       <div class="share-row">
         <div class="identity">
-          <b>You (Owner)</b>
-          {data.myAgentPolicy && <small>Agent access: {data.myAgentPolicy.enabled ? 'on' : 'off'}</small>}
+          <b>{data.owner ? 'You (Owner)' : data.people.find((p) => p.owner)?.label}</b>
+          {!data.owner && <small>Owner</small>}
+          {data.owner && data.myAgentPolicy && <small>Agent access: {data.myAgentPolicy.enabled ? 'on' : 'off'}</small>}
         </div>
-        {data.myAgentPolicy && policyControl(data.principal, data.myAgentPolicy)}
+        {data.owner && data.myAgentPolicy && policyControl(data.principal, data.myAgentPolicy)}
       </div>
-      {data.people
-        .filter((p) => data.grants.some((g) => g.subject === p.subject && (g.scope === all || g.scope === scope)))
-        .map((p) => {
-          const direct = data.grants.find((g) => g.subject === p.subject && g.scope === scope),
-            via = scope !== all && data.grants.find((g) => g.subject === p.subject && g.scope === all);
-          return (
-            <div class="share-row" key={p.subject}>
-              <div class="identity">
-                <b>{p.label}</b>
-                {via && <small>Via All boards: {roles[via.level]}</small>}
-                <small>Agent access: {p.enabled ? 'on' : 'off'}</small>
-              </div>
-              {direct && (
-                <select
-                  aria-label={`Role for ${p.label}`}
-                  value={direct.level}
-                  onChange={(e) =>
-                    void save({
-                      action: 'grant',
-                      scope,
-                      subject: p.subject,
-                      previous: direct.level,
-                      level: e.currentTarget.value,
-                    })
-                  }
-                >
-                  {roleOptions()}
-                </select>
-              )}
-              {policyControl(p.subject, p, p.label)}
-              {direct &&
-                button('Remove', () =>
-                  remove(
-                    `Remove ${p.label} from ${label(scope)}? ${via ? 'They keep their All boards role.' : 'Other grants are kept.'}`,
-                    { action: 'revokeGrant', scope, subject: p.subject, previous: direct.level },
-                  ),
-                )}
+      {listed.map((p) => {
+        const direct = data.grants.find((g) => g.subject === p.subject && g.scope === scope),
+          via = scope !== all && data.grants.find((g) => g.subject === p.subject && g.scope === all);
+        return (
+          <div class="share-row" key={p.subject}>
+            <div class="identity">
+              <b>
+                {p.label}
+                {p.subject === data.principal && !p.owner ? ' (You)' : ''}
+              </b>
+              {via && <small>Via All boards: {roles[via.level]}</small>}
+              <small>
+                {p.admin && 'Admin · '}Agent access: {p.enabled ? 'on' : 'off'}
+              </small>
             </div>
-          );
-        })}
+            {direct && (
+              <select
+                aria-label={`Role for ${p.label}`}
+                value={direct.level}
+                onChange={(e) =>
+                  void save({
+                    action: 'grant',
+                    scope,
+                    subject: p.subject,
+                    previous: direct.level,
+                    level: e.currentTarget.value,
+                  })
+                }
+              >
+                {roleOptions()}
+              </select>
+            )}
+            {policyControl(p.subject, p, p.label)}
+            {data.owner &&
+              !p.owner &&
+              (p.admin
+                ? button('Remove admin', () =>
+                    remove(
+                      `Remove ${p.label} as admin? They stop managing access immediately and keep their board roles. Unused invites they created are revoked.`,
+                      { action: 'setAdmin', subject: p.subject },
+                    ),
+                  )
+                : button('Make admin', () =>
+                    confirm({
+                      title: `Make ${p.label} an admin? They can invite and remove people, change any board role including their own, and manage everyone’s agents except yours. Only you can add or remove admins.`,
+                      body: { action: 'setAdmin', subject: p.subject, admin: 'yes' },
+                    }),
+                  ))}
+            {direct &&
+              button('Remove', () =>
+                remove(
+                  `Remove ${p.label} from ${label(scope)}? ${via ? 'They keep their All boards role.' : 'Other grants are kept.'}${p.admin && data.grants.filter((g) => g.subject === p.subject).length === 1 ? ' This is their last role, so they also stop being an admin.' : ''}`,
+                  { action: 'revokeGrant', scope, subject: p.subject, previous: direct.level },
+                ),
+              )}
+          </div>
+        );
+      })}
       <details>
         <summary>Add person manually</summary>
         <Form key={`${scope}:${data.grants.length}`} onSave={(f) => void save({ ...f, action: 'grant', scope })}>
@@ -373,9 +425,9 @@ function Access({
   );
   const requestList = data && (
     <>
-      <h3>{data.owner ? 'Pending requests' : 'Request access'}</h3>
-      {!data.owner &&
-        selected &&
+      <h3>{data.manage ? 'Pending requests' : 'Request access'}</h3>
+      {!data.manage &&
+        selected?.level &&
         !requests.some((r) => r.board === selected.id && r.status === 'pending') &&
         (selected.level !== 'edit' || !agentsEnabled) && (
           <Form key={scope} onSave={(f) => void save({ ...f, action: 'request', board: selected.id })}>
@@ -398,14 +450,14 @@ function Access({
       {requests.map((r) => (
         <div class="share-request" key={r.id}>
           <b>
-            {data.owner ? `${r.label} · ` : ''}
+            {data.manage ? `${r.label} · ` : ''}
             {label(`board:${r.board}`)}
           </b>
           <small>
             {[r.level && roles[r.level], r.agents ? 'Agent access' : ''].filter(Boolean).join(' + ')} ·{' '}
             <span>{r.status}</span>
           </small>
-          {data.owner && (
+          {data.manage && (
             <Form onSave={(f) => void save({ ...f, action: 'approveRequest', id: r.id })}>
               <label>
                 Approve as
@@ -534,31 +586,31 @@ function Access({
                     {scope === all ? '▦' : '▣'}
                   </span>
                   <div class="identity">
-                    <b>{scope === all && !data.owner ? 'Your boards' : label(scope)}</b>
+                    <b>{scope === all && !data.manage ? 'Your boards' : label(scope)}</b>
                     <small>
                       {scope !== all
                         ? 'Only this board'
-                        : data.owner
+                        : data.manage
                           ? 'Every current and future board'
                           : data.boards.length
                             ? 'Boards shared with you'
                             : 'No shared boards'}
                     </small>
                   </div>
-                  {!settings && scope !== all && data.owner && button('All boards', () => reset(all))}
+                  {!settings && scope !== all && data.manage && button('All boards', () => reset(all))}
                 </div>
               )}
-              {!connectionsTab && (settings || !data.owner) && (data.owner || data.boards.length > 0) && (
+              {!connectionsTab && (settings || !data.manage) && (data.manage || data.boards.length > 0) && (
                 <label>
-                  {data.owner ? 'Specific board access' : 'Your boards'}{' '}
+                  {data.manage ? 'Specific board access' : 'Your boards'}{' '}
                   <select aria-label="Access scope" value={scope} onChange={(e) => reset(e.currentTarget.value)}>
-                    {data.owner && <option value="canvas">All boards</option>}
+                    {data.manage && <option value="canvas">All boards</option>}
                     {data.boards.map((b) => (
                       <option key={b.id} value={`board:${b.id}`}>
                         {b.name}
                       </option>
                     ))}
-                    {data.owner &&
+                    {data.manage &&
                       [...new Set(data.grants.map((g) => g.scope))]
                         .filter((s) => s !== all && !data.boards.some((b) => `board:${b.id}` === s))
                         .map((s) => (
@@ -567,7 +619,7 @@ function Access({
                           </option>
                         ))}
                   </select>
-                  {!data.owner &&
+                  {!data.manage &&
                     selected &&
                     selected.id !== board &&
                     button('Open board', () => location.assign(`/?board=${encodeURIComponent(selected.id)}`))}
@@ -624,9 +676,9 @@ function Access({
             </div>
             {!settings && (
               <div class="share-footer">
-                {data.owner &&
+                {data.manage &&
                   button(`${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}`, () => goSettings('people'))}
-                {data.owner &&
+                {data.manage &&
                   button(requests.length ? `Requests · ${requests.length}` : 'Requests', () => goSettings('requests'))}
                 {data.mcp && (
                   <>

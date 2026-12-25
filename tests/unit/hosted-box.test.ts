@@ -1,9 +1,10 @@
 import { expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
 import fs, { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { EncryptJWT, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boardSessions } from '../../hosted/board-sessions.js';
@@ -2014,6 +2015,210 @@ test('Stage C comments keep their retry result while a sponsor and agent can use
       }
     }
   } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('an admin manages access without owner powers, and loses it the moment the owner or a last role is removed', async () => {
+  stopCanvasServer();
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-admins-'));
+  const origin = 'https://pmx.example';
+  const config = {
+    origin,
+    clientId: 'amp',
+    clientSecret: 'fixture',
+    owner: 'river',
+    additionalGitHub: { clientId: 'gh', clientSecret: 'fixture' },
+    sessionSecret: 'fixture-secret'.repeat(4),
+  };
+  const grants = boardGrants(directory),
+    writers = writerStore(directory);
+  const client = new Client({ name: 'admin-agent', version: '1' });
+  const admin = 'github:42',
+    guest = 'casey';
+  try {
+    const base = startBoxCanvasServer(directory, 0, boxGate(config, writers, grants), '127.0.0.1')!;
+    const [research, secret] = ['Research', 'Plans'].map((name) => canvasState.createBoard(name)!.id);
+    const as = async (sub: string) => {
+      const cookie = `__Host-pmx-session=${await new EncryptJWT({ sub })
+        .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
+        .setAudience(
+          sub.startsWith('github:') ? JSON.stringify(['__Host-pmx-session', 'GitHub', 'gh']) : '__Host-pmx-session',
+        )
+        .setIssuer(origin)
+        .setExpirationTime('1h')
+        .encrypt(createHash('sha256').update(config.sessionSecret).digest())}`;
+      const send = (path: string, init: RequestInit = {}) =>
+        fetch(base + path, {
+          redirect: 'manual',
+          ...init,
+          headers: { cookie, origin, 'content-type': 'application/json', ...init.headers },
+        });
+      return {
+        send,
+        post: async (body: object) => (await send('/access', { method: 'POST', body: JSON.stringify(body) })).status,
+        model: async () => (await send('/access?format=json')).json(),
+      };
+    };
+    const owner = await as(config.owner),
+      lee = await as(admin);
+    const scope = `board:${research}` as const;
+    const makeAdmin = { action: 'setAdmin', subject: admin, admin: 'yes' };
+    const grant = { action: 'grant', subject: guest, scope, level: 'read', agents: 'yes' };
+
+    expect(await owner.post(makeAdmin)).toBe(409); // Nobody without a board role can be an admin.
+    grants.set(admin, scope, 'read', null, true);
+    expect(await lee.post(makeAdmin)).toBe(403);
+    expect(await lee.post(grant)).toBe(403);
+    const token = writers.issue('lee-agent', admin, grants.policy(admin).version);
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    const reach = async () => [
+      (await client.listTools()).tools.map((t) => t.name),
+      (await client.callTool({ name: 'canvas_list_boards', arguments: {} })).content,
+    ];
+    const before = await reach();
+    expect(await owner.post(makeAdmin)).toBe(200);
+    expect(await owner.post(makeAdmin)).toBe(200);
+
+    // People, invitations and agents, across every board.
+    expect(await lee.model()).toMatchObject({ owner: false, manage: true });
+    expect((await lee.model()).boards).toContainEqual({ id: secret, name: 'Plans', level: null });
+    expect(await lee.post(grant)).toBe(200);
+    expect(await lee.post({ action: 'invite', scope: 'canvas', level: 'read', days: '7' })).toBe(201);
+    expect(await lee.post({ action: 'revokeInvite', id: grants.invites()[0]!.id })).toBe(200);
+    writers.issue('casey-agent', guest, grants.policy(guest).version);
+    const version = (name: string) => writers.list().find((w) => w.name === name)!.version;
+    expect(await lee.post({ action: 'revokeToken', name: 'casey-agent', version: version('casey-agent') })).toBe(200);
+    expect(await lee.post({ action: 'toggleAgents', subject: guest, version: grants.policy(guest).version })).toBe(200);
+    grants.request(guest, research!, 'edit', true);
+    expect(
+      await lee.post({ action: 'approveRequest', id: grants.requests(guest)[0]!.id, level: 'edit', agents: 'yes' }),
+    ).toBe(200);
+    expect(grants.permission(guest, research!)).toBe('edit');
+
+    // Nothing that belongs to the owner. Earlier grants to today's owner stay out of reach too.
+    writers.issue('river-agent', config.owner);
+    grants.set(config.owner, scope, 'read');
+    const policy = grants.policy(config.owner);
+    for (const body of [
+      { action: 'setAdmin', subject: guest, admin: 'yes' },
+      { action: 'setAdmin', subject: admin },
+      { action: 'issueToken', name: 'taken', sponsor: guest, version: grants.policy(guest).version },
+      { action: 'issueToken', name: 'taken', sponsor: config.owner, version: policy.version },
+      { action: 'toggleAgents', subject: config.owner, version: policy.version },
+      { action: 'revokeGrant', subject: config.owner, scope, previous: 'read' },
+      { action: 'revokeToken', name: 'river-agent', version: version('river-agent') },
+    ])
+      expect([body.action, await lee.post(body)]).toEqual([body.action, 403]);
+    expect(grants.policy(config.owner)).toEqual(policy);
+    expect((await lee.model()).tokens.map((t: { name: string }) => t.name)).toEqual(['lee-agent']);
+    expect((await lee.send('/owner/access')).status).toBe(403);
+    expect((await lee.send(`/?board=${secret}`)).status).toBe(403);
+    expect((await lee.send('/api/canvas/boards', { method: 'POST', body: '{"name":"Mine"}' })).status).toBe(403);
+    expect(await (await lee.send(`/?board=${research}`)).text()).not.toContain('data-box-owner');
+
+    // The admin's agent keeps exactly its person's board role.
+    expect(await reach()).toEqual(before);
+    for (const path of ['/access', '/owner/access'])
+      expect(
+        (await fetch(base + path, { method: 'POST', headers: { authorization: `Bearer ${token}`, origin } })).status,
+      ).toBe(401);
+    expect((await lee.send('/access', { headers: { authorization: `Bearer ${token}` } })).status).toBe(403);
+
+    // Links the admin kept stop working with the admin role. The owner's links stay.
+    const link = { action: 'invite', scope: 'canvas', level: 'edit', days: '30' };
+    expect(await lee.post(link)).toBe(201);
+    expect(await owner.post(link)).toBe(201);
+    const [ownerLink, adminLink] = grants.invites();
+    const used = grants.invite('p', 'canvas', 'read', 7, false, admin).code;
+    expect(grants.redeem('p', used, 'drew', () => true)).toBe('canvas');
+    expect((await lee.model()).people[0]).toEqual({
+      subject: config.owner,
+      label: expect.any(String),
+      owner: true,
+      admin: false,
+    });
+
+    // Removal also stops a request whose body is still arriving.
+    const late = { action: 'invite', scope: 'canvas', level: 'edit', days: '7' };
+    const invited = grants.invites().length;
+    let finish = () => {};
+    const slow = lee.send('/access', {
+      method: 'POST',
+      body: new ReadableStream({
+        start(controller) {
+          const bytes = new TextEncoder().encode(JSON.stringify(late));
+          controller.enqueue(bytes.slice(0, 10));
+          finish = () => {
+            controller.enqueue(bytes.slice(10));
+            controller.close();
+          };
+        },
+      }),
+    });
+    await Bun.sleep(100);
+    expect(await owner.post({ action: 'setAdmin', subject: admin })).toBe(200);
+    finish();
+    expect((await slow).status).toBe(403);
+    expect(grants.invites()).toHaveLength(invited);
+    expect(grants.invites().find((i) => i.id === adminLink!.id)!.revoked).toBe(1);
+    expect(grants.invites().find((i) => i.id === ownerLink!.id)!.revoked).toBe(0);
+    // Whoever already accepted one of their links still gets back in with it.
+    expect(grants.reopen(used, 'drew', () => true)).toBe('canvas');
+    expect(grants.reopen(used, admin, () => true)).toBeNull();
+    expect(await lee.model()).toMatchObject({ manage: false, people: [], grants: [], invites: [] });
+    expect((await lee.model()).boards).toHaveLength(1);
+    expect(await reach()).toEqual(before);
+
+    // Losing the last role ends it, and a later invitation does not bring it back.
+    expect(await owner.post(makeAdmin)).toBe(200);
+    expect(await owner.post({ action: 'revokeGrant', subject: admin, scope, previous: 'read' })).toBe(200);
+    expect(await lee.post(grant)).toBe(403);
+    grants.set(admin, 'canvas', 'edit');
+    expect(await lee.post(grant)).toBe(403);
+  } finally {
+    await client.close();
+    stopCanvasServer();
+    writers.close();
+    grants.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('admins see and disconnect every OAuth client except the owner’s', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pmx-grants-'));
+  const grants = boardGrants(directory);
+  using db = new Database(join(directory, 'grants.sqlite'));
+  try {
+    for (const subject of ['lee', 'casey']) grants.set(subject, 'canvas', 'read', null, true);
+    db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp', 'https://amp.example', 'Amp');
+    for (const subject of ['river', 'lee', 'casey'])
+      db.query('INSERT INTO oauth_connections VALUES(?,?,?,0,NULL,NULL,?,?)').run(
+        subject,
+        grants.oauthAccount('p', subject, 'river'),
+        'amp',
+        'v',
+        Date.now() + 60000,
+      );
+    const seen = (me: string) =>
+      grants
+        .connections('p', me, 'river')
+        .map((c) => c.id)
+        .sort();
+    expect(seen('lee')).toEqual(['lee']);
+    expect(grants.disconnect('p', 'lee', 'river', 'casey', 'v')).toBe(false);
+    grants.setAdmin('lee', true);
+    expect(seen('lee')).toEqual(['casey', 'lee']);
+    expect(grants.disconnect('p', 'lee', 'river', 'river', 'v')).toBe(false);
+    expect(grants.disconnect('p', 'lee', 'river', 'casey', 'v')).toBe(true);
+    expect(seen('river')).toEqual(['casey', 'lee', 'river']);
+    expect(grants.connection('river', 'p', 'river')).not.toBeNull();
+  } finally {
+    grants.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });

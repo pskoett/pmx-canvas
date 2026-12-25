@@ -111,8 +111,18 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
   CREATE TABLE IF NOT EXISTS oauth_connections(id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES oauth_accounts(id),
     client TEXT NOT NULL REFERENCES oauth_clients(id), grantedAt INTEGER NOT NULL, lastUsedAt INTEGER,
     revokedAt INTEGER, version TEXT NOT NULL, expiresAt INTEGER NOT NULL) STRICT;
-  CREATE INDEX IF NOT EXISTS by_account ON oauth_connections(account)`);
+  CREATE INDEX IF NOT EXISTS by_account ON oauth_connections(account);
+  CREATE TABLE IF NOT EXISTS admins(subject TEXT PRIMARY KEY) STRICT`);
+  if (!db.query("SELECT 1 FROM pragma_table_info('invites') WHERE name='creator'").get())
+    db.exec('ALTER TABLE invites ADD COLUMN creator TEXT');
   const anyGrant = (s: string) => !!db.query('SELECT 1 FROM grants WHERE subject=? LIMIT 1').get(s);
+  // Only the browser access routes read this. Board, Library and MCP authorization never do.
+  const isAdmin = (s: string) => !!db.query('SELECT 1 FROM admins WHERE subject=?').get(s);
+  // A removed admin may have kept an invite link, which would let them back in.
+  const endAdmin = (s: string) => {
+    db.query('DELETE FROM admins WHERE subject=?').run(s);
+    db.query('UPDATE invites SET revoked=1 WHERE creator=? AND joined IS NULL').run(s);
+  };
   const policy = (s: string) =>
     db
       .query<{ enabled: number; version: string }, [string]>('SELECT enabled,version FROM agent_policy WHERE subject=?')
@@ -151,6 +161,16 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     policy,
     profile,
     adminLabel,
+    isAdmin,
+    /** Admins need a board role, so removing someone's last role also ends their admin role. */
+    setAdmin: db.transaction((subject: string, admin: boolean) => {
+      if (admin)
+        db.query('INSERT OR IGNORE INTO admins SELECT ?1 WHERE EXISTS(SELECT 1 FROM grants WHERE subject=?1)').run(
+          subject,
+        );
+      else endAdmin(subject);
+      return isAdmin(subject) === admin;
+    }).immediate,
     changeStamp() {
       return db.query('SELECT total_changes(), data_version FROM pragma_data_version').values()[0];
     },
@@ -202,14 +222,15 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
             expiresAt: number;
             version: string;
           },
-          [string, string, string, string]
+          [string, string, string]
         >(`SELECT c.id,a.subject,a.generation,k.label AS clientLabel,k.origin AS clientOrigin,c.grantedAt,c.lastUsedAt,c.revokedAt,c.expiresAt,c.version
         FROM oauth_connections c JOIN oauth_accounts a ON a.id=c.account JOIN oauth_clients k ON k.id=c.client
-        WHERE a.provider IN (SELECT value FROM json_each(?)) AND (?=? OR a.subject=?) ORDER BY c.grantedAt DESC`)
-        .all(namespaces(provider), me, owner, me)
+        WHERE a.provider IN (SELECT value FROM json_each(?1)) AND (?2=?3 OR a.subject=?2 OR
+        (a.subject<>?3 AND EXISTS(SELECT 1 FROM admins WHERE subject=?2))) ORDER BY c.grantedAt DESC`)
+        .all(namespaces(provider), me, owner)
         .map(({ subject, generation, revokedAt, expiresAt, ...row }) => ({
           ...row,
-          subjectLabel: me === owner ? adminLabel(subject) : profile(subject).label,
+          subjectLabel: me === owner || isAdmin(me) ? adminLabel(subject) : profile(subject).label,
           mine: subject === me,
           state:
             revokedAt !== null || policy(subject).version !== generation
@@ -222,9 +243,10 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
     },
     disconnect(provider: string | string[], me: string, owner: string, id: string, version: string) {
       return !!db
-        .query(`UPDATE oauth_connections SET revokedAt=?,version=? WHERE id=? AND version=? AND revokedAt IS NULL AND account IN
-        (SELECT id FROM oauth_accounts WHERE provider IN (SELECT value FROM json_each(?)) AND (?=? OR subject=?))`)
-        .run(Date.now(), crypto.randomUUID(), id, version, namespaces(provider), me, owner, me).changes;
+        .query(`UPDATE oauth_connections SET revokedAt=?1,version=?2 WHERE id=?3 AND version=?4 AND revokedAt IS NULL AND account IN
+        (SELECT a.id FROM oauth_accounts a WHERE a.provider IN (SELECT value FROM json_each(?5)) AND (?6=?7 OR a.subject=?6 OR
+        (a.subject<>?7 AND EXISTS(SELECT 1 FROM admins WHERE subject=?6))))`)
+        .run(Date.now(), crypto.randomUUID(), id, version, namespaces(provider), me, owner).changes;
     },
     connection(id: string, provider: string | string[], owner: string) {
       const row = db
@@ -287,18 +309,19 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         return true;
       });
     },
-    invite(provider: string, scope: Scope, level: GrantLevel, days: number, agents = false) {
+    invite(
+      provider: string,
+      scope: Scope,
+      level: GrantLevel,
+      days: number,
+      agents = false,
+      creator: string | null = null,
+    ) {
       const code = randomBytes(32).toString('base64url');
       const id = crypto.randomUUID();
-      db.query('INSERT INTO invites (id,digest,provider,scope,level,expires,agents) VALUES (?,?,?,?,?,?,?)').run(
-        id,
-        digest(code),
-        provider,
-        scope,
-        level,
-        Date.now() + days * 86400000,
-        Number(agents),
-      );
+      db.query(
+        'INSERT INTO invites (id,digest,provider,scope,level,expires,agents,creator) VALUES (?,?,?,?,?,?,?,?)',
+      ).run(id, digest(code), provider, scope, level, Date.now() + days * 86400000, Number(agents), creator);
       return { code, id };
     },
     invites: () =>
@@ -349,7 +372,10 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         if (!matches(subject, scope, expected)) return false;
         if (db.query('DELETE FROM grants WHERE subject = ? AND scope = ?').run(subject, scope).changes) {
           if (anyGrant(subject)) supersede(subject, scope);
-          else setPolicy(subject, Boolean(policy(subject).enabled));
+          else {
+            setPolicy(subject, Boolean(policy(subject).enabled));
+            endAdmin(subject);
+          }
         }
         db.query(`DELETE FROM history_windows WHERE subject=? AND NOT EXISTS
         (SELECT 1 FROM grants g WHERE g.subject=history_windows.subject AND g.scope IN ('canvas',history_windows.scope))`).run(

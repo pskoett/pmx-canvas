@@ -5,6 +5,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ## Unreleased
 
+- Hosted owners can make other people admins under Settings → Access, so a team can manage people, invites and agents when the owner is away.
 - Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
 - See attached files in their cards: turn 3D models (GLB), and play video and audio.
 - Like and vote on file, image, webpage and HTML cards on shared boards, not only Markdown.
