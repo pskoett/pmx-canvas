@@ -133,6 +133,8 @@ const browser = await chromium.launch({ headless: false, executablePath: process
 const callback = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('Client connected.') });
 const redirect = new URL('/oauth/callback', callback.url).href;
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+// Copy buttons write asynchronously, so a read straight after the click can return the previous text.
+const clipboard = (p: Page) => expect.poll(() => p.evaluate(() => navigator.clipboard.readText()));
 async function open(who: string, phone = false) {
   const ctx = await browser.newContext({
     ...(phone ? devices['iPhone 13'] : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }),
@@ -503,7 +505,7 @@ try {
     for (const width of [390, 1440, 2560]) {
       await owner.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await button(owner, 'Copy MCP URL').click();
-      expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/mcp`);
+      await clipboard(owner).toBe(`${origin}/mcp`);
       await capture(owner, `connect-${where}-${width}`);
     }
     if (where === 'Home') {
@@ -654,6 +656,8 @@ try {
   ]);
   await expect(readerTab.frameLocator('main iframe').locator('.recharts-bar-rectangle path')).toHaveCount(2);
   await readerTab.close();
+  // A live board reloads itself when its session ends, which can abort our own navigation. Leave it first.
+  await appReader.goto(`${origin}/auth/signed-out`);
   await appReader.context().clearCookies({ name: '__Host-pmx-session' });
   await appReader.goto(graphTab);
   await expect(appReader.frameLocator('main iframe').locator('.recharts-bar-rectangle path')).toHaveCount(2);
@@ -708,7 +712,7 @@ try {
   await button(owner, 'Close sessions').click();
   await expect(guest.getByText('Amp connected', { exact: true })).toBeVisible();
   await button(guest, 'Copy board link').tap();
-  expect(await guest.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await clipboard(guest).toBe(url);
   await capture(guest, 'connected-phone');
   await button(guest, 'Manage').tap();
   await expect(guest.getByRole('heading', { name: 'Connected clients' })).toBeVisible();
@@ -1654,9 +1658,7 @@ try {
         oauth: { clientId },
       });
       await button(owner, 'Copy setup command').click();
-      expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(
-        `copilot mcp add --transport http pmx-canvas ${origin}/mcp`,
-      );
+      await clipboard(owner).toBe(`copilot mcp add --transport http pmx-canvas ${origin}/mcp`);
       await capture(owner, 'copilot-other-setups');
     } else if (provider === 'Claude (web/desktop)') {
       const href = new URL((await panel.getByRole('link', { name: /Connect in Claude/ }).getAttribute('href'))!);
@@ -1664,7 +1666,7 @@ try {
     } else if (provider !== 'ChatGPT') {
       await button(owner, 'Copy setup command').click();
       await expect(panel.getByText('Command copied.')).toBeVisible();
-      expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(
+      await clipboard(owner).toBe(
         `claude mcp add --transport http pmx-canvas ${origin}/mcp && claude mcp login pmx-canvas`,
       );
     }
@@ -1697,6 +1699,8 @@ try {
         .route('https://github.com/copilot/app/launch?*', (route) =>
           route.fulfill({ body: 'Native launcher fixture' }),
         );
+    // The previous client's handoff has the same shape. Clear it so the wait below cannot accept it.
+    await owner.evaluate(() => navigator.clipboard.writeText(''));
     await button(owner, `Start task in ${provider}`).click();
     if (provider === 'GitHub Copilot') {
       await owner.bringToFront();
@@ -1708,6 +1712,7 @@ try {
       await button(owner, 'New task').click();
       await button(owner, 'Sessions & setup').click();
     }
+    await clipboard(owner).toMatch(/action join and sessionId [\w-]+/);
     const sessionId = /action join and sessionId ([\w-]+)/.exec(
       await owner.evaluate(() => navigator.clipboard.readText()),
     )![1];
