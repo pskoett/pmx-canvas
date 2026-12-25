@@ -439,29 +439,35 @@ for (const all of [false, true])
           if (!all) expect(listed).toHaveLength(1);
           expect((await call('canvas_get_layout', { boardId: boards[1] })).isError === true).toBe(!all);
           const tools = (await client.listTools()).tools.map((t) => t.name);
-          expect(tools.includes('canvas_comment')).toBe(role !== 'read');
-          expect(tools.includes('canvas_edit_board')).toBe(role === 'edit');
-          if (role !== 'read')
-            expect(
-              (
-                await call('canvas_comment', {
-                  expectedBoardId: boards[0],
-                  body: 'Confirmed',
-                  requestId: crypto.randomUUID(),
-                })
-              ).isError,
-            ).not.toBe(true);
-          if (role === 'edit')
-            expect(
-              (
-                await call('canvas_edit_board', {
-                  expectedBoardId: boards[0],
-                  operation: 'node.add',
-                  args: { type: 'markdown', content: 'Invited editor' },
-                  requestId: crypto.randomUUID(),
-                })
-              ).isError,
-            ).not.toBe(true);
+          // Every role lists the same tools; Canvas refuses by role on each call.
+          expect(tools).toEqual(expect.arrayContaining(['canvas_comment', 'canvas_edit_board']));
+          const commented = await call('canvas_comment', {
+            expectedBoardId: boards[0],
+            body: 'Confirmed',
+            requestId: crypto.randomUUID(),
+          });
+          if (role === 'read')
+            expect(commented).toMatchObject({
+              isError: true,
+              content: [{ text: 'You can only view this board. Ask its owner for comment access.' }],
+            });
+          else expect(commented.isError).not.toBe(true);
+          const edited = await call('canvas_edit_board', {
+            expectedBoardId: boards[0],
+            operation: 'node.add',
+            args: { type: 'markdown', content: 'Invited editor' },
+            requestId: crypto.randomUUID(),
+          });
+          if (role === 'edit') expect(edited.isError).not.toBe(true);
+          else
+            expect(edited).toMatchObject({
+              isError: true,
+              content: [
+                {
+                  text: `You can only ${role === 'read' ? 'view' : 'view and comment on'} this board. Ask its owner for edit access.`,
+                },
+              ],
+            });
           await admin(page, origin, 'Invites');
           await expect(page.locator('.share-row').filter({ hasText: 'Joined: Casey' })).toContainText('Used');
           const probe = () => fetch(mcp_url, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
