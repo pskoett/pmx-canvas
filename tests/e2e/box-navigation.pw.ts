@@ -651,7 +651,7 @@ for (const width of [1440, 2560, 390])
         await page.keyboard.press('Escape');
         await expect(signOut).toBeHidden();
         await avatar.click();
-        await page.mouse.click(width / 2, 200);
+        await page.mouse.click(width / 2, 400);
         await expect(signOut).toBeHidden();
         if (role === 'owner')
           await expect

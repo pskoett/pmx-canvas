@@ -91,7 +91,7 @@ Keep the same working directory, environment and data path when you put the proc
 
 ## Add admins and replace the owner
 
-Each server has one owner, set by `PMX_OWNER_ID`. For a team, make at least one other person an admin so access does not depend on the owner. Invite them first, because an admin needs a role on at least one board. Then, as the owner, open **Settings → Access → People** and choose **Make admin** beside their name.
+Each server has one owner, set by `PMX_OWNER_ID`. For a team, make at least one other person an admin so access does not depend on the owner. Invite them first, because an admin needs a role on at least one board. Then, as the owner, open your account menu at the top right, then **People & access → People**, and choose **Make admin** beside their name.
 
 | | Owner | Admin |
 | --- | --- | --- |
@@ -292,7 +292,7 @@ sudo systemctl start pmx-canvas
 ### Check the upgrade
 
 1. `curl -fsS http://127.0.0.1:4313/health` must return `"ok":true` and `"configured":true`. Repeat the [signed-out checks](#3-start-privately-and-verify-sign-in).
-2. Sign in as the owner on the public URL. Open a known board and download an uploaded file. Check the people, admins and invitations under **Settings → Access**.
+2. Sign in as the owner on the public URL. Open a known board and download an uploaded file. Check the people, admins and invitations under **People & access** in the account menu.
 3. Ask a guest to sign in and open their board. Check that an existing agent connection still lists its boards.
 
 ### Roll back

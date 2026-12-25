@@ -5,7 +5,8 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ## Unreleased
 
-- Hosted owners can make other people admins under Settings → Access, so a team can manage people, invites and agents when the owner is away.
+- Hosted owners can make other people admins under **People & access**, so a team can manage people, invites and agents when the owner is away.
+- On hosted servers, people, invites and agent connections moved from Settings to your account menu at the top right, next to Sign out. People who can’t edit a board now get the minimap and keyboard shortcuts in Settings.
 - Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
 - See attached files in their cards: turn 3D models (GLB), and play video and audio.
 - Like and vote on file, image, webpage and HTML cards on shared boards, not only Markdown.
@@ -22,6 +23,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 ### Fixed
 
 - The top bar folds its buttons into the ⋯ menu before it shortens the board name or the Back button of a portal visit. In a narrow window, Back becomes an arrow so the board name stays readable.
+- Opening a board from the Connect agent panel on Home keeps your account menu, instead of treating the tab as an agent’s.
 - An agent on a hosted board can comment or edit as soon as its person’s role allows it, without refreshing its tools. Every role now sees the same board tools, and Canvas explains a refused call.
 - Opening an invite link you already accepted takes you back to the board, or Home for all boards, while you still have access.
 - Links drawn by people who sign in with GitHub name them in the link’s tooltip.

@@ -180,7 +180,7 @@ const server = createServer(async (req, res) => {
         const page = oauthPage(
           consent ? `Allow ${requester} to access your boards?` : `Connect ${requester}?`,
           `Signed in as ${person} via ${issuer}`,
-          `${consent ? '<p>This client can use every board you can access, limited to your role on each board.</p><p>Disconnect at any time in Settings → Access.</p>' : ''}
+          `${consent ? '<p>This client can use every board you can access, limited to your role on each board.</p><p>Disconnect at any time from your account menu.</p>' : ''}
            <form method="post"><input type="hidden" name="account" value="${identity.id}">
              <button class="primary" name="decision" value="${consent ? 'allow' : 'review'}">${consent ? 'Allow access' : 'Review access'}</button>
              <button name="decision" value="decline">Decline</button>

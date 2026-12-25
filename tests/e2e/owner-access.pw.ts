@@ -9,6 +9,7 @@ test.beforeAll(() => {
   process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 });
 const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+const account = (p: Page) => p.getByRole('button', { name: /^Account: / });
 test('Box Share and Settings dismiss over the canvas and cards', async ({ page }) => {
   await withBox(async ({ origin, boards }) => {
     await page.goto(`${origin}/?board=${boards[1]}`);
@@ -18,7 +19,7 @@ test('Box Share and Settings dismiss over the canvas and cards', async ({ page }
       const bounds = (await target.boundingBox())!;
       const x = bounds.x + 5,
         y = bounds.y + 5;
-      for (const surface of ['Share', 'General', 'Access']) {
+      for (const surface of ['Share', 'Settings', 'Access']) {
         if (surface === 'Share') {
           await btn(page, 'Share').click();
           await page.getByText('Link options').click();
@@ -26,11 +27,12 @@ test('Box Share and Settings dismiss over the canvas and cards', async ({ page }
           await page.keyboard.press('End');
           await page.keyboard.press('Enter');
           await expect(page.getByLabel('Expires in')).toHaveValue('30');
-        } else {
-          await btn(page, 'Settings').click();
-          await page.getByRole('menuitem', { name: surface, exact: true }).click();
+        } else if (surface === 'Settings') await btn(page, 'Settings').click();
+        else {
+          await account(page).click();
+          await btn(page, 'People & access').click();
         }
-        const open = surface === 'General' ? page.getByRole('menu', { name: 'Settings' }) : page.getByRole('dialog');
+        const open = surface === 'Settings' ? page.getByRole('menu', { name: 'Settings' }) : page.getByRole('dialog');
         await expect(open).toBeVisible();
         const box = (await open.boundingBox())!;
         expect(x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height).toBe(true);
@@ -50,10 +52,11 @@ test('Box OAuth access: Share on boards and Home in every theme', async ({ page 
   await page.goto('/workbench');
   await expect(btn(page, 'Share')).toHaveCount(0);
   await btn(page, 'Settings').click();
-  await expect(page.getByRole('menuitem', { name: /^Access/ })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Theme' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /access$/i })).toHaveCount(0);
   await withBox(async ({ origin, boards }) => {
     await page.goto(origin + '/owner/access');
-    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'People & access' })).toBeVisible();
     for (const [i, theme] of [
       'harbor',
       'daylight',
@@ -94,9 +97,114 @@ test('Box OAuth access: Share on boards and Home in every theme', async ({ page 
     await expect(page.getByRole('dialog', { name: 'Share workspace' })).toContainText('All boards');
     await page.screenshot({ path: test.info().outputPath('home.png') });
     await btn(page, 'Close access').click();
-    await btn(page, 'Settings').click();
-    await page.getByRole('menuitem', { name: /^Access/ }).click();
+    await account(page).click();
+    await btn(page, 'People & access').click();
     await expect(page.getByRole('button', { name: 'Allow agents' })).toBeVisible();
+  }, 'oauth');
+});
+test('Box account menu opens Access at the top right, and Settings keeps what each role can use', async ({
+  page,
+  browser,
+}) => {
+  await withBox(async ({ origin, boards }) => {
+    const settings = (p: Page) =>
+      p.getByRole('menu', { name: 'Settings' }).locator('[role^=menuitem] .settings-item-label');
+    const shot = (p: Page, name: string) => p.screenshot({ path: test.info().outputPath(`${name}.png`) });
+    await page.goto(`${origin}/?board=${boards[0]}`);
+    for (const width of [1440, 600, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await account(page).click();
+      await expect(btn(page, 'Sign out')).toBeInViewport({ ratio: 1 });
+      await shot(page, `owner-menu-${width}`);
+      await btn(page, 'People & access').click();
+      const dialog = page.getByRole('dialog', { name: 'People & access' });
+      await expect(dialog.getByLabel('Role for Alex')).toBeVisible();
+      await expect(btn(page, 'Sign out')).toBeHidden();
+      const at = (await dialog.boundingBox())!;
+      const bar = (await page.locator('.top-bar').boundingBox())!;
+      expect(at.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+      expect(at.x + at.width).toBe(width - 8);
+      if (width <= 600) expect(at.x).toBe(8);
+      expect(at.y + at.height).toBeLessThanOrEqual(800);
+      expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await shot(page, `owner-access-${width}`);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(account(page)).toBeFocused();
+    }
+    await page.setViewportSize({ width: 1440, height: 800 });
+    // Share hands over to the same dialog, and closing it returns to Share.
+    await btn(page, 'Share').click();
+    await btn(page, 'Requests').click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(page.getByRole('dialog', { name: 'People & access' }).getByText('No pending requests.')).toBeVisible();
+    await btn(page, 'Close access').click();
+    await expect(btn(page, 'Share')).toBeFocused();
+    await btn(page, 'Settings').click();
+    await expect(settings(page).filter({ hasText: 'Theme' })).toBeVisible();
+    await expect(settings(page).filter({ hasText: 'Agent sessions' })).toBeVisible();
+    await shot(page, 'owner-settings');
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 800 } });
+    try {
+      await context.addCookies([{ url: origin, name: 'fixture-subject', value: 'Alex' }]);
+      const alex = await context.newPage();
+      const role = async (level: string) => {
+        await admin(page, origin, 'People', boards[0]);
+        await page.getByLabel('Role for Alex').selectOption(level);
+        await expect(page.getByRole('dialog').getByRole('status')).toContainText('Role saved');
+        // An open board reloads itself with its new role.
+        await expect(alex.locator('html')).toHaveAttribute('data-board-role', level);
+      };
+      await alex.goto(`${origin}/?board=${boards[0]}`);
+      await expect(alex.getByRole('button', { name: /^Board: Research/ })).toBeVisible();
+      await role('edit');
+      await btn(alex, 'Settings').click();
+      await expect(settings(alex).filter({ hasText: 'Snapshots' })).toBeVisible();
+      await expect(settings(alex).filter({ hasText: /Theme|Agent sessions|Knowledge/ })).toHaveCount(0);
+      await alex.keyboard.press('Escape');
+      await alex.getByRole('button', { name: /^Search & commands/ }).click();
+      await alex.getByLabel('Search cards, run actions, jump to').fill('theme');
+      await expect(alex.getByText(/^Theme: /)).toHaveCount(0);
+      await role('read');
+      await btn(alex, 'Settings').click();
+      await expect(settings(alex)).toHaveText(['Minimap', 'Keyboard shortcuts', 'Send feedback']);
+      await shot(alex, 'reader-settings');
+      await alex.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+      const shortcuts = alex.locator('.shortcut-overlay');
+      await expect(shortcuts).toContainText('Fit all cards on screen');
+      await expect(shortcuts).not.toContainText('New markdown note');
+      await shot(alex, 'reader-shortcuts');
+      await alex.keyboard.press('?');
+      await expect(shortcuts).toBeHidden();
+      await account(alex).click();
+      await expect(btn(alex, 'People & access')).toHaveCount(0);
+      await shot(alex, 'reader-menu');
+      await btn(alex, 'Your access').click();
+      const mine = alex.getByRole('dialog', { name: 'Your access' });
+      await expect(btn(alex, 'Connections')).toBeVisible();
+      await expect(btn(alex, 'People')).toHaveCount(0);
+      await expect(mine.getByLabel('Board role')).toBeVisible();
+      await shot(alex, 'reader-access');
+      await alex.keyboard.press('Escape');
+
+      // An admin gets the managing label without being the owner.
+      await page.locator('.share-row').filter({ hasText: 'Alex' }).getByRole('button', { name: 'Make admin' }).click();
+      await btn(page, 'Confirm').click();
+      await expect(btn(page, 'Remove admin')).toBeVisible();
+      await alex.reload();
+      await account(alex).click();
+      await btn(alex, 'People & access').click();
+      await expect(alex.getByRole('dialog', { name: 'People & access' })).toBeVisible();
+      await btn(page, 'Remove admin').click();
+      await btn(page, 'Confirm').click();
+      await expect(mine.getByRole('status')).toContainText('no longer an admin');
+      await btn(alex, 'Close access').click();
+      await account(alex).click();
+      await expect(btn(alex, 'Your access')).toBeVisible();
+    } finally {
+      await context.close();
+    }
   }, 'oauth');
 });
 async function admin(p: Page, origin: string, section: string, board?: string) {

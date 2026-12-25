@@ -4,7 +4,13 @@ import { agentSessionsEnabled, knowledgeLifecycleEnabled, workspaceSettings } fr
 import type { WorkspaceSettings } from '../../shared/workspace-settings.js';
 import { attachedSessions } from '../state/presence-store';
 import { heldGates, pendingGates, scopeFence, sessionPanelOpened } from '../state/session-store';
-import { isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard, workbenchFetch } from '../state/workbench-transport';
+import {
+  canManageLibrary,
+  isBoxWorkbench,
+  isHostedWorkbench,
+  isReadOnlyBoard,
+  workbenchFetch,
+} from '../state/workbench-transport';
 import {
   IconArrange,
   IconCursorTool,
@@ -265,6 +271,8 @@ export function ToolRail({
   const settingsAnchor = useRef<HTMLSpanElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const onHome = activeBoardId.value === null || browsingMemory.value;
+  // Theme and beta features apply to the whole workspace, so a hosted server accepts them only from its owner.
+  const ownsWorkspace = canManageLibrary();
 
   const createMarkdown = async () => {
     let expectedBoardId: string | undefined;
@@ -525,11 +533,11 @@ export function ToolRail({
         <span class="toolbar-menu-anchor" ref={settingsAnchor}>
           <RailButton
             label="Settings"
-            detail="Appearance, board tools, beta features, and feedback"
+            detail={ownsWorkspace ? 'Appearance, board tools, beta features, and feedback' : 'Board tools and feedback'}
             ariaLabel="Settings"
             menuOpen={openMenu !== null}
             active={openMenu !== null || snapshotOpen}
-            onClick={isReadOnlyBoard() ? () => window.dispatchEvent(new Event('pmx-access-settings')) : toggleSettings}
+            onClick={toggleSettings}
             btnRef={snapshotBtnRef}
           >
             <svg
@@ -548,33 +556,23 @@ export function ToolRail({
           </RailButton>
           {openMenu === 'settings' && (
             <div class="toolbar-menu rail-settings-menu" style={sideMenuStyle} role="menu" aria-label="Settings">
-              {isBoxWorkbench() && (
-                <div class="share-nav" aria-label="Settings sections">
-                  <button type="button" role="menuitem" aria-current="page">
-                    General
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={choose(() => window.dispatchEvent(new Event('pmx-access-settings')))}
-                  >
-                    Access
-                  </button>
-                </div>
+              {ownsWorkspace && (
+                <SettingsItem
+                  label="Theme"
+                  description="Choose the canvas appearance. Your choice is saved with the board."
+                  hint={`${CANVAS_THEME_META[activeTheme].label} ›`}
+                  onClick={() => setOpenMenu('theme')}
+                />
               )}
-              <SettingsItem
-                label="Theme"
-                description="Choose the canvas appearance. Your choice is saved with the board."
-                hint={`${CANVAS_THEME_META[activeTheme].label} ›`}
-                onClick={() => setOpenMenu('theme')}
-              />
               {!browsingMemory.value && (
                 <>
-                  <SettingsItem
-                    label="Snapshots"
-                    description="Save a board checkpoint, compare changes, or restore an earlier version."
-                    onClick={choose(onToggleSnapshot)}
-                  />
+                  {!isReadOnlyBoard() && (
+                    <SettingsItem
+                      label="Snapshots"
+                      description="Save a board checkpoint, compare changes, or restore an earlier version."
+                      onClick={choose(onToggleSnapshot)}
+                    />
+                  )}
                   <SettingsItem
                     label="Minimap"
                     description="Show a small overview of the board. Drag its viewport to move around the canvas."
@@ -590,43 +588,48 @@ export function ToolRail({
                 hint="?"
                 onClick={choose(onOpenShortcuts)}
               />
-              <div class="toolbar-menu-divider" role="separator" />
-              <span class="settings-caption">Beta features · workspace-wide · off by default</span>
-              <SettingsItem
-                label="Agent sessions"
-                beta
-                checked={agentSessionsEnabled.value}
-                disabled={!workspaceSettings.value || savingSettings}
-                description="Show session chips, tasks, timeline, steering composer, and receipts. Turning off hides these without ending attached agents. Approvals and edit protections remain available. Saved for this workspace."
-                onClick={() => void setBeta('agentSessions')}
-              />
-              <SettingsItem
-                label="Knowledge lifecycle"
-                beta
-                checked={knowledgeLifecycleEnabled.value}
-                disabled={!workspaceSettings.value || savingSettings}
-                description="This turns on context lifecycle, where boards and cards decay over time as their relevance fades. Includes Review, review policies, categories, and due or retired indicators. Turning off hides lifecycle tools without deleting their data or drafts. Saved for this workspace."
-                onClick={() => void setBeta('knowledgeLifecycle')}
-              />
-              {settingsError && (
-                <p class="settings-error" role="alert">
-                  Could not save settings. Try again.
-                </p>
+              {ownsWorkspace && (
+                <>
+                  <div class="toolbar-menu-divider" role="separator" />
+                  <span class="settings-caption">Beta features · workspace-wide · off by default</span>
+                  <SettingsItem
+                    label="Agent sessions"
+                    beta
+                    checked={agentSessionsEnabled.value}
+                    disabled={!workspaceSettings.value || savingSettings}
+                    description="Show session chips, tasks, timeline, steering composer, and receipts. Turning off hides these without ending attached agents. Approvals and edit protections remain available. Saved for this workspace."
+                    onClick={() => void setBeta('agentSessions')}
+                  />
+                  <SettingsItem
+                    label="Knowledge lifecycle"
+                    beta
+                    checked={knowledgeLifecycleEnabled.value}
+                    disabled={!workspaceSettings.value || savingSettings}
+                    description="This turns on context lifecycle, where boards and cards decay over time as their relevance fades. Includes Review, review policies, categories, and due or retired indicators. Turning off hides lifecycle tools without deleting their data or drafts. Saved for this workspace."
+                    onClick={() => void setBeta('knowledgeLifecycle')}
+                  />
+                  {settingsError && (
+                    <p class="settings-error" role="alert">
+                      Could not save settings. Try again.
+                    </p>
+                  )}
+                </>
               )}
-              {((!onHome && !isHostedWorkbench() && !isBoxWorkbench() && !attachedSessions.value.length) ||
-                (!agentSessionsEnabled.value &&
-                  (attachedSessions.value.length > 0 ||
-                    pendingGates.value.length > 0 ||
-                    heldGates.value.length > 0 ||
-                    scopeFence.value))) && (
-                <SettingsItem
-                  label="Agent controls"
-                  description="Review agent messages and approvals, change the write scope or end an attachment."
-                  onClick={choose(() => (sessionPanelOpened.value = true))}
-                />
-              )}
+              {!isReadOnlyBoard() &&
+                ((!onHome && !isHostedWorkbench() && !isBoxWorkbench() && !attachedSessions.value.length) ||
+                  (!agentSessionsEnabled.value &&
+                    (attachedSessions.value.length > 0 ||
+                      pendingGates.value.length > 0 ||
+                      heldGates.value.length > 0 ||
+                      scopeFence.value))) && (
+                  <SettingsItem
+                    label="Agent controls"
+                    description="Review agent messages and approvals, change the write scope or end an attachment."
+                    onClick={choose(() => (sessionPanelOpened.value = true))}
+                  />
+                )}
               <div class="toolbar-menu-divider" role="separator" />
-              {!isHostedWorkbench() && !browsingMemory.value && (
+              {!isHostedWorkbench() && !isReadOnlyBoard() && !browsingMemory.value && (
                 <>
                   <SettingsItem
                     label="Trace"

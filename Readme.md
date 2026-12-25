@@ -211,7 +211,7 @@ default for new invitees. Once the owner allows agents for your account, choose
 the requesting client, your Canvas account, and its provider. Consent covers every
 board you can access, within your current role on each. If the account is wrong,
 choose **Decline** and sign in with the right account. Revoke an existing connection
-in **Settings → Access → Connections**. See [Box client setup](docs/personal-box.md#connect-from-a-shared-board-link).
+from your account menu, under **Your access → Connections**. See [Box client setup](docs/personal-box.md#connect-from-a-shared-board-link).
 
 On plain Bun or Docker hosts, agents use separate Canvas writer tokens. Before
 approving a connection, match the code on the approval page to the one your agent

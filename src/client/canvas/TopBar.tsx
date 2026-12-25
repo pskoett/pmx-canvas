@@ -501,6 +501,8 @@ export function TopBar() {
   // Until the board list arrives, the switcher shows the workspace basename
   // (fetched once from /health).
   const [workspaceName, setWorkspaceName] = useState<string>('');
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const [managesAccess, setManagesAccess] = useState(false);
   useEffect(() => {
     let cancelled = false;
     workbenchFetch('/health')
@@ -663,6 +665,7 @@ export function TopBar() {
                   <BoardViewers key={activeBoardId.value} board={activeBoardId.value} self={accountName} />
                 )}
                 <button
+                  ref={accountButton}
                   type="button"
                   class="top-bar-btn human-name-button account-avatar"
                   aria-label={`Account: ${accountName}`}
@@ -680,10 +683,34 @@ export function TopBar() {
                     />
                   )}
                 </button>
-                <form id="hosted-account" popover="auto" class="toolbar-menu" method="post" action="/auth/logout">
-                  <span class="toolbar-menu-heading">Signed in as</span>
+                <form
+                  id="hosted-account"
+                  popover="auto"
+                  class="toolbar-menu"
+                  method="post"
+                  action="/auth/logout"
+                  // The Access dialog updates this attribute when an admin is added or removed.
+                  onBeforeToggle={() => setManagesAccess('managesAccess' in document.documentElement.dataset)}
+                >
+                  <span class="toolbar-menu-heading">
+                    {document.documentElement.dataset.accountProvider
+                      ? `Signed in with ${document.documentElement.dataset.accountProvider}`
+                      : 'Signed in as'}
+                  </span>
                   <strong>{accountName}</strong>
                   <div class="toolbar-menu-divider" />
+                  <button
+                    class="toolbar-menu-item"
+                    type="button"
+                    onClick={(event) => {
+                      event.currentTarget.form?.hidePopover();
+                      // Closing the dialog returns focus here.
+                      accountButton.current?.focus();
+                      window.dispatchEvent(new Event('pmx-access-settings'));
+                    }}
+                  >
+                    {managesAccess ? 'People & access' : 'Your access'}
+                  </button>
                   <button class="toolbar-menu-item" type="submit">
                     Sign out
                   </button>

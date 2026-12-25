@@ -18,6 +18,7 @@ import { agentSessionsEnabled } from '../state/workspace-settings';
 import { TYPE_LABELS, type CanvasNodeState } from '../types';
 import { invalidateTokenCache } from '../theme/tokens';
 import { clearThemeOverride } from '../state/theme-override';
+import { canManageLibrary } from '../state/workbench-transport';
 import { CANVAS_THEMES, CANVAS_THEME_META } from '../../shared/themes.js';
 import { getNodeIcon, IconArrange, IconFitAll, IconMinimap, IconMoon, IconNodeMarkdown, IconSteer } from '../icons';
 import { activeBoardId, browsingMemory, openMemoryTarget } from '../state/boards-store';
@@ -279,7 +280,8 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         },
       },
     ];
-    for (const theme of CANVAS_THEMES) {
+    // A hosted server accepts a theme only from its owner.
+    for (const theme of canManageLibrary() ? CANVAS_THEMES : []) {
       actions.push({
         label: `Theme: ${CANVAS_THEME_META[theme].label}`,
         availableOnHome: true,

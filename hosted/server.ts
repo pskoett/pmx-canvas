@@ -461,13 +461,16 @@ export function boxGate(
       return new Response(null, { status: 303, headers: { Location: '/access', 'Cache-Control': 'no-store' } });
     const bench = (shell: Response, role: string = 'edit') => {
       const profile = grants.profile(principal);
+      const [issuer]: [string] = JSON.parse(subjectNamespace(provider, principal)!);
       const response = new HTMLRewriter()
         .on('html', {
           element(el) {
             el.setAttribute('data-board-role', role);
             el.setAttribute('data-account-name', Bun.escapeHTML(profile.label));
             if (profile.picture) el.setAttribute('data-account-picture', Bun.escapeHTML(profile.picture));
+            if (['Amp', 'GitHub'].includes(issuer)) el.setAttribute('data-account-provider', issuer);
             if (principal === config.owner) el.setAttribute('data-box-owner', '');
+            if (principal === config.owner || grants.isAdmin(principal)) el.setAttribute('data-manages-access', '');
             if (sessions) {
               el.setAttribute('data-task-sessions', '');
               el.setAttribute('data-personal-box', '');

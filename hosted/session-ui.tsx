@@ -81,7 +81,7 @@ async function request<T>(url: string, body?: object): Promise<T> {
 type TaskCard = { id: string; title: string; pinned: boolean };
 type TaskSlot = HTMLElement & { readTaskCards?: () => TaskCard[] };
 function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
-  const agent = new URLSearchParams(location.search).get('agent');
+  const chosen = new URLSearchParams(location.search).get('client');
   const [open, show] = useState(false),
     [rows, setRows] = useState<Row[]>([]),
     [access, setAccess] = useState<Access | null>(null),
@@ -90,7 +90,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     [cards, setCards] = useState<TaskCard[]>([]),
     [scope, setScope] = useState<'board' | 'selected' | 'pinned'>('board'),
     [inspect, setInspect] = useState(false),
-    [preferred, setClient] = useState<string | undefined>(clients.find((c) => c.name === agent)?.name),
+    [preferred, setClient] = useState<string | undefined>(clients.find((c) => c.name === chosen)?.name),
     [choice, choose] = useState(''),
     [instruction, write] = useState(''),
     [handoff, setHandoff] = useState<Row['handoff']>(),
@@ -103,8 +103,8 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const url = new URL(location.href);
-    if (board && url.searchParams.has('agent')) {
-      url.searchParams.delete('agent');
+    if (board && url.searchParams.has('client')) {
+      url.searchParams.delete('client');
       history.replaceState(history.state, '', url);
     }
   }, [board]);
@@ -705,7 +705,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                       {access.boards
                         .filter((b) => b.level)
                         .map((b) => (
-                          <a key={b.id} href={`/?${new URLSearchParams({ board: b.id, agent: client })}`}>
+                          <a key={b.id} href={`/?${new URLSearchParams({ board: b.id, client })}`}>
                             {b.name}
                           </a>
                         ))}

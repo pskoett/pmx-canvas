@@ -241,7 +241,9 @@ function Workbench() {
       if (
         isReadOnlyBoard() &&
         !(
-          mod ? ['0', '=', '+', '-'] : ['Escape', ' ', 'f', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+          mod
+            ? ['0', '=', '+', '-']
+            : ['Escape', '?', ' ', 'f', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
         ).includes(e.key)
       )
         return;

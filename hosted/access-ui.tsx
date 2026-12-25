@@ -118,6 +118,7 @@ function Access({
       setTab('Connections');
     }
     if (!res.ok) {
+      document.documentElement.removeAttribute('data-manages-access');
       setData(null);
       throw Error('Access unavailable. Sign in again.');
     }
@@ -128,6 +129,7 @@ function Access({
       const allowed = (s: string) => model.boards.some((b) => `board:${b.id}` === s);
       setScope((s) => [s, `board:${board}`].find(allowed) ?? all);
     }
+    document.documentElement.toggleAttribute('data-manages-access', model.manage);
     setData(model);
   }
   useLayoutEffect(() => {
@@ -228,8 +230,11 @@ function Access({
         data.grants.some((g) => g.subject === p.subject && (g.scope === all || g.scope === scope)),
     ) ?? [];
   const peopleCount = listed.filter((p) => !p.owner).length + 1;
+  const manages = data?.manage ?? document.documentElement.hasAttribute('data-manages-access');
   const title = settings
-    ? 'Settings'
+    ? manages
+      ? 'People & access'
+      : 'Your access'
     : data && !data.manage
       ? 'Your access'
       : scope === all
@@ -521,7 +526,7 @@ function Access({
   return (
     <dialog
       ref={dialog}
-      class="share-dialog"
+      class={settings ? 'share-dialog access-dialog' : 'share-dialog'}
       closedby={busy || question ? 'closerequest' : 'any'}
       aria-label={title}
       onKeyDown={(e) => e.stopPropagation()}
@@ -536,7 +541,7 @@ function Access({
       <fieldset disabled={busy}>
         <div class="share-head">
           <div>
-            <small>{settings ? 'Workbench' : 'Access & sharing'}</small>
+            <small>Access &amp; sharing</small>
             <h2>{title}</h2>
           </div>
           <button aria-label="Close access" onClick={onClose}>
@@ -552,16 +557,6 @@ function Access({
           </div>
         ) : data ? (
           <>
-            {settings && (
-              <div class="share-nav">
-                {document.querySelector('button[aria-label="Settings"]') &&
-                  button('General', () => {
-                    onClose();
-                    document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')?.click();
-                  })}
-                <button aria-current="page">Access</button>
-              </div>
-            )}
             {settings && (
               <nav class="share-nav">
                 {tabs.map((t) => (

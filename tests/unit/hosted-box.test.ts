@@ -271,6 +271,9 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(editorShell.status).toBe(200);
     expect(await editorShell.text()).not.toContain('data-box-owner');
     expect((await post(`/api/canvas/boards/${second}/pin`, {})).status).toBe(403);
+    // Settings hides these from editors because the workspace belongs to the owner.
+    expect((await post('/api/canvas/theme', { theme: 'daylight' })).status).toBe(403);
+    expect((await post('/api/canvas/settings', { agentSessions: true })).status).toBe(403);
     expect((await request(`/api/canvas/boards/${boardId}`, { method: 'DELETE' })).status).toBe(403);
     expect((await post('/api/canvas/boards/from', { sourceBoardId: boardId, name: 'Copy' })).status).toBe(403);
     expect((await post('/api/canvas/knowledge/relation-preset', { preset })).status).toBe(403);

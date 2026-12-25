@@ -287,8 +287,8 @@ async function connect(p: Page, clientId = 'amp-cli', callbackOverride?: string)
   };
 }
 async function access(p: Page) {
-  await button(p, 'Settings').click();
-  await p.getByRole('menuitem', { name: 'Access', exact: true }).click();
+  await p.getByRole('button', { name: /^Account: / }).click();
+  await button(p, 'People & access').click();
   await expect(p.getByText('People & roles')).toBeVisible();
 }
 async function action(p: Page, name: 'Export' | 'Comments') {
@@ -511,6 +511,7 @@ try {
     if (where === 'Home') {
       await panel.getByLabel('Client').selectOption('Claude Code');
       await panel.getByRole('link', { name: 'Field study' }).click();
+      await expect(button(owner, 'Account: Audit Owner')).toBeVisible();
       await expect(owner.locator('.task-chip')).toHaveAttribute('aria-expanded', 'false');
       await owner.locator('.task-chip').click();
       await expect(panel.getByLabel('Client')).toHaveValue('Claude Code');
