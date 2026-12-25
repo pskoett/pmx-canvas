@@ -4,7 +4,11 @@ import { z } from 'zod';
 export function edgeAuthorName(actor?: { actor: string; source: string; agentId?: string; displayName?: string }) {
   if (!actor || (actor.actor !== 'agent' && actor.actor !== 'human')) return;
   const name = actor.displayName?.trim();
-  if (name && name.length <= 80 && !/[@:\p{C}]|[a-f\d]{16}|^[\da-f-]{32,}$|^(?:user_|Member [a-f\d]{6}$)/iu.test(name))
+  if (
+    name &&
+    name.length <= 80 &&
+    !/\S@\S|[:\p{C}]|[a-f\d]{16}|^[\da-f-]{32,}$|^(?:user_|Member [a-f\d]{6}$)/iu.test(name)
+  )
     return name;
   if (actor.actor === 'agent') {
     const key = (actor.agentId ?? actor.source).toLowerCase();

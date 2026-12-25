@@ -252,6 +252,33 @@ describe('link marks', () => {
     storeEdges.value = new Map();
   });
 
+  test('the hint names a GitHub guest by handle, but never shows an email', () => {
+    const hintHost = document.createElement('div');
+    document.body.appendChild(hintHost);
+    for (const [displayName, byline] of [
+      ['@wren-guest · Wren Sol', 'Drawn by @wren-guest · Wren Sol'],
+      ['@wren-guest', 'Drawn by @wren-guest'],
+      ['wren@example.org', null],
+      ['Wren Sol <wren@example.org>', null],
+    ] as const) {
+      const edge: CanvasEdge = {
+        id: 'guest',
+        from: 'a',
+        to: 'b',
+        type: 'relation',
+        label: 'cites',
+        createdBy: { ...human, displayName },
+      };
+      storeEdges.value = new Map([['guest', edge]]);
+      render(<EdgeHint />, hintHost);
+      const pill = draw([edge]).querySelector('[data-testid="edge-pill-hit"]') as Element;
+      fireEvent.pointerEnter(pill);
+      expect(hintHost.textContent).toBe(['a → b\nrelation "cites"', byline].filter(Boolean).join('\n'));
+      fireEvent.pointerLeave(pill);
+    }
+    storeEdges.value = new Map();
+  });
+
   test('clicking a pill selects its link (pills sit above group frames)', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
