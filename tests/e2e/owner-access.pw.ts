@@ -356,6 +356,12 @@ for (const all of [false, true])
           await expect(select.locator('option').filter({ hasText: 'Review' })).toHaveCount(all ? 1 : 0);
           await expect(guestPage.locator('body')).not.toContainText('Past reviewer');
           await expect(btn(guestPage, 'Copy invite link')).toHaveCount(0);
+          const again = await guest.newPage();
+          await again.goto(link);
+          await expect(again.getByRole('button', { name: all ? /^Board: / : /^Board: Research/ })).toBeVisible();
+          // Home for a guest opens their latest board with access open; one board opens without it.
+          await expect(again.getByLabel('Access scope')).toHaveCount(all ? 1 : 0);
+          await again.close();
           if (requestAccess) {
             await expect(guestPage.getByLabel('Agent connection line')).toHaveCount(0);
             for (const decision of ['Deny', 'Approve']) {

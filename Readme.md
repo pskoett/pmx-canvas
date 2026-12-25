@@ -194,8 +194,8 @@ works once with either account. Older single-provider invites require the origin
 provider. Matching email addresses don't link accounts.
 
 Bookmark the **board URL** after accepting. To return, open that URL with the
-same provider and account. Reusing a spent invite can look like signing in with
-the wrong account. You don't need a new grant while your access remains valid.
+same provider and account. Your used invite link also takes you back while your
+access remains valid. For anyone else, or with your other sign-in account, it is refused.
 
 On a personal Amp Box, the owner can open **Share** on a board, choose **Can view**,
 **Can comment**, or **Can edit**, then choose **Copy invite link**. Send it privately:

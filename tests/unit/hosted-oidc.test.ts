@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boxAuth } from '../../hosted/auth.js';
 import { boardGrants } from '../../hosted/grants.js';
-import { loginProvider, ownerConfig } from '../../hosted/oidc.js';
+import { inviteNamespace, loginNamespaces, loginProvider, ownerConfig } from '../../hosted/oidc.js';
 import { boxGate } from '../../hosted/server.js';
 import { writerStore } from '../../hosted/writers.js';
 import { canvasState } from '../../src/server/canvas-state.js';
@@ -241,7 +241,7 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
       ).url,
     );
     const guest = session(await login(invite.pathname + invite.search));
-    expect((await login(invite.pathname + invite.search)).status).toBe(403);
+    expect((await login(invite.pathname + invite.search)).headers.get('location')).toBe(`/?board=${board}`);
     expect((await request(`/?board=${board}`, guest)).status).toBe(200);
     expect((await request('/api/canvas/boards', guest)).status).toBe(403);
     expect(grants.permission('github:73', board)).toBe('read');
@@ -319,6 +319,65 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
       expect(result.headers.get('location')).toBe(`/?board=${board}&card=one%26two`);
       expect((await request(`/?board=${board}`, session(result))).status).toBe(200);
     }
+    // A used link takes only its own guest back, and only while they still have access.
+    ampSub = '81';
+    const joined = canvasState.createBoard('Plans')!.id;
+    const issue = async (scope: string) =>
+      '/auth/signin' +
+      new URL((await (await manage({ action: 'invite', scope, level: 'read', days: '7' })).json()).url).search;
+    const link = await issue(`board:${joined}`);
+    const member = session(await ampLogin(link));
+    const refusal = async (response: Response, path: string) => {
+      expect(response.status).toBe(403);
+      expect(response.headers.getSetCookie().some((v) => v.startsWith('__Host-pmx-session='))).toBe(false);
+      return (await response.text()).replaceAll(new URLSearchParams(path.split('?')[1]).get('invite')!, 'CODE');
+    };
+    const unknown = `/auth/signin?invite=${'x'.repeat(43)}`;
+    const generic = await refusal(await ampLogin(unknown), unknown);
+    expect(generic).toContain('If you already joined with this link, choose the account you used then.');
+    const returns = async (location: string, path = link) => {
+      expect((await request(path, member)).headers.get('location')).toBe(location);
+      expect((await ampLogin(path)).headers.get('location')).toBe(location);
+    };
+    const refuses = async (path = link) => {
+      expect(await (await request(path, member)).text()).toContain('Sign in with Amp');
+      expect(await refusal(await ampLogin(path), path)).toBe(generic);
+    };
+    await returns(`/?board=${joined}`);
+    expect((await request(`/?board=${joined}`, member)).status).toBe(200);
+    const later = spyOn(Date, 'now').mockReturnValue(Date.now() + 8 * 86400000);
+    try {
+      expect(grants.reopen(link.split('=')[1]!, '81', () => true)).toBe(`board:${joined}`);
+    } finally {
+      later.mockRestore();
+    }
+    // The same number on GitHub is another account, and so is any other Amp user.
+    id = 81;
+    expect(await refusal(await login(link + '&provider=github'), link)).toBe(generic);
+    expect(grants.permission('github:81', joined)).toBeNull();
+    ampSub = '82';
+    expect(await refusal(await ampLogin(link), link)).toBe(generic);
+    expect(grants.permission('82', joined)).toBeNull();
+    ampSub = '81';
+    const everywhere = await issue('canvas');
+    expect((await ampLogin(everywhere)).headers.get('location')).toBe('/access');
+    await returns('/access', everywhere);
+    // Covering access still opens the board, but a board role does not stand in for all boards.
+    grants.revoke('81', `board:${joined}`);
+    await returns(`/?board=${joined}`);
+    grants.set('81', `board:${joined}`, 'read');
+    grants.revoke('81', 'canvas');
+    await refuses(everywhere);
+    await returns(`/?board=${joined}`);
+    grants.revoke('81', `board:${joined}`);
+    await refuses();
+    expect(grants.permission('81', joined)).toBeNull();
+    for (const days of [-1, 7]) {
+      const unused = grants.invite(inviteNamespace(loginNamespaces(dual)), `board:${joined}`, 'read', days);
+      if (days > 0) expect(grants.revokeInvite(unused.id)).toBe(1);
+      await refuses(`/auth/signin?invite=${unused.code}`);
+    }
+    expect(grants.permission('81', joined)).toBeNull();
     ampSub = 'github:42';
     expect((await ampLogin(deep)).status).toBe(403);
     id = 99;
@@ -574,7 +633,7 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     const expired = grants.invite(JSON.stringify([issuer, config.clientId]), `board:${board}`, 'edit', -1);
     expect((await login(`/auth/signin?invite=${expired.code}`)).status).toBe(403);
     const guest = session(await login(invite.pathname + invite.search));
-    expect((await login(invite.pathname + invite.search)).status).toBe(403);
+    expect((await login(invite.pathname + invite.search)).headers.get('location')).toBe(`/?board=${board}`);
     expect(guest).toBeDefined();
     expect((await request(`/?board=${board}`, guest)).status).toBe(200);
     expect((await request('/api/canvas/boards', guest)).status).toBe(403);

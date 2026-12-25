@@ -322,6 +322,14 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
         return invite.scope;
       });
     },
+    /** Where a used link takes the person who accepted it. Reads live access and never grants any. */
+    reopen(code: string, subject: string, available: (scope: Scope) => boolean) {
+      const scope = db
+        .query<{ scope: Scope }, [string, string]>('SELECT scope FROM invites WHERE digest=? AND joined=?')
+        .get(digest(code), subject)?.scope;
+      if (!scope || !available(scope)) return null;
+      return (scope === 'canvas' ? current.get(subject, scope) : rank(subject, scope.slice(6))) ? scope : null;
+    },
     /** Which tools to advertise, never authorization for a board operation. */
     discoveryLevel(subject: string): GrantLevel | null {
       const row = db

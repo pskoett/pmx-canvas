@@ -134,6 +134,8 @@ export function boxGate(
   const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
   const viewerSocket = boardViewers();
+  const available = (scope: string) =>
+    scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope);
   const auth =
     config &&
     boxAuth(
@@ -142,12 +144,8 @@ export function boxGate(
       issuer,
       {
         redeem: (subject, code) =>
-          grants.redeem(
-            [subjectNamespace(provider, subject), inviteNamespace(provider)],
-            code,
-            subject,
-            (scope) => scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope),
-          ),
+          grants.redeem([subjectNamespace(provider, subject), inviteNamespace(provider)], code, subject, available),
+        reopen: (subject, code) => grants.reopen(code, subject, available),
         hasAccess: (subject) =>
           !!grants.discoveryLevel(subject) ||
           (writers

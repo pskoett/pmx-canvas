@@ -38,7 +38,11 @@ export function boxAuth(
   config: OwnerConfig,
   canRead: (subject: string, boardId: string) => boolean,
   presetIssuer?: string,
-  sharing?: { redeem: (subject: string, code: string) => string | null; hasAccess: (subject: string) => boolean },
+  sharing?: {
+    redeem: (subject: string, code: string) => string | null;
+    reopen: (subject: string, code: string) => string | null;
+    hasAccess: (subject: string) => boolean;
+  },
   saveProfile?: (subject: string, profile: LoginProfile) => void,
 ) {
   const preset = (settings: OwnerConfig) => {
@@ -89,6 +93,10 @@ export function boxAuth(
     if (payload.exp) expires?.(payload.exp);
     return payload.sub;
   }
+  function reopen(subject: string, invite: string) {
+    const scope = sharing?.reopen(subject, invite);
+    return scope && (scope === 'canvas' ? '/access' : `/?board=${encodeURIComponent(scope.slice(6))}`);
+  }
   function retryPage(title: string, message: string, status = 200, headers = new Headers()) {
     const page = oauthPage(title, message, '<a class="primary" href="/auth/signin">Sign in again</a>');
     for (const [key, value] of Object.entries(page.headers)) headers.set(key, value);
@@ -128,6 +136,13 @@ export function boxAuth(
       const access = url.searchParams.get('settings') === 'access' ? 'access' : '';
       if ((invite && !/^[\w-]{43}$/.test(invite)) || (approval && !/^[\w-]{32}$/.test(approval)))
         return new Response('Invalid link', { status: 400 });
+      const current = invite && (await sessionSubject(req));
+      const joined = current && reopen(current, invite);
+      if (joined)
+        return new Response(null, {
+          status: 303,
+          headers: { Location: joined, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
+        });
       const selected = url.searchParams.get('provider');
       if (github && selected === null) {
         const fields = new URLSearchParams();
@@ -203,16 +218,22 @@ export function boxAuth(
         let target = typeof tx.board === 'string' && tx.board ? `/?board=${encodeURIComponent(tx.board)}` : '/';
         if (typeof tx.invite === 'string' && tx.invite) {
           const scope = subject !== config.owner && sharing?.redeem(subject, tx.invite);
-          if (!scope)
+          const joined = scope
+            ? scope === 'canvas'
+              ? '/access'
+              : `/access?board=${encodeURIComponent(scope.slice(6))}`
+            : reopen(subject, tx.invite);
+          // One page for every refusal: it must not reveal whether the link exists or who used it.
+          if (!joined)
             return interstitial(
               'Invite unavailable for this account.',
               github
-                ? `<p>Older invitations only work with the original sign-in provider. Try the other account or ask the owner for a new link.</p><form action="/auth/signin"><input type="hidden" name="invite" value="${Bun.escapeHTML(tx.invite)}"><button class="primary">Choose another account</button></form>`
-                : '<p>Ask the owner for a new invite link.</p><form action="/"><button class="primary">Open workbench</button></form>',
+                ? `<p>If you already joined with this link, choose the account you used then. Amp and GitHub sign-ins are separate accounts.</p><p>Older invitations only work with the original sign-in provider. Otherwise, ask the owner for a new link.</p><form action="/auth/signin"><input type="hidden" name="invite" value="${Bun.escapeHTML(tx.invite)}"><button class="primary">Choose another account</button></form>`
+                : '<p>If you already joined with this link, sign in with the account you used then. Otherwise, ask the owner for a new link.</p><form action="/"><button class="primary">Open workbench</button></form>',
               403,
               headers,
             );
-          target = scope === 'canvas' ? '/access' : `/access?board=${encodeURIComponent(scope.slice(6))}`;
+          target = joined;
         } else if (
           subject !== config.owner &&
           !(typeof tx.board === 'string' && tx.board && canRead(subject, tx.board)) &&

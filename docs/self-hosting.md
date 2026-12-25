@@ -85,7 +85,7 @@ canvas.example.org {
 
 1. Open `https://canvas.example.org` in a private browser window. Complete GitHub sign-in as the owner. On Home, choose **New board**, name it and choose **Create**. If owner controls are missing, check the numeric ID and signed-in account.
 2. Open that board and choose **Share → Can view → Copy invite link**. Choose **Can comment** or **Can edit** only if needed. Sharing from Home covers all boards, including future ones. Keep **Allow agents** off for this first invite.
-3. Send the link privately. The first other account to claim it gets the role. The link expires after seven days by default. Ask your teammate to sign in with GitHub, open the board and bookmark its URL. Have them reopen that URL with the same account and check the role you chose. A viewer can read but cannot edit. They need no local install. The invite cannot be reused; its expiry does not remove access.
+3. Send the link privately. The first other account to claim it gets the role. The link expires after seven days by default. Ask your teammate to sign in with GitHub, open the board and bookmark its URL. Have them reopen that URL with the same account and check the role you chose. A viewer can read but cannot edit. They need no local install. Nobody else can use the invite; its expiry does not remove access.
 
 Keep the same working directory, environment and data path when you put the process under a supervisor. To install a newer revision, follow [Upgrade and roll back](#upgrade-and-roll-back). To replace the owner, verify the new numeric ID, change `PMX_OWNER_ID` and restart. Check both accounts and review any separate grants and agent connections for the former owner.
 
