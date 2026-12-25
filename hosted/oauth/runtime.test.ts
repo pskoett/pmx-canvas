@@ -126,6 +126,7 @@ test(
         });
     }
     const vscode = 'https://vscode.dev/oauth/client-metadata.json';
+    const claudeWeb = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
     async function authorize(sub: string, client: string, decline = false) {
       const who = await browser(sub),
         probe = await who('/access?format=json');
@@ -136,7 +137,9 @@ test(
             ? 'http://127.0.0.1:33418/'
             : client === 'claude-code'
               ? 'http://localhost:19876/callback'
-              : 'http://localhost:8976/oauth/callback',
+              : client === claudeWeb
+                ? 'https://claude.ai/api/mcp/auth_callback'
+                : 'http://localhost:8976/oauth/callback',
         resource = origin + '/mcp';
       const cookie = await new EncryptJWT({ sub })
         .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
@@ -167,7 +170,9 @@ test(
               ? `GitHub Copilot (${vscode})`
               : client === 'amp-cli'
                 ? 'Amp (amp-cli)'
-                : 'Claude Code (claude-code)',
+                : client === claudeWeb
+                  ? `Claude (web/desktop) (${claudeWeb})`
+                  : 'Claude Code (claude-code)',
           );
           expect(html).toContain(sub.startsWith('github:') ? 'via GitHub' : 'via Amp');
           if (sub === 'Alex') expect(html).toContain('Alex West');
@@ -689,10 +694,48 @@ test(
       expect(handoff.prompt).toContain('canvas_session with action end');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
-      expect((await otherClaude.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
+      const web = await connect('Alex', claudeWeb),
+        ownerClaude = await connect(config.owner, 'claude-code');
+      expect((await ownerClaude.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
+      // Reading a waiting task must not claim it.
+      expect(await web.call('canvas_session', { sessionId, action: 'status' })).toMatchObject({
+        text: 'Session unavailable.',
+        data: null,
+      });
       expect((await claude.call('canvas_session', { sessionId, action: 'join' })).data.instruction).toBe(
         body.instruction,
       );
+      for (const late of [otherClaude, web])
+        expect((await late.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
+      {
+        // Claude Code on desktop and web arrives through the claude.ai connector. Either Claude
+        // connection can take a handoff made for the other, and the first to join keeps it.
+        const webId = (await (await alex('/access?format=json')).json()).connections.find(
+          (c: { clientLabel: string }) => c.clientLabel === 'Claude (web/desktop)',
+        ).id;
+        for (const [selected, taker, late, provider] of [
+          [connectionId, web, claude, 'Claude (web/desktop)'],
+          [webId, claude, web, 'Claude Code'],
+        ] as const) {
+          const task = await alex('/agent/sessions', {
+            ...body,
+            boardId: b,
+            connectionId: selected,
+            requestId: crypto.randomUUID(),
+          });
+          expect(task.status).toBe(201);
+          const target = { sessionId: (await task.json()).sessionId };
+          expect((await taker.call('canvas_session', { ...target, action: 'join' })).data.instruction).toBe(
+            body.instruction,
+          );
+          expect((await late.call('canvas_session', { ...target, action: 'join' })).status).toBe(403);
+          expect((await late.call('canvas_get_layout', target)).status).toBe(403);
+          expect((await taker.call('canvas_get_layout', target)).data.id).toBe(b);
+          const listed = (await (await alex(`/agent/sessions?board=${b}`)).json()).sessions;
+          expect(listed.find((s: { sessionId: string }) => s.sessionId === target.sessionId).provider).toBe(provider);
+          expect((await taker.call('canvas_session', { ...target, action: 'end' })).data.ok).toBe(true);
+        }
+      }
       const layout = await claude.call('canvas_get_layout', { sessionId });
       expect(layout.data.id).toBe(a);
       expect(layout.text).not.toContain(b);
@@ -757,7 +800,7 @@ test(
       expect(JSON.parse((await (await history()).json()).result.contents[0].text)).toEqual([]);
       const model = await (await alex('/access?format=json&board=' + a)).json();
       expect(model.mcp.auth).toBe('oauth');
-      expect(model.connections.length).toBe(3);
+      expect(model.connections.length).toBe(4);
       const chosen = model.connections.find((c: { id: string }) => c.id === body.connectionId);
       expect(model.board.canStart).toBe(true);
       expect(
@@ -776,7 +819,7 @@ test(
       // A fresh board: any accidental direct session will appear as an extra row, even after ending.
       const boardId = canvasState.createBoard('Import handoff')!.id;
       const ownerClient = (await (await owner('/access?format=json')).json()).connections.find(
-        (c: { mine: boolean }) => c.mine,
+        (c: { mine: boolean; clientLabel: string }) => c.mine && c.clientLabel === 'Amp',
       );
       const startImport = async (browser: typeof owner, connectionId: string) => {
         const response = await browser('/agent/sessions', {

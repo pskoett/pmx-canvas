@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { clients, copilotId, copilotLauncher } from './oauth/clients.js';
+import { clients, copilotId, copilotLauncher, isClaude } from './oauth/clients.js';
 
 type Row = {
   sessionId: string;
@@ -212,8 +212,17 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
       ?.name ??
     'Amp';
   const personal = (access?.connections ?? [])
-    .filter((c) => c.mine && c.state === 'active' && c.clientLabel === client)
-    .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) || b.grantedAt - a.grantedAt);
+    .filter(
+      (c) =>
+        c.mine && c.state === 'active' && (c.clientLabel === client || (isClaude(client) && isClaude(c.clientLabel))),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.clientLabel === client) - Number(a.clientLabel === client) ||
+        (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) ||
+        b.grantedAt - a.grantedAt,
+    );
+  const clientConnected = personal.some((c) => c.clientLabel === client);
   const copilot = client === 'GitHub Copilot';
   const url = access?.mcp.url ?? '';
   const command = copilot
@@ -463,7 +472,8 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                 {msg && <p role="status">{msg}</p>}
                 <footer>
                   {clientPicker}
-                  {personal.length > 1 && (
+                  {/* Any of the person's Claude connections can join a Claude task, so there is nothing to choose. */}
+                  {personal.length > 1 && !isClaude(client) && (
                     <select
                       aria-label="Personal connection"
                       disabled={busy}
@@ -531,7 +541,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                         Client
                         {clientPicker}
                       </label>
-                      {connectionId ? (
+                      {clientConnected ? (
                         <>
                           <div class="task-byline">
                             <span>{client} connected</span>
@@ -640,7 +650,10 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                             </>
                           ) : (
                             <>
-                              <small>Run this line in your project to add Canvas and open the OAuth sign-in.</small>
+                              <small>
+                                For the CLI, run this line in your project to add Canvas and open the OAuth sign-in.
+                                Claude Code on desktop and web uses your Claude (web/desktop) connection.
+                              </small>
                               <code>{command}</code>
                               <button
                                 onClick={() =>

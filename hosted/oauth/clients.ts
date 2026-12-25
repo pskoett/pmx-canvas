@@ -30,6 +30,8 @@ export const clients = [
 ] as const;
 
 export type ClientName = (typeof clients)[number]['name'];
+// Claude Code in the desktop app and on the web connects through the claude.ai connector, not the CLI's client.
+export const isClaude = (name?: string) => name === 'Claude Code' || name === 'Claude (web/desktop)';
 export function clientName(id: string): ClientName | undefined {
   if (id === copilotDesktopId || id === vscodeId) return 'GitHub Copilot';
   if (id === 'https://claude.ai/oauth/claude-code-client-metadata') return 'Claude Code';

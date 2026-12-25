@@ -16,7 +16,7 @@ import { peerMessages } from '../src/server/peer-messages.js';
 import type { boardGrants } from './grants.js';
 import { sharedBoard, type SharedSnapshot } from './shared-board.js';
 import type { BoardActivity } from './mcp.js';
-import { clients, clientName, copilotLauncher, type ClientName } from './oauth/clients.js';
+import { clients, clientName, copilotLauncher, isClaude, type ClientName } from './oauth/clients.js';
 
 const roles = ['read', 'comment', 'edit'] as const;
 type Role = (typeof roles)[number];
@@ -125,15 +125,25 @@ export function boardSessions(
   }
   function access(id: string, connection: string, join = false) {
     const c = connected(connection),
-      s = refresh(row(id));
+      client = clientName(c.client) ?? deny(),
+      s = refresh(row(id)),
+      joining = join && s.state === 'waiting';
     if (
       s.subject !== c.subject ||
-      s.connection !== connection ||
-      s.provider !== clientName(c.client) ||
-      !(s.state === 'connected' || (join && s.state === 'waiting'))
+      !(joining || s.state === 'connected') ||
+      ((s.connection !== connection || s.provider !== client) && !(joining && isClaude(client) && isClaude(s.provider)))
     )
       deny();
-    if (join && s.state === 'waiting') db.query("UPDATE board_sessions SET state='connected' WHERE id=?").run(s.id);
+    if (joining) {
+      // The first of the starter's Claude connections to join owns the session from then on.
+      db.query("UPDATE board_sessions SET state='connected',connection=?,provider=? WHERE id=?").run(
+        connection,
+        client,
+        s.id,
+      );
+      s.connection = connection;
+      s.provider = client;
+    }
     const effective = role(s.subject, s.board)!;
     return { s, effective, view: sharedBoard(s.subject, owner, grants, s.board, s.body !== '') };
   }
@@ -579,8 +589,10 @@ export function boardSessions(
         opened = epoch(subject, b);
       const board = canvasState.readBoard(b);
       if (!p.enabled || !role(subject, b) || !board || !opened) return deny();
-      const client = connected(task.connectionId);
-      if (client.subject !== subject || task.provider !== clientName(client.client)) deny();
+      const client = connected(task.connectionId),
+        name = clientName(client.client);
+      if (client.subject !== subject || (task.provider !== name && !(isClaude(task.provider) && isClaude(name))))
+        deny();
       const body = JSON.stringify(task);
       const lookup = () =>
         db

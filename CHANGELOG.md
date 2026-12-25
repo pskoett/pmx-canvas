@@ -20,6 +20,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 - Hosted guests keep their name when a later sign-in does not return one, instead of turning into “Member”.
 - Escape closes a prompt or confirmation, such as Arrange, as soon as it opens.
+- A Claude Code handoff now works in Claude Code on desktop, web and the command line, whichever Claude connection you use.
 - When several links arrive together, Updates names the cards they point to.
 - Local card edits survive an immediate restart after a successful save.
 - Saving a snapshot now keeps changes to drawings, pins, links and focus even when no card text changed.
