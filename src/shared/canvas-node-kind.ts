@@ -3,6 +3,11 @@ export interface CanvasNodeKindInput {
   data: Record<string, unknown>;
 }
 
+/** Cards people can like and shortlist on a shared board. */
+export function isIdeaCard(type: string | undefined): boolean {
+  return type !== undefined && ['markdown', 'file', 'image', 'webpage', 'html'].includes(type);
+}
+
 export function getCanvasNodeKind(node: CanvasNodeKindInput): string {
   if (node.type !== 'mcp-app') return node.type;
 

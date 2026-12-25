@@ -34,7 +34,7 @@ Hosted sign-in, invitations and MCP approvals share one navy card. The 32 px mar
 
 The [Markdown card footer](design/Types1.dc.html) keeps its single **Edit** button. The full formatting toolbar stays above the document while the text scrolls. Link and inline code stay visible and become available when text is selected.
 
-On shared hosted boards, Markdown idea cards show [likes and votes in the header](design/IdeaVoting.dc.html), beside the context pin. Likes stay available between rounds. **Voting** opens the shortlist or the current results. Editors can start a new round after closing the current one; the new round replaces the results and preserves likes. Commenters can participate and readers see totals. The shortlist starts with any selected Markdown cards. Agents see `likes` and `votes` on each idea in `canvas_get_layout`; `votes: null` means the idea is outside the current shortlist. Private boards omit both fields and controls.
+On shared hosted boards, Markdown, file, image, webpage and HTML cards show [likes and votes in the header](design/IdeaVoting.dc.html), beside the context pin. Likes stay available between rounds. **Voting** opens the shortlist or the current results. Editors can start a new round after closing the current one; the new round replaces the results and preserves likes. Commenters can participate and readers see totals. The shortlist starts with any selected idea cards. Agents see `likes` and `votes` on each idea in `canvas_get_layout`; `votes: null` means the idea is outside the current shortlist. Private boards omit both fields and controls.
 
 The hosted workbench follows [Option 1, modal + Settings](https://ampcode.com/artifacts/visuals/workbench-sharing-0c82418d-9333-4475-92d2-f7b8381534f6). **Share** beside Present opens over the current board. Home opens the same dialog labeled **All boards**. **Copy invite link** defaults to view, seven days and no agent access. **Settings → Access** holds workspace administration. Roles save on selection. Removing access asks for confirmation. Collaborators request access and connect their own agents from their board. Local workbenches have neither Share nor Access.
 
@@ -233,6 +233,7 @@ the same change.
 | [`Flows.dc.html`](design/Flows.dc.html) | Data lineage with staleness, what a finding rests on, opening a group | 3, 5 |
 | [`Uses.dc.html`](design/Uses.dc.html) | One relation layer for research, dependencies, decisions and agent flows | 3 |
 | [`Types1.dc.html`](design/Types1.dc.html)–[`Types3.dc.html`](design/Types3.dc.html) | Every node type, today vs proposed | 0, 4 |
+| [`Previews.dc.html`](design/Previews.dc.html) | An attached 3D model, video or audio file shown in its card, with loading, failed and no-preview states (approved 2026-12-25). Documents keep the card that asks the agent to import. Built with two details of our own: likes and votes keep their existing borderless header style, and an import in progress shows in a strip under the preview | 4 |
 | [`Zoom.dc.html`](design/Zoom.dc.html) | Native spatial scaling at every zoom, maintainer override 2026-10-25 | 4 |
 | [`Pane600.dc.html`](design/Pane600.dc.html) | Home and a board at the narrow end, 600 px | all |
 | [`Vision.dc.html`](design/Vision.dc.html) | How each design area maps to the vision, and the open decisions | — |

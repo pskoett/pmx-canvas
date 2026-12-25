@@ -118,14 +118,9 @@ void bridge
   .then(async () => {
     if (!bridge.getHostCapabilities()?.serverTools) throw new Error('This host does not support app tool calls.');
     if (bridge.getHostCapabilities()?.downloadFile) {
-      installWorkbenchDownload((file) =>
+      installWorkbenchDownload(({ name, ...content }) =>
         bridge.downloadFile({
-          contents: [
-            {
-              type: 'resource',
-              resource: { uri: `file:///${encodeURIComponent(file.name)}`, mimeType: file.mimeType, text: file.text },
-            },
-          ],
+          contents: [{ type: 'resource', resource: { uri: `file:///${encodeURIComponent(name)}`, ...content } }],
         }),
       );
     }

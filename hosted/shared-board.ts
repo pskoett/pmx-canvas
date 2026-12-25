@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { IdeaAction } from './idea-voting.js';
+import { isIdeaCard } from '../src/shared/canvas-node-kind.js';
 import { z } from 'zod';
 import { beginLayoutUpdate } from '../src/server/canvas-layout-events.js';
 import { canvasState, type CanvasNodeState, type CanvasEdge } from '../src/server/canvas-state.js';
@@ -201,7 +202,7 @@ export function sharedBoard(
     return {
       id: node.id,
       type: foreignTask ? ('board' as const) : node.type,
-      ...(node.type === 'markdown' && totals ? totals(node.id) : {}),
+      ...(isIdeaCard(node.type) && totals ? totals(node.id) : {}),
       position: node.position,
       size: node.size,
       zIndex: node.zIndex,
@@ -231,7 +232,7 @@ export function sharedBoard(
     if (!node) return;
     const boards = catalog();
     const revision = canvasState.geometryRevision(board, id);
-    const card = projectNode(board, boards, node, revision, node.type === 'markdown' ? ideaTotals(board) : undefined);
+    const card = projectNode(board, boards, node, revision, isIdeaCard(node.type) ? ideaTotals(board) : undefined);
     // Receipts are visible to readers who may not have access to linked boards.
     const title = taskBound
       ? card.title
@@ -613,7 +614,7 @@ export function sharedBoard(
               throw new OperationError('Insufficient board permission.', 403);
             return historyWindow().floor;
           },
-          (id) => canvasState.readBoardNode(board, id).node?.type === 'markdown',
+          (id) => isIdeaCard(canvasState.readBoardNode(board, id).node?.type),
         ),
       );
     },

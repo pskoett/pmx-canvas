@@ -6,6 +6,8 @@ import { relationHighlight } from '../state/relation-store';
 import { LifecycleFooter } from './LifecycleChrome';
 import { BarHint } from './BarHint';
 import { IdeaActions } from './IdeaVoting';
+import { isIdeaCard } from '../../shared/canvas-node-kind.js';
+import { nodeIconKey } from '../nodes/attachments';
 import { openBoardMove } from './BoardMoveDialog';
 import { CrossBoardReferences } from './CrossBoardReferences';
 import { BoardPinButton } from './BoardPinButton';
@@ -343,7 +345,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
   const handleDblClick = useCallback(
     (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('button, input, textarea, select, a, [contenteditable="true"]')) return;
+      if (target?.closest('button, input, textarea, select, a, video, canvas, [contenteditable="true"]')) return;
       if (onContextMenu) onContextMenu(e, node.id);
     },
     [onContextMenu, node.id],
@@ -801,7 +803,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
             <div class="node-titlebar" onPointerDown={handleTitlePointerDown}>
               <NodeTypeIcon node={node} pinned={isContextPinned} title={title} fold={chipFold}>
                 {(() => {
-                  const NodeIcon = getNodeIcon(node.type);
+                  const NodeIcon = getNodeIcon(nodeIconKey(node));
                   return <NodeIcon size={14} />;
                 })()}
               </NodeTypeIcon>
@@ -839,7 +841,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
               <NearPinMark node={node} pinned={isContextPinned} fold={chipFold} />
               <NodeContextMark node={node} pinned={isContextPinned} fold={chipFold} />
               <div class="node-controls">
-                {node.type === 'markdown' && <IdeaActions id={node.id} />}
+                {isIdeaCard(node.type) && <IdeaActions id={node.id} />}
                 {isPinned && (
                   <BarHint label="Pinned in place" align="end" fitWithin=".node-content" tapToOpen>
                     <span class="pin-indicator">⊙</span>

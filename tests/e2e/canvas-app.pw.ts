@@ -5,6 +5,7 @@ import { resolve, join } from 'node:path';
 import { test, expect, setWorkspaceFeatures, type Page, type APIRequestContext } from './workspace-fixture.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { splitHeights, splitPng, texturedGlb } from '../fixtures/glb.js';
 
 let client: Client;
 let transport: StdioClientTransport;
@@ -1010,4 +1011,52 @@ test('hosted export delivers HTML through the host download capability', async (
   const download = await page.evaluate(() => window.pmxTestHost.downloads[0]);
   expect(download).toMatchObject({ contents: [{ type: 'resource', resource: { mimeType: 'text/html' } }] });
   expect(JSON.stringify(download)).toContain('Export sentinel cobalt');
+});
+
+test('hosted attachment previews play media, show model images and download through the host', async ({
+  page,
+  request,
+}) => {
+  await board(request, 'Hosted previews');
+  await page.goto('/workbench');
+  // The host's content policy blocks blob: reads, so each of these needs another way in.
+  const files = [
+    { name: 'panels.glb', mimeType: '', buffer: texturedGlb(splitPng(64)) },
+    { name: 'tour.webm', mimeType: 'video/webm', buffer: readFileSync('tests/fixtures/tour.webm') },
+    { name: 'jingle.wav', mimeType: 'audio/wav', buffer: readFileSync('tests/fixtures/jingle.wav') },
+  ];
+  for (const [index, file] of files.entries()) {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Attach files', exact: true }).click();
+    await (await chooser).setFiles(file);
+    await expect(page.locator('.canvas-node')).toHaveCount(index + 1);
+  }
+  const app = await mount(page);
+  await app.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+  const model = app.locator('.canvas-node').filter({ hasText: 'panels.glb' }).locator('[data-ready="true"] canvas');
+  await expect(model).toBeVisible({ timeout: 15_000 });
+  const { blue, yellow } = await model.evaluate(splitHeights);
+  expect(blue).toBeLessThan(yellow - 0.1);
+  for (const name of ['tour.webm', 'jingle.wav']) {
+    const player = app.locator('.canvas-node').filter({ hasText: name });
+    await player.getByRole('button', { name: `Play ${name}` }).click();
+    await expect
+      .poll(async () => Number(await player.getByRole('slider', { name: `Position in ${name}` }).inputValue()))
+      .toBeGreaterThan(0.2);
+  }
+  await capture(page, 'hosted-previews.png');
+  await app
+    .locator('.canvas-node')
+    .filter({ hasText: 'panels.glb' })
+    .getByRole('button', { name: 'Download original' })
+    .click();
+  await expect.poll(() => page.evaluate(() => window.pmxTestHost.downloads)).toHaveLength(1);
+  expect(await page.evaluate(() => window.pmxTestHost.downloads[0])).toMatchObject({
+    contents: [
+      {
+        type: 'resource',
+        resource: { uri: 'file:///panels.glb', blob: files[0]!.buffer.toString('base64') },
+      },
+    ],
+  });
 });

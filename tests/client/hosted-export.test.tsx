@@ -54,7 +54,7 @@ async function exportedDialog() {
 }
 
 test('hosted export downloads actual HTML via host and never links to sandbox origin', async () => {
-  const downloads: Array<{ name: string; mimeType: string; text: string }> = [];
+  const downloads: unknown[] = [];
   installWorkbenchDownload(async (file) => {
     downloads.push(file);
     return {};

@@ -1,0 +1,196 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Previews and votes on idea cards</title>
+<style>:root{--border:#ddd;--radius:8px}body{margin:24px;font:13px/20px system-ui}p{margin:0}.ui-title{font-weight:500}.ui-header{margin-bottom:16px}.ui-sub,.ui-caption{font-size:12px;color:#666}.ui-row{display:flex;gap:8px}.ui-seg{display:flex;background:#eee;border-radius:8px;padding:2px}.ui-seg button{border:0;background:none;padding:4px 10px}.ui-seg [aria-selected=true]{background:#fff;border-radius:6px}</style>
+<script>document.addEventListener('click',(e)=>{const b=e.target.closest('.ui-seg button');if(!b)return;for(const x of b.parentNode.children)x.setAttribute('aria-selected',x===b);b.parentNode.dispatchEvent(new CustomEvent('change',{detail:{value:b.dataset.value}}))})</script></head><body>
+<div class="ui-header">
+	<p class="ui-title">Dropped models, video and audio would open in the card, and every idea card could get likes and votes</p>
+	<p class="ui-sub">Example files. Drag the chair, press play, click ♡ or Vote, and switch the state and theme.</p>
+</div>
+<div class="ui-row" style="flex-wrap: wrap; margin-bottom: 12px">
+	<div class="ui-seg" id="state" aria-label="Card state">
+		<button data-value="ready" aria-selected="true">Ready</button>
+		<button data-value="loading">Loading</button>
+		<button data-value="failed">Failed</button>
+		<button data-value="none">No preview</button>
+	</div>
+	<div class="ui-seg" id="theme" aria-label="Canvas theme">
+		<button data-value="harbor" aria-selected="true">Harbor</button>
+		<button data-value="daylight">Daylight</button>
+	</div>
+</div>
+<div class="board" id="board" data-theme="harbor"></div>
+<p class="ui-caption" style="margin: 10px 0 0; max-width: 90ch; text-wrap: pretty">
+	Files keep today's 20 MiB limit, so video means short clips. Models preview as single-file GLB. Video and audio depend
+	on what the viewer's browser can play. Votes appear only during a round, on shortlisted cards.
+</p>
+<style>
+	.board {
+		--bg: #081524; --panel: #0f1d31; --deep: #0b1828; --soft: #13243b; --line: #1b2c44; --text: #e6eef7;
+		--text2: #b9c6d6; --mut: #8ea3bd; --dim: #6b7d94; --accent: #4bbcff; --on: #081524; --dots: rgb(142 163 189 / 0.14);
+		display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 20px 16px;
+		padding: 16px; border-radius: var(--radius); color: var(--text); background: var(--bg) radial-gradient(var(--dots) 1px, transparent 1px) 0 0 / 20px 20px;
+		font: 13px/1.5 'IBM Plex Sans', system-ui, sans-serif; box-shadow: 0 0 0 1px var(--border);
+	}
+	.board[data-theme='daylight'] {
+		--bg: #f6f7f9; --panel: #fff; --deep: #f2f4f7; --soft: #e9edf2; --line: #dde2e9; --text: #0b1726; --text2: #3d4d63;
+		--mut: #55657a; --dim: #6f7d90; --accent: #1a7abf; --on: #fff; --dots: rgb(11 23 38 / 0.12);
+	}
+	.cell { min-width: 0; }
+	.tag { font-size: 11px; color: var(--mut); margin-bottom: 6px; }
+	.card { position: relative; height: 280px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+	.board button { font: inherit; color: inherit; cursor: pointer; }
+	.board button:focus-visible, .board canvas:focus-visible, .board a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.head { height: 36px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); }
+	.head > svg { color: var(--mut); flex: none; }
+	.name { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.pill { flex: none; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 12px; background: none; font-size: 11px !important; color: var(--text2) !important; white-space: nowrap; }
+	.pill[aria-pressed='true'] { border-color: var(--text2); color: var(--text) !important; }
+	.ic { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text2) !important; display: grid; place-items: center; }
+	.pin { width: 18px; height: 18px; border: 1.5px solid var(--dim); border-radius: 9px; display: grid; place-items: center; }
+	.body { flex: 1; min-height: 0; position: relative; background: var(--deep); }
+	.body canvas { display: block; width: 100%; height: 100%; }
+	.model { touch-action: pan-y; cursor: grab; }
+	.foot { height: 30px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--mut); }
+	.link { border: 0; background: none; padding: 4px 0; color: var(--accent) !important; font-size: inherit !important; }
+	.msg { position: absolute; inset: 0; padding: 16px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; color: var(--text2); }
+	.msg b { font-weight: 600; color: var(--text); }
+	.bar { width: 100%; height: 3px; border-radius: 2px; background: var(--soft); overflow: hidden; }
+	.bar i { display: block; width: 62%; height: 100%; background: var(--text2); }
+	.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; font-size: 12px !important; }
+	.btn.main { background: var(--accent); border-color: var(--accent); color: var(--on) !important; font-weight: 600 !important; }
+	.ctl { position: absolute; inset: auto 0 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 8px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }
+	.ctl input { flex: 1; min-width: 0; accent-color: var(--text2); height: 24px; margin: 0; }
+	.media { position: absolute; inset: 0 0 37px; }
+	.menu { position: absolute; z-index: 2; top: 32px; right: 8px; width: 236px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.28); font-size: 12px; }
+	.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 5px; padding: 6px 8px; }
+	.menu button:first-child { background: var(--soft); }
+	.menu p { margin: 0; padding: 0 8px 6px; font-size: 11px; line-height: 1.45; color: var(--mut); }
+	.old { padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; background: none; }
+	.old p { margin: 0; color: var(--text2); }
+</style>
+<script>
+{
+	const paths = {
+		file: 'M6 3h8l4 4v14H6zM14 3v4h4', cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+		video: 'M3 6h12v12H3zM15 10.5l6-3v9l-6-3', audio: 'M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4', image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01',
+		expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', pin: 'M9 4h6l-.8 5.5 2.8 3H7l2.8-3zM12 12.5V20', more: 'M5 12h.01M12 12h.01M19 12h.01',
+		play: 'M7 4l13 8-13 8z', pause: 'M8 5v14M16 5v14', sound: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6', mute: 'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6',
+	}
+	const svg = (n, s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[n]}"/></svg>`
+	const cards = [
+		{ id: 'today', tag: 'Today', icon: 'file', name: 'chair.glb' },
+		{ id: 'model', tag: '3D model: drag to turn', icon: 'cube', name: 'chair.glb', size: '1.8 MB', likes: 3, votes: 2, odd: 'chair.blend', noun: 'model' },
+		{ id: 'video', tag: 'Video', icon: 'video', name: 'tour.mp4', size: '14.2 MB', len: 24, at: 6, likes: 1, votes: 1, odd: 'tour.avi', noun: 'video' },
+		{ id: 'audio', tag: 'Audio', icon: 'audio', name: 'jingle.mp3', size: '940 KB', len: 38, at: 14, likes: 5, votes: 0, odd: 'jingle.aiff', noun: 'audio file' },
+		{ id: 'image', tag: 'Images, web pages, HTML: likes and votes only', icon: 'image', name: 'sketch.png', size: '1200 × 800', likes: 2 },
+		{ id: 'menu', tag: 'Download and agent import, in the ⋯ menu', icon: 'cube', name: 'chair.glb', size: '1.8 MB', likes: 3, open: true, noun: 'model', odd: 'chair.blend' },
+	]
+	const s = { state: 'ready', theme: 'harbor', liked: new Set(['model']), vote: 'model', playing: null, muted: new Set(), yaw: 0.7, pitch: 0.42, menu: new Set(['menu']) }
+	const board = document.getElementById('board')
+	const time = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+
+	function body(c) {
+		if (c.id === 'today') return `<div class="body old"><b style="font-weight:600">Original attached</b><button class="link">Download original · 1.8 MB</button><p>Asking the agent to import allows it to process this file with its tools and model provider.</p><button class="btn main">Ask agent to import</button></div>`
+		if (c.id === 'image') return `<div class="body"><canvas data-draw="sketch" role="img" aria-label="Sketch of a chair"></canvas></div>`
+		if (s.state === 'loading') return `<div class="body"><div class="msg" role="status">Opening ${c.name}<span class="bar"><i></i></span></div></div>`
+		if (s.state === 'failed') return `<div class="body"><div class="msg"><b>This ${c.noun} could not be opened</b><span>The file may be damaged. The original is still attached.</span><button class="btn" data-act="retry" data-id="${c.id}">Try again</button></div></div>`
+		if (s.state === 'none') return `<div class="body"><div class="msg"><b>No preview for ${c.odd.split('.').pop().toUpperCase()} files</b><span>Download the original, or ask your agent to import it.</span></div></div>`
+		if (c.noun === 'model') return `<div class="body"><canvas class="model" data-draw="model" tabindex="0" role="img" aria-label="3D chair. Drag or use the arrow keys to turn it."></canvas></div>`
+		const on = s.playing === c.id, quiet = s.muted.has(c.id)
+		return `<div class="body"><div class="media"><canvas data-draw="${c.id}" role="img" aria-label="${c.id === 'video' ? 'Video frame' : 'Waveform'}"></canvas></div><div class="ctl"><button class="ic" data-act="play" data-id="${c.id}" aria-label="${on ? 'Pause' : 'Play'} ${c.name}">${svg(on ? 'pause' : 'play')}</button><input type="range" min="0" max="${c.len}" step="0.1" value="${c.at}" data-seek="${c.id}" aria-label="Position in ${c.name}"><span data-time="${c.id}">${time(c.at)} / ${time(c.len)}</span><button class="ic" data-act="mute" data-id="${c.id}" aria-label="${quiet ? 'Unmute' : 'Mute'} ${c.name}">${svg(quiet ? 'mute' : 'sound')}</button></div></div>`
+	}
+	function render() {
+		board.dataset.theme = s.theme
+		board.innerHTML = cards.map((c) => {
+			const liked = s.liked.has(c.id), voted = s.vote === c.id
+			const social = c.likes === undefined ? '' : `<button class="pill" data-act="like" data-id="${c.id}" aria-pressed="${liked}" aria-label="${liked ? 'Remove like' : 'Like'}, ${c.likes}">${liked ? '♥' : '♡'} ${c.likes}</button>${c.votes === undefined ? '' : `<button class="pill" data-act="vote" data-id="${c.id}" aria-pressed="${voted}">${voted ? '✓ Voted' : 'Vote'} · ${c.votes}</button>`}`
+			const name = s.state === 'none' && c.odd ? c.odd : c.name
+			const more = c.noun ? `<button class="ic" data-act="menu" data-id="${c.id}" aria-expanded="${s.menu.has(c.id)}" aria-label="More for ${name}">${svg('more')}</button>` : ''
+			const menu = s.menu.has(c.id) ? `<div class="menu"><button>Download original</button><button>Ask agent to import</button><p>Allows the agent to process this file with its tools and model provider.</p></div>` : ''
+			return `<div class="cell"><div class="tag">${c.tag}</div><div class="card"><div class="head">${svg(c.icon, 16)}<span class="name">${name}</span>${social}<button class="ic" aria-label="Expand">${svg('expand', 13)}</button><button class="ic" aria-label="Add to context"><span class="pin">${svg('pin', 10)}</span></button>${more}</div>${menu}${body(c)}${c.size ? `<div class="foot"><span>${c.size}</span>${c.noun ? '<button class="link">Download</button>' : ''}</div>` : ''}</div></div>`
+		}).join('')
+		draw()
+	}
+
+	// A small flat-shaded chair: boxes as [x0,y0,z0,x1,y1,z1].
+	const boxes = [[-1, 0, -1, 1, 0.18, 1], [-1, 0.18, -1, 1, 1.9, -0.82], ...[[-1, -1], [0.82, -1], [-1, 0.82], [0.82, 0.82]].map(([x, z]) => [x, -1.3, z, x + 0.18, 0, z + 0.18])]
+	const faces = [[[0, 1, 3, 2], [0, 0, -1]], [[4, 5, 7, 6], [0, 0, 1]], [[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[0, 2, 6, 4], [-1, 0, 0]], [[1, 3, 7, 5], [1, 0, 0]]]
+	function chair(g, w, h, yaw, pitch, rgb, line) {
+		const rot = ([x, y, z]) => { const a = x * Math.cos(yaw) + z * Math.sin(yaw), b = -x * Math.sin(yaw) + z * Math.cos(yaw); return [a, y * Math.cos(pitch) - b * Math.sin(pitch), y * Math.sin(pitch) + b * Math.cos(pitch)] }
+		const k = Math.min(w, h) / 4.6, list = []
+		for (const b of boxes) for (const [idx, n] of faces) {
+			const m = rot(n); if (m[2] <= 0) continue
+			const pts = idx.map((i) => rot([b[i & 1 ? 3 : 0], b[i & 2 ? 4 : 1] - 0.3, b[i & 4 ? 5 : 2]]))
+			list.push({ pts, z: pts.reduce((t, p) => t + p[2], 0), light: 0.45 + 0.55 * Math.max(0, m[0] * 0.35 + m[1] * 0.75 + m[2] * 0.55) })
+		}
+		for (const f of list.sort((a, b) => a.z - b.z)) {
+			g.beginPath(); f.pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](w / 2 + p[0] * k, h / 2 - p[1] * k)); g.closePath()
+			const fill = line ? 'transparent' : `rgb(${rgb.map((v) => Math.round(v * f.light))})`
+			g.fillStyle = fill; g.strokeStyle = line || fill; g.lineWidth = line ? 1.5 : 0.7; g.fill(); g.stroke()
+		}
+	}
+	function draw() {
+		const css = getComputedStyle(board), v = (n) => css.getPropertyValue(n).trim()
+		for (const el of board.querySelectorAll('canvas')) {
+			const w = el.clientWidth, h = el.clientHeight, d = devicePixelRatio || 1, g = el.getContext('2d')
+			if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) { el.width = Math.round(w * d); el.height = Math.round(h * d) }
+			g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h)
+			const kind = el.dataset.draw, c = cards.find((x) => x.id === kind)
+			if (kind === 'model') chair(g, w, h, s.yaw, s.pitch, [226, 170, 110])
+			else if (kind === 'sketch') { g.fillStyle = '#f4efe6'; g.fillRect(0, 0, w, h); chair(g, w, h, 0.6, 0.4, [0, 0, 0], '#3d4d63') }
+			else if (kind === 'video') {
+				g.fillStyle = '#d9d2c5'; g.fillRect(0, 0, w, h); g.fillStyle = '#b9ab95'; g.fillRect(0, h * 0.64, w, h)
+				chair(g, w, h, 0.5 + c.at * 0.26, 0.3, [120, 142, 128])
+			} else {
+				const n = Math.floor((w - 24) / 5)
+				for (let i = 0; i < n; i++) {
+					const p = i / n, a = (0.18 + 0.82 * Math.abs(Math.sin(p * 19) * Math.cos(p * 47 + 1))) * (0.35 + 0.65 * Math.sin(p * Math.PI)) * h * 0.72
+					g.fillStyle = v(p <= c.at / c.len ? '--text' : '--dim'); g.fillRect(12 + i * 5, (h - a) / 2, 3, a)
+				}
+			}
+		}
+	}
+
+	let last = 0
+	function tick(now) {
+		const c = cards.find((x) => x.id === s.playing); if (!c || s.state !== 'ready') return
+		c.at += Math.min(0.1, (now - last) / 1000); last = now
+		if (c.at >= c.len) { c.at = 0; s.playing = null; return render() }
+		progress(c); draw(); requestAnimationFrame(tick)
+	}
+	function progress(c) {
+		board.querySelector(`[data-seek="${c.id}"]`).value = c.at
+		board.querySelector(`[data-time="${c.id}"]`).textContent = `${time(c.at)} / ${time(c.len)}`
+	}
+	board.addEventListener('click', (e) => {
+		const b = e.target.closest('[data-act]'); if (!b) return
+		const { act, id } = b.dataset, c = cards.find((x) => x.id === id), flip = (set) => (set.has(id) ? set.delete(id) : set.add(id))
+		if (act === 'like') { c.likes += s.liked.has(id) ? -1 : 1; flip(s.liked) }
+		if (act === 'vote') { const old = cards.find((x) => x.id === s.vote); if (old) old.votes--; s.vote = s.vote === id ? null : id; if (s.vote) c.votes++ }
+		if (act === 'menu') flip(s.menu)
+		if (act === 'mute') flip(s.muted)
+		if (act === 'retry') setState('ready')
+		if (act === 'play') { s.playing = s.playing === id ? null : id; last = performance.now(); if (s.playing) requestAnimationFrame(tick) }
+		render(); board.querySelector(`[data-act="${act}"][data-id="${id}"]`)?.focus()
+	})
+	board.addEventListener('input', (e) => { const c = cards.find((x) => x.id === e.target.dataset.seek); if (c) { c.at = +e.target.value; progress(c); draw() } })
+	let drag = null
+	board.addEventListener('pointerdown', (e) => { if (e.target.dataset.draw === 'model') { drag = [e.clientX, e.clientY]; e.target.setPointerCapture(e.pointerId) } })
+	board.addEventListener('pointermove', (e) => { if (!drag) return; turn((e.clientX - drag[0]) * 0.012, (e.clientY - drag[1]) * 0.01); drag = [e.clientX, e.clientY] })
+	for (const t of ['pointerup', 'pointercancel']) board.addEventListener(t, () => { drag = null })
+	board.addEventListener('keydown', (e) => {
+		if (e.target.dataset.draw !== 'model') return
+		const k = { ArrowLeft: [-0.15, 0], ArrowRight: [0.15, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key]
+		if (k) { e.preventDefault(); turn(...k) }
+	})
+	function turn(x, y) { s.yaw += x; s.pitch = Math.max(-0.4, Math.min(1.3, s.pitch + y)); draw() }
+	function setState(value) {
+		s.state = value; s.playing = null
+		for (const b of document.querySelectorAll('#state button')) b.setAttribute('aria-selected', b.dataset.value === value)
+	}
+	document.getElementById('state').addEventListener('change', (e) => { if (e.detail) { setState(e.detail.value); render() } })
+	document.getElementById('theme').addEventListener('change', (e) => { if (e.detail) { s.theme = e.detail.value; render() } })
+	new ResizeObserver(draw).observe(board)
+	render()
+}
+</script>
+</body></html>

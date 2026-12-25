@@ -30,6 +30,7 @@ import {
 } from '../state/intent-bridge';
 import { canOpenAsSite, openNodeAsSite } from '../nodes/surface-url';
 import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
+import { askAgentToImport, attachmentKind, downloadAttachment } from '../nodes/attachments';
 import { importFiles } from './import-files';
 import { canCopyPrimitiveJson, copyPrimitiveJson } from '../nodes/primitive-copy';
 import { askText } from './TextPrompt';
@@ -709,6 +710,17 @@ function buildNodeMenuItems(node: CanvasNodeState): MenuItem[] {
   items.push({ separator: true });
 
   // Type-specific
+  if (attachmentKind(node)) {
+    items.push(
+      { label: 'Download original', action: () => void downloadAttachment(node) },
+      { label: 'Ask agent to import', action: () => void askAgentToImport(node) },
+      {
+        render: () => (
+          <p class="context-menu-note">Allows the agent to process this file with its tools and model provider.</p>
+        ),
+      },
+    );
+  }
   if (canCopyPrimitiveJson(node)) {
     items.push({ label: 'Copy JSON', action: () => void copyPrimitiveJson(node.id) });
   }

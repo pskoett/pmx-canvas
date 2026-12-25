@@ -15,14 +15,21 @@ export declare function observeBoxLayout(board: string, revision: number, update
 export declare function savedBoxCards(): Map<string, CanvasNodeState> | undefined;
 export declare function boxLayoutRevision(): number | undefined;
 export declare const workbenchFetch: WorkbenchFetch;
-type WorkbenchDownload = (file: {
+/** `blob` is base64, as MCP resources carry binary content. */
+type DownloadFile = {
     name: string;
     mimeType: string;
+} & ({
     text: string;
-}) => Promise<{
+} | {
+    blob: string;
+});
+type WorkbenchDownload = (file: DownloadFile) => Promise<{
     isError?: boolean;
 }>;
 export declare function installWorkbenchDownload(download: WorkbenchDownload | undefined): void;
+/** An MCP App's frame may not start downloads itself, so the host saves the file. */
+export declare function downloadThroughHost(file: DownloadFile): Promise<void>;
 /** Export files live on PMX, not on the embedded frame's sandbox origin. */
 export declare function downloadWorkbenchExport(path: string): Promise<void>;
 export {};

@@ -37,6 +37,7 @@ import {
 import { getNodeIcon, IconClose, IconExternalLink } from '../icons';
 import { useFocusTrap } from './use-focus-trap';
 import { TYPE_LABELS } from '../types';
+import { nodeIconKey } from '../nodes/attachments';
 import type { CanvasNodeState } from '../types';
 
 function renderContent(node: CanvasNodeState, expanded: boolean) {
@@ -298,7 +299,7 @@ export function ExpandedNodeOverlay() {
     node.type === 'mcp-app' || node.type === 'webpage' || node.type === 'json-render' || node.type === 'graph';
   const canPresent = shouldShowPresentationControls(node);
 
-  const NodeIcon = getNodeIcon(node.type);
+  const NodeIcon = getNodeIcon(nodeIconKey(node));
   const provenance =
     node.data.provenance && typeof node.data.provenance === 'object'
       ? (node.data.provenance as { sourceKind?: string; sourceUri?: string; syncedAt?: string })

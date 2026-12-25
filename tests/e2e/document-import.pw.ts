@@ -130,13 +130,12 @@ test('standalone boards keep the original of any file that is not UTF-8 text', a
     { name: 'names.ts', mimeType: 'text/plain', buffer: Buffer.from(source) },
   ]);
   await expect(page.locator('.canvas-node')).toHaveCount(3);
+  const { nodes } = await (await request.get('/api/canvas/state?includeBlobs=true')).json();
   for (const [name, bytes] of Object.entries(originals)) {
-    const card = page.locator('.canvas-node').filter({ hasText: name });
-    const link = card.getByRole('link', { name: /Download original/ });
-    const saved = await request.get((await link.getAttribute('href'))!);
+    const { attachmentId } = nodes.find((node: { data: { title: string } }) => node.data.title === name).data;
+    const saved = await request.get(`/api/canvas/attachments/${attachmentId}/bytes`);
     expect((await saved.body()).equals(bytes)).toBe(true);
   }
-  const { nodes } = await (await request.get('/api/canvas/state?includeBlobs=true')).json();
   const text = nodes.find((node: { data: { title: string } }) => node.data.title === 'names.ts');
   expect(text.data.fileContent ?? text.data.content).toBe(source);
   await page.screenshot({ path: info.outputPath('originals.png') });

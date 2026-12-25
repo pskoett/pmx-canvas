@@ -78,7 +78,9 @@ export async function attachDocumentFromClient(
   y: number,
   placement: 'auto' | 'click',
 ): Promise<void> {
-  const query = new URLSearchParams({ boardId, name: file.name, mime: file.type, x: String(x), y: String(y) });
+  // Browsers have no type for GLB. Storing it keeps the 3D preview after a rename.
+  const mime = file.type || (/\.glb$/i.test(file.name) ? 'model/gltf-binary' : '');
+  const query = new URLSearchParams({ boardId, name: file.name, mime, x: String(x), y: String(y) });
   if (placement === 'click') query.set('placement', placement);
   let title = 'Attachment not confirmed';
   let detail = 'Check the board before retrying.';

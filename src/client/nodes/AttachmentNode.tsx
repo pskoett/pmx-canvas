@@ -2,12 +2,19 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DocumentImport } from '../../server/document-import';
 import type { CanvasNodeState } from '../types';
 import { activeBoardId } from '../state/boards-store';
-import { requestJson } from '../state/intent-bridge';
-import { isBoxWorkbench } from '../state/workbench-transport';
 import { expandNode, collapseExpandedNode } from '../state/canvas-store';
+import { AttachmentPreview } from './AttachmentPreview';
+import {
+  attachmentKind,
+  attachmentPath,
+  canRequestImport,
+  changeImport,
+  downloadAttachment,
+  readImport,
+} from './attachments';
 import { useWorkbenchAsset } from './use-workbench-asset';
 
-/** Originals stay useful even when the connected host cannot extract them. */
+/** Originals stay useful even when the connected host cannot extract them. Media and models show themselves. */
 export function AttachmentNode({
   node,
   expanded = false,
@@ -18,21 +25,24 @@ export function AttachmentNode({
   sizeLabel: string;
 }) {
   const attachmentId = String(node.data.attachmentId);
-  const downloadUrl = useWorkbenchAsset(`/api/canvas/attachments/${encodeURIComponent(attachmentId)}/bytes`);
+  const kind = attachmentKind(node) ?? 'document';
+  // A preview reads the bytes itself, and downloads them on request.
+  const downloadUrl = useWorkbenchAsset(kind === 'document' ? attachmentPath(attachmentId) : '');
   const boardId = activeBoardId.value;
   const [job, setJob] = useState<DocumentImport | null>(null);
-  const [review, setReview] = useState(expanded);
+  const [review, setReview] = useState(expanded && kind === 'document');
   const [busy, setBusy] = useState(false);
   const pending = useRef<{ attempt: string; requestId: string }>();
   useEffect(() => {
     let current = true;
+    let opening = expanded;
     const read = async () => {
-      const result = await requestJson<{ imports?: DocumentImport[] } | null>(
-        'readImports',
-        `/api/canvas/imports?boardId=${encodeURIComponent(boardId ?? '')}`,
-        null,
-      );
-      if (current) setJob(result?.imports?.find((entry) => entry.attachmentId === attachmentId) ?? null);
+      const next = await readImport(attachmentId, boardId);
+      if (!current) return;
+      setJob(next);
+      // A preview opens on a draft that was already waiting. One that arrives later must not stop playback.
+      if (opening && next?.status === 'drafted') setReview(true);
+      if (next) opening = false;
     };
     void read();
     const timer = window.setInterval(() => void read(), 2000);
@@ -41,8 +51,9 @@ export function AttachmentNode({
       window.clearInterval(timer);
     };
   }, [attachmentId, boardId]);
+  const reviewing = review && job?.status === 'drafted';
   useEffect(() => {
-    if (!review) return;
+    if (!reviewing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
@@ -51,53 +62,42 @@ export function AttachmentNode({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [review]);
+  }, [reviewing]);
   const act = async (action: 'request' | 'cancel' | 'commit') => {
     if (!job) return;
     setBusy(true);
     const attempt = `${job.id}:${job.status}:${action}`;
-    if (isBoxWorkbench() && pending.current?.attempt !== attempt)
-      pending.current = { attempt, requestId: crypto.randomUUID() };
-    const result = await requestJson<{ import?: DocumentImport } | null>(
-      `import.${action}`,
-      `/api/canvas/imports/${job.id}/${action}`,
-      null,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          consent: true,
-          ...(pending.current ? { requestId: pending.current.requestId, expectedStatus: job.status } : {}),
-        }),
-      },
-    );
+    if (pending.current?.attempt !== attempt) pending.current = { attempt, requestId: crypto.randomUUID() };
+    const next = await changeImport(job, action, pending.current.requestId);
     setBusy(false);
-    if (result?.import) {
-      setJob(result.import);
+    if (next) {
+      setJob(next);
       setReview(false);
       if (expanded && action === 'commit') collapseExpandedNode();
     }
   };
-  const canRequest = job && ['attached', 'cancelled', 'unavailable'].includes(job.status);
-  return (
-    <div class="attachment-node" onPointerDown={(event) => event.stopPropagation()}>
-      <div class="attachment-status">
-        {job?.status === 'requested'
-          ? 'Waiting for agent'
-          : job?.status === 'drafted'
-            ? 'Ready for review'
-            : job?.status === 'committed'
-              ? 'Markdown added'
-              : 'Original attached'}
-      </div>
-      <a
-        href={downloadUrl ?? undefined}
-        download={String(node.data.title ?? 'attachment')}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Download original · {sizeLabel}
-      </a>
+  const canRequest = kind === 'document' && job && canRequestImport(job);
+  const status =
+    job?.status === 'requested'
+      ? 'Waiting for agent'
+      : job?.status === 'drafted'
+        ? 'Ready for review'
+        : job?.status === 'committed'
+          ? 'Markdown added'
+          : 'Original attached';
+  const details = (
+    <>
+      <div class="attachment-status">{status}</div>
+      {kind === 'document' && (
+        <a
+          href={downloadUrl ?? undefined}
+          download={String(node.data.title ?? 'attachment')}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Download original · {sizeLabel}
+        </a>
+      )}
       {job?.reason && <p>{job.reason}</p>}
       {canRequest && (
         <>
@@ -170,6 +170,29 @@ export function AttachmentNode({
           </div>
         </div>
       )}
+    </>
+  );
+  if (kind === 'document')
+    return (
+      <div class="attachment-node" onPointerDown={(event) => event.stopPropagation()}>
+        {details}
+      </div>
+    );
+  return (
+    <div class="attachment-preview" onPointerDown={(event) => event.stopPropagation()}>
+      {!reviewing && <AttachmentPreview node={node} kind={kind} />}
+      {job && (['requested', 'drafted'].includes(job.status) || job.reason) && (
+        <div class={`attachment-node${reviewing ? '' : ' is-beside-preview'}`}>{details}</div>
+      )}
+      <div class="attachment-footer">
+        <span>
+          {sizeLabel}
+          {job?.status === 'committed' && ` · ${status}`}
+        </span>
+        <button type="button" aria-label="Download original" onClick={() => void downloadAttachment(node)}>
+          Download
+        </button>
+      </div>
     </div>
   );
 }

@@ -6,6 +6,8 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 ## Unreleased
 
 - Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
+- See attached files in their cards: turn 3D models (GLB), and play video and audio.
+- Like and vote on file, image, webpage and HTML cards on shared boards, not only Markdown.
 - Choose a colour for drawings and text notes, or use Auto to follow the board theme.
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.
 - Agent summaries of json-render cards now follow visible rows in saved data and exclude unsaved viewer edits.

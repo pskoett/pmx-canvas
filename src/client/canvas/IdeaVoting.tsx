@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { nodes, selectedNodeIds } from '../state/canvas-store';
 import { requestOk } from '../state/intent-bridge';
 import { activeBoardId } from '../state/boards-store';
+import { isIdeaCard } from '../../shared/canvas-node-kind.js';
 import { BarHint } from './BarHint';
 
 type Count = { card: string; total: number; mine: number };
@@ -132,7 +133,7 @@ function RoundDialog() {
   }, []);
   const f = feed.value,
     round = f?.round;
-  const ideas = [...nodes.value.values()].filter((n) => n.type === 'markdown');
+  const ideas = [...nodes.value.values()].filter((n) => isIdeaCard(n.type));
   const ids = ideas.map((n) => n.id).filter((id) => cards.has(id));
   const setup = !round || (round.closed && draft);
   const score = (id: string) => f?.votes.find((v) => v.card === id)?.total ?? 0;

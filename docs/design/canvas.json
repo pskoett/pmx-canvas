@@ -2,6 +2,13 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Previews.dc.html": {
+      "h": 860,
+      "title": "Model, video and audio previews; likes and votes on idea cards (approved 2026-12-25)",
+      "w": 1100,
+      "x": 18100,
+      "y": 520
+    },
     "AgentMessages.dc.html": {
       "h": 420,
       "title": "Agent messages in local and hosted sessions",
@@ -425,7 +432,8 @@
     "HeaderMarks.dc.html",
     "LinkAuthorship.dc.html",
     "SeeChange.dc.html",
-    "History.dc.html"
+    "History.dc.html",
+    "Previews.dc.html"
   ],
   "pages": [],
   "title": "PMX Canvas look-and-feel proposal"

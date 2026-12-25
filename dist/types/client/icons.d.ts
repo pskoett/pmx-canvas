@@ -82,6 +82,16 @@ export declare function IconNodeExtApp(p: IconProps): JSX.Element;
 export declare function IconNodeJsonRender(p: IconProps): JSX.Element;
 /** Framed nodes & edges — graph */
 export declare function IconNodeGraph(p: IconProps): JSX.Element;
-/** Map a node type → its Focus Field icon component. */
+/** Box in perspective — an attached 3D model */
+export declare function IconNodeModel(p: IconProps): JSX.Element;
+/** Camera — an attached video */
+export declare function IconNodeVideo(p: IconProps): JSX.Element;
+/** Sound bars — an attached audio file */
+export declare function IconNodeAudio(p: IconProps): JSX.Element;
+export declare function IconPlay(p: IconProps): JSX.Element;
+export declare function IconPause(p: IconProps): JSX.Element;
+export declare function IconSound(p: IconProps): JSX.Element;
+export declare function IconSoundOff(p: IconProps): JSX.Element;
+/** Map a node type, or the kind of its attached file → its Focus Field icon component. */
 export declare function getNodeIcon(type: string): (p: IconProps) => JSX.Element;
 export {};

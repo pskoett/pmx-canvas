@@ -156,7 +156,11 @@ A PDF, Office file, or any file that is not UTF-8 text (3D models, video, audio,
 archives) dropped in the browser follows a different, attachment-backed path: Canvas stores the original bytes (maximum 20 MiB) in SQLite and
 shows a file card. The human may explicitly consent to ask the connected agent
 for Markdown sections, then review and commit them as ordinary source-linked
-Markdown cards. Drop alone does not launch an agent. Canvas includes no document
+Markdown cards. A single-file GLB model can be turned in its card, and video and audio
+play there when the viewer's browser supports the format. Audio longer than ten
+minutes plays without a waveform. GLB files that use Draco,
+Meshopt or KTX2 compression, and files with no preview, can still be downloaded. For
+these cards the import request is in the ⋯ menu. Drop alone does not launch an agent. Canvas includes no document
 converter or OCR; remote access may require manual transfer, and charts, scans,
 or host-specific formats may remain unreadable. Originals persist until board
 deletion (including across snapshot restore and in database backups).

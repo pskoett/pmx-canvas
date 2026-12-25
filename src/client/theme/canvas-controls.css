@@ -595,6 +595,15 @@ html.is-node-resizing .ext-app-preview-catcher {
   margin: 4px 0;
 }
 
+.context-menu-note {
+  max-width: 220px;
+  margin: 0;
+  padding: 0 12px 6px;
+  color: var(--c-muted);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+}
+
 .context-menu-custom {
   padding: 0;
 }

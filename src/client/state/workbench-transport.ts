@@ -127,11 +127,20 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
   return globalThis.fetch(input, init);
 };
 
-type WorkbenchDownload = (file: { name: string; mimeType: string; text: string }) => Promise<{ isError?: boolean }>;
+/** `blob` is base64, as MCP resources carry binary content. */
+type DownloadFile = { name: string; mimeType: string } & ({ text: string } | { blob: string });
+type WorkbenchDownload = (file: DownloadFile) => Promise<{ isError?: boolean }>;
 let hostDownload: WorkbenchDownload | undefined;
 
 export function installWorkbenchDownload(download: WorkbenchDownload | undefined): void {
   hostDownload = download;
+}
+
+/** An MCP App's frame may not start downloads itself, so the host saves the file. */
+export async function downloadThroughHost(file: DownloadFile): Promise<void> {
+  if (!hostDownload) throw new Error('This host does not support downloads. Open the board in a browser.');
+  const result = await hostDownload(file);
+  if (result.isError) throw new Error('The download was cancelled or declined by the host.');
 }
 
 /** Export files live on PMX, not on the embedded frame's sandbox origin. */
@@ -141,10 +150,9 @@ export async function downloadWorkbenchExport(path: string): Promise<void> {
   if (!/^\/api\/canvas\/exports\/[^/?#]+$/.test(path)) throw new Error('Invalid export path.');
   const response = await workbenchFetch(path);
   if (!response.ok) throw new Error('Could not read the export. Try again.');
-  const result = await hostDownload({
+  await downloadThroughHost({
     name: decodeURIComponent(path.slice(path.lastIndexOf('/') + 1)),
     mimeType: 'text/html',
     text: await response.text(),
   });
-  if (result.isError) throw new Error('The download was cancelled or declined by the host.');
 }

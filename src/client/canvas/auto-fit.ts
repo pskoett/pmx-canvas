@@ -1,4 +1,5 @@
 import type { CanvasNodeState } from '../types';
+import { attachmentKind } from '../nodes/attachments';
 import { nodeMinSize } from '../../shared/node-sizes.js';
 import { findBlocker } from '../../shared/placement.js';
 
@@ -36,11 +37,21 @@ function isContentFitSurface(node: CanvasNodeState): boolean {
   return false;
 }
 
+/** A model or media preview fills the height it is given; measuring it would only repeat that height. */
+function isAttachmentPreview(node: CanvasNodeState): boolean {
+  const kind = attachmentKind(node);
+  return kind !== null && kind !== 'document';
+}
+
 /** Shared exemptions: never auto-size a node the user/agent has fixed or a node
  *  whose height is controlled elsewhere. */
 function isAutoSizeExempt(node: CanvasNodeState): boolean {
   return (
-    node.collapsed === true || node.data.strictSize === true || node.data.userResized === true || node.type === 'group'
+    node.collapsed === true ||
+    node.data.strictSize === true ||
+    node.data.userResized === true ||
+    node.type === 'group' ||
+    isAttachmentPreview(node)
   );
 }
 

@@ -102,5 +102,5 @@ await bridge.connect(new PostMessageTransport(iframe.contentWindow!, iframe.cont
 const html = await (await fetch('/test-resource')).text();
 iframe.srcdoc = html.replace(
   '<head>',
-  `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src ${params.has('localFrames') ? "'self' blob: data:" : "'none'"}">`,
+  `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src ${params.has('localFrames') ? "'self' blob: data:" : "'none'"}">`,
 );

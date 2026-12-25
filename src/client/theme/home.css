@@ -1033,6 +1033,79 @@
 .attachment-node p { margin: 0; color: var(--c-text-soft); line-height: 1.5; }
 .attachment-node a, .md-import-source a { color: var(--c-accent); }
 .attachment-status { font-weight: 600; }
+/* A model, video or audio file shown in its card (docs/design/Previews.dc.html). */
+.canvas-node .node-body:has(> .attachment-preview) { padding: 0; overflow: hidden; }
+.expanded-body:has(> .attachment-preview) { padding: 0; }
+.attachment-preview { height: 100%; display: flex; flex-direction: column; font-size: var(--fs-body); }
+.attachment-stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; background: var(--c-bg); }
+.attachment-stage[data-ready="false"] > :not(.attachment-message) { visibility: hidden; }
+.attachment-message {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--c-text-soft);
+  overflow-wrap: anywhere;
+}
+.attachment-message strong { color: var(--c-text); font-weight: 600; }
+.attachment-progress { width: 100%; height: 3px; border-radius: 2px; background: var(--c-line); overflow: hidden; }
+.attachment-progress i { display: block; height: 100%; background: var(--c-text-soft); }
+.attachment-retry {
+  padding: 5px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  background: var(--c-panel);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-ui);
+  cursor: pointer;
+}
+.attachment-model { flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; }
+.attachment-model:active { cursor: grabbing; }
+.attachment-media { flex: 1; min-height: 0; }
+.attachment-media video { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.attachment-waveform { display: block; width: calc(100% - 24px); height: 72%; margin: 0 12px; position: relative; top: 14%; }
+.attachment-waveform rect { fill: var(--c-dim); }
+.attachment-waveform .is-played { fill: var(--c-text); }
+.attachment-controls,
+.attachment-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--c-line);
+  background: var(--c-panel);
+  font-size: var(--fs-meta);
+  color: var(--c-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.attachment-controls { height: 36px; padding: 0 8px; }
+.attachment-controls input { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: var(--c-text-soft); }
+.attachment-controls button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.attachment-controls button:hover { background: var(--c-surface-hover); color: var(--c-text); }
+.attachment-footer { height: 30px; justify-content: space-between; padding: 0 20px 0 12px; color: var(--c-muted); }
+.attachment-footer button { border: 0; padding: 4px 0; background: none; color: var(--c-accent); font: inherit; cursor: pointer; }
+.attachment-footer button:hover { text-decoration: underline; }
+.attachment-preview button:focus-visible,
+.attachment-preview input:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.attachment-model:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.attachment-node.is-beside-preview { flex: none; height: auto; max-height: 50%; padding: 12px; border-top: 1px solid var(--c-line); }
 .attachment-button,
 .presentation-step,
 .presentation-exit,

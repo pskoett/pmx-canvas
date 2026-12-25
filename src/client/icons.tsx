@@ -545,7 +545,70 @@ export function IconNodeGraph(p: IconProps): JSX.Element {
   );
 }
 
-/** Map a node type → its Focus Field icon component. */
+/** Box in perspective — an attached 3D model */
+export function IconNodeModel(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M8 1.8l5.5 3.1v6.2L8 14.2l-5.5-3.1V4.9z" />
+      <path d="M2.5 4.9L8 8l5.5-3.1M8 8v6.2" />
+    </Icon>
+  );
+}
+
+/** Camera — an attached video */
+export function IconNodeVideo(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <rect x="1.5" y="4" width="8.5" height="8" rx="1" />
+      <path d="M10 7l4.5-2v6L10 9" />
+    </Icon>
+  );
+}
+
+/** Sound bars — an attached audio file */
+export function IconNodeAudio(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M2.5 6.5v3M5.25 4v8M8 6v4M10.75 2.5v11M13.5 6.5v3" />
+    </Icon>
+  );
+}
+
+export function IconPlay(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M4.5 2.7l8.6 5.3-8.6 5.3z" />
+    </Icon>
+  );
+}
+
+export function IconPause(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M5.3 3.3v9.4M10.7 3.3v9.4" />
+    </Icon>
+  );
+}
+
+export function IconSound(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M2.5 6v4h2.7l3.3 2.7V3.3L5.2 6z" />
+      <path d="M10.7 6a2.7 2.7 0 0 1 0 4" />
+    </Icon>
+  );
+}
+
+export function IconSoundOff(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M2.5 6v4h2.7l3.3 2.7V3.3L5.2 6z" />
+      <path d="M11 6.2l3.2 3.6M14.2 6.2L11 9.8" />
+    </Icon>
+  );
+}
+
+/** Map a node type, or the kind of its attached file → its Focus Field icon component. */
 export function getNodeIcon(type: string): (p: IconProps) => JSX.Element {
   switch (type) {
     case 'markdown':
@@ -556,6 +619,12 @@ export function getNodeIcon(type: string): (p: IconProps) => JSX.Element {
       return IconNodeResponse;
     case 'file':
       return IconNodeFile;
+    case 'model':
+      return IconNodeModel;
+    case 'video':
+      return IconNodeVideo;
+    case 'audio':
+      return IconNodeAudio;
     case 'diff':
       return IconNodeFile;
     case 'mermaid':
