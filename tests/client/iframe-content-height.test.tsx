@@ -24,6 +24,68 @@ function Harness({ node, documentVersion = 0 }: { node: CanvasNodeState; documen
   );
 }
 
+/** Lay out the frame like a browser: its viewport follows its style, and the reporter answers a resize. */
+function layOut(frame: HTMLIFrameElement, contentHeight: (viewport: number) => number) {
+  const viewport = () => (frame.style.height.endsWith('px') ? Number.parseFloat(frame.style.height) : 241);
+  Object.defineProperty(frame, 'clientHeight', { get: viewport });
+  const report = (measured = viewport()) =>
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: {
+          source: 'pmx-canvas-frame',
+          type: 'content-height',
+          token: 'test-token',
+          height: contentHeight(measured),
+          viewport: measured,
+        },
+      }),
+    );
+  new MutationObserver(() => report()).observe(frame, { attributes: true, attributeFilter: ['style'] });
+  return report;
+}
+
+test('a page sized to its viewport keeps the authored card height, and later content still fits', async () => {
+  globalThis.fetch = (async (_url, _init) => new Response('{}', { status: 200 })) as typeof fetch;
+  const node: CanvasNodeState = {
+    id: 'viewport-page',
+    type: 'html',
+    position: { x: 100, y: 100 },
+    size: { width: 420, height: 280 },
+    zIndex: 1,
+    collapsed: false,
+    pinned: false,
+    data: {},
+  };
+  nodes.value = new Map([[node.id, node]]);
+  const { container } = render(<Harness node={node} />);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const frame = container.querySelector('iframe')!;
+  Object.defineProperty(container.querySelector('.canvas-node')!, 'offsetHeight', { value: 280 });
+  let content = (viewport: number) => viewport + 32;
+  const report = layOut(frame, (viewport) => content(viewport));
+  report();
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(nodes.value.get(node.id)).toEqual(node);
+  expect(frame.style.height).toBe('100%');
+
+  // An answer measured before the trial, or while hidden, does not decide it.
+  content = (viewport) => viewport + 40;
+  report();
+  await waitFor(() => expect(frame.style.height).toBe('281px'));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  report(241);
+  report(0);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(nodes.value.get(node.id)).toEqual(node);
+  expect(frame.style.height).toBe('100%');
+
+  content = (viewport) => Math.max(viewport, 500);
+  report();
+  await waitFor(() => expect(nodes.value.get(node.id)?.size.height).toBe(539));
+  expect(frame.style.height).toBe('100%');
+});
+
 for (const remote of [false, true]) {
   test(`defers fitting during a ${remote ? 'remote' : 'local'} grab and records only relocation`, async () => {
     const writes: Array<{
@@ -67,14 +129,12 @@ for (const remote of [false, true]) {
     else grabbingNodeId.value = node.id;
     let frame = container.querySelector('iframe')!;
     Object.defineProperty(container.querySelector('.canvas-node')!, 'offsetHeight', { value: 280 });
-    Object.defineProperty(frame, 'clientHeight', { value: 241 });
-    const report = (height: number) =>
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          source: frame.contentWindow,
-          data: { source: 'pmx-canvas-frame', type: 'content-height', token: 'test-token', height },
-        }),
-      );
+    let contentHeight = 0;
+    let send = layOut(frame, () => contentHeight);
+    const report = (height: number) => {
+      contentHeight = height;
+      send();
+    };
     report(500);
     report(600);
     await new Promise((resolve) => setTimeout(resolve, 400));
@@ -118,7 +178,7 @@ for (const remote of [false, true]) {
     report(800);
     rerender(<Harness node={node} documentVersion={1} />);
     frame = container.querySelector('iframe')!;
-    Object.defineProperty(frame, 'clientHeight', { value: 241 });
+    send = layOut(frame, () => contentHeight);
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(nodes.value.get(node.id)).toEqual(node);
     expect(writes).toHaveLength(3);

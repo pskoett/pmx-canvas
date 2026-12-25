@@ -9,6 +9,9 @@ import type { CanvasNodeState } from '../types';
  *
  * Debounce before changing geometry, retaining the latest measurement during a
  * human grab. Read current geometry at application time; persist only this node.
+ * Try each growth on the frame alone first: a page sized to its viewport (100vh,
+ * a full-window canvas) grows with the frame and would never fit, so its card
+ * keeps the authored height.
  * Relocations are undoable, height-only adjustments do not fill the undo stack.
  */
 export declare function useIframeContentHeight(node: CanvasNodeState, iframeRef: {

@@ -489,7 +489,10 @@ Use them for Chart.js, D3, custom widgets, or any HTML you can write or paste.
 
 The sandbox runs with `allow-scripts` only — no same-origin access, no
 top-level navigation, no form submission. Inline `<script>` and CDN
-`<script src>` both work. The canvas auto-injects its theme tokens
+`<script src>` both work. In the browser workbench, local or hosted, a card can import a
+library such as three.js. Taller content grows the card. A page that follows its viewport
+(`100vh`, or a canvas resized in a `resize` handler) keeps the card's height and scrolls any
+overflow. The canvas auto-injects its theme tokens
 (`--c-*` and `--color-*` aliases) into the iframe `<head>` so artifacts can
 match the active theme. Theme updates are posted into sandboxed HTML iframes,
 so theme-aware HTML can follow dark/light switches without reopening the node.

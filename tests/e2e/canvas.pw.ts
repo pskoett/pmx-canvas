@@ -2839,6 +2839,53 @@ test('json-render compatibility: bound forms, nested repeats, watchers and chain
     .toBe(true);
 });
 
+test('HTML cards sized to their viewport keep their height while taller content still fits', async ({
+  page,
+  request,
+}, testInfo) => {
+  const cards = {
+    'Full height page': '<main style="height:100vh;background:teal">Scene</main>',
+    'Scripted canvas': `<canvas></canvas><script>
+      const canvas = document.querySelector('canvas');
+      const fit = () => { canvas.width = innerWidth; canvas.height = innerHeight; canvas.getContext('2d').fillRect(0, 0, innerWidth, innerHeight); };
+      addEventListener('resize', fit); fit();
+    </script>`,
+    'Long page': '<main style="height:700px;background:purple">Report</main>',
+  };
+  const ids: Record<string, string> = {};
+  for (const [index, [title, html]] of Object.entries(cards).entries()) {
+    const response = await request.post('/api/canvas/node', {
+      data: { type: 'html', title, html, x: 40 + index * 440, y: 60, width: 420, height: 320 },
+    });
+    expect(response.ok()).toBe(true);
+    ids[title] = (await response.json()).id;
+  }
+  const height = async (title: string) =>
+    (await (await request.get(`/api/canvas/node/${ids[title]}`)).json()).size.height;
+  const created = await height('Full height page');
+  let fitted: number | undefined;
+  for (const visit of ['first', 'reload']) {
+    if (visit === 'first') await page.goto('/workbench');
+    else await page.reload();
+    await expect.poll(() => height('Long page')).toBeGreaterThan(700);
+    // Each repeat of the old loop took under a second.
+    await page.waitForTimeout(3000);
+    for (const title of ['Full height page', 'Scripted canvas']) {
+      expect(await height(title)).toBe(created);
+      const card = page.locator('.canvas-node').filter({ hasText: title });
+      expect((await card.boundingBox())?.height).toBeCloseTo(created, 0);
+      // The frame alone tries the taller size; it must return to the card's.
+      const frame = (await card.locator('iframe').boundingBox())!;
+      const body = (await card.locator('.mcp-app-frame-stack').boundingBox())!;
+      expect(frame.height).toBeCloseTo(body.height, 0);
+    }
+    fitted ??= await height('Long page');
+    expect(fitted).toBeLessThan(800);
+    expect(await height('Long page')).toBe(fitted);
+  }
+  await page.screenshot({ path: testInfo.outputPath('viewport-cards.png') });
+});
+
 test('json-render Card slots grow with repeated content and clear neighboring cards', async ({
   page,
   request,
@@ -2890,7 +2937,7 @@ test('json-render Card slots grow with repeated content and clear neighboring ca
   await expect(frame.locator('[data-pmx-card-slot="footer"] button')).toHaveText('Load checklist');
   const readNode = async () => await (await request.get(`/api/canvas/node/${id}`)).json();
   // Wait for the initial measurement to settle before placing a neighbor below it.
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1200);
   const before = await readNode();
   // A full-width viewer has no outer body padding. Counting the old padding
   // makes each viewport-height report grow the card again, even without edits.

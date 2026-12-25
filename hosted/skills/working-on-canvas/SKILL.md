@@ -17,7 +17,7 @@ Check the connected tools, not an npm version. These instructions describe the O
 
 For edits, call `canvas_help({})`, then `canvas_help({op: operation})`. Use `canvas_edit_board` with the returned `argsSchema`. Put `requestId`, `sessionId` and revision checks outside `args`. The Markdown shortcuts `canvas_add_node` and `canvas_update_node` are owner tools. Shared editors use `node.add` and `node.update`.
 
-Use `node.add` for Markdown, Mermaid or self-contained HTML. Local file watchers, generated HTML `primitive`, `axCapabilities` and status `data.workState` / `data.workItemId` are not hosted creation fields. Use `jsonrender.add` for panels and `graph.add` for charts. Example `operation` and `args` for a chart, with separate chart and card heights:
+Use `node.add` for Markdown, Mermaid or HTML. HTML cards run inline scripts and can import libraries from a CDN, such as three.js for a 3D model. Resize a full-card canvas in a `resize` handler so the card keeps its height. Local file watchers, generated HTML `primitive`, `axCapabilities` and status `data.workState` / `data.workItemId` are not hosted creation fields. Use `jsonrender.add` for panels and `graph.add` for charts. Example `operation` and `args` for a chart, with separate chart and card heights:
 
 ```json
 {"operation":"graph.add","args":{"graphType":"bar","data":[{"day":"Mon","count":3},{"day":"Tue","count":5}],"xKey":"day","yKey":"count","height":220,"nodeHeight":340,"width":480}}

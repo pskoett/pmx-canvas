@@ -1,0 +1,2 @@
+import{e,t,T,A}from"./index-ke1pg9x9.js";import"./index-nq1gcnx8.js";import{P}from"./index-edcxcffz.js";var i={parse:e(async(r)=>{let a=await P("info",r);t.debug(a)},"parse")},s={version:"11.16.1"},p=e(()=>s.version,"getVersion"),g={getVersion:p},m=e((r,a,n)=>{t.debug(`rendering info diagram
+`+r);let o=A(a);T(o,100,400,!0),o.append("g").append("text").attr("x",100).attr("y",40).attr("class","version").attr("font-size",32).style("text-anchor","middle").text(`v${n}`)},"draw"),v={draw:m},y={parser:i,db:g,renderer:v};export{y as diagram};

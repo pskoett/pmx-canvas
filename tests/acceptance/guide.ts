@@ -1009,6 +1009,7 @@ export const GUIDE: GuideRow[] = [
       'reuses inline images on edits',
       'workbench as one card',
       'json-render streaming renders partial content then reloads the completed spec',
+      'HTML cards sized to their viewport keep their height while taller content still fits',
       'live work cards explicitly present tasks read-only',
       'moved live task cards refresh while their owner changes in the background',
       'work cards author an inert plan in place',

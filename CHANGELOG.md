@@ -19,6 +19,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 ### Fixed
 
 - Hosted guests keep their name when a later sign-in does not return one, instead of turning into “Member”.
+- HTML cards that resize with their frame, such as a 3D scene or game, keep their size instead of growing until they push other cards away.
 - Escape closes a prompt or confirmation, such as Arrange, as soon as it opens.
 - A Claude Code handoff now works in Claude Code on desktop, web and the command line, whichever Claude connection you use.
 - When several links arrive together, Updates names the cards they point to.

@@ -226,8 +226,8 @@ test('seeded SDLC cards do not overlap or obscure neighboring charts', async ({ 
       await expect(iframe.contentFrame().locator('body')).toContainText(/\S/);
     }),
   );
-  // The content-height bridge applies its last measurement after a 300ms debounce.
-  await page.waitForTimeout(400);
+  // The content-height bridge tries its last measurement on the frame, then applies it, after 300ms debounces.
+  await page.waitForTimeout(1200);
   state = await (await request.get(`${baseUrl}/api/canvas/state`)).json();
   expect(state.nodes).toHaveLength(25);
   expect(state.edges).toHaveLength(15);
