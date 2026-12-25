@@ -387,7 +387,7 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
         return Response.json({
           sub: fault === 'userinfo' ? 'different' : sub,
           name: 'private@example.org',
-          preferred_username: 'River',
+          preferred_username: fault === 'no name' ? undefined : fault === 'renamed' ? 'River Lin' : 'River',
           picture: 'javascript:invalid',
           email: 'owner',
           email_verified: false,
@@ -532,6 +532,16 @@ test('discovered OIDC login binds the owner, guest and sponsored writer to the v
     }
     expect((await request('/api/canvas/boards', owner)).status).toBe(200);
     expect(userinfos).toBe(1);
+    // A later sign-in without a name keeps the verified one; a new name still replaces it.
+    for (const [next, label] of [
+      ['no name', 'River'],
+      ['renamed', 'River Lin'],
+    ] as const) {
+      fault = next;
+      expect(session(await login())).toBeDefined();
+      expect(grants.profile(config.owner).label).toBe(label);
+    }
+    fault = '';
     alg = 'ES256';
     const count = exchanges;
     fault = 'state';

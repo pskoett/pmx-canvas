@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { test, expect } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -658,7 +659,10 @@ test(
       expect(live.map((c: { sessionId: string }) => c.sessionId).sort()).toEqual([direct.sessionId, parallel].sort());
       for (const cursor of live)
         expect(Object.keys(cursor).sort()).toEqual(['action', 'focusNodeId', 'ownerLabel', 'provider', 'sessionId']);
-      grants.saveProfile('Alex', { label: null, picture: null });
+      {
+        using db = new Database(join(directory, 'grants.sqlite'));
+        db.run("DELETE FROM profiles WHERE subject='Alex'");
+      }
       const anonymous = (await (await owner(`/agent/presence?board=${b}`)).json()).cursors;
       expect(anonymous[0].ownerLabel).toMatch(/^Member [a-f0-9]{6}$/);
       expect(anonymous[1].ownerLabel).toBe(anonymous[0].ownerLabel);

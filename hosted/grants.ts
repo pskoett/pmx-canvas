@@ -155,7 +155,10 @@ export function boardGrants(directory: string, canvasPath = join(directory, '.pm
       return db.query('SELECT total_changes(), data_version FROM pragma_data_version').values()[0];
     },
     saveProfile(subject: string, { label, picture }: LoginProfile) {
-      db.query('INSERT OR REPLACE INTO profiles VALUES(?,?,?)').run(subject, label, picture);
+      // Sign-in can succeed without a name, for example during a profile outage. Keep the last verified one.
+      db.query(
+        'INSERT INTO profiles VALUES(?,?,?) ON CONFLICT DO UPDATE SET label=coalesce(excluded.label,label), picture=excluded.picture',
+      ).run(subject, label, picture);
     },
     agentGeneration,
     historicalClient(id: string, provider: string | string[]) {

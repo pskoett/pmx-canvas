@@ -18,6 +18,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Hosted guests keep their name when a later sign-in does not return one, instead of turning into “Member”.
 - Escape closes a prompt or confirmation, such as Arrange, as soon as it opens.
 - When several links arrive together, Updates names the cards they point to.
 - Local card edits survive an immediate restart after a successful save.
