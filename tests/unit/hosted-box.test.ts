@@ -2192,7 +2192,7 @@ test('an admin manages access without owner powers, and loses it the moment the 
 test('admins see and disconnect every OAuth client except the owner’s', () => {
   const directory = mkdtempSync(join(tmpdir(), 'pmx-grants-'));
   const grants = boardGrants(directory);
-  using db = new Database(join(directory, 'grants.sqlite'));
+  const db = new Database(join(directory, 'grants.sqlite'));
   try {
     for (const subject of ['lee', 'casey']) grants.set(subject, 'canvas', 'read', null, true);
     db.query('INSERT INTO oauth_clients VALUES(?,?,?)').run('amp', 'https://amp.example', 'Amp');
@@ -2218,6 +2218,7 @@ test('admins see and disconnect every OAuth client except the owner’s', () => 
     expect(seen('river')).toEqual(['casey', 'lee', 'river']);
     expect(grants.connection('river', 'p', 'river')).not.toBeNull();
   } finally {
+    db.close(true); // Windows cannot delete the directory while the file is open.
     grants.close();
     rmSync(directory, { recursive: true, force: true });
   }
