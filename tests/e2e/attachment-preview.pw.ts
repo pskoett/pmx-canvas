@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { glb, splitHeights, splitPng, texturedGlb } from '../fixtures/glb.js';
+import { withBox } from './with-box.js';
 
 test.use({ deviceScaleFactor: 2 });
 
@@ -253,4 +254,116 @@ test('attachment preview: unreadable files explain themselves and the menu asks 
   const download = page.waitForEvent('download');
   await other.getByRole('button', { name: 'Download original' }).click();
   expect((await download).suggestedFilename()).toBe('chair.blend');
+});
+
+test('attachment preview: a board opened through a portal card shows, saves and accepts files', async ({
+  page,
+  request,
+}, info) => {
+  const destination = await openWith(page, [
+    { name: 'panels.glb', mimeType: '', buffer: texturedGlb(splitPng(64)) },
+    'tests/fixtures/tour.webm',
+    { name: 'chair.blend', mimeType: '', buffer: Buffer.from([0x42, 0x4c, 0x45, 0x4e, 0xff, 0xfe, 0]) },
+    { name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 brief') },
+  ]);
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Source' } })).json();
+  await request.post('/api/canvas/boards/open', { data: { id: board.id } });
+  await request.post('/api/canvas/node', {
+    data: { type: 'board', data: { boardId: destination }, x: 130, y: 100, width: 320, height: 250 },
+  });
+  await page.goto('/workbench');
+  await page.getByRole('button', { name: 'Open board' }).click();
+  await expect(page.locator('.canvas-node')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+
+  const model = card(page, 'panels.glb').locator('[data-ready="true"] canvas');
+  await expect(model).toBeVisible();
+  const { blue, yellow } = await model.evaluate(splitHeights);
+  expect(blue).toBeLessThan(yellow - 0.1);
+  const before = await frame(model);
+  await model.focus();
+  await page.keyboard.press('ArrowLeft');
+  expect((await frame(model)).print).not.toBe(before.print);
+
+  const tour = card(page, 'tour.webm');
+  await tour.getByRole('button', { name: 'Play tour.webm' }).click();
+  await expect
+    .poll(async () => Number(await tour.getByRole('slider', { name: 'Position in tour.webm' }).inputValue()))
+    .toBeGreaterThan(0.2);
+  const saved = page.waitForEvent('download');
+  await tour.getByRole('button', { name: 'Download original' }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe('tour.webm');
+  expect(readFileSync((await file.path())!)).toEqual(readFileSync('tests/fixtures/tour.webm'));
+  const pdf = page.waitForEvent('download');
+  await card(page, 'brief.pdf')
+    .getByRole('link', { name: /Download original/ })
+    .click();
+  expect(readFileSync((await (await pdf).path())!).toString()).toBe('%PDF-1.4 brief');
+
+  const other = card(page, 'chair.blend');
+  await other.hover();
+  await other.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Ask agent to import' }).click();
+  await expect(other.getByText('Waiting for agent', { exact: true })).toBeVisible();
+
+  // A file added during the visit belongs to the visited board, not the one behind it.
+  await attach(page, 'tests/fixtures/jingle.wav');
+  await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+  await expect(card(page, 'jingle.wav').locator('[data-ready="true"]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('portal.png') });
+  await page.reload();
+  await expect(card(page, 'panels.glb').locator('[data-ready="true"] canvas')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.board-switcher-name')).toHaveText('Source');
+  await expect(page.locator('.canvas-node')).toHaveCount(1);
+  await expect(page.locator('video')).toHaveCount(0);
+});
+
+test('attachment preview: a hosted portal shows files to the owner and to a guest who can only read', async ({
+  page,
+  browser,
+}, info) => {
+  await withBox(async ({ origin, boards }) => {
+    const guest = await browser.newContext({ deviceScaleFactor: 2 });
+    try {
+      await page.goto(`${origin}/?board=${boards[0]}`);
+      await page.locator('.board-node').getByRole('button', { name: 'Open board' }).click();
+      await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
+      // Attached during the visit, so these must land on the visited board.
+      await attach(page, { name: 'panels.glb', mimeType: '', buffer: texturedGlb(splitPng(64)) });
+      await attach(page, 'tests/fixtures/tour.webm');
+      await guest.addCookies([{ name: 'fixture-subject', value: 'Peter', url: origin }]);
+      const peter = await guest.newPage();
+      await peter.goto(`${origin}/?board=${boards[0]}`);
+      await peter.locator('.board-node').getByRole('button', { name: 'Open board' }).click();
+      for (const [who, visitor] of [
+        ['owner', page],
+        ['reader', peter],
+      ] as const) {
+        await expect(visitor.locator('.canvas-node')).toHaveCount(3);
+        // The top bar folds Fit into a menu at some widths; the shortcut works at all of them.
+        await visitor.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await visitor.keyboard.press('f');
+        const model = card(visitor, 'panels.glb').locator('[data-ready="true"] canvas');
+        await expect(model).toBeVisible();
+        const { blue, yellow } = await model.evaluate(splitHeights);
+        expect(blue).toBeLessThan(yellow - 0.1);
+        const tour = card(visitor, 'tour.webm');
+        await tour.getByRole('button', { name: 'Play tour.webm' }).click();
+        await expect
+          .poll(async () => Number(await tour.getByRole('slider', { name: 'Position in tour.webm' }).inputValue()))
+          .toBeGreaterThan(0.2);
+        const saved = visitor.waitForEvent('download');
+        await tour.getByRole('button', { name: 'Download original' }).click();
+        expect(readFileSync((await (await saved).path())!)).toEqual(readFileSync('tests/fixtures/tour.webm'));
+        await visitor.screenshot({ path: info.outputPath(`hosted-portal-${who}.png`) });
+        await visitor.getByRole('button', { name: 'Back to Research' }).click();
+        await expect(visitor.getByText('Reading Research', { exact: true })).toBeVisible();
+        await expect(card(visitor, 'tour.webm')).toHaveCount(0);
+      }
+    } finally {
+      await guest.close();
+    }
+  }, 'viewers');
 });

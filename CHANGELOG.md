@@ -21,6 +21,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- The top bar folds its buttons into the ⋯ menu before it shortens the board name or the Back button of a portal visit.
 - An agent on a hosted board can comment or edit as soon as its person’s role allows it, without refreshing its tools. Every role now sees the same board tools, and Canvas explains a refused call.
 - Opening an invite link you already accepted takes you back to the board, or Home for all boards, while you still have access.
 - Links drawn by people who sign in with GitHub name them in the link’s tooltip.

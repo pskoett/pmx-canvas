@@ -983,3 +983,36 @@ test('Hosted agent messages show only in the starter’s session details', async
     }
   }, 'messages');
 });
+
+test('a guest portal visit folds the top bar before it shortens the board names', async ({ browser }, info) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const guest = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+    try {
+      await guest.addCookies([{ name: 'fixture-subject', value: 'Peter', url: origin }]);
+      const page = await guest.newPage();
+      await page.goto(`${origin}/?board=${board}`);
+      await page.locator('.board-node').getByRole('button', { name: 'Open board' }).click();
+      await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
+      const more = page.getByRole('button', { name: /^More: export/ });
+      const names = page.locator('.top-bar .board-switcher-name');
+      await expect(names).toHaveText(['Back to Research', 'Review']);
+      for (const [width, folded] of [
+        [1920, false],
+        [1440, true],
+        [1024, true],
+      ] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(more).toBeVisible({ visible: folded });
+        await expect
+          .poll(() => names.evaluateAll((all) => all.map((name) => name.scrollWidth - name.clientWidth)))
+          .toEqual([0, 0]);
+        await page.locator('.top-bar').screenshot({ path: info.outputPath(`guest-bar-${width}.png`) });
+      }
+      await page.setViewportSize({ width: 600, height: 900 });
+      await page.waitForTimeout(300);
+      await page.locator('.top-bar').screenshot({ path: info.outputPath('guest-bar-600.png') });
+    } finally {
+      await guest.close();
+    }
+  }, 'viewers');
+});

@@ -441,7 +441,8 @@ export function TopBar() {
   useLayoutEffect(() => {
     const bar = barRef.current;
     const controls = bar?.querySelector<HTMLElement>('.top-bar-right');
-    if (!bar || !controls) return;
+    const spacer = bar?.querySelector<HTMLElement>('.top-bar-spacer');
+    if (!bar || !controls || !spacer) return;
     // Fold by actual content, not only window width: session counts and agent
     // names can fill a wide pane too. Re-evaluate from the full layout so a
     // resize or ended session can unfold it again.
@@ -450,7 +451,8 @@ export function TopBar() {
       bar.classList.remove('is-folded', 'is-compact');
       const overflow = () => controls.getBoundingClientRect().right > bar.getBoundingClientRect().right - 14;
       // A resize or updated count must not hide the menu under its pointer.
-      if (menuOpen || overflow()) bar.classList.add('is-folded');
+      // The board names shrink before anything overflows, so fold as soon as no free space is left.
+      if (menuOpen || spacer.offsetWidth === 0) bar.classList.add('is-folded');
       if (overflow()) bar.classList.add('is-compact');
     };
     const resize = new ResizeObserver(fit);

@@ -102,6 +102,7 @@ export const GUIDE: GuideRow[] = [
       'Below 100% zoom, panning does not force a world layer. Card hints show on hover without backdrop filters.',
       'Connection handles leave card controls clickable and do not animate invisible hit areas.',
       'The context summary stays visible and narrow chrome folds instead of disappearing.',
+      'A full top bar folds its buttons into ⋯ before it shortens the board name or the portal’s Back button.',
       'On touch, the top-bar board pin and rail tools have distinct 44 px targets at 390 and 600 px.',
       'Settings and the board switcher close when a person clicks a card or empty canvas.',
       'A pointer click on Send queues addressed steering with the Session panel expanded or collapsed, including at 600 px.',
@@ -129,6 +130,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'narrow screens keep the rail chrome fully usable',
+      'a guest portal visit folds the top bar before it shortens the board names',
       'board pin and rail tools accept edge taps without activating neighbors',
       'rail tooltips: hover shows the label',
       'command palette opens ready to type without motion',
@@ -1146,6 +1148,7 @@ export const GUIDE: GuideRow[] = [
       'Files dragged onto the empty-board panel become cards, and Home refuses them with a message; no browser tab opens.',
       'An attached GLB model fills its card, turns by drag or arrow keys, shows the images inside the file, and never loads files it links to. Video and audio play, seek and mute in the card.',
       'A damaged, compressed or unsupported file says so and can still be downloaded. The card menu asks the agent to import it.',
+      'Files on a board opened through a portal card preview and download, on standalone and hosted boards. Files attached during the visit stay on the visited board.',
       'Text, code and Office files keep the import card whatever type the browser reports. Audio over ten minutes plays without a waveform.',
       'Attachment cards show small sizes in bytes and name the import tool for the current edition.',
       'A pasted or dropped URL becomes a webpage card.',

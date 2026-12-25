@@ -567,7 +567,7 @@ replaces the review's portal-derived levels as the navigation tree. Where a boar
 links disagree, the Map shows it (folders as regions) rather than forcing them to match.
 
 Portal visits belong to browser history. The destination top bar puts a neutral **← Back to [source board]**
-beside the board switcher. Returning restores the source camera and keyboard focus to the portal's Open board button.
+beside the board switcher. Both names stay whole until every top-bar button has folded into ⋯. Returning restores the source camera and keyboard focus to the portal's Open board button.
 
 **Search excerpts (2026-11-12).** Home keeps its existing search rows, typography and
 colours. Matching passages now wrap inside the row rather than widening the grid;
