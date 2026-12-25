@@ -52,7 +52,7 @@ describe('file imports stay on their captured board', () => {
       requests.push(init ?? {});
       return Promise.resolve(new Response(JSON.stringify({ ok: true })));
     }) as typeof fetch;
-    const file = { name: 'notes.md', text: () => read.promise } as File;
+    const file = Object.assign(new File(['captured text'], 'notes.md'), { text: () => read.promise });
 
     const importing = importFiles([file], 0, 0);
     activeBoardId.value = 'B';
@@ -97,9 +97,9 @@ describe('file imports stay on their captured board', () => {
       return Promise.resolve(new Response(JSON.stringify({ ok: true })));
     }) as typeof fetch;
 
-    await importFiles([{ name: 'board.md', text: async () => 'board' } as File], 0, 0);
+    await importFiles([new File(['board'], 'board.md')], 0, 0);
     activeBoardId.value = null;
-    await importFiles([{ name: 'home.md', text: async () => 'home' } as File], 0, 0);
+    await importFiles([new File(['home'], 'home.md')], 0, 0);
 
     expect(bodies[0]?.boardId).toBe('A');
     expect(bodies[1]).not.toHaveProperty('boardId');

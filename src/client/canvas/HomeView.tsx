@@ -15,6 +15,7 @@ import {
 import { folderAncestors, MIGRATED_SNAPSHOT_FOLDER, normalizeBoardFolder } from '../../shared/boards.js';
 import { askText } from './TextPrompt';
 import { BoardFolderDialog } from './BoardFolderDialog';
+import { showToast } from '../state/attention-bridge';
 import { requestJson } from '../state/intent-bridge';
 import { canManageLibrary, canPinBoard } from '../state/workbench-transport';
 import { approxTokens } from '../state/context-chip-store';
@@ -45,6 +46,13 @@ function openedAgo(iso: string | null): string {
   if (days >= 30)
     return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   return timeAgo(iso);
+}
+
+/** Home has nowhere to put a file; unhandled, the browser opens each one in a tab. */
+function refuseFiles(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  if (event.type === 'drop') showToast('remove', 'Files not added', 'Open or create a board, then drop them there.');
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -519,7 +527,7 @@ export function HomeView() {
   );
 
   return (
-    <div class="home-shell">
+    <div class="home-shell" onDragOver={refuseFiles} onDrop={refuseFiles}>
       {knowledgeDialog !== null && (
         <KnowledgeDialog
           key={knowledgeDialog}

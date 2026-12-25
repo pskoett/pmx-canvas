@@ -24,11 +24,20 @@ async function readImage(file: File, mime: string): Promise<string | null> {
   }
 }
 
+/** The file's text, or null when showing it as text would lose bytes. */
+async function readText(file: File): Promise<string | null> {
+  // Media files have a zero byte near the start, so a large video is not read twice.
+  if ((await file.slice(0, 4096).text()).includes('\0')) return null;
+  const text = await file.text();
+  return /[\0\uFFFD]/.test(text) ? null : text;
+}
+
 /**
  * Turn local files into nodes laid out in a grid around a world point — the
  * one implementation behind the viewport's drop zone and the empty state's
  * file picker. Images become image nodes (data URI), markdown becomes
- * markdown, everything else a file node with the text inlined.
+ * markdown, other UTF-8 text a file node with the text inlined, and anything
+ * else an attachment that keeps the original bytes.
  */
 export async function importFiles(
   files: File[],
@@ -41,8 +50,9 @@ export async function importFiles(
   const nodeW = 400;
   const nodeH = 300;
   const spacing = 20;
-  const cellW = placement === 'click' ? 440 : nodeW;
-  const cellH = placement === 'click' ? 360 : nodeH;
+  // Attachments are 440x360, larger than images; a mixed drop must keep them apart.
+  const cellW = 440;
+  const cellH = 360;
   const cols = Math.ceil(Math.sqrt(files.length));
 
   for (let i = 0; i < files.length; i++) {
@@ -58,7 +68,9 @@ export async function importFiles(
     const ext = fileName.split('.').pop()!.toLowerCase();
     const mime = Object.hasOwn(IMAGE_MIME_MAP, ext) ? IMAGE_MIME_MAP[ext] : undefined;
 
-    if (box || /\.(pdf|pptx?|xlsx?|docx?|od[pts])$/i.test(fileName)) {
+    const attach = box || /\.(pdf|pptx?|xlsx?|docx?|od[pts])$/i.test(fileName);
+    const text = mime || attach ? null : await readText(file);
+    if (attach || (!mime && text === null)) {
       if (!boardId || file.size === 0 || file.size > 20 * 1024 * 1024) {
         showToast('remove', 'File not attached', 'Open a board and choose a nonempty file under 20 MiB.');
         continue;
@@ -90,8 +102,7 @@ export async function importFiles(
         height: nodeH,
         ...(boardId && (box ? { expectedBoardId: boardId } : { boardId })),
       });
-    } else {
-      const text = await file.text();
+    } else if (text !== null) {
       if (activeBoardId.value !== boardId) return;
       await createNodeFromClient({
         type: MD_EXTS.has(ext) ? 'markdown' : 'file',

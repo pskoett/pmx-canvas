@@ -9,6 +9,12 @@ import { importFiles } from './import-files';
 import { promptedCreate } from './ToolRail';
 import { agentSessionsEnabled } from '../state/workspace-settings';
 
+/** This guide sits over the canvas as its sibling, so a drag over it goes on to the canvas's own drop zone. */
+function dragCanvas(event: DragEvent) {
+  const forwarded = new DragEvent(event.type, event);
+  if (!document.querySelector('.canvas-viewport')?.dispatchEvent(forwarded)) event.preventDefault();
+}
+
 /**
  * Empty board (rail-chrome-v2 phase 7, design item 11): centered onboarding
  * with direct starter actions and a separate way to start with your agent.
@@ -29,7 +35,14 @@ export function EmptyState({ onOpenPalette }: { onOpenPalette: () => void }) {
     await importFiles(Array.from(files), (centre.x - v.x) / v.scale, (centre.y - v.y) / v.scale);
   };
   return (
-    <div class="empty-state" data-testid="empty-state">
+    <div
+      class="empty-state"
+      data-testid="empty-state"
+      onDragEnter={dragCanvas}
+      onDragOver={dragCanvas}
+      onDragLeave={dragCanvas}
+      onDrop={dragCanvas}
+    >
       <svg class="empty-state-mark" width="52" height="52" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <rect x="8" y="8" width="48" height="48" rx="7" />
         <rect x="20" y="20" width="24" height="24" rx="4" stroke-dasharray="4 4" />

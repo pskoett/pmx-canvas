@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { expect, test, type Locator } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { withBox } from './with-box.js';
 
 test.use({ deviceScaleFactor: 2 });
@@ -112,6 +112,72 @@ for (const hosted of [true, false]) {
     }
   });
 }
+
+test('standalone boards keep the original of any file that is not UTF-8 text', async ({ page, request }, info) => {
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Concepts' } })).json();
+  await request.post('/api/canvas/boards/open', { data: { id: board.id } });
+  await page.goto('/workbench');
+  const originals = {
+    // A zero byte marks the first as binary; the second only fails to decode, near its end.
+    'chair.glb': Buffer.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 0xff, 0xfe, 0x80]),
+    'latin1.txt': Buffer.concat([Buffer.alloc(9000, 'a'), Buffer.from([0xe6, 0xf8, 0xe5])]),
+  };
+  const source = `// ${'a'.repeat(4092)}æøå\nexport const name = 'Skøtt';\n`;
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /Drop files here/ }).click();
+  await (await chooser).setFiles([
+    ...Object.entries(originals).map(([name, buffer]) => ({ name, mimeType: 'application/octet-stream', buffer })),
+    { name: 'names.ts', mimeType: 'text/plain', buffer: Buffer.from(source) },
+  ]);
+  await expect(page.locator('.canvas-node')).toHaveCount(3);
+  for (const [name, bytes] of Object.entries(originals)) {
+    const card = page.locator('.canvas-node').filter({ hasText: name });
+    const link = card.getByRole('link', { name: /Download original/ });
+    const saved = await request.get((await link.getAttribute('href'))!);
+    expect((await saved.body()).equals(bytes)).toBe(true);
+  }
+  const { nodes } = await (await request.get('/api/canvas/state?includeBlobs=true')).json();
+  const text = nodes.find((node: { data: { title: string } }) => node.data.title === 'names.ts');
+  expect(text.data.fileContent ?? text.data.content).toBe(source);
+  await page.screenshot({ path: info.outputPath('originals.png') });
+});
+
+test('a real file drag lands on an empty board and is refused on Home', async ({ page, request }, info) => {
+  const files = ['one.glb', 'two.md', 'three.svg'].map((name) => info.outputPath(name));
+  writeFileSync(files[0]!, Buffer.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 0xff]));
+  writeFileSync(files[1]!, '# Two');
+  writeFileSync(
+    files[2]!,
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
+  );
+  // A synthetic drop event would reach a handler that the browser's own drag never hits.
+  const cdp = await page.context().newCDPSession(page);
+  const drag = async (target: Locator, types: Array<'dragEnter' | 'dragOver' | 'drop'>) => {
+    const box = (await target.boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const data = { items: [], files, dragOperationsMask: 1 };
+    for (const type of types) await cdp.send('Input.dispatchDragEvent', { type, ...point, data });
+  };
+
+  await request.post('/api/canvas/boards/open', { data: { id: null } });
+  await page.goto('/workbench');
+  await drag(page.locator('.home-main'), ['dragEnter', 'dragOver', 'drop']);
+  await expect(page.getByText('Open or create a board, then drop them there.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('home-refused.png') });
+
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Drops' } })).json();
+  await request.post('/api/canvas/boards/open', { data: { id: board.id } });
+  await page.goto('/workbench');
+  const panel = page.getByRole('button', { name: /Drop files here/ });
+  await drag(panel, ['dragEnter', 'dragOver']);
+  await expect(page.getByText('Drop files or URLs to add to canvas')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('empty-board-drag.png') });
+  await drag(panel, ['drop']);
+  await expect(page.locator('.canvas-node')).toHaveCount(3);
+  await expect(page.getByText('Drop files or URLs to add to canvas')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('empty-board-dropped.png') });
+  expect(page.context().pages()).toHaveLength(1);
+});
 
 for (const width of [1440, 390]) {
   test(`Attach files accepts images and Markdown with a readable format tooltip at ${width}px`, async ({

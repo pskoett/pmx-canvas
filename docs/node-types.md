@@ -152,8 +152,8 @@ automatically via `fs.watch()`.
 canvas_node({ action: 'add', type: 'file', content: 'src/server/index.ts' })
 ```
 
-A PDF or Office file dropped in the browser follows a different, attachment-
-backed path: Canvas stores the original bytes (maximum 20 MiB) in SQLite and
+A PDF, Office file, or any file that is not UTF-8 text (3D models, video, audio,
+archives) dropped in the browser follows a different, attachment-backed path: Canvas stores the original bytes (maximum 20 MiB) in SQLite and
 shows a file card. The human may explicitly consent to ask the connected agent
 for Markdown sections, then review and commit them as ordinary source-linked
 Markdown cards. Drop alone does not launch an agent. Canvas includes no document
