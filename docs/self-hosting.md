@@ -87,7 +87,7 @@ canvas.example.org {
 2. Open that board and choose **Share → Can view → Copy invite link**. Choose **Can comment** or **Can edit** only if needed. Sharing from Home covers all boards, including future ones. Keep **Allow agents** off for this first invite.
 3. Send the link privately. The first other account to claim it gets the role. The link expires after seven days by default. Ask your teammate to sign in with GitHub, open the board and bookmark its URL. Have them reopen that URL with the same account and check the role you chose. A viewer can read but cannot edit. They need no local install. The invite cannot be reused; its expiry does not remove access.
 
-Keep the same working directory, environment and data path when you put the process under a supervisor. [Back up your boards](#back-up-and-recover-content) before upgrades. To replace the owner, verify the new numeric ID, change `PMX_OWNER_ID` and restart. Check both accounts and review any separate grants and agent connections for the former owner.
+Keep the same working directory, environment and data path when you put the process under a supervisor. To install a newer revision, follow [Upgrade and roll back](#upgrade-and-roll-back). To replace the owner, verify the new numeric ID, change `PMX_OWNER_ID` and restart. Check both accounts and review any separate grants and agent connections for the former owner.
 
 ## Configure sign-in
 
@@ -200,6 +200,100 @@ From the checkout, create `canvas.env` with `PMX_CANVAS_PUBLIC_URL` and the sele
 
 Before enabling the proxy, [check the signed-out routes](#3-start-privately-and-verify-sign-in). For GitHub you can run the same check with `docker compose exec -T canvas bun -e` instead of `bun --env-file=canvas.env -e`. For other providers expect their authorization URL, or a chooser at `/auth/signin` for dual login. Then [check browser sign-in and MCP separately](#check-sign-in-separately-from-mcp).
 
+## Upgrade and roll back
+
+No published release supports hosting yet. **Do not host npm `pmx-canvas@0.14.1`:** it ignores hosted settings and starts without sign-in. Upgrade your source checkout to a commit on `main` that you have reviewed.
+
+**Take a full snapshot first.** The [built-in backup](#back-up-and-recover-content) leaves out access grants, invitations, writer tokens and secrets. After restoring only that, guests can't sign in and agents get 401. The snapshot below keeps the whole data directory and `canvas.env`. It contains secrets, so also store a copy in encrypted storage off the machine.
+
+Ask people to stop editing until your checks pass. A rollback discards everything saved after the snapshot. Run each path in one shell from the checkout, and stop if a command fails.
+
+### Choose a revision
+
+```sh
+git fetch origin
+git log --oneline HEAD..origin/main
+git diff HEAD origin/main -- CHANGELOG.md docs/self-hosting.md docker-compose.yml
+revision=$(git rev-parse origin/main)
+```
+
+Set `revision` to an earlier commit if you reviewed one. Check that its [Test workflow](https://github.com/pskoett/pmx-canvas/actions/workflows/test.yml) passed. Keep the public URL, owner ID, client credentials and `APP_SESSION_SECRET` unchanged. Canvas updates its databases when it starts; there is no migration command.
+
+### Upgrade Docker Compose
+
+These commands expect the default `/data/live` directory. If you set `PMX_CANVAS_DATA_DIR`, replace `live` with that directory's name here and in the rollback.
+
+```sh
+snapshot="$HOME/pmx-snapshots/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$HOME/pmx-snapshots" && mkdir -m 700 "$snapshot"
+git rev-parse HEAD > "$snapshot/revision" && cp canvas.env "$snapshot/"
+docker compose stop
+docker compose run --rm -T --entrypoint tar canvas -C /data -cf - live > "$snapshot/data.tar"
+tar -tf "$snapshot/data.tar"
+```
+
+The list must include `live/.pmx-canvas/canvas.db`, `live/grants.sqlite` and `live/writers.sqlite`. Then build and start the new revision. The `canvas-data` volume stays in place.
+
+```sh
+git checkout --detach "$revision"
+docker compose up --build -d --wait
+```
+
+### Upgrade plain Bun
+
+This example uses the data directory from [the setup](#3-start-privately-and-verify-sign-in) and a systemd service named `pmx-canvas`. Substitute your own path and supervisor commands.
+
+```sh
+snapshot="$HOME/pmx-snapshots/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$HOME/pmx-snapshots" && mkdir -m 700 "$snapshot"
+git rev-parse HEAD > "$snapshot/revision" && cp canvas.env "$snapshot/"
+sudo systemctl stop pmx-canvas
+tar -C "$HOME/pmx-data" -cf "$snapshot/data.tar" live
+tar -tf "$snapshot/data.tar"
+```
+
+Check for the same three database files. The build rewrites tracked files, so a plain `git pull` or checkout refuses to continue. `--force` discards those files **and any other edits to tracked files**. It keeps `canvas.env`.
+
+```sh
+git checkout --force --detach "$revision"
+bun install --frozen-lockfile && bun run build
+sudo systemctl start pmx-canvas
+```
+
+### Check the upgrade
+
+1. `curl -fsS http://127.0.0.1:4313/health` must return `"ok":true` and `"configured":true`. Repeat the [signed-out checks](#3-start-privately-and-verify-sign-in).
+2. Sign in as the owner on the public URL. Open a known board and download an uploaded file. Check the people and invitations under **Settings → Access**.
+3. Ask a guest to sign in and open their board. Check that an existing agent connection still lists its boards.
+
+### Roll back
+
+Restore the old build together with its snapshot. Don't start the old build on upgraded data. If you opened a new shell, set `snapshot` to the directory you created before the upgrade. The commands keep the upgraded data in a `live-failed-…` directory.
+
+Docker Compose:
+
+```sh
+docker compose stop
+git checkout --detach "$(cat "$snapshot/revision")"
+cp "$snapshot/canvas.env" canvas.env
+docker compose build
+docker compose run --rm -T --entrypoint sh canvas -c 'mv /data/live "/data/live-failed-$(date -u +%Y%m%dT%H%M%SZ)" && tar -C /data -xf -' < "$snapshot/data.tar"
+docker compose up -d --wait
+```
+
+Plain Bun:
+
+```sh
+sudo systemctl stop pmx-canvas
+mv "$HOME/pmx-data/live" "$HOME/pmx-data/live-failed-$(date -u +%Y%m%dT%H%M%SZ)" && tar -C "$HOME/pmx-data" -xf "$snapshot/data.tar"
+cp "$snapshot/canvas.env" canvas.env
+git checkout --force --detach "$(cat "$snapshot/revision")"
+bun install --frozen-lockfile && bun run build
+sudo systemctl start pmx-canvas
+```
+
+Repeat the checks above. **Access also returns to its state at the snapshot.** Revoke again anyone or any agent you removed since then. An invitation claimed after the snapshot can be claimed again.
+
 ## Back up and recover content
 
 ```sh
@@ -207,7 +301,7 @@ bun src/cli/index.ts backup --data-dir "$HOME/pmx-data/live" --to "$HOME/pmx-dat
 bun src/cli/index.ts restore "$HOME/pmx-data/backups/canvas-XXXXXX" --data-dir "$HOME/pmx-data/recovered"
 ```
 
-Use the bundle directory printed by `backup`. `VACUUM INTO` snapshots committed boards, cards and original upload bytes together, including committed WAL changes. Pause writes and gracefully stop the service first if pending edits must be included. The bundle contains only `canvas.db` and a SHA-256 manifest. The copy drops the old backup schedule and agent steering queue and cancels pending import requests. Request an import again to let a new agent read the original. Transfer both files to trusted, encrypted off-machine storage. The checksum detects corruption, not malicious replacement of both files. Keep a backup before every upgrade. Hosted backups are not automatically pruned.
+Use the bundle directory printed by `backup`. `VACUUM INTO` snapshots committed boards, cards and original upload bytes together, including committed WAL changes. Pause writes and gracefully stop the service first if pending edits must be included. The bundle contains only `canvas.db` and a SHA-256 manifest. The copy drops the old backup schedule and agent steering queue and cancels pending import requests. Request an import again to let a new agent read the original. Transfer both files to trusted, encrypted off-machine storage. The checksum detects corruption, not malicious replacement of both files. For upgrades, take a [full snapshot](#upgrade-and-roll-back) instead. Hosted backups are not automatically pruned.
 
 Restore with the matching software version to a **new, not yet existing** data directory. Restore checks the database checksum, SQLite integrity and original attachment hashes, and rejects live backup settings, queued steering or pending consent. Start `serve` with the recovered directory and a fresh session secret. Sign in, open a known card and compare a downloaded original to its saved hash. Writer tokens, grants, invitations and deployment secrets are not in the bundle. Old writer tokens must return 401 at `/mcp`. Re-grant access and issue replacement credentials deliberately. Do not copy old SQLite sidecars or operator databases into the recovery directory.
 
