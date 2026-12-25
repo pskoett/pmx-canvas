@@ -17,7 +17,14 @@ import { relationPresetSchema } from '../src/shared/relations.js';
 import { assertAgentWriteAllowed, getOperation } from '../src/server/operations/registry.js';
 import { emitPrimaryWorkbenchEvent } from '../src/server/server.js';
 import { withCurrentActor } from '../src/server/attribution.js';
-import { boardMarkupInstructions, type BoardTarget, registerBoardOperations, serveMcp, sessionTarget } from './mcp.js';
+import {
+  boardMarkupInstructions,
+  type BoardTarget,
+  registerBoardOperations,
+  requireRole,
+  serveMcp,
+  sessionTarget,
+} from './mcp.js';
 import { boardName, commentInput, createHostedBoard, requestId, type SharedSnapshot } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
 import { connectorInfo } from './connector-brand.js';
@@ -79,15 +86,18 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         throw new OperationError('Board IDs do not match.', 400);
       const id = input.sessionId ?? store.direct(board!, connection, !emptyPoll, input.threadKey);
       if (!id) return null;
-      const check = () => {
+      const access = () => {
         const ctx = store.access(id, connection);
         if (board && ctx.s.board !== board) throw new OperationError('Board does not match the session.', 400);
-        if ((need === 'edit' && ctx.effective !== 'edit') || (need === 'comment' && ctx.effective === 'read'))
-          throw new OperationError(`${need} permission required.`, 403);
         return ctx;
       };
-      deliveryChecks.push(check);
-      const ctx = check();
+      deliveryChecks.push(access);
+      const ctx = access();
+      // Refuse a role with no session check pending: the throw rolls back a session opened by this call, and the
+      // agent should read a tool error, not an HTTP 403. Losing the role mid-call still withholds the reply.
+      deliveryChecks.pop();
+      requireRole(ctx.effective, need);
+      deliveryChecks.push(() => requireRole(access().effective, need));
       // A direct session can see links to other granted boards, even when addressed by sessionId.
       if (!ctx.s.body && !client.owner) {
         const stamp = store.grantStamp(client.subject);
@@ -113,7 +123,6 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     req,
     { name: connection, sponsor: client.subject },
     client.owner,
-    client.level,
     null,
     async (scope, need, run, activity) => {
       const removing = activity?.operation?.endsWith('.remove');
@@ -348,21 +357,20 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         return reply;
       }),
   );
-  if (client.level !== 'read')
-    server.registerTool(
-      'canvas_comment',
-      {
-        description: 'Comment on the addressed board. Visible to people with board access.',
-        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-        inputSchema: commentInput.extend(sessionTarget),
-      },
-      ({ sessionId, boardId, ...input }) =>
-        task({ sessionId, boardId }, 'comment', ({ s, view }) => {
-          const result = view.comment(input, s.id);
-          store.activity(s, 'comment');
-          return result;
-        }),
-    );
+  server.registerTool(
+    'canvas_comment',
+    {
+      description: 'Comment on the addressed board. Visible to people with board access.',
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      inputSchema: commentInput.extend(sessionTarget),
+    },
+    ({ sessionId, boardId, ...input }) =>
+      task({ sessionId, boardId }, 'comment', ({ s, view }) => {
+        const result = view.comment(input, s.id);
+        store.activity(s, 'comment');
+        return result;
+      }),
+  );
   server.registerTool(
     'canvas_steering',
     {

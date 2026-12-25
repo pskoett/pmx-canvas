@@ -122,17 +122,14 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     expect(viewerAgent.prompt).not.toContain(ownerAgent.writer);
     // The viewer's agent is the viewer's: sponsored by them and limited to reading.
     expect(writers.list().find((w) => w.name === viewerAgent.writer)?.sponsor).toBe('verified-viewer');
-    expect((await viewerAgent.client.listTools()).tools.map((t) => t.name)).toEqual([
-      'canvas_get_layout',
-      'canvas_steering',
-    ]);
-    const refused = await viewerAgent.client
-      .callTool({
-        name: 'canvas_edit_board',
-        arguments: { operation: 'node.add', requestId: crypto.randomUUID(), args: {} },
-      })
-      .catch((error: unknown) => ({ isError: true, error }));
-    expect(refused.isError).toBe(true);
+    const refused = await viewerAgent.client.callTool({
+      name: 'canvas_edit_board',
+      arguments: { operation: 'node.add', requestId: crypto.randomUUID(), args: {} },
+    });
+    expect(refused).toMatchObject({
+      isError: true,
+      content: [{ text: 'You can only view this board. Ask its owner for edit access.' }],
+    });
 
     const listed = await (await send(`/agent/launches?board=${boardId}`, viewer)).json();
     expect(listed.launches).toMatchObject([

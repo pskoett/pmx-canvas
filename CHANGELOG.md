@@ -18,6 +18,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- An agent on a hosted board can comment or edit as soon as its person’s role allows it, without refreshing its tools. Every role now sees the same board tools, and Canvas explains a refused call.
 - Links drawn by people who sign in with GitHub name them in the link’s tooltip.
 - Hosted guests keep their name when a later sign-in does not return one, instead of turning into “Member”.
 - 3D models, video, audio and other binary files dropped on a local board keep their original, instead of turning into unreadable text.

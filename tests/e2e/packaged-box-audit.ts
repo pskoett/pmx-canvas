@@ -780,7 +780,7 @@ try {
     base64: Buffer.from('One observation\r\n').toString('base64'),
     requestId: crypto.randomUUID(),
   };
-  expect((await viewer('canvas_upload_file', uploadArgs)).error).toContain('not found');
+  expect((await viewer('canvas_upload_file', uploadArgs)).error).toContain('You can only view this board');
   const comments = async () => {
     const response = await owner.request.get(`${origin}/shared/comments?board=${board}`);
     expect(response.ok()).toBe(true);
@@ -791,7 +791,7 @@ try {
   const originalComments = await comments();
   const deniedComment = () =>
     viewer('canvas_comment', { boardId: board, body: 'Denied', requestId: crypto.randomUUID() });
-  expect((await deniedComment()).error).toContain('Tool canvas_comment not found');
+  expect((await deniedComment()).error).toContain('You can only view this board');
   expect(await comments()).toEqual(originalComments);
   const elsewhere = { subject: `${subject}Guest`, scope: `board:${viewerBoard}` };
   await post(owner, '/owner/access', { action: 'grant', ...elsewhere, level: 'comment' });
@@ -801,12 +801,10 @@ try {
       expect.objectContaining({ id: viewerBoard, permission: 'comment' }),
     ]),
   );
-  expect((await deniedComment()).status).toBe(403);
+  expect((await deniedComment()).error).toContain('You can only view this board');
   expect(await comments()).toEqual(originalComments);
   await post(owner, '/owner/access', { action: 'revokeGrant', ...elsewhere, previous: 'comment' });
-  console.log(
-    'Read-only comment tool absent; comment access elsewhere returned 403 here. Neither call created a comment.',
-  );
+  console.log('A viewer’s comment was refused by role, also with comment access elsewhere. Neither call posted.');
   expect(
     (
       await viewer('canvas_edit_board', {
@@ -816,7 +814,7 @@ try {
         requestId: crypto.randomUUID(),
       })
     ).error,
-  ).toContain('Tool canvas_edit_board not found');
+  ).toContain('You can only view this board');
   // The sign-out and permission checks can outlast the previous read's focus window.
   expect((await viewer('canvas_get_layout', { boardId: board, id })).data.id).toBe(id);
   await expect(node).toHaveAttribute('data-task-focus', 'Amp · Reading');
@@ -1023,7 +1021,7 @@ try {
       });
       expect(added.data?.nodeId, added.error).toBeTruthy();
     } else {
-      expect(upload.error).toContain('not found');
+      expect(upload.error).toContain('You can only view and comment on this board');
       expect(
         (
           await viewer('canvas_edit_board', {
@@ -1033,7 +1031,7 @@ try {
             requestId: crypto.randomUUID(),
           })
         ).error,
-      ).toContain('not found');
+      ).toContain('You can only view and comment on this board');
     }
     // A role change reloads the page; the board-bound panel replaces the initial Home panel.
     const taskChip = guest.locator(`[data-task-panel][data-board="${board}"] .task-chip`);

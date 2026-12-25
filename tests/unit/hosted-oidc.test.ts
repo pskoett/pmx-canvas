@@ -252,7 +252,15 @@ test('adding Amp to GitHub preserves sessions, invitations and MCP without linki
     );
     const tools = (await client.listTools()).tools.map((t) => t.name);
     expect(tools).toContain('canvas_get_layout');
-    expect(tools).not.toContain('canvas_edit_board');
+    expect(tools).toContain('canvas_edit_board');
+    const refused = await client.callTool({
+      name: 'canvas_edit_board',
+      arguments: { operation: 'node.add', requestId: crypto.randomUUID(), args: { type: 'markdown', content: 'No' } },
+    });
+    expect(refused).toMatchObject({
+      isError: true,
+      content: [{ text: 'You can only view this board. Ask its owner for edit access.' }],
+    });
     const legacy = grants.invite(JSON.stringify(['GitHub', config.clientId]), `board:${board}`, 'comment', 7);
     gate = boxGate(dual, writers, grants, issuer.url.origin);
     callback = '/auth/callback/github';

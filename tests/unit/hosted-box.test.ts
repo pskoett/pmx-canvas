@@ -301,8 +301,15 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     );
     expect((await guestClient.listTools()).tools.map((t) => t.name).sort()).toEqual([
       'canvas_comment',
+      'canvas_edit_board',
       'canvas_get_layout',
+      'canvas_help',
+      'canvas_import_unavailable',
+      'canvas_list_imports',
+      'canvas_read_attachment',
       'canvas_steering',
+      'canvas_submit_import',
+      'canvas_upload_file',
     ]);
     expect((await request(`/?board=${boardId}`)).status).toBe(200);
     const checkpoint = (await (await request(shared('poll'))).json()).tag;

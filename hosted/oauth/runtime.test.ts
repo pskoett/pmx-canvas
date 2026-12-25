@@ -337,8 +337,8 @@ test(
         const tools = async () =>
           (await (await guest.rpc('tools/list', {})).json()).result.tools.map((t: { name: string }) => t.name);
         const initial = await tools();
-        expect(initial).toContain('canvas_comment');
-        expect(initial).not.toContain('canvas_edit_board');
+        // Clients keep the list they first read, so a promotion must need no tool the list lacked.
+        expect(initial).toEqual(expect.arrayContaining(['canvas_comment', 'canvas_edit_board']));
         const sessionId = (await guest.call('canvas_get_layout', { boardId: a })).data.sessionId;
         const add = () => ({
           sessionId,
@@ -346,24 +346,36 @@ test(
           args: { type: 'markdown', content: 'Promotion check' },
           requestId: crypto.randomUUID(),
         });
-        expect((await guest.call('canvas_edit_board', add())).data).toBeFalsy();
+        const refusal = (may: string, need: string) => ({
+          status: 200,
+          data: null,
+          text: `You can only ${may} this board. Ask its owner for ${need} access.`,
+        });
+        expect(await guest.call('canvas_edit_board', add())).toMatchObject(refusal('view and comment on', 'edit'));
         const change = (previous: string, level: string) =>
           owner('/owner/access', { action: 'grant', subject, scope: `board:${a}`, previous, level });
         expect((await change('comment', 'edit')).ok).toBe(true);
         expect((await guest.call('canvas_list_boards', {})).data).toContainEqual(
           expect.objectContaining({ id: a, permission: 'edit' }),
         );
-        expect(await tools()).toContain('canvas_edit_board');
+        expect(await tools()).toEqual(initial);
         expect((await guest.call('canvas_edit_board', add())).data.ok).toBe(true);
+        // The first call on a board opens a session that the refusal rolls back.
+        expect(await guest.call('canvas_edit_board', { ...add(), sessionId: undefined, boardId: b })).toMatchObject(
+          refusal('view', 'edit'),
+        );
         const other = (await guest.call('canvas_get_layout', { boardId: b })).data.sessionId;
-        expect((await guest.call('canvas_edit_board', { ...add(), sessionId: other })).status).toBe(403);
+        expect(await guest.call('canvas_edit_board', { ...add(), sessionId: other })).toMatchObject(
+          refusal('view', 'edit'),
+        );
         expect((await change('edit', 'read')).ok).toBe(true);
-        expect((await guest.call('canvas_edit_board', add())).data).toBeFalsy();
-        const readOnly = await tools();
-        expect(readOnly).not.toContain('canvas_edit_board');
-        expect(readOnly).not.toContain('canvas_comment');
+        const revision = () => canvasState.readBoard(a)!.state.storageVersion;
+        const before = revision();
+        expect(await guest.call('canvas_edit_board', add())).toMatchObject(refusal('view', 'edit'));
+        expect(await tools()).toEqual(initial);
         const post = { sessionId, body: 'Denied', requestId: crypto.randomUUID() };
-        expect((await guest.call('canvas_comment', post)).data).toBeFalsy();
+        expect(await guest.call('canvas_comment', post)).toMatchObject(refusal('view', 'comment'));
+        expect(revision()).toBe(before);
         for (const enabled of [false, true]) {
           grants.toggleAgents(subject, enabled, grants.policy(subject).version, config.owner);
           expect((await guest.rpc('tools/list', {})).status).toBe(401);
@@ -776,10 +788,7 @@ test(
       );
       expect(afterComment.steering).toEqual({ queued: 0, received: 1 });
       grants.set('Alex', `board:${a}`, 'read');
-      // Keep the tool discoverable on B so the retry exercises A's live role check.
-      grants.set('Alex', `board:${b}`, 'comment');
-      expect((await claude.call('canvas_comment', comment)).status).toBe(403);
-      grants.set('Alex', `board:${b}`, 'read');
+      expect((await claude.call('canvas_comment', comment)).text).toContain('You can only view this board');
       const second = await (await alex('/agent/sessions', { ...body, requestId: crypto.randomUUID() })).json();
       expect((await claude.call('canvas_session', { sessionId: second.sessionId, action: 'join' })).data.role).toBe(
         'read',
@@ -964,7 +973,10 @@ test(
         if (name === 'canvas_add_node' || name === 'canvas_update_node') expect(memberTools).not.toContain(name);
         else if (name === 'canvas_get_layout' || name === 'canvas_steering')
           expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).data).toBeTruthy();
-        else expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).status).toBe(403);
+        else
+          expect((await editorAmp.call(name, { ...args, sessionId: memberSession })).text).toContain(
+            'You can only view this board',
+          );
       }
       grants.revoke('Alex', `board:${boardId}`);
       grants.set('Alex', `board:${boardId}`, 'edit');

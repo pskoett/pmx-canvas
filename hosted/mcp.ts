@@ -65,6 +65,12 @@ type BoardCall = <T>(
   run: (view: SharedBoard, id: string) => T,
   activity?: BoardActivity,
 ) => T | Promise<T>;
+/** Every role sees the same tools, because clients keep the list they first read. The role is checked per call. */
+export function requireRole(role: Permission, need: Permission) {
+  if (role === 'edit' || role === need || need === 'read') return;
+  const may = role === 'read' ? 'view' : 'view and comment on';
+  throw new OperationError(`You can only ${may} this board. Ask its owner for ${need} access.`, 403);
+}
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
 async function editReply(run: () => unknown) {
@@ -105,9 +111,7 @@ export async function hostedMcp(
     const boardId = target.expectedBoardId ?? target.boardId ?? pinned;
     if (!boardId || (pinned !== null && pinned !== boardId)) throw new Error('Board unavailable.');
     const view = sharedBoard(writer.sponsor, ownerId, grants, boardId);
-    const permission = view.requireBoard();
-    if ((need === 'edit' && permission !== 'edit') || (need === 'comment' && permission === 'read'))
-      throw new Error(`${need} permission required.`);
+    requireRole(view.requireBoard(), need);
     return canvasState.withBoardWriter(
       writer.sponsor,
       writer.name,
@@ -174,7 +178,7 @@ export async function hostedMcp(
       return text(pending().map(({ id, message, createdAt }) => ({ id, message, createdAt })));
     },
   );
-  if (!owner && level !== 'read')
+  if (!owner)
     server.registerTool(
       'canvas_comment',
       {
@@ -184,7 +188,7 @@ export async function hostedMcp(
       async ({ expectedBoardId, ...input }) =>
         text(onBoard({ expectedBoardId }, 'comment', (view) => view.comment(input, writer.name))),
     );
-  registerBoardOperations(server, req, writer, owner, level, pinned, onBoard);
+  registerBoardOperations(server, req, writer, owner, pinned, onBoard);
   return serveMcp(server, req);
 }
 
@@ -194,7 +198,6 @@ export function registerBoardOperations(
   req: Request,
   writer: { name: string; sponsor: string },
   owner: boolean,
-  level: Permission,
   pinned: string | null,
   onBoard: BoardCall,
   sessions = false,
@@ -276,193 +279,188 @@ export function registerBoardOperations(
       },
     );
   }
-  if (level === 'edit') {
-    registerEditHelp(server, editorOps, batchOps);
-    resource('Board snapshots', 'snapshots', 'edit', (view) =>
-      canvasState.journalBookmarks(view.historyWindow().floor).map((item) => item.snapshot),
-    );
-    server.registerTool(
-      'canvas_edit_board',
-      {
-        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-        description: `Edit the selected board. Call canvas_help({op: operation}) for args and revision requirements before editing. Keep requestId and revisions outside args. Use canvas_get_layout revision as expectedBoardRevision except for non-group node.add and content-only node.update (use expectedContentRevision). Advance to afterRevision only when beforeRevision matches on this board. Refresh on gaps or conflicts. For node.add use {type:"markdown",content,position:{x,y},size:{width,height}} or {type:"webpage",url}. Keep each nodeId and verify the final layout together. Move cards with canvas.apply-updates {updates:[{id,position:{x,y}}]} in visual order (one Undo). Text annotation font size is width. For graph.add, height sizes the chart and nodeHeight sizes the frame. ${boardMarkupInstructions}`,
-        inputSchema: z.object({
-          ...writeTarget(target),
-          operation: z.enum([...editorOps, 'batch']),
-          requestId,
-          expectedBoardRevision: z.number().int().optional(),
-          expectedContentRevision: z.number().int().optional(),
-          expectedTargetRevisions: z.record(z.string(), z.number().int().nonnegative()).optional(),
-          args: z.record(z.string(), z.unknown()).describe('Use argsSchema from canvas_help({op: operation}).'),
-        }),
-      },
-      async (input) => {
-        const [scope, { operation, args, ...preconditions }] = splitTarget(input);
-        if (operation === 'batch' && Object.keys(args).some((key) => key !== 'operations'))
-          throw new OperationError(
-            'Batch args accept only operations. Pass expectedBoardRevision and requestId at the top level.',
-          );
-        const edit = (webpage?: Record<string, unknown>) =>
-          onBoard(
-            scope,
-            'edit',
-            (view, id) =>
-              editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }, webpage),
-            {
-              kind: ['node.remove', 'annotation.remove', 'edge.remove', 'group.remove'].includes(operation)
-                ? 'delete'
-                : 'edit',
-              operation,
-              args,
-              node: operation.startsWith('node.') && typeof args.id === 'string' ? args.id : undefined,
-            },
-          );
+  registerEditHelp(server, editorOps, batchOps);
+  resource('Board snapshots', 'snapshots', 'edit', (view) =>
+    canvasState.journalBookmarks(view.historyWindow().floor).map((item) => item.snapshot),
+  );
+  server.registerTool(
+    'canvas_edit_board',
+    {
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+      description: `Edit the selected board. Call canvas_help({op: operation}) for args and revision requirements before editing. Keep requestId and revisions outside args. Use canvas_get_layout revision as expectedBoardRevision except for non-group node.add and content-only node.update (use expectedContentRevision). Advance to afterRevision only when beforeRevision matches on this board. Refresh on gaps or conflicts. For node.add use {type:"markdown",content,position:{x,y},size:{width,height}} or {type:"webpage",url}. Keep each nodeId and verify the final layout together. Move cards with canvas.apply-updates {updates:[{id,position:{x,y}}]} in visual order (one Undo). Text annotation font size is width. For graph.add, height sizes the chart and nodeHeight sizes the frame. ${boardMarkupInstructions}`,
+      inputSchema: z.object({
+        ...writeTarget(target),
+        operation: z.enum([...editorOps, 'batch']),
+        requestId,
+        expectedBoardRevision: z.number().int().optional(),
+        expectedContentRevision: z.number().int().optional(),
+        expectedTargetRevisions: z.record(z.string(), z.number().int().nonnegative()).optional(),
+        args: z.record(z.string(), z.unknown()).describe('Use argsSchema from canvas_help({op: operation}).'),
+      }),
+    },
+    async (input) => {
+      const [scope, { operation, args, ...preconditions }] = splitTarget(input);
+      if (operation === 'batch' && Object.keys(args).some((key) => key !== 'operations'))
+        throw new OperationError(
+          'Batch args accept only operations. Pass expectedBoardRevision and requestId at the top level.',
+        );
+      const edit = (webpage?: Record<string, unknown>) =>
+        onBoard(
+          scope,
+          'edit',
+          (view, id) =>
+            editOperation(view, id, writer.sponsor, writer.name, operation, { ...args, ...preconditions }, webpage),
+          {
+            kind: ['node.remove', 'annotation.remove', 'edge.remove', 'group.remove'].includes(operation)
+              ? 'delete'
+              : 'edit',
+            operation,
+            args,
+            node: operation.startsWith('node.') && typeof args.id === 'string' ? args.id : undefined,
+          },
+        );
+      try {
+        return await editReply(edit);
+      } catch (pending) {
+        if (!(pending instanceof WebpageSnapshotRequired)) throw pending;
+        const url = pending.message;
+        let webpage: Record<string, unknown>;
         try {
-          return await editReply(edit);
-        } catch (pending) {
-          if (!(pending instanceof WebpageSnapshotRequired)) throw pending;
-          const url = pending.message;
-          let webpage: Record<string, unknown>;
-          try {
-            webpage = {
-              ...(await fetchWebpageSnapshot(url, { publicOnly: true, signal: req.signal })),
-              status: 'ready',
-            };
-          } catch (error) {
-            req.signal.throwIfAborted();
-            if (error instanceof UnsafeWebpageUrl) throw error;
-            webpage = { url, status: 'error', error: 'Could not load the public page snapshot.' };
-          }
-          return editReply(() => edit(webpage));
+          webpage = {
+            ...(await fetchWebpageSnapshot(url, { publicOnly: true, signal: req.signal })),
+            status: 'ready',
+          };
+        } catch (error) {
+          req.signal.throwIfAborted();
+          if (error instanceof UnsafeWebpageUrl) throw error;
+          webpage = { url, status: 'error', error: 'Could not load the public page snapshot.' };
         }
-      },
-    );
-    server.registerTool(
-      'canvas_upload_file',
-      {
-        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-        description:
-          'Upload one original file as a file card (up to 256 KiB decoded). Send base64 bytes, not a path or URL. The human requests import and reviews the draft separately.',
-        inputSchema: z.strictObject({
-          ...writeTarget(target),
-          name: z
-            .string()
-            .trim()
-            .min(1)
-            .max(255)
-            // A Unicode property escape in the advertised JSON Schema breaks some clients' tool discovery.
-            .refine(
-              (name) => !/[/\\\p{Cc}]/u.test(name),
-              'Use a filename without path separators or control characters.',
-            )
-            .describe('Filename without path separators or control characters.'),
-          base64: z
-            .string()
-            .min(4)
-            .max(4 * Math.ceil(fileLimit / 3), 'File exceeds 256 KiB.')
-            .describe('Standard padded base64 for TXT, MD, CSV, PDF, DOCX or XLSX.'),
-          x: z.number().default(40),
-          y: z.number().default(40),
-          requestId,
+        return editReply(() => edit(webpage));
+      }
+    },
+  );
+  server.registerTool(
+    'canvas_upload_file',
+    {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      description:
+        'Upload one original file as a file card (up to 256 KiB decoded). Send base64 bytes, not a path or URL. The human requests import and reviews the draft separately.',
+      inputSchema: z.strictObject({
+        ...writeTarget(target),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(255)
+          // A Unicode property escape in the advertised JSON Schema breaks some clients' tool discovery.
+          .refine((name) => !/[/\\\p{Cc}]/u.test(name), 'Use a filename without path separators or control characters.')
+          .describe('Filename without path separators or control characters.'),
+        base64: z
+          .string()
+          .min(4)
+          .max(4 * Math.ceil(fileLimit / 3), 'File exceeds 256 KiB.')
+          .describe('Standard padded base64 for TXT, MD, CSV, PDF, DOCX or XLSX.'),
+        x: z.number().default(40),
+        y: z.number().default(40),
+        requestId,
+      }),
+    },
+    async (input) => {
+      const [scope, { name, base64, x, y, requestId }] = splitTarget(input);
+      return text(
+        await onBoard(
+          scope,
+          'edit',
+          (_, boardId) => {
+            const bytes = Buffer.from(base64, 'base64');
+            if (bytes.length > fileLimit)
+              throw new Error('File exceeds 256 KiB. Use the browser upload for larger files.');
+            if (!bytes.length || bytes.toString('base64') !== base64)
+              throw new Error('Send non-empty standard padded base64 without whitespace.');
+            const mime = uploadMime(name, bytes);
+            return withCurrentActor({ actor: 'agent', source: 'mcp', agentId: writer.name }, () =>
+              attachBoardFile(
+                { boardId, name, mime, bytes, x, y, boardLimit: { bytes: 64 * 1024 * 1024, files: 512 } },
+                requestId,
+                (p) => assertAgentWriteAllowed('node.add', p, writer.name),
+              ),
+            );
+          },
+          { kind: 'edit' },
+        ),
+      );
+    },
+  );
+  server.registerTool(
+    'canvas_list_imports',
+    {
+      description: 'List your sponsor’s requested imports on the selected board.',
+      annotations: { readOnlyHint: true },
+      inputSchema: z.strictObject(readTarget),
+    },
+    async (scope) =>
+      text(
+        await onBoard(scope, 'edit', () => canvasState.sponsoredImportRequests(), {
+          kind: 'read',
+          operation: 'import.list',
         }),
+      ),
+  );
+  for (const action of ['submit', 'unavailable']) {
+    const op = getOperation(`import.${action}`);
+    server.registerTool(
+      op.mcp!.toolName,
+      {
+        description: op.mcp!.description,
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        inputSchema: z.strictObject({ ...op.inputShape, ...writeTarget(target), requestId }),
       },
       async (input) => {
-        const [scope, { name, base64, x, y, requestId }] = splitTarget(input);
+        const [scope, job] = splitTarget(input);
         return text(
-          await onBoard(
-            scope,
-            'edit',
-            (_, boardId) => {
-              const bytes = Buffer.from(base64, 'base64');
-              if (bytes.length > fileLimit)
-                throw new Error('File exceeds 256 KiB. Use the browser upload for larger files.');
-              if (!bytes.length || bytes.toString('base64') !== base64)
-                throw new Error('Send non-empty standard padded base64 without whitespace.');
-              const mime = uploadMime(name, bytes);
-              return withCurrentActor({ actor: 'agent', source: 'mcp', agentId: writer.name }, () =>
-                attachBoardFile(
-                  { boardId, name, mime, bytes, x, y, boardLimit: { bytes: 64 * 1024 * 1024, files: 512 } },
-                  requestId,
-                  (p) => assertAgentWriteAllowed('node.add', p, writer.name),
-                ),
-              );
-            },
-            { kind: 'edit' },
-          ),
+          await onBoard(scope, 'edit', () => invoke(op.name, { ...job, expectedStatus: 'requested' }), {
+            kind: 'edit',
+            operation: op.name,
+            args: job,
+          }),
         );
       },
     );
-    server.registerTool(
-      'canvas_list_imports',
-      {
-        description: 'List your sponsor’s requested imports on the selected board.',
-        annotations: { readOnlyHint: true },
-        inputSchema: z.strictObject(readTarget),
-      },
-      async (scope) =>
-        text(
-          await onBoard(scope, 'edit', () => canvasState.sponsoredImportRequests(), {
-            kind: 'read',
-            operation: 'import.list',
-          }),
-        ),
-    );
-    for (const action of ['submit', 'unavailable']) {
-      const op = getOperation(`import.${action}`);
-      server.registerTool(
-        op.mcp!.toolName,
-        {
-          description: op.mcp!.description,
-          annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-          inputSchema: z.strictObject({ ...op.inputShape, ...writeTarget(target), requestId }),
-        },
-        async (input) => {
-          const [scope, job] = splitTarget(input);
-          return text(
-            await onBoard(scope, 'edit', () => invoke(op.name, { ...job, expectedStatus: 'requested' }), {
-              kind: 'edit',
-              operation: op.name,
-              args: job,
-            }),
-          );
-        },
-      );
-    }
-    server.registerTool(
-      'canvas_read_attachment',
-      {
-        annotations: { readOnlyHint: true },
-        description:
-          'After your sponsor requests import, read uploaded bytes by card ID in 256 KiB base64 chunks. Continue at nextOffset until null.',
-        inputSchema: z.strictObject({
-          ...readTarget,
-          id: z.string(),
-          offset: z.number().int().nonnegative().default(0),
-        }),
-      },
-      async ({ id, offset, ...scope }) =>
-        text(
-          await onBoard(
-            scope,
-            'edit',
-            () => {
-              const attachment = canvasState.getNode(id)?.data.attachmentId;
-              if (!canvasState.sponsoredImportRequests().some((job) => job.attachmentId === attachment))
-                throw new Error('Ask your sponsor to request import for this file first.');
-              const bytes = typeof attachment === 'string' ? canvasState.readAttachmentBytes(attachment) : null;
-              if (!bytes || offset >= bytes.length) throw new Error('No uploaded bytes at this offset.');
-              const end = Math.min(offset + 256 * 1024, bytes.length);
-              return {
-                base64: Buffer.from(bytes.subarray(offset, end)).toString('base64'),
-                size: bytes.length,
-                nextOffset: end < bytes.length ? end : null,
-              };
-            },
-            { kind: 'read', node: id },
-          ),
-        ),
-    );
   }
+  server.registerTool(
+    'canvas_read_attachment',
+    {
+      annotations: { readOnlyHint: true },
+      description:
+        'After your sponsor requests import, read uploaded bytes by card ID in 256 KiB base64 chunks. Continue at nextOffset until null.',
+      inputSchema: z.strictObject({
+        ...readTarget,
+        id: z.string(),
+        offset: z.number().int().nonnegative().default(0),
+      }),
+    },
+    async ({ id, offset, ...scope }) =>
+      text(
+        await onBoard(
+          scope,
+          'edit',
+          () => {
+            const attachment = canvasState.getNode(id)?.data.attachmentId;
+            if (!canvasState.sponsoredImportRequests().some((job) => job.attachmentId === attachment))
+              throw new Error('Ask your sponsor to request import for this file first.');
+            const bytes = typeof attachment === 'string' ? canvasState.readAttachmentBytes(attachment) : null;
+            if (!bytes || offset >= bytes.length) throw new Error('No uploaded bytes at this offset.');
+            const end = Math.min(offset + 256 * 1024, bytes.length);
+            return {
+              base64: Buffer.from(bytes.subarray(offset, end)).toString('base64'),
+              size: bytes.length,
+              nextOffset: end < bytes.length ? end : null,
+            };
+          },
+          { kind: 'read', node: id },
+        ),
+      ),
+  );
 }
 
 export async function serveMcp(server: McpServer, req: Request, check?: () => void) {

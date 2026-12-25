@@ -392,9 +392,8 @@ export function boardSessions(
     },
     client(connection: string) {
       const { subject } = connected(connection);
-      const level = subject === owner ? 'edit' : grants.discoveryLevel(subject);
-      if (!level) return deny();
-      return { subject, owner: subject === owner, level };
+      if (subject !== owner && !grants.discoveryLevel(subject)) return deny();
+      return { subject, owner: subject === owner };
     },
     grantStamp(subject: string) {
       return JSON.stringify(
