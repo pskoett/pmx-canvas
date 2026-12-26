@@ -1017,6 +1017,7 @@ test('hosted attachment previews play media, show model images and download thro
   page,
   request,
 }) => {
+  test.setTimeout(60_000);
   await board(request, 'Hosted previews');
   await page.goto('/workbench');
   // The host's content policy blocks blob: reads, so each of these needs another way in.
@@ -1029,7 +1030,8 @@ test('hosted attachment previews play media, show model images and download thro
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Attach files', exact: true }).click();
     await (await chooser).setFiles(file);
-    await expect(page.locator('.canvas-node')).toHaveCount(index + 1);
+    // Right after the 3D model, the next card can take about 5 s to appear on a slow machine.
+    await expect(page.locator('.canvas-node')).toHaveCount(index + 1, { timeout: 15_000 });
   }
   const app = await mount(page);
   await app.getByRole('button', { name: 'Fit canvas', exact: true }).click();

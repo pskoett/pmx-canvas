@@ -8510,18 +8510,15 @@ test('panel Undo refuses intervening agent and human edits without sending steer
   const before = await steering();
   for (const actor of ['agent', 'human']) {
     const title = `New ${actor} note`;
-    await page.route(
-      '**/api/canvas/undo',
-      async (route) => {
-        const token = route.request().headers()['x-pmx-workbench-token'];
-        await request.post('/api/canvas/node', {
-          headers: actor === 'human' ? { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': token } : {},
-          data: { type: 'markdown', title, content: 'Keep me' },
-        });
-        await route.continue();
-      },
-      { times: 1 },
-    );
+    // Leave the route on: when a `times: 1` route expires, Playwright can drop the panel's follow-up refresh.
+    await page.route('**/api/canvas/undo', async (route) => {
+      const token = route.request().headers()['x-pmx-workbench-token'];
+      await request.post('/api/canvas/node', {
+        headers: actor === 'human' ? { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': token } : {},
+        data: { type: 'markdown', title, content: 'Keep me' },
+      });
+      await route.continue();
+    });
     const response = page.waitForResponse('**/api/canvas/undo');
     await row.getByRole('button').click();
     expect((await response).status()).toBe(409);

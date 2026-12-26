@@ -164,8 +164,9 @@ jobs:
             *) exit 1 ;;
           esac
 
+      # Also on success: a test that passed on retry keeps its failed attempt's trace here.
       - name: Upload Playwright report
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v5
         with:
           name: playwright-report-${{ matrix.lane }}
