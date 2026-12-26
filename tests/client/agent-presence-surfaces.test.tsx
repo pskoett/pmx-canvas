@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@testing-library/preact';
+import { act, cleanup, render, waitFor } from '@testing-library/preact';
 import { readCanvasCss } from '../../scripts/build-canvas-css.ts';
 import { AgentPresenceLayer } from '../../src/client/canvas/AgentPresenceLayer.tsx';
 import { TopBar } from '../../src/client/canvas/TopBar.tsx';
-import { nodes, viewport } from '../../src/client/state/canvas-store.ts';
+import { edges, nodes, viewport } from '../../src/client/state/canvas-store.ts';
 import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/presence-store.ts';
 import type { CanvasNodeState } from '../../src/client/types.ts';
 import type { AgentPresence } from '../../src/shared/agent-presence.ts';
@@ -294,6 +294,40 @@ describe('agent presence layer', () => {
     expect(cursor.querySelector('.agent-cursor-label')?.textContent).toBe('Thinking');
     const external = [...cursors].find((el) => (el as HTMLElement).dataset.sessionId === 'api') as HTMLElement;
     expect(external.className).toContain('is-external');
+  });
+
+  test('follows a new link whose line is drawn after the cursor renders', async () => {
+    // Animations need a real browser; the settled position does not.
+    const animations = { getAnimations: () => [], animate: () => ({ cancel() {}, playState: 'finished' }) };
+    const { getAnimations, animate } = HTMLElement.prototype;
+    Object.assign(HTMLElement.prototype, animations);
+    try {
+      const { container } = render(
+        <div class="canvas-region">
+          <svg />
+          <AgentPresenceLayer />
+        </div>,
+      );
+      const agent = presence({ phase: 'tooling', detail: 'edge.add', focusNodeId: 'n1' });
+      act(() => applyPresenceSnapshot({ presences: [agent] }));
+      const cursor = container.querySelector<HTMLElement>('.agent-cursor')!;
+      expect(cursor.style.transform).toBe('translate(372px, 66px)');
+      act(() => {
+        edges.value = new Map([['link', { id: 'link', from: 'n1', to: 'n2', type: 'references' }]]);
+        applyPresenceSnapshot({
+          presences: [{ ...agent, trail: { id: 'visit', edgeId: 'link', relationTargetId: 'n2', points: [] } }],
+        });
+      });
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      line.setAttribute('data-edge-id', 'link');
+      Object.assign(line, { getTotalLength: () => 240, getPointAtLength: (x: number) => ({ x: 400 + x, y: 150 }) });
+      container.querySelector('svg')!.append(line);
+      await waitFor(() => expect(cursor.style.transform).toBe('translate(640px, 150px)'));
+    } finally {
+      cleanup();
+      edges.value = new Map();
+      Object.assign(HTMLElement.prototype, { getAnimations, animate });
+    }
   });
 
   test('keeps the last position when the focus node disappears', () => {

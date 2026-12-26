@@ -330,11 +330,27 @@ export function AgentPresenceLayer() {
       }
     };
     glide();
+    // A new link reaches this layer and the edge layer together, and either can render first.
+    // Cursors still waiting for their line look again once both have rendered.
+    const waiting = cursors.flatMap(({ presence, position, trail }, i) => {
+      const el = layer.children[i] as HTMLElement;
+      return trail?.edgeId && presence.phase !== 'idle' && playing.get(el)?.id !== trail.id
+        ? [{ el, position, trail }]
+        : [];
+    });
+    const followLines = waiting.length
+      ? requestAnimationFrame(() => {
+          for (const { el, position, trail } of waiting) moveCursor(el, position, trail);
+          cancelAnimationFrame(frame);
+          glide();
+        })
+      : 0;
     const resize = new ResizeObserver(place);
     resize.observe(area);
     for (const chip of layer.querySelectorAll('.agent-cursor-chip')) resize.observe(chip);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(followLines);
       resize.disconnect();
       for (const [path, targets] of drawings) finish(path, targets);
     };

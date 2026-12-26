@@ -31,6 +31,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - An agent on a hosted board can comment or edit as soon as its person’s role allows it, without refreshing its tools. Every role now sees the same board tools, and Canvas explains a refused call.
 - Opening an invite link you already accepted takes you back to the board, or Home for all boards, while you still have access.
 - Links drawn by people who sign in with GitHub name them in the link’s tooltip.
+- When an agent links two cards, its cursor follows the new line instead of sometimes staying on the first card.
 - Hosted guests keep their name when a later sign-in does not return one, instead of turning into “Member”.
 - 3D models, video, audio and other binary files dropped on a local board keep their original, instead of turning into unreadable text.
 - Files dropped on the “Drop files here” panel of an empty board become cards, and Home asks you to open a board first, instead of the browser opening them in tabs.
