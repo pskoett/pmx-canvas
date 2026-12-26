@@ -678,13 +678,21 @@ export function buildNodePatch(
   };
 }
 
-/**
- * Remove a node (closing any mcp-app session). Missing id → OperationError 404
- * on ALL surfaces (plan-005 deliberately unifies the old silent local success).
- */
-export function removeNodeCore(id: string): { needsCodeGraphRecompute: boolean } {
+function nodeForRemoval(id: string, expectedContentRevision?: number) {
   const existing = canvasState.getNode(id);
+  if (!existing && canvasState.boardWriter) throw new OperationError('Card no longer exists.', 409);
+  if (
+    expectedContentRevision !== undefined &&
+    (!existing || expectedContentRevision !== (existing.contentRevision ?? 0))
+  )
+    throw new OperationError('This node changed. Refresh before removing it.', 409);
   if (!existing) throw new OperationError(`Node "${id}" not found.`, 404);
+  return existing;
+}
+
+/** Remove a node (closing any mcp-app session) only after checking the revision. */
+export function removeNodeCore(id: string, expectedContentRevision?: number): { needsCodeGraphRecompute: boolean } {
+  const existing = nodeForRemoval(id, expectedContentRevision);
   closeNodeAppSession(existing);
   const { removed, needsCodeGraphRecompute } = removeCanvasNode(id);
   if (!removed) throw new OperationError(`Node "${id}" not found.`, 404);
@@ -1433,6 +1441,7 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
 
 const nodeRemoveShape = {
   id: z.string().describe('Node ID to remove'),
+  expectedContentRevision: z.number().int().nonnegative().optional().describe('Reject removal of changed content'),
   intentId: z
     .string()
     .optional()
@@ -1442,14 +1451,21 @@ const nodeRemoveShape = {
     ),
 };
 
-const nodeRemoveSchema = z.looseObject(nodeRemoveShape);
+const nodeRemoveSchema = z.looseObject({
+  ...nodeRemoveShape,
+  // DELETE carries preconditions in the query string.
+  expectedContentRevision: z.preprocess(
+    (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value),
+    nodeRemoveShape.expectedContentRevision,
+  ),
+});
 
 const nodeRemoveOperation = defineOperation<z.infer<typeof nodeRemoveSchema>, Record<string, unknown>>({
   name: 'node.remove',
   mutates: true,
   input: nodeRemoveSchema,
-  transactionHandler: ({ id }) => {
-    if (!canvasState.getNode(id)) throw new OperationError('Card no longer exists.', 409);
+  transactionHandler: ({ id, expectedContentRevision }) => {
+    nodeForRemoval(id, expectedContentRevision);
     canvasState.removeNode(id);
     return { ok: true, removed: id };
   },
@@ -1465,8 +1481,8 @@ const nodeRemoveOperation = defineOperation<z.infer<typeof nodeRemoveSchema>, Re
       content: [{ type: 'text' as const, text: JSON.stringify(result) }],
     }),
   },
-  handler: ({ id }, ctx) => {
-    const { needsCodeGraphRecompute } = removeNodeCore(id);
+  handler: ({ id, expectedContentRevision }, ctx) => {
+    const { needsCodeGraphRecompute } = removeNodeCore(id, expectedContentRevision);
     if (needsCodeGraphRecompute) {
       scheduleCodeGraphRecompute(() => {
         ctx.emit('canvas-layout-update', { layout: canvasState.getLayout() });

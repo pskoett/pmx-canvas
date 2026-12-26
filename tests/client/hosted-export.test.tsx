@@ -53,6 +53,36 @@ async function exportedDialog() {
   return view;
 }
 
+test('file inclusion requires fresh consent on reopen and board switch, including the first preview', async () => {
+  const previews: string[] = [];
+  installWorkbenchTransport(async (input) => {
+    const query = new URL(String(input), 'http://localhost').searchParams;
+    previews.push(`${query.get('board')}:${query.get('includeFiles')}`);
+    return Response.json({ manifest: { ...manifest, boardId: query.get('board'), files: [{ path: 'notes.txt' }] } });
+  });
+  activeBoardId.value = 'first';
+  exportDialogOpen.value = true;
+  const view = render(<ExportDialog />);
+  for (const board of ['first', 'second']) {
+    fireEvent.click(await view.findByRole('checkbox', { checked: false }));
+    await view.findByRole('checkbox', { checked: true });
+    previews.length = 0;
+    if (board === 'first') {
+      fireEvent.click(view.getByText('Cancel'));
+      await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+      act(() => {
+        exportDialogOpen.value = true;
+      });
+    } else {
+      act(() => {
+        activeBoardId.value = board;
+      });
+    }
+    await waitFor(() => expect(previews[0]).toBe(`${board}:false`));
+    await view.findByRole('checkbox', { checked: false });
+  }
+});
+
 test('hosted export downloads actual HTML via host and never links to sandbox origin', async () => {
   const downloads: unknown[] = [];
   installWorkbenchDownload(async (file) => {

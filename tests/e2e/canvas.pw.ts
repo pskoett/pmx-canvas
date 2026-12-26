@@ -4118,6 +4118,30 @@ test('a pasted list can be split into one card per idea', async ({ page }, info)
   await checkSplitPaste(page, info, 'local');
 });
 
+test('a split keeps a peer edit committed while the note deletion is in flight', async ({ page }) => {
+  await openPasteBoard(page);
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'Red\nGreen\nBlue\nGold');
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+  });
+  await page.route('**/api/canvas/node/*', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    const path = new URL(route.request().url()).pathname;
+    const edit = await page.request.patch(path, { data: { content: 'New peer decision' } });
+    expect(edit.ok()).toBe(true);
+    await route.continue();
+  });
+  const deletion = page.waitForResponse(
+    (r) => r.request().method() === 'DELETE' && r.url().includes('/api/canvas/node/'),
+  );
+  await page.getByRole('button', { name: 'Split into 4 cards' }).click();
+  expect((await deletion).status()).toBe(409);
+  await page.reload();
+  await expect(page.locator('.canvas-node')).toHaveCount(5);
+  await expect(page.locator('.canvas-node').filter({ hasText: 'New peer decision' })).toHaveCount(1);
+});
+
 test('a pasted list can be split into cards on a Box', async ({ page }, info) => {
   await withBox(async ({ origin, boards }) => {
     await page.goto(`${origin}/?board=${boards[1]}`);

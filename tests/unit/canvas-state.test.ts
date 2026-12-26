@@ -178,6 +178,122 @@ describe('canvas state manager', () => {
     expect(canvasState.getNode('move')?.data.parentGroup).toBe('b');
   });
 
+  for (const method of ['single', 'batch']) {
+    test(`whole-frame undo and redo move only the translated cards: ${method}`, () => {
+      onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+      const position = { x: 100, y: 100 };
+      canvasState.addNode(makeNode({ id: 'outer', type: 'group', data: { children: [] } }));
+      canvasState.addNode(
+        makeNode({ id: 'frame', type: 'group', position, data: { children: [], frameMode: 'manual' } }),
+      );
+      const start = { x: 210, y: 270 };
+      for (const id of ['a', 'b']) canvasState.addNode(makeNode({ id, type: 'markdown', position: start }));
+      canvasState.groupNodes('frame', ['a', 'b'], { preservePositions: true });
+      canvasState.groupNodes('outer', ['frame'], { preservePositions: true });
+      const parent = canvasState.getNode('outer')!.position;
+      const move = { position: { x: 920, y: 430 }, size: { width: 700, height: 440 }, zIndex: 20 };
+      if (method === 'single') canvasState.updateNode('frame', move);
+      else
+        canvasState.applyUpdates([
+          { id: 'frame', position: { x: 241, y: 320 } },
+          { id: 'frame', ...move },
+        ]);
+      const moved = { x: 1030, y: 600 };
+      expect(canvasState.getNode('a')!.position).toEqual(moved);
+      expect(canvasState.getNode('b')!.position).toEqual(moved);
+      // Exactly the intermediate position in the batch, not the final destination.
+      const later = { x: 351, y: 490 };
+      const resize = { id: 'frame', size: { width: 900, height: 540 }, zIndex: 30 };
+      canvasState.withSuppressedRecording(() => canvasState.applyUpdates([{ id: 'b', position: later }, resize]));
+      for (let i = 0; i < 2; i++) {
+        mutationHistory.undo();
+        expect(canvasState.getNode('a')!.position).toEqual(start);
+        expect(canvasState.getNode('b')!.position).toEqual(later);
+        expect(canvasState.getNode('frame')).toMatchObject({ ...resize, position });
+        expect(canvasState.getNode('outer')!.position).toEqual(parent);
+        mutationHistory.redo();
+        expect(canvasState.getNode('a')!.position).toEqual(moved);
+        expect(canvasState.getNode('b')!.position).toEqual(later);
+        expect(canvasState.getNode('frame')).toMatchObject({ ...resize, position: move.position });
+        expect(canvasState.getNode('outer')!.position).toEqual({ x: parent.x + 820, y: parent.y + 330 });
+      }
+    });
+  }
+
+  test('whole-frame undo and redo preserve explicit sizes on automatic frames', () => {
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+    canvasState.addNode(makeNode({ id: 'frame', type: 'group', data: { children: [] } }));
+    canvasState.addNode(makeNode({ id: 'card', type: 'markdown' }));
+    canvasState.groupNodes('frame', ['card'], { preservePositions: true });
+    const size = { width: 900, height: 550 };
+    canvasState.updateNode('frame', { size });
+    const position = canvasState.getNode('frame')!.position;
+    const first = { x: 400, y: 300 };
+    canvasState.updateNode('frame', { position: first });
+    const second = { id: 'frame', position: { x: 800, y: 100 }, size: { width: 1000, height: 610 } };
+    canvasState.applyUpdates([second]);
+    mutationHistory.undo();
+    expect(canvasState.getNode('frame')).toMatchObject({ position: first, size });
+    mutationHistory.undo();
+    expect(canvasState.getNode('frame')).toMatchObject({ position, size });
+    mutationHistory.redo();
+    mutationHistory.redo();
+    expect(canvasState.getNode('frame')).toMatchObject(second);
+  });
+
+  test('whole-frame undo and redo keep a later resize after a mixed move', () => {
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+    canvasState.addNode(makeNode({ id: 'frame', type: 'group', data: { children: [] } }));
+    const position = { x: 100, y: 200 };
+    canvasState.addNode(makeNode({ id: 'card', type: 'markdown', position }));
+    canvasState.groupNodes('frame', ['card'], { preservePositions: true });
+    const start = canvasState.getNode('frame')!.position;
+    const end = { x: start.x + 500, y: start.y };
+    canvasState.applyUpdates([
+      { id: 'frame', position: end },
+      { id: 'card', position: { x: 600, y: 200 } },
+    ]);
+    const size = { width: 1000, height: 650 };
+    canvasState.withSuppressedRecording(() => canvasState.applyUpdates([{ id: 'frame', size }]));
+    mutationHistory.undo();
+    expect(canvasState.getNode('frame')).toMatchObject({ position: start, size });
+    mutationHistory.redo();
+    expect(canvasState.getNode('frame')).toMatchObject({ position: end, size });
+  });
+
+  for (const type of ['group', 'markdown'] as const) {
+    test(`whole-frame undo and redo fit a later drag of an untranslated ${type}`, () => {
+      onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+      canvasState.addNode(makeNode({ id: 'frame', type: 'group', data: { children: [] } }));
+      canvasState.addNode(makeNode({ id: 'card', type: 'markdown', position: { x: 100, y: 200 } }));
+      const original = { x: 1600, y: 300 };
+      canvasState.addNode(makeNode({ id: 'other', type, position: original }));
+      canvasState.groupNodes('frame', ['card', 'other'], { preservePositions: true });
+      const position = { x: 544, y: canvasState.getNode('frame')!.position.y };
+      if (type === 'group') canvasState.updateNode('frame', { position });
+      else
+        canvasState.applyUpdates([
+          { id: 'frame', position },
+          { id: 'other', position: original },
+        ]);
+      expect(canvasState.getNode('other')!.position).toEqual(original);
+      const later = { x: 2400, y: 300 };
+      canvasState.withSuppressedRecording(() => canvasState.applyUpdates([{ id: 'other', position: later }]));
+      for (const action of ['undo', 'redo'] as const) {
+        mutationHistory[action]();
+        const card = canvasState.getNode('card')!;
+        const other = canvasState.getNode('other')!;
+        expect(card.position.x).toBe(action === 'undo' ? 100 : 600);
+        expect(other.position).toEqual(later);
+        const bounds = computeGroupBounds([card, other])!;
+        expect(canvasState.getNode('frame')).toMatchObject({
+          position: { x: bounds.x, y: bounds.y },
+          size: { width: bounds.width, height: bounds.height },
+        });
+      }
+    });
+  }
+
   test('group undo keeps later geometry edits to either empty frame', () => {
     onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
     for (const id of ['source', 'target']) canvasState.addNode(makeNode({ id, type: 'group', data: { children: [] } }));

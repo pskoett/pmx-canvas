@@ -148,7 +148,10 @@ export declare function refreshWebpageNodeFromClient(id: string, url?: string): 
     error?: string;
 }>;
 /** Remove a canvas node via the server. */
-export declare function removeNodeFromClient(id: string): Promise<{
+export declare function removeNodeFromClient(id: string, guard?: {
+    expectedBoardId: string;
+    expectedContentRevision: number;
+}): Promise<{
     ok: boolean;
     removed?: string;
 }>;

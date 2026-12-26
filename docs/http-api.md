@@ -769,6 +769,8 @@ the operation. This is a precondition, not a board switch or permission grant.
 `PATCH /api/canvas/node/:id` accepts optional `expectedContentRevision`, matched
 against the node's top-level `contentRevision`; stale content returns `409`
 without changing the node. Conditional edits cannot request webpage or file refresh.
+`DELETE /api/canvas/node/:id` accepts `expectedBoardId` and `expectedContentRevision`
+as query parameters. A stale revision returns `409` without removing the node or its links.
 The private MCP App uses these guards to reject stale board actions and note drafts.
 
 To replace an image, PATCH `content` with a new image URL, image data URI or local

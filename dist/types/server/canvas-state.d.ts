@@ -148,7 +148,7 @@ declare class CanvasStateManager {
     readContentDelta(since?: number): BoardContentDelta;
     getContentRevision(): BoardContentRevision;
     private nodeForRead;
-    private reflowAllGroups;
+    private geometryReplay;
     private translateGroupChildren;
     /** True if any frame in the ancestor chain changed and must be saved too. */
     private recomputeParentGroupBounds;

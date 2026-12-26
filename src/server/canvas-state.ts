@@ -843,51 +843,72 @@ class CanvasStateManager {
     };
   }
 
-  private reflowAllGroups(): void {
-    const groups = Array.from(this.nodes.values())
-      .filter((node): node is CanvasNodeState => node.type === 'group')
-      .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
-
-    for (const group of groups) {
-      const snapshot = this.getGroupSnapshot(group.id);
-      if (!snapshot) continue;
-      if (snapshot.group.data.frameMode === 'manual') {
-        continue;
+  // Capture each card once, including implicit translations. Replaying a frame
+  // must not translate its current children a second time or restore stale content.
+  private geometryReplay(originals: Map<string, CanvasNodeState>) {
+    const geometry = ({ position, size, zIndex, collapsed }: CanvasNodeState) => ({
+      position: { ...position },
+      size: { ...size },
+      zIndex,
+      collapsed,
+    });
+    const keys = ['position', 'size', 'zIndex', 'collapsed'] as const;
+    const changes = Array.from(originals, ([id, original]) => {
+      const before = geometry(original);
+      const after = geometry(this.nodes.get(id)!);
+      const fields = new Set(keys.filter((key) => !isDeepStrictEqual(before[key], after[key])));
+      return { id, before, after, fields };
+    });
+    return (undo: boolean) => {
+      const refit = new Set<string>();
+      for (const { id, before, after, fields } of changes) {
+        let node = this.nodes.get(id);
+        if (!node) continue;
+        const expected = undo ? after : before;
+        for (const key of keys) {
+          if (!isDeepStrictEqual(node[key], expected[key])) {
+            // A drag can skip history. Permanently yield just the edited field.
+            fields.delete(key);
+            if ((key === 'position' || key === 'size') && typeof node.data.parentGroup === 'string')
+              refit.add(node.data.parentGroup);
+          } else if (fields.has(key)) {
+            node = { ...node, [key]: (undo ? before : after)[key] };
+          }
+        }
+        this.nodes.set(id, node);
       }
-      const bounds = computeGroupBounds(snapshot.children);
-      if (!bounds) continue;
-      this.nodes.set(group.id, {
-        ...snapshot.group,
-        position: { x: bounds.x, y: bounds.y },
-        size: { width: bounds.width, height: bounds.height },
-      });
-    }
+      for (const groupId of refit) this.recomputeParentGroupBounds(groupId);
+      this.scheduleSave();
+      this.notifyChange('nodes');
+    };
   }
 
   private translateGroupChildren(
     groupId: string,
     deltaX: number,
     deltaY: number,
+    originals: Map<string, CanvasNodeState>,
     skipIds: ReadonlySet<string> = new Set(),
   ): void {
     if (deltaX === 0 && deltaY === 0) return;
-    const snapshot = this.getGroupSnapshot(groupId);
+    const snapshot = this.getGroupSnapshot(groupId, true);
     if (!snapshot) return;
 
     for (const child of snapshot.children) {
-      if (skipIds.has(child.id)) continue;
-      this.nodes.set(child.id, {
-        ...child,
-        position: {
-          x: child.position.x + deltaX,
-          y: child.position.y + deltaY,
-        },
-      });
+      // Even stationary children affect the bounds if dragged before undo.
+      if (!originals.has(child.id)) originals.set(child.id, child);
+      if (child.type === 'group' || skipIds.has(child.id)) continue;
+      const after = { x: child.position.x + deltaX, y: child.position.y + deltaY };
+      this.nodes.set(child.id, { ...child, position: after });
     }
   }
 
   /** True if any frame in the ancestor chain changed and must be saved too. */
-  private recomputeParentGroupBounds(groupId: string | undefined, visited = new Set<string>()): boolean {
+  private recomputeParentGroupBounds(
+    groupId: string | undefined,
+    originals?: Map<string, CanvasNodeState>,
+    visited = new Set<string>(),
+  ): boolean {
     if (!groupId || visited.has(groupId)) return false;
     visited.add(groupId);
     const snapshot = this.getGroupSnapshot(groupId, true);
@@ -896,6 +917,10 @@ class CanvasStateManager {
     const bounds = computeGroupBounds(snapshot.children);
     if (!bounds) return false;
 
+    if (originals) {
+      if (!originals.has(groupId)) originals.set(groupId, snapshot.group);
+      for (const child of snapshot.children) if (!originals.has(child.id)) originals.set(child.id, child);
+    }
     const { position, size } = snapshot.group;
     const changed =
       position.x !== bounds.x ||
@@ -912,7 +937,8 @@ class CanvasStateManager {
     // Only the affected ancestor chain may re-fit. Never repair unrelated
     // automatic frames as a side effect of an otherwise scoped child update.
     const parentId = snapshot.group.data.parentGroup;
-    const ancestorChanged = typeof parentId === 'string' && this.recomputeParentGroupBounds(parentId, visited);
+    const ancestorChanged =
+      typeof parentId === 'string' && this.recomputeParentGroupBounds(parentId, originals, visited);
     return changed || ancestorChanged;
   }
 
@@ -2417,8 +2443,14 @@ class CanvasStateManager {
         savedWikiLinks !== null && !!patch.data && 'content' in patch.data,
       ),
     );
-    if (existing.type === 'group' && patch.position) {
-      this.translateGroupChildren(id, patch.position.x - existing.position.x, patch.position.y - existing.position.y);
+    const originals = existing.type === 'group' && patch.position ? new Map([[id, existing]]) : undefined;
+    if (originals && patch.position) {
+      this.translateGroupChildren(
+        id,
+        patch.position.x - existing.position.x,
+        patch.position.y - existing.position.y,
+        originals,
+      );
     }
     if (this.nodeContentChanged(existing, nextNode)) {
       const data = { ...nextNode.data };
@@ -2447,14 +2479,34 @@ class CanvasStateManager {
     const parentGroupId = existing.data.parentGroup as string | undefined;
     // Re-fit ancestors without repacking siblings. Wiki link changes already
     // scheduled their own writes, which also rule out a single-row commit.
-    const movesPeers =
-      (parentGroupId && this.recomputeParentGroupBounds(parentGroupId)) ||
-      (existing.type === 'group' && patch.position);
+    const movesPeers = (parentGroupId && this.recomputeParentGroupBounds(parentGroupId, originals)) || !!originals;
     this.scheduleSave(movesPeers ? undefined : id);
     this.notifyChange('nodes');
+    const description = `Updated node "${(existing.data.title as string) ?? id}"`;
+    if (originals) {
+      const replayGeometry = this.geometryReplay(originals);
+      const replay = (undo: boolean) => {
+        const frame = this.nodes.get(id);
+        if (!frame) return;
+        const source = undo ? oldSnapshot : nextNode;
+        this.setSemanticNode({
+          ...frame,
+          ...(patch.data && { data: source.data }),
+          ...(patch.pinned !== undefined && { pinned: source.pinned }),
+        });
+        replayGeometry(undo);
+      };
+      this.recordMutation({
+        operationType: 'updateNode',
+        description,
+        forward: this.suppressed(() => replay(false)),
+        inverse: this.suppressed(() => replay(true)),
+      });
+      return;
+    }
     this.recordMutation({
       operationType: 'updateNode',
-      description: `Updated node "${(existing.data.title as string) ?? id}"`,
+      description,
       forward: this.suppressed(() =>
         this.updateNode(
           id,
@@ -3299,7 +3351,7 @@ class CanvasStateManager {
     let applied = 0;
     let skipped = 0;
     const touchedParentGroups = new Set<string>();
-    const oldSnapshots = new Map<string, CanvasNodeState>();
+    const originals = new Map<string, CanvasNodeState>();
     const appliedUpdates: CanvasNodeUpdate[] = [];
     const explicitPositionUpdateIds = new Set(
       updates.filter((update) => update.position !== undefined).map((update) => update.id),
@@ -3328,13 +3380,14 @@ class CanvasStateManager {
         skipped++;
         continue;
       }
-      oldSnapshots.set(update.id, structuredClone(existing));
-      appliedUpdates.push({ id: update.id, ...structuredClone(nextPatch) });
+      if (!originals.has(update.id)) originals.set(update.id, existing);
+      appliedUpdates.push({ id: update.id, ...nextPatch });
       if (existing.type === 'group' && nextPatch.position && options.skipGroupChildTranslation !== true) {
         this.translateGroupChildren(
           update.id,
           nextPatch.position.x - existing.position.x,
           nextPatch.position.y - existing.position.y,
+          originals,
           explicitPositionUpdateIds,
         );
       }
@@ -3358,7 +3411,7 @@ class CanvasStateManager {
     // through an explicit layout (group create/add with childLayout, or arrange).
     let movesPeers = false;
     for (const groupId of touchedParentGroups) {
-      if (this.recomputeParentGroupBounds(groupId)) movesPeers = true;
+      if (this.recomputeParentGroupBounds(groupId, originals)) movesPeers = true;
     }
 
     if (applied > 0) {
@@ -3367,25 +3420,12 @@ class CanvasStateManager {
       const isolated = applied === 1 && !movesPeers && !(this.nodes.get(only.id)?.type === 'group' && only.position);
       this.scheduleSave(isolated ? only.id : undefined);
       this.notifyChange('nodes');
-      const inverseSnapshots = Array.from(oldSnapshots.entries()).map(([id, node]) => ({ id, node }));
+      const replay = this.geometryReplay(originals);
       this.recordMutation({
         operationType: options.arrange ? 'arrange' : 'batch',
         description: options.arrange ? 'Arrange entire board' : formatBatchUpdateDescription(appliedUpdates),
-        forward: this.suppressed(() => {
-          this.applyUpdates(
-            appliedUpdates.map((update) => structuredClone(update)),
-            options,
-          );
-        }),
-        inverse: this.suppressed(() => {
-          for (const snapshot of inverseSnapshots) {
-            const linksRevision = this.nodes.get(snapshot.id)?.linksRevision ?? snapshot.node.linksRevision;
-            this.nodes.set(snapshot.id, { ...structuredClone(snapshot.node), linksRevision });
-          }
-          this.reflowAllGroups();
-          this.scheduleSave();
-          this.notifyChange('nodes');
-        }),
+        forward: this.suppressed(() => replay(false)),
+        inverse: this.suppressed(() => replay(true)),
       });
     }
     return { applied, skipped };

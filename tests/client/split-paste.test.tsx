@@ -76,12 +76,12 @@ test('an untouched note gives way to its cards, or keeps only its intro', async 
   expect(noteWrites()[0]).toMatchObject({ method: 'PATCH', content: 'Ideas:', expectedContentRevision: 4 });
 });
 
-test('an edit made during the split keeps the note', async () => {
+test.each(['text', 'title'])('a %s edit made during the split keeps the note', async (field) => {
   for (const text of ['- One\n- Two', 'Ideas:\n- One\n- Two']) {
     writes = [];
     resetAttentionBridge();
     onCard = (count) => {
-      if (count === 1) put('note', `${text}\n- Three from a teammate`, 5);
+      if (count === 1) put('note', field === 'text' ? `${text}\n- Three from a teammate` : text, 5);
     };
     paste(text);
     await waitFor(() => expect(attentionToast.value?.title).toBe('Pasted note kept'));

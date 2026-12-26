@@ -51,11 +51,8 @@ export declare function buildNodePatch(existing: CanvasNodeState, body: Record<s
     patch: Partial<CanvasNodeState>;
     groupChildIds?: string[];
 };
-/**
- * Remove a node (closing any mcp-app session). Missing id → OperationError 404
- * on ALL surfaces (plan-005 deliberately unifies the old silent local success).
- */
-export declare function removeNodeCore(id: string): {
+/** Remove a node (closing any mcp-app session) only after checking the revision. */
+export declare function removeNodeCore(id: string, expectedContentRevision?: number): {
     needsCodeGraphRecompute: boolean;
 };
 /** Explicit creation identity is opt-in, not content-based deduplication. */

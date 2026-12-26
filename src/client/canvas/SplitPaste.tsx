@@ -42,6 +42,7 @@ function cardsArrived(ids: string[]): Promise<void> {
 async function splitPastedList({ boardId, nodeId, items, intro, text }: PastedList): Promise<void> {
   const note = nodes.value.get(nodeId);
   if (!note) return;
+  const guard = { expectedBoardId: boardId, expectedContentRevision: note.contentRevision ?? 0 };
   const columns = Math.ceil(Math.sqrt(items.length));
   const width = columns * (CARD.width + GAP) - GAP;
   const height = Math.ceil(items.length / columns) * (CARD.height + GAP) - GAP;
@@ -81,13 +82,10 @@ async function splitPastedList({ boardId, nodeId, items, intro, text }: PastedLi
     // Someone may have edited the note meanwhile. Their text is on no card, so the note stays.
     const cleared =
       current.data.content === text &&
+      (current.contentRevision ?? 0) === guard.expectedContentRevision &&
       (intro
-        ? await updateNodeFromClient(nodeId, {
-            content: intro,
-            expectedBoardId: boardId,
-            expectedContentRevision: current.contentRevision,
-          })
-        : await removeNodeFromClient(nodeId)
+        ? await updateNodeFromClient(nodeId, { content: intro, ...guard })
+        : await removeNodeFromClient(nodeId, guard)
       ).ok;
     if (!cleared)
       showToast('remove', 'Pasted note kept', 'It changed during the split. Delete it if you no longer need it.');

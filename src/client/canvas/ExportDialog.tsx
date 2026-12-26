@@ -39,17 +39,19 @@ function sizeLabel(bytes: number): string {
  * stay out unless the owner ticks them in.
  */
 export function ExportDialog() {
+  const boardId = activeBoardId.value;
+  return exportDialogOpen.value && boardId ? <BoardExport key={boardId} boardId={boardId} /> : null;
+}
+
+function BoardExport({ boardId }: { boardId: string }) {
   const [includeFiles, setIncludeFiles] = useState(false);
   const [includeDerivedText, setIncludeDerivedText] = useState(false);
   const [manifest, setManifest] = useState<ExportManifest | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloadError, setDownloadError] = useState('');
-  const open = exportDialogOpen.value;
-  const boardId = activeBoardId.value;
 
   useEffect(() => {
-    if (!open || !boardId) return;
     let current = true;
     setResult(null);
     setDownloadError('');
@@ -64,14 +66,9 @@ export function ExportDialog() {
     return () => {
       current = false;
     };
-  }, [open, includeFiles, includeDerivedText, boardId]);
+  }, [includeFiles, includeDerivedText, boardId]);
 
   useEffect(() => {
-    setIncludeDerivedText(false);
-  }, [open, boardId]);
-
-  useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
@@ -79,9 +76,7 @@ export function ExportDialog() {
     };
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [open]);
-
-  if (!open) return null;
+  }, []);
 
   const write = async () => {
     if (!manifest || manifest.boardId !== activeBoardId.value) return;

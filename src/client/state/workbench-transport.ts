@@ -105,7 +105,7 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
         board &&
         (input === '/api/canvas/update' ||
           input === '/api/canvas/context-pins' ||
-          /^\/api\/canvas\/node\/[\w-]+$/.test(input))
+          /^\/api\/canvas\/node\/[\w-]+(?:\?|$)/.test(input))
       ) {
         const request = cardWrites.then(async () => {
           if (

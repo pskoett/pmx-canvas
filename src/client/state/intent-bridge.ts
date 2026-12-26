@@ -441,10 +441,16 @@ export async function refreshWebpageNodeFromClient(
 }
 
 /** Remove a canvas node via the server. */
-export async function removeNodeFromClient(id: string): Promise<{ ok: boolean; removed?: string }> {
+export async function removeNodeFromClient(
+  id: string,
+  guard?: { expectedBoardId: string; expectedContentRevision: number },
+): Promise<{ ok: boolean; removed?: string }> {
+  const query = guard
+    ? `?${new URLSearchParams({ ...guard, expectedContentRevision: String(guard.expectedContentRevision) })}`
+    : '';
   return requestJson(
     'removeNodeFromClient',
-    `/api/canvas/node/${encodeURIComponent(id)}`,
+    `/api/canvas/node/${encodeURIComponent(id)}${query}`,
     { ok: false },
     {
       method: 'DELETE',
