@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractGlobalTargetFlags, runAgentCli } from '../../src/cli/agent.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
@@ -191,5 +193,41 @@ describe('agent CLI global target flags', () => {
       'webkit',
     ]);
     expect(extractGlobalTargetFlags(['node', 'list'])).toEqual(['node', 'list']);
+  });
+
+  test('CLI entry keeps heavy server, agent, and third-party modules out of its static import graph', () => {
+    // --version, --help, serve status/stop, and the --mcp wrapper must stay fast
+    // without loading the operation registry, server state, or third-party deps.
+    const repoRoot = resolve(dirname(cliEntry), '..', '..');
+    const transpiler = new Bun.Transpiler({ loader: 'ts' });
+    const visited = new Set<string>();
+    const packages = new Set<string>();
+    const queue = [cliEntry];
+
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (!file || visited.has(file)) continue;
+      visited.add(file);
+      const source = readFileSync(file, 'utf-8').replace(/^#![^\n]*\n/, '');
+      for (const imp of transpiler.scanImports(source)) {
+        if (imp.kind !== 'import-statement' && imp.kind !== 'require-call') continue;
+        if (!imp.path.startsWith('.')) {
+          if (!imp.path.startsWith('node:') && !imp.path.startsWith('bun:')) {
+            packages.add(imp.path);
+          }
+          continue;
+        }
+        const base = resolve(dirname(file), imp.path.replace(/\.js$/, ''));
+        const target = [`${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}/index.ts`].find((candidate) =>
+          existsSync(candidate),
+        );
+        if (target) queue.push(target);
+      }
+    }
+
+    const staticFiles = [...visited].map((file) => relative(repoRoot, file).replace(/\\/g, '/')).sort();
+    expect(staticFiles).not.toContain('src/cli/agent.ts');
+    expect(staticFiles.filter((file) => file.startsWith('src/server/'))).toEqual([]);
+    expect([...packages].sort()).toEqual([]);
   });
 });

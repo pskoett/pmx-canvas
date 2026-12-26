@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { showServeStatus, startDaemonMode, stopServeDaemon } from './daemon.js';
-import { runAgentCli } from './agent.js';
 import { isCanvasTheme } from '../shared/themes.js';
-import { createCanvas } from '../server/index.js';
-import { seedDemoCanvas } from '../server/demo.js';
+
+// The agent CLI and the canvas server each load the whole operation registry and
+// canvas state (~200 ms). Their branches below import them on demand, like the
+// hosted runtime, so --version, --help, serve status/stop and the --mcp wrappers
+// start in milliseconds.
 
 const args = process.argv.slice(2);
 
@@ -192,6 +194,7 @@ if (hostedServe && !hasFlag('help') && !args.includes('-h')) {
     process.exit(1);
   }
 } else if (routedCommand && !routedCommand.startsWith('-') && routedCommand !== 'serve') {
+  const { runAgentCli } = await import('./agent.js');
   await runAgentCli(args);
 } else if (args.includes('--mcp-app')) {
   // Private MCP Apps profile: focused tools and a self-contained UI resource.
@@ -376,6 +379,7 @@ Examples:
     });
   }
 
+  const { createCanvas } = await import('../server/index.js');
   const canvas = createCanvas({ port });
   const automationWebView = webviewAutomation
     ? {
@@ -396,6 +400,7 @@ Examples:
   }
 
   if (demo && canvas.getLayout().nodes.length === 0) {
+    const { seedDemoCanvas } = await import('../server/demo.js');
     seedDemoCanvas();
   }
 
