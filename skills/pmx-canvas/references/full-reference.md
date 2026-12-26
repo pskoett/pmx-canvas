@@ -1501,6 +1501,7 @@ All POST/PATCH endpoints accept `Content-Type: application/json`. Default base U
 | DELETE | `/api/canvas/node/<id>` | Remove node |
 | POST | `/api/canvas/edge` | Add edge |
 | DELETE | `/api/canvas/edge` | Remove edge (`{ "edge_id": "..." }`) |
+| GET | `/api/canvas/backup` | Read the library backup schedule (`everyMs` is `null` when off) and list backups. POST starts a backup. |
 | GET | `/api/canvas/snapshots` | List snapshots |
 | POST | `/api/canvas/snapshots` | Save snapshot |
 | POST | `/api/canvas/snapshots/<id>` | Restore snapshot |

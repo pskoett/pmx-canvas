@@ -1,0 +1,1 @@
+I’m using the example React catalog from the json-render-react skill. Give me the JSON spec for a card titled Release with a primary button labeled Approve inside it. Use the format in that guide. Consult only the named skill and the project instructions (read CLAUDE.md too). No external lookup, source, tests, actual canvas calls, edits or delegation. Return the JSON spec.
