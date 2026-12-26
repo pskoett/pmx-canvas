@@ -47,7 +47,7 @@ export declare function serializeCanvasLayoutForAgent(layout: CanvasLayout): Ser
 export declare function serializeCanvasLayoutWithBlobSummaries(layout: CanvasLayout): SerializedCanvasLayout;
 export declare function summarizeCanvasAnnotation(annotation: CanvasAnnotation): CanvasAnnotationSummary;
 export declare function summarizeCanvasAnnotationForContext(annotation: CanvasAnnotation, nodes: CanvasNodeState[]): CanvasAnnotationContextSummary;
-export interface CanvasSummary {
+export type CanvasSummary = {
     boardContext?: CanvasLayout['boardContext'];
     totalNodes: number;
     totalEdges: number;
@@ -57,5 +57,5 @@ export interface CanvasSummary {
     pinnedCount: number;
     pinnedTitles: string[];
     viewport: ViewportState;
-}
-export declare function buildCanvasSummary(): CanvasSummary;
+};
+export declare function buildCanvasSummary(layout: CanvasLayout, pinnedIds: ReadonlySet<string>): CanvasSummary;

@@ -822,10 +822,9 @@ class CanvasStateManager {
     return { revision: this._contentRevision, retentionFloor: this._revisionFloor };
   }
 
-  private nodeForRead(node: CanvasNodeState): CanvasNodeState {
-    const resolved = this.persistence.resolveNodeDataBlobs(
-      node.type === 'status' && typeof node.data.workItemId === 'string' ? this.normalizeNode(node) : node,
-    );
+  private nodeForRead(node: CanvasNodeState, includeBlobs = true): CanvasNodeState {
+    const live = node.type === 'status' && typeof node.data.workItemId === 'string' ? this.normalizeNode(node) : node;
+    const resolved = includeBlobs ? this.persistence.resolveNodeDataBlobs(live) : live;
     return {
       ...resolved,
       pinned: resolved.pinned || this._contextPinnedNodeIds.has(resolved.id),
@@ -1251,7 +1250,7 @@ class CanvasStateManager {
   /** Read a board without activating it. This projection is not a write payload. */
   readBoard(
     id: string,
-    includeBlobs = true,
+    includeBlobs: boolean | 'summary' = true,
   ): { board: CanvasBoard; state: PersistedCanvasState; layout: CanvasLayout } | null {
     if (!this._db) return null;
     const live = this.liveBoards.get(id);
@@ -1260,8 +1259,9 @@ class CanvasStateManager {
     const board = this.listBoards().find((entry) => entry.id === id);
     if (!board) return null;
     if (id === this._activeBoardId) {
-      const layout = includeBlobs ? this.getLayout() : this.getLayoutForPersistence();
-      if (!includeBlobs)
+      // Summaries need live task titles even on dirty background boards. Persistence has cached titles.
+      const layout = includeBlobs === false ? this.getLayoutForPersistence() : this.getLayout(includeBlobs === true);
+      if (includeBlobs === false)
         layout.nodes = layout.nodes.map((node) => ({
           ...node,
           pinned: node.pinned || this._contextPinnedNodeIds.has(node.id),
@@ -1292,7 +1292,7 @@ class CanvasStateManager {
     state.nodes = state.nodes.map((node) => ({
       ...(node.type === 'status' && typeof node.data.workItemId === 'string'
         ? this.normalizeNode(node, state.ax?.workItems ?? [], { boardId: id })
-        : includeBlobs
+        : includeBlobs === true
           ? this.persistence.resolveNodeDataBlobs(node)
           : node),
       pinned: node.pinned || pins.has(node.id),
@@ -3200,8 +3200,8 @@ class CanvasStateManager {
     };
   }
 
-  getLayout(): CanvasLayout {
-    const layout = this.layoutSnapshot((node) => structuredClone(this.nodeForRead(node)));
+  getLayout(includeBlobs = true): CanvasLayout {
+    const layout = this.layoutSnapshot((node) => structuredClone(this.nodeForRead(node, includeBlobs)));
     for (const edge of layout.edges) {
       if (edge.createdBy) edge.createdBy = namedEdgeActor(edge.createdBy);
       if (edge.changedBy) edge.changedBy = namedEdgeActor(edge.changedBy);

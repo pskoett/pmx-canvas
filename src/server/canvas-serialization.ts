@@ -261,7 +261,7 @@ export function summarizeCanvasAnnotationForContext(
   };
 }
 
-export interface CanvasSummary {
+export type CanvasSummary = {
   boardContext?: CanvasLayout['boardContext'];
   totalNodes: number;
   totalEdges: number;
@@ -271,15 +271,12 @@ export interface CanvasSummary {
   pinnedCount: number;
   pinnedTitles: string[];
   viewport: ViewportState;
-}
+};
 
-export function buildCanvasSummary(): CanvasSummary {
-  const layout = canvasState.getLayout();
-  const pinnedIds = canvasState.contextPinnedNodeIds;
-
+export function buildCanvasSummary(layout: CanvasLayout, pinnedIds: ReadonlySet<string>): CanvasSummary {
   const typeCounts: Record<string, number> = {};
   for (const n of layout.nodes) {
-    const kind = getCanvasNodeKind(n, normalizeCanvasNodeData(n.type, n.data));
+    const kind = getSharedCanvasNodeKind(n);
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 

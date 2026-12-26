@@ -130,7 +130,7 @@ export function boardsPayload(reloaded = false, scopedViewer = false): Record<st
 /** Read a board without opening it. Omitted board preserves the active-board contract. */
 export function readTargetBoard(
   boardId?: unknown,
-  includeBlobs = true,
+  includeBlobs: boolean | 'summary' = true,
 ): {
   boardId: string | null;
   layout: CanvasLayout;
@@ -140,7 +140,7 @@ export function readTargetBoard(
   if (!requested) {
     return {
       boardId: canvasState.activeBoardId,
-      layout: canvasState.getLayout(),
+      layout: canvasState.getLayout(includeBlobs !== 'summary'),
       pinnedNodeIds: new Set(canvasState.contextPinnedNodeIds),
     };
   }

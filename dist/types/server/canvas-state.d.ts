@@ -198,7 +198,7 @@ declare class CanvasStateManager {
     /** A stored multi-board write retains each live owner's runtime and camera. */
     private reconcileStoredBoards;
     /** Read a board without activating it. This projection is not a write payload. */
-    readBoard(id: string, includeBlobs?: boolean): {
+    readBoard(id: string, includeBlobs?: boolean | 'summary'): {
         board: CanvasBoard;
         state: PersistedCanvasState;
         layout: CanvasLayout;
@@ -383,7 +383,7 @@ declare class CanvasStateManager {
     getAnnotations(): CanvasAnnotation[];
     private removeEdgesForNode;
     private layoutSnapshot;
-    getLayout(): CanvasLayout;
+    getLayout(includeBlobs?: boolean): CanvasLayout;
     /** Return the edited card only if replacing it reproduces the entire next layout. */
     captureNodeEdit(id: string): () => CanvasNodeState | undefined;
     getLayoutForPersistence(): CanvasLayout;

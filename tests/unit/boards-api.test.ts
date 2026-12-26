@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -556,6 +557,52 @@ describe('boards over HTTP', () => {
     expect(deleted.body.activeBoardId).toBeNull();
     expect(deleted.body.boards.some((board) => board.id === id)).toBe(false);
     expect((await call('GET', `/api/canvas/boards/${id}`, AGENT)).status).toBe(404);
+  });
+
+  test('summaries keep live task titles and app kinds across board switches', async () => {
+    const board = canvasState.createBoard('Summary target')!;
+    canvasState.switchBoard(board.id);
+    const task = canvasState.addWorkItem({ title: 'Original' });
+    const frame = {
+      position: { x: 0, y: 0 },
+      size: { width: 320, height: 200 },
+      zIndex: 1,
+      collapsed: false,
+      pinned: false,
+    };
+    canvasState.addNode({ ...frame, id: 'status', type: 'status', data: { workItemId: task.id } });
+    canvasState.addNode({
+      ...frame,
+      id: 'app',
+      type: 'mcp-app',
+      data: { viewerType: 'web-artifact', mode: 'ext-app', html: 'x'.repeat(4096) },
+    });
+    canvasState.setContextPins(['status']);
+    canvasState.updateWorkItem(task.id, { title: 'Current' });
+    const path = `/api/canvas/summary?board=${board.id}`;
+    const summary = (await call('GET', '/api/canvas/summary', AGENT)).body;
+    expect(summary).toMatchObject({ pinnedTitles: ['Current'], nodesByType: { status: 1, 'web-artifact': 1 } });
+    expect((await call('GET', path, AGENT)).body).toEqual(summary);
+    canvasState.switchBoard(canvasState.createBoard('Other board')!.id);
+    expect((await call('GET', path, AGENT)).body).toEqual(summary);
+    const source = canvasState.createBoard('Task source')!.id;
+    const linked = canvasState.withBoard(source, () => canvasState.addWorkItem({ title: 'Cached' }));
+    canvasState.flushToDisk();
+    canvasState.withBoard(board.id, () => {
+      canvasState.addNode({
+        ...frame,
+        id: 'linked',
+        type: 'status',
+        data: { workItemId: linked.id, workItemBoardId: source },
+      });
+      canvasState.setContextPins(['linked']);
+    });
+    using writer = new Database(canvasState.databasePath!);
+    writer.run(
+      "UPDATE ax_state SET value = json_set(value, '$.workItems[0].title', ?) WHERE board_id = ? AND key = 'state'",
+      ['Renamed elsewhere', source],
+    );
+    expect((await call('GET', path, AGENT)).body.pinnedTitles).toEqual(['Renamed elsewhere']);
   });
 
   test('reads an inactive board without switching the active board', async () => {

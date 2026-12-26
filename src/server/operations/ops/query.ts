@@ -36,7 +36,7 @@ import {
 import { summarizeNodeForAgentContext } from '../../../shared/agent-context.js';
 import { memoryKey, type MemoryTarget } from '../../../shared/memory-graph.js';
 import { defineBoardOperation, defineOperation, type Operation, type OperationMcpToolHost } from '../types.js';
-import { buildSummaryFromLayout, isRecord } from './nodes.js';
+import { isRecord } from './nodes.js';
 import { readTargetBoard } from './boards.js';
 
 // ── pin.set ───────────────────────────────────────────────────
@@ -746,9 +746,8 @@ const summaryGetOperation = defineOperation<z.infer<typeof summaryGetSchema>, Re
     path: '/api/canvas/summary',
   },
   handler: ({ board }) => {
-    if (typeof board !== 'string' || !board.trim()) return buildCanvasSummary() as unknown as Record<string, unknown>;
-    const target = readTargetBoard(board);
-    return buildSummaryFromLayout(target.layout, [...target.pinnedNodeIds]);
+    const target = readTargetBoard(board, 'summary');
+    return buildCanvasSummary(target.layout, target.pinnedNodeIds);
   },
 });
 

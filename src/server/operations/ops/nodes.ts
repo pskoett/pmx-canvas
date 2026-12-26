@@ -11,7 +11,7 @@
 import { realpathSync, statSync, writeFileSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { canvasState, type CanvasAnnotation, type CanvasLayout, type CanvasNodeState } from '../../canvas-state.js';
+import { canvasState, type CanvasLayout, type CanvasNodeState } from '../../canvas-state.js';
 import { beginLayoutUpdate } from '../../canvas-layout-events.js';
 import {
   addCanvasNode,
@@ -46,7 +46,7 @@ import {
 } from '../../html-primitives.js';
 import { closeMcpAppSession } from '../../mcp-app-runtime.js';
 import {
-  getCanvasNodeTitle,
+  buildCanvasSummary,
   type SerializedCanvasNode,
   serializeCanvasLayout,
   serializeCanvasLayoutForAgent,
@@ -265,34 +265,10 @@ export function compactNodePayload(node: CanvasNodeState | undefined): Record<st
   };
 }
 
-export function buildSummaryFromLayout(layout: CanvasLayout, pinnedIds: string[]): Record<string, unknown> {
-  const pinned = new Set(pinnedIds);
-  const nodesByType: Record<string, number> = {};
-  const pinnedTitles: string[] = [];
-  for (const node of layout.nodes) {
-    const serialized = serializeCanvasNode(node);
-    nodesByType[serialized.kind] = (nodesByType[serialized.kind] ?? 0) + 1;
-    if (pinned.has(node.id)) pinnedTitles.push(getCanvasNodeTitle(node) ?? node.id);
-  }
-  return {
-    ...(layout.boardContext ? { boardContext: layout.boardContext } : {}),
-    totalNodes: layout.nodes.length,
-    totalEdges: layout.edges.length,
-    totalAnnotations: (layout.annotations ?? []).length,
-    annotations: (layout.annotations ?? []).map((annotation: CanvasAnnotation) =>
-      summarizeCanvasAnnotationForContext(annotation, layout.nodes),
-    ),
-    nodesByType,
-    pinnedCount: pinned.size,
-    pinnedTitles,
-    viewport: layout.viewport,
-  };
-}
-
 export function compactLayoutPayload(layout: CanvasLayout, pinnedIds: string[]): Record<string, unknown> {
   return {
     ...(layout.boardContext ? { boardContext: layout.boardContext } : {}),
-    summary: buildSummaryFromLayout(layout, pinnedIds),
+    summary: buildCanvasSummary(layout, new Set(pinnedIds)),
     viewport: layout.viewport,
     annotations: (layout.annotations ?? []).map((annotation) =>
       summarizeCanvasAnnotationForContext(annotation, layout.nodes),

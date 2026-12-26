@@ -20,7 +20,6 @@ export declare function closeNodeAppSession(node: CanvasNodeState | undefined): 
 export declare function buildNodeResponse(node: CanvasNodeState): Record<string, unknown>;
 export declare function wantsFullPayload(input?: Record<string, unknown>): boolean;
 export declare function compactNodePayload(node: CanvasNodeState | undefined): Record<string, unknown> | null;
-export declare function buildSummaryFromLayout(layout: CanvasLayout, pinnedIds: string[]): Record<string, unknown>;
 export declare function compactLayoutPayload(layout: CanvasLayout, pinnedIds: string[]): Record<string, unknown>;
 export declare function agentSafeFullLayoutPayload(layout: CanvasLayout): Record<string, unknown>;
 /**
