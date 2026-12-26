@@ -496,7 +496,8 @@ One self-contained, read-only HTML file of one board (pan, zoom, expand) that
 opens with no server or install. Cards render as escaped text; html cards,
 charts, diagrams and built apps run in sandboxed iframes, with viewer bundles
 stored once per file. Live MCP apps become placeholders; local file contents
-are left out unless `includeFiles` is true. Files are written to `exports/`
+are left out unless `includeFiles` is true. File and image cards show only the
+filename, never its folder. Files are written to `exports/`
 beside the database. Built-app files are only embedded when they are regular,
 bounded-size files inside the board's owned `.pmx-canvas/artifacts/` directory.
 Exports retain saved card positions and sizes, heading display, and the board's

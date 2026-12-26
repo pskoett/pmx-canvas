@@ -10,7 +10,7 @@
  * are stored once in the file and spliced into each iframe at open time.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Marked, Renderer, type RendererThis, type Tokens } from 'marked';
 import { isWorkCardState, WORK_CARD_STATES } from '../shared/ax-kinds.js';
 import { canvasThemeScheme, normalizeCanvasThemeName, type CanvasThemeName } from '../shared/themes.js';
@@ -381,7 +381,7 @@ async function collect(
           ? `<figure class="image-figure"><img class="image" src="${escapeHtml(img)}" alt="${escapeHtml(alt)}" referrerpolicy="no-referrer">${
               text(data.caption) ? `<figcaption class="dim">${escapeHtml(text(data.caption))}</figcaption>` : ''
             }</figure>`
-          : `<div class="placeholder">Image not available: ${escapeHtml(src)}</div>`;
+          : `<div class="placeholder">Image not available: ${escapeHtml(basename(src))}</div>`;
         break;
       }
       case 'file': {
@@ -393,7 +393,8 @@ async function collect(
         }
         const body = includeFiles ? fileText(node, path) : null;
         manifest.files.push({ nodeId: node.id, path, included: body !== null });
-        card.html = `<p class="dim">${escapeHtml(path)}</p>${
+        // The folder names the owner's machine and account, so the reader gets only the filename.
+        card.html = `<p class="dim">${escapeHtml(basename(path))}</p>${
           body !== null
             ? fileBody(body, path)
             : '<div class="placeholder">File contents not included in this export.</div>'

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { buildBoardExport, writeBoardExport } from '../../src/server/board-export.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
@@ -152,6 +152,8 @@ describe('static board export', () => {
     expect(html).toContain('href=\\"https://example.com\\"');
     // File contents stay out unless the owner opts in.
     expect(html).not.toContain('private file body');
+    expect(html).toContain('notes.txt');
+    expect(html.includes(root)).toBe(false);
     expect(html).toContain('Owned artifact body');
     // The chart viewer bundle is stored once, shared by both charts.
     const marker = '__PMX_EXPORT_JSONRENDER_JS__';
@@ -168,6 +170,7 @@ describe('static board export', () => {
     const withFiles = await call('POST', '/api/canvas/export', { includeFiles: true });
     const html = readFileSync(withFiles.body.path as string, 'utf-8');
     expect(html).toContain('private file body');
+    expect(html.includes(root)).toBe(false);
     // The content appears once as the opted-in file card, never again through either forged app path.
     expect(html.split('private file body')).toHaveLength(2);
 
@@ -389,5 +392,18 @@ describe('static board export', () => {
       }
     }
     canvasState.setTheme('harbor');
+  });
+
+  test('names a missing local image without its folder', async () => {
+    const { body } = await call('POST', '/api/canvas/boards', { name: 'Missing image' });
+    const board = body.board as { id: string };
+    await call('POST', '/api/canvas/boards/open', { id: board.id });
+    const image = join(root, 'diagram.svg');
+    writeFileSync(image, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    expect((await call('POST', '/api/canvas/node', { type: 'image', content: image })).status).toBe(200);
+    rmSync(image);
+    const { html } = (await buildBoardExport(board.id, false))!;
+    expect(html).toContain('Image not available: diagram.svg');
+    expect(html.includes(root)).toBe(false);
   });
 });

@@ -26,6 +26,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Fixed
 
+- Exported boards show only the names of linked files and missing images, not their full paths on your computer.
 - The top bar folds its buttons into the ⋯ menu before it shortens the board name or the Back button of a portal visit. In a narrow window, Back becomes an arrow so the board name stays readable.
 - Opening a board from the Connect agent panel on Home keeps your account menu, instead of treating the tab as an agent’s.
 - An agent on a hosted board can comment or edit as soon as its person’s role allows it, without refreshing its tools. Every role now sees the same board tools, and Canvas explains a refused call.
@@ -57,6 +58,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Breaking
 
+- Every chart needs at least one row of data. Creating a bar, line or other chart with empty `data` now fails in the SDK, CLI, HTTP API and MCP. Add the chart once you have data.
 - Custom live clients must handle [`canvas-node-update`](docs/http-api.md) and `canvas-geometry-update` alongside `canvas-layout-update` to receive single-card edits and moves.
 - SDK hosts must replace `canvasState.setContextReadListener` and `setWorkItemsChangedListener` with `onContextRead` and `onWorkItemsChanged`. Keep the returned functions to unsubscribe.
 - `canvasState.onMutation` adds a listener. To replace one, unsubscribe the previous listener first. See [SDK migration](docs/sdk.md#listener-migration-from-0141).
