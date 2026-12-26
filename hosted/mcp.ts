@@ -5,7 +5,9 @@ import {
   ResourceTemplate,
   WebStandardStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/server';
+import { join } from 'node:path';
 import { z } from 'zod';
+import { loadCanvasSkills } from '../src/mcp/skills.js';
 import { attachBoardFile } from '../src/server/canvas-operations.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
@@ -91,6 +93,7 @@ export async function hostedMcp(
     { name: 'pmx-canvas-box', version: '1' },
     {
       instructions:
+        'Read skill://working-on-canvas/SKILL.md via resources/read if supported. ' +
         'Writer connection: list boards if available, then canvas_get_layout with boardId or {} for a fixed board. Check the target and role before acting. Visible tools do not grant permission. Use canvas_help before canvas_edit_board and expectedBoardId on writes. Use canvas_upload_file for media. No OAuth session keys. ' +
         boardMarkupInstructions,
     },
@@ -477,7 +480,11 @@ export function registerBoardOperations(
   );
 }
 
+let skills: ReturnType<typeof loadCanvasSkills> | undefined;
+
 export async function serveMcp(server: McpServer, req: Request, check?: () => void) {
+  skills ??= loadCanvasSkills(join(import.meta.dir, 'skills'));
+  (await skills).attach(server);
   // Neither stateless Box transport keeps a change feed between requests.
   server.server.registerCapabilities({ tools: { listChanged: false }, resources: { listChanged: false } });
   if (!(await isLegacyRequest(req))) {

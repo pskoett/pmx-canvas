@@ -5,6 +5,7 @@ import fs, { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EncryptJWT, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { z } from 'zod';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { boardSessions } from '../../hosted/board-sessions.js';
@@ -1172,6 +1173,17 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(chart.argsSchema.properties.height.description).toContain('chart content');
     expect(chart.argsSchema.properties.nodeHeight.description).toContain('frame');
     const guide = await Bun.file(new URL('../../hosted/skills/working-on-canvas/SKILL.md', import.meta.url)).text();
+    const uri = 'skill://working-on-canvas/SKILL.md';
+    for (const writer of [owner, pinned]) {
+      const listing = await writer.request(
+        { method: 'skills/list' },
+        z.object({ skills: z.array(z.object({ uri: z.string() })) }),
+      );
+      expect(listing.skills).toEqual([{ uri }]);
+      expect((await writer.readResource({ uri })).contents[0]).toMatchObject({ text: guide });
+      expect(writer.getInstructions()).toContain(uri);
+      await expect(writer.readResource({ uri: 'skill://pmx-canvas/SKILL.md' })).rejects.toThrow();
+    }
     for (const operation of operations) expect(guide).toContain(`\`${operation}\``);
     for (const type of node.argsSchema.properties.type.enum) expect(guide).toContain(`\`${type}\``);
     const example = JSON.parse(guide.match(/```json\r?\n([\s\S]*?)\r?\n```/)![1]!);

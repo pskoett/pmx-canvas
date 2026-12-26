@@ -1,7 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { createHash } from 'node:crypto';
-import { loadCanvasSkills } from '../src/mcp/skills.js';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { OperationError } from '../src/server/operations/types.js';
 import { canvasState } from '../src/server/canvas-state.js';
@@ -30,8 +28,6 @@ import type { BoardSessions } from './board-sessions.js';
 import type { UploadUrl } from './uploads.js';
 import { connectorInfo } from './connector-brand.js';
 import { messageDescription, messageShape } from '../src/server/peer-messages.js';
-
-let skills: ReturnType<typeof loadCanvasSkills> | undefined;
 
 // Keep only fingerprints of authorized replies. A changed frame (including card order,
 // membership or links) needs a replacement, never a partial merge into stale geometry.
@@ -74,8 +70,6 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     sessionId = z.uuid();
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
-  skills ??= loadCanvasSkills(join(import.meta.dir, 'skills'));
-  (await skills).attach(server);
   function admit<T>(
     input: BoardTarget & { threadKey?: string },
     need: 'read' | 'comment' | 'edit',
