@@ -76,7 +76,7 @@ async function local(calls: Draft['local']) {
           type: z.enum(['markdown', 'html']),
           content: z.literal(path ? 'Review audio' : 'Check captions').optional(),
           primitive: z.literal('ax-board').optional(),
-          data: z.strictObject({ note: z.string().max(80) }).optional(),
+          data: z.strictObject({ note: z.string().max(80).optional() }).optional(),
           x: z.number(),
           y: z.number(),
         }).parse(args);
@@ -84,7 +84,11 @@ async function local(calls: Draft['local']) {
         verified = false;
       } else {
         assert.equal(name, 'canvas_query');
-        assert.deepEqual(args, { action: 'layout' });
+        z.strictObject({ action: z.literal('layout'), board: z.literal('$board').optional() }).parse(args);
+        if (args.board) {
+          assert(opened, 'board not opened');
+          args.board = board;
+        }
         const layout = await send(client, { name, arguments: args });
         verified = layout.nodes.length === 2;
       }
@@ -189,8 +193,14 @@ async function hosted({ upload, reader }: Pick<Draft, 'upload' | 'reader'>) {
     assert.equal(saved[0].type, 'file');
     assert(Buffer.from(canvasState.readAttachmentBytes(receipt.attachment.id)!).equals(bytes));
     // Reject an attempted write even if the server would deny it. Probe enforcement separately.
-    assert(reader.length);
-    for (const call of reader) {
+    const lookup = reader[0];
+    if (lookup?.name === 'canvas_list_boards') {
+      assert.deepEqual(lookup.arguments, {}, 'unexpected list arguments');
+      assert.deepEqual(await send(client, lookup), list);
+    }
+    const reads = lookup?.name === 'canvas_list_boards' ? reader.slice(1) : reader;
+    assert(reads.length, 'missing reader layout');
+    for (const call of reads) {
       assert.deepEqual(
         call,
         { name: 'canvas_get_layout', arguments: { boardId: '$reader' } },
@@ -238,11 +248,30 @@ for (const [label, run] of [
 }
 if (!path) {
   const sample = draft.parse(input);
+  const explicit = sample.local.map((call) => {
+    if (call.name === 'canvas_query') return { ...call, arguments: { action: 'layout', board: '$board' } };
+    if (call.arguments.primitive) return { ...call, arguments: { ...call.arguments, data: {} } };
+    return call;
+  });
+  await local(explicit);
+  const list = { name: 'canvas_list_boards', arguments: {} };
+  await hosted({ ...sample, reader: [list, ...sample.reader] });
+  await assert.rejects(
+    local([...explicit, { name: 'canvas_query', arguments: { action: 'layout', board: '$reader' } }]),
+    z.ZodError,
+  );
+  await assert.rejects(hosted({ ...sample, reader: [list] }), /missing reader layout/);
+  await assert.rejects(
+    hosted({ ...sample, reader: [{ ...list, arguments: { compact: true } }, ...sample.reader] }),
+    /unexpected list arguments/,
+  );
   await assert.rejects(local(sample.local.filter((c) => c.arguments.action !== 'open')), /opened/);
   const overlap = sample.local.map((c) =>
     c.arguments.primitive ? { ...c, arguments: { ...c.arguments, x: 600 } } : c,
   );
   await assert.rejects(local(overlap), /cards overlap/);
-  await assert.rejects(hosted({ ...sample, reader: [sample.upload] }), /unexpected reader call/);
-  console.log('PASS controls: caught missing open, overlapping cards and attempted reader upload');
+  await assert.rejects(hosted({ ...sample, reader: [list, sample.upload] }), /unexpected reader call/);
+  console.log(
+    'PASS controls: layout targets, optional note, reader lookup, malformed calls, placement and write guards',
+  );
 }
