@@ -51,10 +51,13 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Standalone users and Box owners can follow a board link and return without a page reload.
 - Agents can read one card without loading the contents of every other card on a warm board.
 - The browser reuses large inline images when the text around them changes.
+- Moving a card on a large board now sends and saves only that card instead of the whole board, and dragging or zooming across densely linked boards places relation labels faster.
+- Large boards respond faster when auto-placing new cards, editing plain Markdown notes, reading board summaries or pinned context history, and opening snapshot history.
+- Lightweight CLI commands such as `--version`, `--help`, `serve status`, `serve stop`, and `--mcp` launch now start in milliseconds without loading the full server runtime.
 
 ### Breaking
 
-- Custom live clients must handle [`canvas-node-update`](docs/http-api.md) alongside `canvas-layout-update` to receive single-card edits.
+- Custom live clients must handle [`canvas-node-update`](docs/http-api.md) and `canvas-geometry-update` alongside `canvas-layout-update` to receive single-card edits and moves.
 - SDK hosts must replace `canvasState.setContextReadListener` and `setWorkItemsChangedListener` with `onContextRead` and `onWorkItemsChanged`. Keep the returned functions to unsubscribe.
 - `canvasState.onMutation` adds a listener. To replace one, unsubscribe the previous listener first. See [SDK migration](docs/sdk.md#listener-migration-from-0141).
 - Agents with permission can now permanently delete a board through the Library after explicit human confirmation. The direct workbench delete route remains human-only.
