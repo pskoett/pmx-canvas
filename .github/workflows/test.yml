@@ -139,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [canvas, '1', '2']
+        lane: [canvas, '1', '2', '3']
 
     steps:
       - uses: actions/checkout@v5
@@ -151,14 +151,16 @@ jobs:
         env:
           LANE: ${{ matrix.lane }}
         run: |
-          # Balance by runtime, not test count. Keep presentation-record on
-          # lane 2 with ffprobe even when new files change the shard boundary.
-          canvas='/(canvas|reference-pane)\.pw\.ts$'
-          boards='/(boards|box-navigation|canvas-app)\.pw\.ts$'
+          # Balance by runtime. Lane 2 picks up new files and runs
+          # presentation-record with ffprobe.
+          canvas='/canvas\.pw\.ts$'
+          hosted='/(box-navigation|canvas-app|owner-access)\.pw\.ts$'
+          boards='/(boards|reference-pane|viewer-refresh-frames)\.pw\.ts$'
           case "$LANE" in
             canvas) bun run test:web-canvas "$canvas" ;;
-            1) bun run test:web-canvas "$boards" ;;
-            2) bun run test:web-canvas "^(?!.*($canvas|$boards))" ;;
+            1) bun run test:web-canvas "$hosted" ;;
+            2) bun run test:web-canvas "^(?!.*($canvas|$hosted|$boards))" ;;
+            3) bun run test:web-canvas "$boards" ;;
             *) exit 1 ;;
           esac
 
