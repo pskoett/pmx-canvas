@@ -1152,10 +1152,12 @@ export const GUIDE: GuideRow[] = [
       'Text, code and Office files keep the import card whatever type the browser reports. Audio over ten minutes plays without a waveform.',
       'Attachment cards show small sizes in bytes and name the import tool for the current edition.',
       'A pasted or dropped URL becomes a webpage card.',
+      'An agent on a hosted board adds media and documents up to 20 MiB, and images up to 3 MiB, through a link that stops working when its access does.',
       'Feedback opens a private draft and hands only entered fields to GitHub.',
     ],
     touches: [
       'src/client/canvas/import-files.ts',
+      'hosted/uploads.ts',
       'src/client/nodes/Attachment*.tsx',
       'src/client/nodes/attachments.ts',
       'src/client/nodes/use-workbench-asset.ts',
@@ -1183,6 +1185,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/document-import.test.ts',
       'tests/client/attachments.test.ts',
       'tests/client/import-files.test.ts',
+      'tests/unit/hosted-upload.test.ts',
     ],
   },
   {

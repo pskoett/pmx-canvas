@@ -6,8 +6,6 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { isUtf8 } from 'node:buffer';
-import { extname } from 'node:path';
 import { attachBoardFile } from '../src/server/canvas-operations.js';
 import { withCurrentActor } from '../src/server/attribution.js';
 import { assertAgentWriteAllowed } from '../src/server/operations/registry.js';
@@ -21,6 +19,7 @@ import { registerEditHelp } from './edit-help.js';
 import { batchOps, editorOps, editOperation, WebpageSnapshotRequired } from './editor.js';
 import type { boardGrants } from './grants.js';
 import { commentInput, requestId, sharedBoard, type SharedBoard } from './shared-board.js';
+import { type UploadUrl, uploadType, uploadTypes } from './uploads.js';
 
 type Permission = ReturnType<SharedBoard['requireBoard']>;
 export const sessionTarget = {
@@ -42,27 +41,10 @@ export type BoardActivity = {
   args?: Record<string, unknown>;
 };
 const fileLimit = 256 * 1024;
-function uploadMime(name: string, bytes: Buffer) {
-  const ext = extname(name).toLowerCase();
-  if (ext === '.pdf' && bytes.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
-  if (
-    ['.xlsx', '.docx'].includes(ext) &&
-    bytes.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4])) &&
-    bytes.includes('[Content_Types].xml') &&
-    bytes.includes(ext === '.xlsx' ? 'xl/workbook.xml' : 'word/document.xml')
-  )
-    return `application/vnd.openxmlformats-officedocument.${ext === '.xlsx' ? 'spreadsheetml.sheet' : 'wordprocessingml.document'}`;
-  if (isUtf8(bytes) && !bytes.includes(0)) {
-    if (ext === '.txt') return 'text/plain';
-    if (ext === '.md') return 'text/markdown';
-    if (ext === '.csv') return 'text/csv';
-  }
-  throw new Error('Use UTF-8 TXT, MD or CSV, a PDF, DOCX or XLSX with matching contents.');
-}
 type BoardCall = <T>(
   target: BoardTarget,
   need: Permission,
-  run: (view: SharedBoard, id: string) => T,
+  run: (view: SharedBoard, id: string, session?: string) => T,
   activity?: BoardActivity,
 ) => T | Promise<T>;
 /** Every role sees the same tools, because clients keep the list they first read. The role is checked per call. */
@@ -94,6 +76,7 @@ export async function hostedMcp(
   ownerId: string,
   grants: ReturnType<typeof boardGrants>,
   pinned: string | null,
+  uploadUrl: UploadUrl,
 ) {
   const owner = writer.sponsor === ownerId;
   const level = owner
@@ -188,7 +171,7 @@ export async function hostedMcp(
       async ({ expectedBoardId, ...input }) =>
         text(onBoard({ expectedBoardId }, 'comment', (view) => view.comment(input, writer.name))),
     );
-  registerBoardOperations(server, req, writer, owner, pinned, onBoard);
+  registerBoardOperations(server, req, writer, owner, pinned, onBoard, uploadUrl);
   return serveMcp(server, req);
 }
 
@@ -200,6 +183,7 @@ export function registerBoardOperations(
   owner: boolean,
   pinned: string | null,
   onBoard: BoardCall,
+  uploadUrl: UploadUrl,
   sessions = false,
 ) {
   const board = z.string().min(1);
@@ -344,7 +328,7 @@ export function registerBoardOperations(
     {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
-        'Upload one original file as a file card (up to 256 KiB decoded). Send base64 bytes, not a path or URL. The human requests import and reviews the draft separately.',
+        'Put one file from your machine on the board: an image card, a playable video, audio or 3D model card, or a document card. Omit base64 to get a one-time uploadUrl for files up to 20 MiB (images up to 3 MiB), then run the returned command with your file path. The card appears when the upload finishes. Without a shell, send base64 for files up to 256 KiB. The human requests document import and reviews the draft separately.',
       inputSchema: z.strictObject({
         ...writeTarget(target),
         name: z
@@ -354,41 +338,64 @@ export function registerBoardOperations(
           .max(255)
           // A Unicode property escape in the advertised JSON Schema breaks some clients' tool discovery.
           .refine((name) => !/[/\\\p{Cc}]/u.test(name), 'Use a filename without path separators or control characters.')
-          .describe('Filename without path separators or control characters.'),
+          .describe(`Filename without path separators or control characters. Types: ${uploadTypes}.`),
         base64: z
           .string()
           .min(4)
-          .max(4 * Math.ceil(fileLimit / 3), 'File exceeds 256 KiB.')
-          .describe('Standard padded base64 for TXT, MD, CSV, PDF, DOCX or XLSX.'),
-        x: z.number().default(40),
-        y: z.number().default(40),
+          .max(4 * Math.ceil(fileLimit / 3), 'File exceeds 256 KiB. Omit base64 to get an uploadUrl.')
+          .optional()
+          .describe('Standard padded base64, only for files up to 256 KiB. Omit it to get an uploadUrl.'),
+        x: z.number().optional().describe('Omit x and y to use free space.'),
+        y: z.number().optional(),
         requestId,
       }),
     },
     async (input) => {
       const [scope, { name, base64, x, y, requestId }] = splitTarget(input);
-      return text(
-        await onBoard(
-          scope,
+      const { mime, check } = uploadType(name);
+      const save = (bytes: Buffer, target: BoardTarget = scope) => {
+        check(bytes);
+        return onBoard(
+          target,
           'edit',
-          (_, boardId) => {
-            const bytes = Buffer.from(base64, 'base64');
-            if (bytes.length > fileLimit)
-              throw new Error('File exceeds 256 KiB. Use the browser upload for larger files.');
-            if (!bytes.length || bytes.toString('base64') !== base64)
-              throw new Error('Send non-empty standard padded base64 without whitespace.');
-            const mime = uploadMime(name, bytes);
-            return withCurrentActor({ actor: 'agent', source: 'mcp', agentId: writer.name }, () =>
-              attachBoardFile(
-                { boardId, name, mime, bytes, x, y, boardLimit: { bytes: 64 * 1024 * 1024, files: 512 } },
-                requestId,
-                (p) => assertAgentWriteAllowed('node.add', p, writer.name),
-              ),
-            );
-          },
+          (view, boardId) =>
+            mime.startsWith('image/')
+              ? editOperation(view, boardId, writer.sponsor, writer.name, 'node.add', {
+                  type: 'image',
+                  title: name,
+                  content: `data:${mime};base64,${bytes.toString('base64')}`,
+                  ...((x !== undefined || y !== undefined) && { position: { x: x ?? 40, y: y ?? 40 } }),
+                  requestId,
+                })
+              : withCurrentActor({ actor: 'agent', source: 'mcp', agentId: writer.name }, () =>
+                  attachBoardFile(
+                    {
+                      boardId,
+                      name,
+                      mime,
+                      bytes,
+                      x: x ?? 40,
+                      y: y ?? 40,
+                      boardLimit: { bytes: 64 * 1024 * 1024, files: 512 },
+                    },
+                    requestId,
+                    (p) => assertAgentWriteAllowed('node.add', p, writer.name),
+                  ),
+                ),
           { kind: 'edit' },
-        ),
-      );
+        );
+      };
+      if (base64 === undefined) {
+        // Refuse a role that cannot upload now, and end the link with the session that asked for it.
+        const sessionId = await onBoard(scope, 'edit', (_view, _board, session) => session);
+        const link = uploadUrl((bytes) => save(bytes, { ...scope, sessionId }));
+        return text({ ...link, command: `curl --fail-with-body -T <file path> '${link.uploadUrl}'` });
+      }
+      const bytes = Buffer.from(base64, 'base64');
+      if (bytes.length > fileLimit) throw new Error('File exceeds 256 KiB. Omit base64 to get an uploadUrl.');
+      if (!bytes.length || bytes.toString('base64') !== base64)
+        throw new Error('Send non-empty standard padded base64 without whitespace.');
+      return text(await save(bytes));
     },
   );
   server.registerTool(

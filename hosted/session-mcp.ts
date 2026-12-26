@@ -27,6 +27,7 @@ import {
 } from './mcp.js';
 import { boardName, commentInput, createHostedBoard, requestId, type SharedSnapshot } from './shared-board.js';
 import type { BoardSessions } from './board-sessions.js';
+import type { UploadUrl } from './uploads.js';
 import { connectorInfo } from './connector-brand.js';
 import { messageDescription, messageShape } from '../src/server/peer-messages.js';
 
@@ -59,7 +60,7 @@ function layoutReply({ board, pins }: SharedSnapshot, sessionId: string, compact
   return { ...current, cursor, reset: false, nodes: cards.filter((_, i) => previous.cards[i] !== hashes[i]) };
 }
 
-export async function sessionMcp(req: Request, store: BoardSessions, connection: string) {
+export async function sessionMcp(req: Request, store: BoardSessions, connection: string, uploadUrl: UploadUrl) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   const client = store.client(connection);
   const server = new McpServer(connectorInfo(store.origin), {
@@ -132,7 +133,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         return canvasState.withBoardWriter(
           s.subject,
           connection,
-          () => canvasState.withBoard(s.board, () => run(view, s.board)),
+          () => canvasState.withBoard(s.board, () => run(view, s.board, s.id)),
           view.mayEdit,
           view.editFloor,
         );
@@ -166,6 +167,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       }
       return result;
     },
+    uploadUrl,
     true,
   );
   if (client.owner) {

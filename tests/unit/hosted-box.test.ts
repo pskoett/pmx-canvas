@@ -19,6 +19,10 @@ import { canvasState } from '../../src/server/canvas-state.js';
 import { humanPresence } from '../../src/server/human-presence.js';
 import { initializeLocalWorkbench, startBoxCanvasServer, stopCanvasServer } from '../../src/server/server.js';
 
+const noUploads = () => {
+  throw new Error('No upload link expected.');
+};
+
 test('hosted health warns before exhaustion and requires a committed write after SQLITE_FULL', async () => {
   stopCanvasServer();
   const root = mkdtempSync(join(tmpdir(), 'pmx-storage-'));
@@ -1442,7 +1446,7 @@ test('two handoffs on one OAuth connection attribute import reads to the address
           params: { name: 'canvas_list_imports', arguments: target },
         }),
       });
-      const response = await sessionMcp(req, sessions, connectionId);
+      const response = await sessionMcp(req, sessions, connectionId, noUploads);
       expect(mcpText((await response.json()).result.content)).toBe('[]');
     };
     await imports({ sessionId: first });
@@ -1556,7 +1560,9 @@ test('hosted handoffs and direct reads deliver the person’s own pinned and sel
           params: { name, arguments: args },
         }),
       });
-      return JSON.parse(mcpText((await (await sessionMcp(req, sessions, connectionId)).json()).result.content));
+      return JSON.parse(
+        mcpText((await (await sessionMcp(req, sessions, connectionId, noUploads)).json()).result.content),
+      );
     };
     const layout = (args: object) => call('canvas_get_layout', args);
     canvasState.flushToDisk();
@@ -1791,7 +1797,7 @@ test('hosted agent messages reach only the proven session and stay private to th
         headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
       });
-      const response = await sessionMcp(req, sessions, connection).catch((error: Error) => error);
+      const response = await sessionMcp(req, sessions, connection, noUploads).catch((error: Error) => error);
       // A failed delivery check refuses the whole response.
       if (response instanceof Error) return { error: response.message };
       const { result } = await response.json();

@@ -40,6 +40,7 @@ import { oauthGateway } from './oauth-gateway.js';
 import { clientName } from './oauth/clients.js';
 import { boardSessions } from './board-sessions.js';
 import { sessionMcp } from './session-mcp.js';
+import { agentUploads } from './uploads.js';
 import { iconBytes, iconPath } from './connector-brand.js';
 
 const readRoutes = new Set([
@@ -133,6 +134,7 @@ export function boxGate(
   const provider = config ? loginNamespaces(config) : [];
   const oauth = config && directory ? oauthGateway(directory, config, grants, provider) : null;
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
+  const uploads = config && agentUploads(config.origin);
   const viewerSocket = boardViewers();
   const available = (scope: string) =>
     scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope);
@@ -182,7 +184,7 @@ export function boxGate(
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
-    if (!auth || !config) return new Response('Owner sign-in is not configured.', { status: 503 });
+    if (!auth || !config || !uploads) return new Response('Owner sign-in is not configured.', { status: 503 });
     if (req.method === 'GET' && path === '/shared') {
       const id = url.searchParams.get('board');
       return new Response(null, {
@@ -195,6 +197,9 @@ export function boxGate(
     }
     const origin = req.headers.get('origin');
     if (origin && origin !== config.origin) return new Response('Origin refused', { status: 403 });
+    // The link itself is the credential: curl sends no session. Its writer's access is checked again.
+    const uploaded = await uploads.receive(req);
+    if (uploaded) return uploaded;
     if (oauth && sessions) {
       // A board link is a locator, not a bearer credential. A non-browser following it
       // can discover the Box's MCP endpoint without learning whether the board exists.
@@ -222,7 +227,7 @@ export function boxGate(
         const connection = await oauth.identify(req);
         if (connection instanceof Response) return connection;
         try {
-          return await sessionMcp(req, sessions, connection);
+          return await sessionMcp(req, sessions, connection, uploads.issue);
         } catch (error) {
           if (error instanceof OperationError) return Response.json({ error: error.message }, { status: error.status });
           throw error;
@@ -283,14 +288,23 @@ export function boxGate(
       }
     };
     if (connect && path === '/mcp') {
-      const writer = connect.writers.identify(req.headers.get('authorization'));
-      if (
-        !writer ||
-        !acceptsPrincipal(identityIssuer, writer.sponsor, !!config.additionalGitHub) ||
-        connect.generation(writer.sponsor) !== writer.generation
-      )
+      const identify = () => {
+        const writer = connect.writers.identify(req.headers.get('authorization'));
+        return writer &&
+          acceptsPrincipal(identityIssuer, writer.sponsor, !!config.additionalGitHub) &&
+          connect.generation(writer.sponsor) === writer.generation
+          ? writer
+          : null;
+      };
+      const writer = identify();
+      if (!writer)
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
-      return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'));
+      return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'), (save) =>
+        uploads.issue((bytes) => {
+          if (!identify()) throw new OperationError('Agent access was revoked.', 403);
+          return save(bytes);
+        }),
+      );
     }
     if (connect && (path.startsWith('/agent/connect/') || path === '/agent/token')) return connect.device(req);
     if (path === '/agent/claim' && req.method === 'POST' && launches) {

@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { test, expect } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -923,6 +923,13 @@ test(
       expect(canvasState.listBoards().find((board) => board.id === boardId)?.mapPosition).toBeNull();
       const upload = (await call('canvas_upload_file', cases.canvas_upload_file)).data;
       expect(upload.import.status).toBe('attached');
+      const link = (await call('canvas_upload_file', { name: 'chair.glb', requestId: crypto.randomUUID() })).data;
+      const chair = readFileSync(join(import.meta.dir, '../../tests/fixtures/chair.glb'));
+      const putModel = (uploadUrl: string) => send(new URL(uploadUrl).pathname, { method: 'PUT', body: chair });
+      const placed = await putModel(link.uploadUrl);
+      expect(placed.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ activity: 'edit', focusNodeId: (await placed.json()).nodeId });
+      const lateLink = (await call('canvas_upload_file', { name: 'late.glb', requestId: crypto.randomUUID() })).data;
       const listed = await call('canvas_list_imports', {});
       expect(listed.data).toHaveLength(2);
       const bytes = await call('canvas_read_attachment', cases.canvas_read_attachment);
@@ -944,6 +951,7 @@ test(
       await call('canvas_steering', cases.canvas_steering);
       await call('canvas_comment', cases.canvas_comment);
       await call('canvas_session', { action: 'end' }, 'ended');
+      expect((await putModel(lateLink.uploadUrl)).status).toBe(403);
       for (const [name, args] of Object.entries(cases))
         expect((await amp.call(name, { ...args, sessionId: handoffId })).status).toBe(403);
 
