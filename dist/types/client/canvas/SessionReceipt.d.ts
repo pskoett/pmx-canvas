@@ -12,7 +12,7 @@ export interface DiffSummary {
     removed: number;
     modified: number;
 }
-/** The wire shape is SnapshotDiffResult (addedNodes/removedNodes/modifiedNodes/addedEdges/removedEdges). */
+/** The wire shape is SnapshotDiffResult. */
 export declare function summarizeDiff(diff: unknown): DiffSummary | null;
 export declare function SessionReceipt({ onOpenSnapshots }: {
     onOpenSnapshots: () => void;

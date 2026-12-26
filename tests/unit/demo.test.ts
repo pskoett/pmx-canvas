@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { canvasState, type CanvasNodeState } from '../../src/server/canvas-state.ts';
 import { describeCanvasSchema } from '../../src/server/canvas-schema.ts';
 import { seedDemoCanvas } from '../../src/server/demo.ts';
@@ -34,6 +36,37 @@ describe('demo canvas seed', () => {
 
   afterEach(() => {
     removeTestWorkspace(workspaceRoot);
+  });
+
+  test('generation never writes to an occupied port or opens an inherited database', async () => {
+    const writes: string[] = [];
+    const foreign = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request) {
+        if (request.method === 'GET') return Response.json({ ok: true, workspace: workspaceRoot, pid: process.pid });
+        writes.push(request.url);
+        return new Response('Wrong workspace', { status: 409 });
+      },
+    });
+    try {
+      const db = join(workspaceRoot, 'outside.db');
+      const generator = Bun.spawn([process.execPath, 'scripts/generate-demo-board.ts'], {
+        env: {
+          ...process.env,
+          PMX_DEMO_GEN_PORT: String(foreign.port),
+          PMX_CANVAS_DB_PATH: db,
+          PMX_CANVAS_STATE_FILE: db,
+        },
+        stderr: 'pipe',
+      });
+      expect(await generator.exited).not.toBe(0);
+      expect(writes).toEqual([]);
+      expect(existsSync(db)).toBe(false);
+      expect(await new Response(generator.stderr).text()).toContain('Could not start the demo server');
+    } finally {
+      foreign.stop(true);
+    }
   });
 
   test('seeds the showcase board with the expected counts', () => {

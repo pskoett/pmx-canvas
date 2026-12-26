@@ -198,6 +198,7 @@ interface GroupNodesOptions {
   preservePositions?: boolean;
   layout?: 'grid' | 'column' | 'flow';
   keepGroupFrame?: boolean;
+  replace?: boolean;
 }
 
 interface ApplyUpdatesOptions {
@@ -639,7 +640,10 @@ class CanvasStateManager {
     });
   }
 
-  private getGroupSnapshot(groupId: string): {
+  private getGroupSnapshot(
+    groupId: string,
+    includeFrames = false,
+  ): {
     group: CanvasNodeState;
     childIds: string[];
     children: CanvasNodeState[];
@@ -650,7 +654,7 @@ class CanvasStateManager {
     const childIds = (group.data.children as string[]) ?? [];
     const children = childIds
       .map((id) => this.nodes.get(id))
-      .filter((node): node is CanvasNodeState => node !== undefined && node.type !== 'group');
+      .filter((node): node is CanvasNodeState => node !== undefined && (includeFrames || node.type !== 'group'));
 
     return { group, childIds, children };
   }
@@ -886,7 +890,7 @@ class CanvasStateManager {
   private recomputeParentGroupBounds(groupId: string | undefined, visited = new Set<string>()): boolean {
     if (!groupId || visited.has(groupId)) return false;
     visited.add(groupId);
-    const snapshot = this.getGroupSnapshot(groupId);
+    const snapshot = this.getGroupSnapshot(groupId, true);
     if (!snapshot || snapshot.group.data.frameMode === 'manual') return false;
 
     const bounds = computeGroupBounds(snapshot.children);
@@ -912,33 +916,21 @@ class CanvasStateManager {
     return changed || ancestorChanged;
   }
 
-  private compactGroupChildren(groupId: string, layout: 'grid' | 'column' | 'flow' = 'grid'): void {
-    const snapshot = this.getGroupSnapshot(groupId);
-    if (!snapshot || snapshot.children.length === 0) return;
-    if (snapshot.group.data.frameMode === 'manual') {
-      const positions = computeManualGroupLayout(snapshot.children, snapshot.group, layout);
-      for (const child of snapshot.children) this.nodes.set(child.id, { ...child, position: positions.get(child.id)! });
-      return;
-    }
+  private compactGroupChildren(groupId: string, layout: 'grid' | 'column' | 'flow' = 'grid') {
+    const { group, children, childIds } = this.getGroupSnapshot(groupId)!;
+    const { positions, bounds } =
+      group.data.frameMode === 'manual'
+        ? { positions: computeManualGroupLayout(children, group, layout), bounds: null }
+        : computePackedGroupLayout(children);
+    for (const child of children) this.nodes.set(child.id, { ...child, position: positions.get(child.id)! });
+    if (bounds) this.applyResolvedGroupBounds(group, groupId, childIds, bounds);
 
-    const { positions, bounds } = computePackedGroupLayout(
-      snapshot.children.map((child) => ({
-        id: child.id,
-        position: child.position,
-        size: child.size,
-      })),
-    );
-
-    for (const child of snapshot.children) {
-      const position = positions.get(child.id);
-      if (!position) continue;
-      this.nodes.set(child.id, { ...child, position });
+    const moves = [];
+    for (const { id, position: before } of children) {
+      const after = this.nodes.get(id)!.position;
+      if (before.x !== after.x || before.y !== after.y) moves.push({ id, before, after });
     }
-
-    const updatedGroup = this.nodes.get(groupId);
-    if (bounds && updatedGroup?.type === 'group') {
-      this.applyResolvedGroupBounds(updatedGroup, groupId, snapshot.childIds, bounds);
-    }
+    return moves;
   }
 
   private get _db() {
@@ -3942,6 +3934,12 @@ class CanvasStateManager {
     this.notifyChange('pins');
   }
 
+  groupMemberIds(groupId: string): string[] {
+    const ids: string[] = [];
+    for (const node of this.nodes.values()) if (node.data.parentGroup === groupId) ids.push(node.id);
+    return ids;
+  }
+
   /** Move child nodes into a group. Sets data.parentGroup on children and data.children on the group. */
   groupNodes(groupId: string, childIds: string[], options: GroupNodesOptions = {}): boolean {
     const group = this.nodes.get(groupId);
@@ -3952,57 +3950,98 @@ class CanvasStateManager {
       const child = this.nodes.get(id);
       if (child && id !== groupId) validIds.push(id);
     }
-    if (validIds.length === 0) return false;
+    if (validIds.length === 0 && !options.replace) return false;
 
     const oldChildren = ((group.data.children as string[]) ?? []).slice();
-    const merged = [...new Set([...oldChildren, ...validIds])];
+    const merged = [...new Set(options.replace ? validIds : [...oldChildren, ...validIds])];
 
-    // Snapshot for undo
+    // Keep both sides of each membership in the same history entry.
     const oldParents = new Map<string, string | undefined>();
+    const frames = new Map([[groupId, group]]);
     for (const id of validIds) {
       const child = this.nodes.get(id)!;
-      oldParents.set(id, child.data.parentGroup as string | undefined);
+      const parentId = child.data.parentGroup as string | undefined;
+      oldParents.set(id, parentId);
+      const parent = parentId && this.nodes.get(parentId);
+      if (parent && parent.type === 'group') frames.set(parent.id, parent);
     }
 
-    // Apply
-    this.setSemanticNode({ ...group, data: { ...group.data, children: merged } });
+    if (options.replace) {
+      for (const id of this.groupMemberIds(groupId)) {
+        if (oldParents.has(id)) continue;
+        const child = this.nodes.get(id)!;
+        oldParents.set(id, groupId);
+        const data = { ...child.data };
+        delete data.parentGroup;
+        this.setSemanticNode({ ...child, data });
+      }
+    }
+    for (const frameId of frames.keys()) {
+      const frame = this.nodes.get(frameId)!;
+      const children =
+        frame.id === groupId ? merged : ((frame.data.children as string[]) ?? []).filter((id) => !oldParents.has(id));
+      this.setSemanticNode({ ...frame, data: { ...frame.data, children } });
+    }
     for (const id of validIds) {
       const child = this.nodes.get(id)!;
       this.setSemanticNode({ ...child, data: { ...child.data, parentGroup: groupId } });
     }
-    if (options.preservePositions === true) {
-      if (options.keepGroupFrame !== true && group.data.frameMode !== 'manual') {
-        this.recomputeParentGroupBounds(groupId);
-      }
-    } else {
-      this.compactGroupChildren(groupId, options.layout ?? 'grid');
-    }
-    if (options.preservePositions !== true && options.keepGroupFrame !== true) {
-      this.reflowAllGroups();
-    } else if (options.keepGroupFrame !== true && group.data.frameMode !== 'manual') {
-      this.recomputeParentGroupBounds(groupId);
-    }
+    for (const id of frames.keys()) if (id !== groupId) this.recomputeParentGroupBounds(id);
+    const moves = new Set(options.preservePositions ? undefined : this.compactGroupChildren(groupId, options.layout));
+    if (!options.keepGroupFrame) this.recomputeParentGroupBounds(groupId);
 
+    const replay = (undo: boolean) => {
+      // Swap memberships on each replay. An empty frame has no children to derive
+      // bounds from, so keep its latest geometry before fitting it around cards.
+      for (const [id, previous] of frames) {
+        const frame = this.nodes.get(id);
+        if (!frame) continue;
+        frames.set(id, frame);
+        const children = previous.data.children as string[] | undefined;
+        const restoreEmpty =
+          !children?.length && (frame.data.children as string[])?.length && frame.data.frameMode !== 'manual';
+        this.setSemanticNode({
+          ...frame,
+          ...(restoreEmpty ? { position: previous.position, size: previous.size } : {}),
+          data: { ...frame.data, children },
+        });
+      }
+      for (const [id, parent] of oldParents) {
+        const child = this.nodes.get(id);
+        if (!child) continue;
+        oldParents.set(id, child.data.parentGroup as string | undefined);
+        const data = { ...child.data };
+        if (parent) data.parentGroup = parent;
+        else delete data.parentGroup;
+        this.setSemanticNode({ ...child, data });
+      }
+      // A drag can skip history. Never reapply a move the opposite direction left alone.
+      for (const move of moves) {
+        const { id, before, after } = move;
+        const child = this.nodes.get(id);
+        const expected = undo ? after : before;
+        if (child && child.position.x === expected.x && child.position.y === expected.y) {
+          this.nodes.set(id, { ...child, position: undo ? before : after });
+        } else {
+          moves.delete(move);
+        }
+      }
+      for (const id of frames.keys()) {
+        const data = this.nodes.get(id)?.data;
+        if (!data) continue;
+        if ((data.children as string[])?.length) this.recomputeParentGroupBounds(id);
+        else if (typeof data.parentGroup === 'string') this.recomputeParentGroupBounds(data.parentGroup);
+      }
+      this.scheduleSave();
+      this.notifyChange('nodes');
+    };
     this.scheduleSave();
     this.notifyChange('nodes');
     this.recordMutation({
       operationType: 'groupNodes',
       description: `Grouped ${validIds.length} nodes into "${(group.data.title as string) ?? groupId}"`,
-      forward: this.suppressed(() => this.groupNodes(groupId, validIds, options)),
-      inverse: this.suppressed(() => {
-        const g = this.nodes.get(groupId);
-        if (g) this.setSemanticNode({ ...g, data: { ...g.data, children: oldChildren } });
-        for (const [id, oldParent] of oldParents) {
-          const c = this.nodes.get(id);
-          if (!c) continue;
-          const d = { ...c.data };
-          if (oldParent) d.parentGroup = oldParent;
-          else delete d.parentGroup;
-          this.setSemanticNode({ ...c, data: d });
-        }
-        this.scheduleSave();
-        this.notifyChange('nodes');
-      }),
+      forward: this.suppressed(() => replay(false)),
+      inverse: this.suppressed(() => replay(true)),
     });
     return true;
   }

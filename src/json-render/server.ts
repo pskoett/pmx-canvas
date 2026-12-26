@@ -415,11 +415,12 @@ function normalizeElementProps(
   }
 
   if (type === 'Table') {
-    if (Array.isArray(props.columns)) {
-      props.columns = props.columns.map((column) => String(column ?? ''));
+    // Table arrays are positional. Read them before null filtering shifts cells left.
+    if (Array.isArray(rawProps.columns)) {
+      props.columns = rawProps.columns.map((column) => String(column ?? ''));
     }
-    if (Array.isArray(props.rows)) {
-      props.rows = normalizeStringMatrix(props.rows);
+    if (Array.isArray(rawProps.rows)) {
+      props.rows = normalizeStringMatrix(rawProps.rows);
     }
   }
 

@@ -55,6 +55,18 @@ describe('parseUnifiedDiff', () => {
     expect(sections[0]?.lines.some((line) => line.text.startsWith('--- ') || line.text.startsWith('+++ '))).toBe(false);
   });
 
+  test('header-like edits stay in a hunk until its declared lines are consumed', () => {
+    const x = ['--- a/x', '+++ b/x', '@@ -1,3 +1,3 @@', ' same', '', '--- old', '+++ new'];
+    const y = ['--- a/y', '+++ b/y', '@@ -1 +1 @@', '--- a', '+++ b'];
+    const sections = parseUnifiedDiff([...x, ...y].join('\n'));
+    expect(sections.map((section) => section.path)).toEqual(['x', 'y']);
+    expect(sections[0]?.lines.slice(-2)).toEqual([
+      { kind: 'remove', text: '--- old' },
+      { kind: 'add', text: '+++ new' },
+    ]);
+    expect(sections[1]?.lines.map((line) => line.kind)).toEqual(['hunk', 'remove', 'add']);
+  });
+
   test('falls back to the --- path when the +++ side is /dev/null', () => {
     const diff = ['--- a/deleted.txt', '+++ /dev/null', '@@ -1 +0,0 @@', '-gone'].join('\n');
     const sections = parseUnifiedDiff(diff);

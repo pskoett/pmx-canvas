@@ -34,7 +34,7 @@ export interface DiffSummary {
   modified: number;
 }
 
-/** The wire shape is SnapshotDiffResult (addedNodes/removedNodes/modifiedNodes/addedEdges/removedEdges). */
+/** The wire shape is SnapshotDiffResult. */
 export function summarizeDiff(diff: unknown): DiffSummary | null {
   if (!diff || typeof diff !== 'object') return null;
   const d = diff as Record<string, unknown>;
@@ -42,7 +42,7 @@ export function summarizeDiff(diff: unknown): DiffSummary | null {
   return {
     added: count(d.addedNodes) + count(d.addedEdges),
     removed: count(d.removedNodes) + count(d.removedEdges),
-    modified: count(d.modifiedNodes),
+    modified: count(d.modifiedNodes) + count(d.modifiedEdges),
   };
 }
 

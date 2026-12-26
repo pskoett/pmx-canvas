@@ -475,6 +475,13 @@ describe('canvas server HTTP API: history', () => {
     const pin = await save('Pin');
     expect(pin.id).not.toBe(drawing.id);
     canvasState.updateEdge(edge.id, { label: 'Reviewed' });
+    const comparison = await jsonRequest<{ text: string; diff: unknown }>(`/api/canvas/snapshots/${pin.id}/diff`);
+    expect(comparison.diff).toMatchObject({
+      addedEdges: [],
+      removedEdges: [],
+      modifiedEdges: [{ id: edge.id, changes: ['label'] }],
+    });
+    expect(comparison.text).toContain('Modified edges (1)');
     const link = await save('Link');
     expect(link.id).not.toBe(pin.id);
     canvasState.setAxFocus([b.id]);
@@ -496,6 +503,7 @@ describe('canvas server HTTP API: history', () => {
     ]);
     expect(canvasState.getContextPinMeta()[a.id].reason).toBe('Check this');
     expect(canvasState.getEdges()[0].label).toBe('Reviewed');
+    expect(await jsonRequest(`/api/canvas/snapshots/${focus.id}/diff`)).toMatchObject({ diff: { modifiedEdges: [] } });
     expect(canvasState.getAxFocus().nodeIds).toEqual([b.id]);
     canvasState.updateNode(a.id, { data: { content: 'Temporary edit' } });
     await post(`snapshots/${focus.id}`, {});

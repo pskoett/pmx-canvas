@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'bun:test';
 import { canvasState } from '../../src/server/canvas-state.ts';
-import { createCanvas } from '../../src/server/index.ts';
+import { humanPresence } from '../../src/server/human-presence.ts';
+import { createCanvas, mutationHistory } from '../../src/server/index.ts';
 import { getOperation } from '../../src/server/operations/index.ts';
 import { checkScopeFence, checkScopeOwnership, scopeFenceRect } from '../../src/server/scope-fence.ts';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
@@ -86,6 +87,56 @@ describe('scope fence', () => {
     );
     expect(check('node.update', { id: 'in-a', children: ['out'] })).toMatch(/node "out" is outside/);
     expect(check('node.update', { id: 'in-a', data: { children: ['in-b'] } })).toBeNull();
+  });
+
+  test('regrouping needs write access to the previous frame even when it is manual', () => {
+    const canvas = createCanvas();
+    const previous = canvas.createGroup({ x: 10, y: 10, width: 500, height: 400, childIds: ['in-a', 'out'] });
+    const next = canvas.createGroup({ childIds: ['in-b'] });
+    canvasState.setPolicy({ scope: { nodeIds: ['in-a', next] } });
+    expect(check('group.add', { groupId: next, childIds: ['in-a'] })).toContain(previous);
+    expect(() => canvas.groupNodes(next, ['in-a'])).toThrow(previous);
+    const before = canvasState.getLayout().nodes;
+    canvasState.setPolicy({ scope: { nodeIds: [previous, next, 'in-a'] } });
+    expect(() => canvas.groupNodes(next, ['in-a'], { childLayout: 'grid' })).toThrow('in-b');
+    expect(() => canvas.updateNode(next, { children: ['in-a'] })).toThrow('in-b');
+    canvasState.setPolicy({ scope: null });
+    humanPresence.set({ clientId: 'tab-a', grabbingNodeId: previous });
+    onTestFinished(() => {
+      humanPresence.set({ clientId: 'tab-a', left: true });
+    });
+    expect(() => canvas.groupNodes(next, ['in-a'])).toThrow(previous);
+    expect(canvasState.getLayout().nodes).toEqual(before);
+    humanPresence.set({ clientId: 'tab-a', grabbingNodeId: 'out' });
+    expect(canvas.groupNodes(next, ['in-a'])).toBe(true);
+  });
+
+  test.each(['children', 'data'])('replacing group members through %s undoes in one step', (alias) => {
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+    const canvas = createCanvas();
+    const a = canvas.createGroup({ childIds: ['in-a', 'out'] });
+    const b = canvas.createGroup({ childIds: ['in-b', a] });
+    const children = ['in-a', 'in-b'];
+    canvas.updateNode(b, alias === 'data' ? { data: { children } } : { children });
+    expect(canvas.getNode(a)?.data.children).toEqual(['out']);
+    expect(canvas.getNode(a)?.data.parentGroup).toBeUndefined();
+    mutationHistory.undo();
+    expect(canvas.getNode(b)?.data.children).toEqual(['in-b', a]);
+    expect(canvas.getNode('in-a')?.data.parentGroup).toBe(a);
+    mutationHistory.redo();
+    expect(canvas.getNode(b)?.data.children).toEqual(children);
+    canvas.ungroupNodes(a);
+    expect(canvas.getNode('out')?.data.parentGroup).toBeUndefined();
+  });
+
+  test('regrouping preserves the bounds of a nested sibling', () => {
+    const canvas = createCanvas();
+    const inner = canvas.createGroup({ childIds: ['in-b'] });
+    const outer = canvas.createGroup({ childIds: ['in-a', inner, 'out'] });
+    canvas.groupNodes(canvas.createGroup({}), ['out']);
+    const frame = canvas.getNode(outer)!;
+    const nested = canvas.getNode(inner)!;
+    expect(frame.position.x + frame.size.width).toBeGreaterThan(nested.position.x + nested.size.width);
   });
 
   test('jsonrender.stream appends to an existing node by nodeId, else creates at x/y', () => {

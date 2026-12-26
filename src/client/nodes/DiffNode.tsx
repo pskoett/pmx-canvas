@@ -38,10 +38,13 @@ export function parseUnifiedDiff(text: string): ParsedDiffSection[] {
   const sections: ParsedDiffSection[] = [];
   let current: ParsedDiffSection | null = null;
   let currentHasHunk = false;
+  let oldLeft = 0;
+  let newLeft = 0;
 
   const startSection = (path: string | null): ParsedDiffSection => {
     const section: ParsedDiffSection = { path, lines: [] };
     currentHasHunk = false;
+    oldLeft = newLeft = 0;
     sections.push(section);
     return section;
   };
@@ -56,7 +59,8 @@ export function parseUnifiedDiff(text: string): ParsedDiffSection[] {
     }
 
     const next = rawLines[i + 1] ?? '';
-    if (line.startsWith('--- ') && next.startsWith('+++ ')) {
+    // A removed "-- ..." followed by an added "++ ..." looks like file headers.
+    if (oldLeft <= 0 && newLeft <= 0 && line.startsWith('--- ') && next.startsWith('+++ ')) {
       const path = headerPairPath(line.slice(4).trim(), next.slice(4).trim());
       if (current && !currentHasHunk) {
         // Header pair inside a `diff --git` preamble refines that section.
@@ -73,12 +77,21 @@ export function parseUnifiedDiff(text: string): ParsedDiffSection[] {
 
     if (line.startsWith('@@')) {
       currentHasHunk = true;
+      const range = line.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
+      oldLeft = range ? Number(range[1] ?? 1) : 0;
+      newLeft = range ? Number(range[2] ?? 1) : 0;
       section.lines.push({ kind: 'hunk', text: line });
     } else if (line.startsWith('+')) {
+      newLeft--;
       section.lines.push({ kind: 'add', text: line });
     } else if (line.startsWith('-')) {
+      oldLeft--;
       section.lines.push({ kind: 'remove', text: line });
     } else {
+      if (line.startsWith(' ') || line === '') {
+        oldLeft--;
+        newLeft--;
+      }
       // Includes `\ No newline at end of file` and git meta lines (index, mode).
       section.lines.push({ kind: 'context', text: line });
     }

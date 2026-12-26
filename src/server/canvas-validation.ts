@@ -124,7 +124,6 @@ export function validateCanvasLayout(
     const a = layout.nodes[i]!;
     for (let j = i + 1; j < layout.nodes.length; j++) {
       const b = layout.nodes[j]!;
-      if (!overlaps(a, b)) continue;
 
       if (isGroupChildPair(a, b, byId)) {
         (fullyContains(a, b) ? containments : containmentViolations).push(containment(a, b));
@@ -135,6 +134,7 @@ export function validateCanvasLayout(
         continue;
       }
 
+      if (!overlaps(a, b)) continue;
       const overlap = pair(a, b);
       collisions.push(overlap);
       if (a.type === 'group' || b.type === 'group') groupFrameOverlaps.push(overlap);

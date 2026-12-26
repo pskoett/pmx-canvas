@@ -35,6 +35,7 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { listHtmlPrimitiveDescriptors } from '../src/server/html-primitives.js';
+import { startCanvasServer, stopCanvasServer } from '../src/server/server.js';
 
 // ── layout constants ──────────────────────────────────────────
 
@@ -55,11 +56,10 @@ const GROUPING_ROW_OFFSET = 2436;
 
 // ── tiny HTTP client ──────────────────────────────────────────
 
-const PORT = Number(process.env.PMX_DEMO_GEN_PORT ?? 4899);
-const BASE = `http://127.0.0.1:${PORT}`;
+let baseUrl: string;
 
 async function api<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await fetch(`${baseUrl}${path}`, {
     method,
     ...(body === undefined
       ? {}
@@ -184,8 +184,6 @@ function endBand(contentTop: number, contentHeight: number): void {
 // ── board content ─────────────────────────────────────────────
 
 async function buildBoard(): Promise<void> {
-  // Clear first so the export is exactly what this script created.
-  await api('POST', '/api/canvas/clear', {});
   // Left column: the narrative half — read it top to bottom.
   startColumn(LEFT_COLUMN_X);
   await bandOne();
@@ -2038,47 +2036,30 @@ async function exportFixture(outputPath: string, workspace: string): Promise<{ n
 
 // ── runner ────────────────────────────────────────────────────
 
-async function waitForServer(timeoutMs = 30_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`${BASE}/health`);
-      if (response.ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error(`Canvas server did not come up on ${BASE} within ${timeoutMs}ms.`);
-}
-
 async function main(): Promise<void> {
-  const repoRoot = new URL('..', import.meta.url).pathname;
   const workspace = mkdtempSync(join(tmpdir(), 'pmx-demo-gen-'));
-  writeFileSync(join(workspace, 'weekly-throughput.csv'), CSV_FILE_CONTENT);
-  utimesSync(join(workspace, 'weekly-throughput.csv'), new Date(FIXTURE_TIMESTAMP), new Date(FIXTURE_TIMESTAMP));
-  const server = Bun.spawn(['bun', 'run', join(repoRoot, 'src/cli/index.ts'), '--no-open', `--port=${PORT}`], {
-    cwd: workspace,
-    env: {
-      ...process.env,
-      PMX_CANVAS_WORKSPACE_ROOT: workspace,
-      PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
-    },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-
   try {
-    await waitForServer();
+    writeFileSync(join(workspace, 'weekly-throughput.csv'), CSV_FILE_CONTENT);
+    utimesSync(join(workspace, 'weekly-throughput.csv'), new Date(FIXTURE_TIMESTAMP), new Date(FIXTURE_TIMESTAMP));
+    // Use only the listener we bound and the fresh workspace's own database.
+    delete process.env.PMX_CANVAS_DB_PATH;
+    delete process.env.PMX_CANVAS_STATE_FILE;
+    const url = startCanvasServer({
+      workspaceRoot: workspace,
+      port: Number(process.env.PMX_DEMO_GEN_PORT ?? 0),
+      allowPortFallback: false,
+      autoOpenBrowser: false,
+    });
+    if (!url) throw new Error('Could not start the demo server.');
+    baseUrl = url;
     await buildBoard();
-    const outputPath = join(repoRoot, 'src/server/demo-state.json');
+    const outputPath = join(import.meta.dir, '../src/server/demo-state.json');
     const counts = await exportFixture(outputPath, workspace);
     console.log(`demo board written: ${counts.nodes} nodes, ${counts.edges} edges -> ${outputPath}`);
   } finally {
-    server.kill();
-    await server.exited;
+    stopCanvasServer();
     rmSync(workspace, { recursive: true, force: true });
   }
 }
 
-await main();
+if (import.meta.main) await main();

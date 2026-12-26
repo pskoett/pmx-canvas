@@ -70,6 +70,10 @@ export interface SnapshotDiffResult {
         toBoardId?: string;
         type: string;
     }[];
+    modifiedEdges: {
+        id: string;
+        changes: string[];
+    }[];
 }
 export declare function snapshotContent(state: PersistedCanvasState): string;
 declare class MutationHistory {

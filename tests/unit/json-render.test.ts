@@ -31,6 +31,14 @@ test('viewer runtime nonce is sanitized and independent of AX enablement', async
 });
 
 describe('json-render validation', () => {
+  test('Table keeps later cells aligned across missing values', () => {
+    const table = normalizeAndValidateJsonRenderSpec({
+      type: 'Table',
+      props: { columns: ['A', null, 'C'], rows: [[0, null, false]] },
+    });
+    expect(table.elements.root).toMatchObject({ props: { columns: ['A', '', 'C'], rows: [['0', '', 'false']] } });
+  });
+
   test('revalidates every saved demo card and graph', () => {
     const surfaces = demo.nodes.filter((node) => node.type === 'json-render' || node.type === 'graph');
     expect(surfaces).toHaveLength(15);

@@ -6,7 +6,7 @@ import {
   releaseChecklist,
   stageDefectCounts,
   weeklyMetrics,
-} from './data';
+} from '../data';
 import './index.css';
 
 function pct(value: number): string {

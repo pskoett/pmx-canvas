@@ -1314,7 +1314,9 @@ its Undo restores the whole card, not just the excerpt, and leaves cards whose l
 The caption distinguishes clipped excerpts ("undoes the whole card"), an already restored card
 ("the card shows Before again"), and a protected human edit ("undo would lose your edit").
 A single session's *View diff* is `GET /api/canvas/snapshots/<id>/diff` against that
-snapshot, and restoring the snapshot undoes the session. *Undo* on one edited card is
+snapshot. `diff.modifiedEdges` lists each edited link's `id` and the field names in `changes`.
+History counts an edited link once, even if several fields changed. Restoring the snapshot
+undoes the session. *Undo* on one edited card is
 `POST /api/canvas/snapshots/<id>/restore-node` with `{ "nodeId": "…", "preserveHumanEdits": true }`:
 the server checks the latest editor at the write boundary, so an unseen human edit is safe even
 before polling delivers it. A skipped restore returns `{ "ok": true, "id": "…", "restored": false,

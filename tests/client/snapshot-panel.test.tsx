@@ -23,7 +23,9 @@ test('failed snapshot diff stays unavailable and retries to real counts', async 
     if (String(input).endsWith('/diff')) {
       return fail
         ? Response.json({ error: 'Unavailable' }, { status: 503 })
-        : Response.json({ diff: { addedNodes: ['a', 'b'], removedEdges: ['e'], modifiedNodes: ['m'] } });
+        : Response.json({
+            diff: { addedNodes: ['a', 'b'], removedEdges: ['e'], modifiedNodes: ['m'], modifiedEdges: ['link'] },
+          });
     }
     return Response.json([snapshot]);
   }) as typeof fetch;
@@ -33,7 +35,7 @@ test('failed snapshot diff stays unavailable and retries to real counts', async 
   expect(panel.queryByText(/0 added/)).toBeNull();
   fail = false;
   fireEvent.click(panel.getByRole('button', { name: /Retry diff/ }));
-  await waitFor(() => expect(panel.getByText(/2 added · 1 removed · 1 modified/)).toBeTruthy());
+  await waitFor(() => expect(panel.getByText(/2 added · 1 removed · 2 modified/)).toBeTruthy());
   expect(panel.queryByRole('alert')).toBeNull();
 });
 

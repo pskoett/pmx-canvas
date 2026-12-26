@@ -5,8 +5,8 @@
  * Event notes (matching the legacy handlers exactly):
  * - arrange: arrangeCanvasNodes records its own compound history entry; the
  *   registry emits the single canvas-layout-update (mutates: true).
- * - node.focus: emits ax-state-changed, canvas-focus-node, and (when panning)
- *   canvas-viewport-update via ctx.emit; the registry appends the final
+ * - node.focus: emits ax-state-changed, canvas-viewport-update (when panning),
+ *   then canvas-focus-node via ctx.emit; the registry appends the final
  *   canvas-layout-update.
  * - view.fit: mutates: false with a manual canvas-viewport-update emit.
  *
@@ -14,7 +14,7 @@
  */
 import { z } from 'zod';
 import { tourSchema, rectSchema, cameraSchema, tourStopSchema, tourPresenterSchema } from '../../../shared/tour.js';
-import { canvasState } from '../../canvas-state.js';
+import { canvasState, type CanvasNodeState } from '../../canvas-state.js';
 import {
   arrangeCanvasNodes,
   clearCanvas,
@@ -24,7 +24,13 @@ import {
 } from '../../canvas-operations.js';
 import { validateCanvasLayout } from '../../canvas-validation.js';
 import { currentTour, exitTour, goToTourStop, moveCamera } from '../../tour-control.js';
-import { defineBoardOperation, defineOperation, OperationError, type Operation } from '../types.js';
+import {
+  defineBoardOperation,
+  defineOperation,
+  OperationError,
+  type Operation,
+  type OperationContext,
+} from '../types.js';
 import { closeNodeAppSession, isRecord } from './nodes.js';
 
 // ── arrange ───────────────────────────────────────────────────
@@ -89,6 +95,25 @@ const focusShape = {
 
 const focusSchema = z.looseObject(focusShape);
 
+export function focusNodeCore(
+  node: CanvasNodeState,
+  noPan: boolean,
+  source: 'api' | 'sdk',
+  emit: OperationContext['emit'],
+) {
+  if (!noPan) {
+    // screen = world * scale + viewport. Keep the margin fixed in screen pixels.
+    const scale = canvasState.viewport.scale || 1;
+    canvasState.setViewport({ x: 64 - node.position.x * scale, y: 96 - node.position.y * scale });
+  }
+  const focus = canvasState.setAxFocus([node.id], { source, recordHistory: false });
+  emit('ax-state-changed', { focus });
+  // Send the fallback first so the browser can refine it for the actual canvas region.
+  if (!noPan) emit('canvas-viewport-update', { viewport: canvasState.viewport });
+  emit('canvas-focus-node', { nodeId: node.id, noPan });
+  return focus;
+}
+
 const focusOperation = defineOperation<z.infer<typeof focusSchema>, Record<string, unknown>>({
   name: 'node.focus',
   mutates: true,
@@ -128,25 +153,11 @@ const focusOperation = defineOperation<z.infer<typeof focusSchema>, Record<strin
     const node = canvasState.getNode(nodeId);
     if (!node) throw new OperationError(`Node "${nodeId}" not found.`, 404);
     const noPan = body.noPan === true;
-    if (!noPan) {
-      // The viewport is a SCREEN-space translate: screen = world * scale + v
-      // (CanvasViewport's matrix(scale,0,0,scale,x,y)), the same convention
-      // fitCanvasView and the client's focusNode use. So park the node's
-      // top-left at a fixed screen-space margin — 64/96 screen px, which
-      // clears the 44px floating toolbar at ANY zoom (0.4.5 report Finding Z:
-      // the old world-space margin shrank below the toolbar at low scales).
-      const scale = canvasState.viewport.scale || 1;
-      canvasState.setViewport({ x: 64 - node.position.x * scale, y: 96 - node.position.y * scale });
-    } else {
+    if (noPan) {
       const maxZ = canvasState.getLayout().nodes.reduce((max, layoutNode) => Math.max(max, layoutNode.zIndex), 0);
       canvasState.updateNode(nodeId, { zIndex: maxZ + 1 });
     }
-    const focus = canvasState.setAxFocus([nodeId], { source: 'api', recordHistory: false });
-    ctx.emit('ax-state-changed', { focus });
-    // Apply the server fallback first; the browser then refines it using its
-    // actual canvas region and floating chrome instead of cancelling that fit.
-    if (!noPan) ctx.emit('canvas-viewport-update', { viewport: canvasState.viewport });
-    ctx.emit('canvas-focus-node', { nodeId, noPan });
+    const focus = focusNodeCore(node, noPan, 'api', ctx.emit);
     return { ok: true, focused: nodeId, panned: !noPan, axFocus: focus };
   },
 });

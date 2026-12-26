@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   appendAxSteeringToDB,
   BROADCAST_PENDING_TTL_MS,
+  loadNewestPendingAxSteeringFromDB,
   loadPendingAxSteeringFromDB,
   markAxSteeringDeliveredInDB,
   openCanvasDb,
@@ -64,5 +65,6 @@ describe('broadcast pending TTL', () => {
     // Consumer-less claims (anonymous viewers) also skip stale broadcasts.
     const anonymous = loadPendingAxSteeringFromDB(db, { limit: 10 });
     expect(anonymous.map((entry) => entry.id)).toEqual(['steer-new-bcast']);
+    expect(loadNewestPendingAxSteeringFromDB(db)).toEqual(anonymous);
   });
 });

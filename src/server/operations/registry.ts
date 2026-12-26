@@ -280,7 +280,10 @@ function heldByHuman(name: string, rawInput: unknown): { nodeId: string; name: s
   const ids = [input.id, input.nodeId, input.groupId, input.from, ...(foreignTarget ? [] : [input.to])].filter(
     isString,
   );
-  if (name === 'canvas.apply-updates' || name === 'node.update' || name === 'edge.connect-selection') {
+  if (
+    ['canvas.apply-updates', 'node.update', 'edge.connect-selection', 'group.add', 'group.create'].includes(name) ||
+    (name === 'node.add' && input.type === 'group')
+  ) {
     // Fence and lock targets must agree, including translated children and
     // the automatic parent frames re-fitted by a child write.
     ids.push(...(describeOpTarget(getOperation(name), rawInput).nodeIds ?? []));
@@ -293,6 +296,8 @@ function heldByHuman(name: string, rawInput: unknown): { nodeId: string; name: s
     // node.update carries the reparent list under data.children too.
     const data = asRecord(input.data);
     if (Array.isArray(data.children)) ids.push(...data.children.filter(isString));
+  }
+  if (name === 'node.remove' || name === 'group.remove') {
     // Removing a group dissolves it: every member changes hands too.
     for (const id of [...ids]) {
       const node = canvasState.getNode(id);

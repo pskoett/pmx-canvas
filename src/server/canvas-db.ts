@@ -2291,10 +2291,10 @@ export function loadNewestPendingAxSteeringFromDB(
           options.offset ?? 0,
         )
     : db
-        .query<AxSteeringRow, [number, number]>(
-          'SELECT * FROM ax_steering WHERE delivered = 0 AND target IS NULL ORDER BY seq DESC LIMIT ? OFFSET ?',
+        .query<AxSteeringRow, [string, number, number]>(
+          'SELECT * FROM ax_steering WHERE delivered = 0 AND target IS NULL AND created_at > ? ORDER BY seq DESC LIMIT ? OFFSET ?',
         )
-        .all(limit, options.offset ?? 0);
+        .all(broadcastCutoffIso(), limit, options.offset ?? 0);
   return rows.map(mapAxSteeringRow).filter((s): s is PmxAxSteeringMessage => s !== null);
 }
 

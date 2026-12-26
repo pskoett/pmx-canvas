@@ -104,11 +104,11 @@ function str(value: unknown): string {
 }
 
 /** Group membership as `node.add` / `node.update` accept it (mirrors `pickGroupChildIds`). */
-function groupChildren(input: Record<string, unknown>): string[] {
+function groupChildren(input: Record<string, unknown>): string[] | undefined {
   if ('children' in input) return stringList(input.children);
   if ('childIds' in input) return stringList(input.childIds);
   const data = asRecord(input.data);
-  return 'children' in data ? stringList(data.children) : [];
+  return 'children' in data ? stringList(data.children) : undefined;
 }
 
 /** Automatic frames are write targets when their descendants can cause a re-fit.
@@ -123,6 +123,20 @@ function includeAutoFrameParents(nodeIds: string[]): string[] {
     if (parent?.type === 'group' && parent.data.frameMode !== 'manual') targets.add(parentId);
   }
   return [...targets];
+}
+
+/** Reparenting edits the old membership list even on a fixed-size frame. */
+function membershipTargets(childIds: string[], groupId?: string, includeMembers = false): string[] {
+  const ids = [...childIds];
+  if (groupId) ids.push(groupId);
+  if (groupId && includeMembers) {
+    ids.push(...stringList(canvasState.getNode(groupId)?.data.children), ...canvasState.groupMemberIds(groupId));
+  }
+  for (const id of childIds) {
+    const parent = canvasState.getNode(id)?.data.parentGroup;
+    if (typeof parent === 'string') ids.push(parent);
+  }
+  return includeAutoFrameParents(ids);
 }
 
 /** `canvasState.applyUpdates`: group moves translate children unless that child has its own position update. */
@@ -188,9 +202,10 @@ export function describeOpTarget(op: Operation, rawInput: unknown): FenceTarget 
       // Share the bulk translation rules after resolving PATCH aliases and
       // omitted axes. Check children's destinations as well as the group origin.
       const target = applyUpdatesTarget({ updates: [{ id, ...geometry }] });
+      const children = groupChildren(input);
       return {
         ...target,
-        nodeIds: includeAutoFrameParents([id, ...(target.nodeIds ?? []), ...groupChildren(input)]),
+        nodeIds: [...(target.nodeIds ?? []), ...membershipTargets(children ?? [], id, !!children)],
       };
     }
     case 'node.remove':
@@ -198,7 +213,7 @@ export function describeOpTarget(op: Operation, rawInput: unknown): FenceTarget 
     case 'snapshot.restore-node':
       return { nodeIds: [str(input.nodeId)] };
     case 'node.add':
-      return createTarget(input, input.type === 'group' ? groupChildren(input) : []);
+      return createTarget(input, input.type === 'group' ? membershipTargets(groupChildren(input) ?? []) : []);
     case 'jsonrender.add':
     case 'graph.add':
       return createTarget(input);
@@ -222,8 +237,9 @@ export function describeOpTarget(op: Operation, rawInput: unknown): FenceTarget 
       return edge ? { nodeIds: edge.toBoardId ? [edge.from] : [edge.from, edge.to] } : {}; // missing edge: the op 404s on its own
     }
     case 'group.create':
-      return { nodeIds: stringList(input.childIds ?? input.children) };
+      return { nodeIds: membershipTargets(stringList(input.childIds ?? input.children)) };
     case 'group.add':
+      return { nodeIds: membershipTargets(stringList(input.childIds), str(input.groupId), !!input.childLayout) };
     case 'group.remove':
       return { nodeIds: [str(input.groupId), ...stringList(input.childIds)] };
     case 'annotation.update':

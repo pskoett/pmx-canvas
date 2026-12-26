@@ -89,6 +89,7 @@ export interface SnapshotDiffResult {
   }[];
   addedEdges: { id: string; from: string; to: string; toBoardId?: string; type: string }[];
   removedEdges: { id: string; from: string; to: string; toBoardId?: string; type: string }[];
+  modifiedEdges: { id: string; changes: string[] }[];
 }
 
 function comparableNodeData(data: Record<string, unknown>) {
@@ -114,8 +115,8 @@ function canonicalJson(input: unknown): string {
   );
 }
 
-// Restore restamps revision clocks. Compare the board it restores, not the
-// history panel's summary (which only lists added and removed edges).
+// Restore restamps revision clocks. Compare the board it restores, including
+// state outside the history panel's node and edge summary.
 export function snapshotContent(state: PersistedCanvasState): string {
   // SQLite may read rows in primary-key order instead of insertion order.
   const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -389,9 +390,29 @@ export function diffLayouts(
   // Edges
   const addedEdges: SnapshotDiffResult['addedEdges'] = [];
   const removedEdges: SnapshotDiffResult['removedEdges'] = [];
+  const modifiedEdges: SnapshotDiffResult['modifiedEdges'] = [];
 
   for (const [id, edge] of curEdges) {
-    if (!snapEdges.has(id)) {
+    const previous = snapEdges.get(id);
+    if (previous) {
+      // Compare authored fields, not attribution or the revision restamped by restore.
+      const fields = [
+        'from',
+        'to',
+        'toBoardId',
+        'type',
+        'kind',
+        'reason',
+        'sourceRevision',
+        'label',
+        'style',
+        'animated',
+      ] as const;
+      const changes = fields.filter((field) =>
+        field === 'animated' ? !!edge.animated !== !!previous.animated : edge[field] !== previous[field],
+      );
+      if (changes.length) modifiedEdges.push({ id, changes });
+    } else {
       addedEdges.push({
         id,
         from: edge.from,
@@ -413,7 +434,7 @@ export function diffLayouts(
     }
   }
 
-  return { snapshotName, addedNodes, removedNodes, modifiedNodes, addedEdges, removedEdges };
+  return { snapshotName, addedNodes, removedNodes, modifiedNodes, addedEdges, removedEdges, modifiedEdges };
 }
 
 /**
@@ -427,7 +448,8 @@ export function formatDiff(diff: SnapshotDiffResult): string {
     diff.removedNodes.length +
     diff.modifiedNodes.length +
     diff.addedEdges.length +
-    diff.removedEdges.length;
+    diff.removedEdges.length +
+    diff.modifiedEdges.length;
 
   if (total === 0) {
     lines.push('No differences — canvas matches the snapshot exactly.');
@@ -477,8 +499,14 @@ export function formatDiff(diff: SnapshotDiffResult): string {
     lines.push('');
   }
 
+  if (diff.modifiedEdges.length > 0) {
+    lines.push(`Modified edges (${diff.modifiedEdges.length}):`);
+    for (const e of diff.modifiedEdges) lines.push(`  ~ ${e.id}: ${e.changes.join(', ')}`);
+    lines.push('');
+  }
+
   lines.push(
-    `Summary: +${diff.addedNodes.length} -${diff.removedNodes.length} ~${diff.modifiedNodes.length} nodes, +${diff.addedEdges.length} -${diff.removedEdges.length} edges`,
+    `Summary: +${diff.addedNodes.length} -${diff.removedNodes.length} ~${diff.modifiedNodes.length} nodes, +${diff.addedEdges.length} -${diff.removedEdges.length} ~${diff.modifiedEdges.length} edges`,
   );
 
   return lines.join('\n');

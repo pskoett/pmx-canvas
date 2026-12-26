@@ -94,6 +94,20 @@ describe('canvas operations', () => {
     expect(validation.summary.collisions).toBe(0);
   });
 
+  test('validation reports a child entirely outside its frame in either node order', () => {
+    const group = makeNode({ id: 'frame', type: 'group', data: { children: ['child'] } });
+    const child = makeNode({ id: 'child', type: 'markdown', position: { x: 5000, y: 100 } });
+    for (const nodes of [
+      [group, child],
+      [child, group],
+    ]) {
+      const result = validateCanvasLayout({ ...canvasState.getLayout(), nodes });
+      expect(result.ok).toBe(false);
+      expect(result.containmentViolations).toMatchObject([{ groupId: 'frame', childId: 'child' }]);
+      expect(result.collisions).toEqual([]);
+    }
+  });
+
   test('grid arrange moves group frames without arranging grouped children separately', () => {
     canvasState.addNode(
       makeNode({

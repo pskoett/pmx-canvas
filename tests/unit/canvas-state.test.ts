@@ -154,6 +154,98 @@ describe('canvas state manager', () => {
     expect(restored.position).toEqual({ x: 640, y: 80 });
   });
 
+  test('moving a card between frames updates both memberships in one undo step', () => {
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+    for (const id of ['a', 'b']) canvasState.addNode(makeNode({ id, type: 'group', data: { children: [] } }));
+    for (const id of ['left', 'move', 'right']) canvasState.addNode(makeNode({ id, type: 'markdown' }));
+    canvasState.groupNodes('a', ['left', 'move', 'right']);
+    const before = canvasState.getNode('move')!.position;
+    const empty = canvasState.getNode('b')!;
+    canvasState.groupNodes('b', ['move']);
+    expect(canvasState.getNode('a')?.data.children).toEqual(['left', 'right']);
+    expect(canvasState.getNode('b')?.data.children).toEqual(['move']);
+    expect(canvasState.getNode('move')?.data.parentGroup).toBe('b');
+    mutationHistory.undo();
+    expect(canvasState.getNode('a')?.data.children).toEqual(['left', 'move', 'right']);
+    expect(canvasState.getNode('b')).toMatchObject({
+      position: empty.position,
+      size: empty.size,
+      data: { children: [] },
+    });
+    expect(canvasState.getNode('move')).toMatchObject({ position: before, data: { parentGroup: 'a' } });
+    mutationHistory.redo();
+    canvasState.ungroupNodes('a');
+    expect(canvasState.getNode('move')?.data.parentGroup).toBe('b');
+  });
+
+  test('group undo keeps later geometry edits to either empty frame', () => {
+    onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+    for (const id of ['source', 'target']) canvasState.addNode(makeNode({ id, type: 'group', data: { children: [] } }));
+    canvasState.addNode(makeNode({ id: 'card', type: 'markdown' }));
+    canvasState.groupNodes('source', ['card'], { preservePositions: true });
+    const fitted = canvasState.getNode('source')!;
+    canvasState.groupNodes('target', ['card'], { preservePositions: true });
+    const source = { id: 'source', position: { x: 1700, y: 240 }, size: { width: 810, height: 525 } };
+    const target = { id: 'target', position: { x: 420, y: 1120 }, size: { width: 630, height: 390 } };
+    canvasState.withSuppressedRecording(() => canvasState.applyUpdates([source]));
+    mutationHistory.undo();
+    canvasState.withSuppressedRecording(() => canvasState.applyUpdates([target]));
+    for (let i = 0; i < 2; i++) {
+      mutationHistory.redo();
+      expect(canvasState.getNode('source')).toMatchObject({ ...source, data: { children: [] } });
+      expect(canvasState.getNode('target')).toMatchObject({ position: fitted.position, size: fitted.size });
+      mutationHistory.undo();
+      expect(canvasState.getNode('target')).toMatchObject({ ...target, data: { children: [] } });
+      expect(canvasState.getNode('source')).toMatchObject({ position: fitted.position, size: fitted.size });
+    }
+  });
+
+  for (const scenario of ['membership only', 'repacked', 'moved back to original coordinates']) {
+    test(`group undo keeps later geometry edits: ${scenario}`, () => {
+      onTestFinished(canvasState.onMutation((info) => mutationHistory.record(info)));
+      for (const id of ['source', 'target'])
+        canvasState.addNode(makeNode({ id, type: 'group', data: { children: [] } }));
+      for (const [i, id] of ['a', 'b', 'c'].entries()) {
+        canvasState.addNode(makeNode({ id, type: 'markdown', position: { x: 3000 + 500 * i, y: 3000 } }));
+      }
+      canvasState.groupNodes('source', ['a', 'b'], { preservePositions: true });
+      canvasState.groupNodes('target', ['c'], { preservePositions: true });
+      const original = canvasState.getNode('a')!.position;
+      const position =
+        scenario === 'moved back to original coordinates' ? canvasState.getNode('c')!.position : { x: 900, y: 500 };
+      canvasState.groupNodes('target', ['a'], { preservePositions: scenario === 'membership only' });
+      const grouped = canvasState.getNode('a')!.position;
+      expect(canvasState.getNode('c')!.position).not.toEqual(position);
+      const size = { width: 815, height: 475 };
+      canvasState.withSuppressedRecording(() =>
+        canvasState.applyUpdates([
+          { id: 'c', position },
+          { id: 'b', size },
+        ]),
+      );
+
+      for (let i = 0; i < 2; i++) {
+        mutationHistory.undo();
+        expect(canvasState.getNode('a')).toMatchObject({ position: original, data: { parentGroup: 'source' } });
+        expect(canvasState.getNode('b')!.size).toEqual(size);
+        expect(canvasState.getNode('c')!.position).toEqual(position);
+        for (const [id, children] of [
+          ['source', ['a', 'b']],
+          ['target', ['c']],
+        ] as const) {
+          const bounds = computeGroupBounds(children.map((child) => canvasState.getNode(child)!))!;
+          expect(canvasState.getNode(id)).toMatchObject({
+            position: { x: bounds.x, y: bounds.y },
+            size: { width: bounds.width, height: bounds.height },
+          });
+        }
+        mutationHistory.redo();
+        expect(canvasState.getNode('a')).toMatchObject({ position: grouped, data: { parentGroup: 'target' } });
+        expect(canvasState.getNode('c')!.position).toEqual(position);
+      }
+    });
+  }
+
   test('groups nodes, prunes removed children, and persists canvas state', async () => {
     const groupNode = makeNode({
       id: 'group-1',

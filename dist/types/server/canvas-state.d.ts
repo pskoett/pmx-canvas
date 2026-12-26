@@ -33,6 +33,7 @@ interface GroupNodesOptions {
     preservePositions?: boolean;
     layout?: 'grid' | 'column' | 'flow';
     keepGroupFrame?: boolean;
+    replace?: boolean;
 }
 interface ApplyUpdatesOptions {
     skipGroupChildTranslation?: boolean;
@@ -650,6 +651,7 @@ declare class CanvasStateManager {
     getContextPinMeta(): Record<string, ContextPinMeta>;
     private pinMetaRecord;
     clearContextPins(): void;
+    groupMemberIds(groupId: string): string[];
     /** Move child nodes into a group. Sets data.parentGroup on children and data.children on the group. */
     groupNodes(groupId: string, childIds: string[], options?: GroupNodesOptions): boolean;
     /**

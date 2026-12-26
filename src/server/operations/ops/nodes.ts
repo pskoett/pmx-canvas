@@ -179,30 +179,7 @@ function validateGroupChildIds(groupId: string, childIds: string[]): string | nu
 }
 
 export function setGroupChildrenFromApi(groupId: string, childIds: string[]): boolean {
-  const group = canvasState.getNode(groupId);
-  if (!group || group.type !== 'group') return false;
-
-  const dataChildIds = Array.isArray(group.data.children)
-    ? group.data.children.filter((id): id is string => typeof id === 'string')
-    : [];
-  const parentBackrefIds = canvasState
-    .getLayout()
-    .nodes.filter((node) => node.id !== groupId && node.data.parentGroup === groupId)
-    .map((node) => node.id);
-  const currentChildIds = [...new Set([...dataChildIds, ...parentBackrefIds])];
-  if (currentChildIds.length > 0) {
-    if (currentChildIds.length !== dataChildIds.length || currentChildIds.some((id) => !dataChildIds.includes(id))) {
-      canvasState.updateNode(groupId, { data: { ...group.data, children: currentChildIds } });
-    }
-    canvasState.releaseGroupChildren(groupId);
-  }
-  if (childIds.length === 0) return true;
-
-  const latestGroup = canvasState.getNode(groupId);
-  return canvasState.groupNodes(groupId, childIds, {
-    preservePositions: true,
-    keepGroupFrame: latestGroup?.data.frameMode === 'manual',
-  });
+  return canvasState.groupNodes(groupId, childIds, { preservePositions: true, replace: true });
 }
 
 export function nodeAppSessionId(node: CanvasNodeState | undefined): string | null {
@@ -618,6 +595,7 @@ export function buildNodePatch(
     // Merge extra data fields (for status, context, ledger, trace nodes)
     if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
       Object.assign(data, body.data as Record<string, unknown>);
+      if (groupChildIds) data.children = existing.data.children;
     }
     if (existing.type === 'image') {
       const incoming = isRecord(body.data) ? body.data : {};

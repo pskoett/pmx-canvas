@@ -198,7 +198,7 @@ test('seeded SDLC cards do not overlap or obscure neighboring charts', async ({ 
   expect(response.ok()).toBe(true);
   let state = (await response.json()) as {
     nodes: CanvasNodeState[];
-    edges: Array<{ from: string; to: string }>;
+    edges: Array<{ id: string; from: string; to: string }>;
   };
   const viewport = page.viewportSize()!;
   const fit = async (nodeIds: string[]) => {
@@ -230,7 +230,16 @@ test('seeded SDLC cards do not overlap or obscure neighboring charts', async ({ 
   await page.waitForTimeout(1200);
   state = await (await request.get(`${baseUrl}/api/canvas/state`)).json();
   expect(state.nodes).toHaveLength(25);
-  expect(state.edges).toHaveLength(15);
+  const imports = state.edges.filter((edge) => edge.id.startsWith('codegraph-'));
+  expect(state.edges.length - imports.length).toBe(15);
+  expect(imports).toMatchObject([
+    {
+      from: state.nodes.find((node) => node.data.title === 'Delivery Control Room source')!.id,
+      to: state.nodes.find((node) => node.data.title === 'Synthetic Data Model')!.id,
+      type: 'depends-on',
+      label: 'imports',
+    },
+  ]);
   const byId = new Map(state.nodes.map((node) => [node.id, node]));
   for (const edge of state.edges) {
     expect(byId.has(edge.from)).toBe(true);

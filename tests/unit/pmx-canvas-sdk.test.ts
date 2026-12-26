@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createServer } from 'node:net';
-import { canvasState, createCanvas } from '../../src/server/index.ts';
+import { join } from 'node:path';
+import { canvasState, createCanvas, resolveWorkspacePath } from '../../src/server/index.ts';
 import { intentRegistry } from '../../src/server/intent-registry.ts';
 import { agentPresence } from '../../src/server/agent-presence.ts';
 import { stopCanvasServer } from '../../src/server/server.ts';
@@ -27,6 +28,13 @@ describe('PmxCanvas SDK surface', () => {
     expect(canvasState.getNode('workboard')?.data.spec).toMatchObject({
       elements: { [`item-${item.id}`]: { props: { title: 'Offline task' } } },
     });
+  });
+
+  test('workspace paths distinguish dot-prefixed names from parent traversal', () => {
+    const root = join(process.cwd(), 'project');
+    expect(resolveWorkspacePath('..cache/a', root)).toBe(join(root, '..cache/a'));
+    for (const path of ['..', '../a', 'inner/../../a'])
+      expect(() => resolveWorkspacePath(path, root)).toThrow('outside workspace');
   });
 
   test('supports core in-memory node, grouping, pinning, viewport, and snapshot flows', async () => {
@@ -76,9 +84,17 @@ describe('PmxCanvas SDK surface', () => {
     expect(canvas.getAxContext().pinned.nodeIds).toEqual([firstId, secondId]);
     expect(canvas.getAxContext().focus.nodes[0]?.id).toBe(secondId);
 
-    canvas.focusNode(firstId);
-    expect(canvas.getAxState().focus.primaryNodeId).toBe(firstId);
-    expect(canvasState.viewport).toEqual({ x: 40, y: 120, scale: 1 });
+    for (const scale of [1, 0.5]) {
+      canvasState.setViewport({ x: 0, y: 0, scale });
+      expect(canvas.focusNode(firstId)?.panned).toBe(true);
+      expect(canvas.getAxState().focus.primaryNodeId).toBe(firstId);
+      const viewport = canvasState.viewport;
+      const position = canvas.getNode(firstId)!.position;
+      expect(position.x * viewport.scale + viewport.x).toBe(64);
+      expect(position.y * viewport.scale + viewport.y).toBe(96);
+      expect(canvas.focusNode(secondId, { noPan: true })?.panned).toBe(false);
+      expect(canvasState.viewport).toEqual(viewport);
+    }
 
     const applied = canvas.applyUpdates([
       {

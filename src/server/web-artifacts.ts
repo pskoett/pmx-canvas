@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { canvasState, type CanvasNodeState } from './canvas-state.js';
 import { emitCanvasLayoutUpdate, type CanvasSizeAdjustment } from './canvas-operations.js';
 import { findOpenCanvasPosition } from './placement.js';
@@ -14,7 +14,7 @@ export function resolveWorkspacePath(pathLike: string, cwd?: string): string {
   const workspace = resolve(cwd ?? canvasState.getWorkspaceRoot());
   const resolved = resolve(workspace, pathLike);
   const rel = relative(workspace, resolved);
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     throw new Error(`Path "${pathLike}" resolves outside workspace.`);
   }
   return resolved;

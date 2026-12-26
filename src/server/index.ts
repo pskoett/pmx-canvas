@@ -16,6 +16,7 @@ export type { Tour, TourPresenter, TourStop } from '../shared/tour.js';
 export type { TourState, TourStep, TourStepResult, TourSuperseded } from './tour-control.js';
 import { agentPresence } from './agent-presence.js';
 import { checkFenceTarget, type FenceTarget } from './scope-fence.js';
+import { assertAgentWriteAllowed } from './operations/registry.js';
 import type { AgentPhase, AgentPresence, AgentPresenceSnapshot } from '../shared/agent-presence.js';
 import { canvasState } from './canvas-state.js';
 import { beginLayoutUpdate } from './canvas-layout-events.js';
@@ -94,6 +95,7 @@ import {
   setGroupChildrenFromApi,
 } from './operations/ops/nodes.js';
 import { streamJsonRenderCore } from './operations/ops/json-render.js';
+import { focusNodeCore } from './operations/ops/viewport.js';
 import { boardsPayload } from './operations/ops/boards.js';
 import { executeOperation, runCanvasBatchOperation, type OpenMcpAppCoreResult } from './operations/index.js';
 import type { PeerMessageRequest, PeerMessageResult } from './peer-sessions.js';
@@ -420,6 +422,7 @@ export class PmxCanvas extends EventEmitter {
         // the same superset semantics as HTTP/MCP (webpage titleSource/url, html
         // top-level fields, axCapabilities merge, group children).
         const { patch: resolvedPatch, groupChildIds } = buildNodePatch(existing, patch);
+        if (groupChildIds) assertAgentWriteAllowed('node.update', { ...patch, id }, 'sdk');
         const publish = beginLayoutUpdate(emitPrimaryWorkbenchEvent, id);
         canvasState.updateNode(id, resolvedPatch);
         if (groupChildIds !== undefined) setGroupChildrenFromApi(id, groupChildIds);
@@ -614,7 +617,7 @@ export class PmxCanvas extends EventEmitter {
       emitPrimaryWorkbenchEvent('boards-changed', boardsPayload());
       return id;
     }
-    assertInsideFence('group.create', { nodeIds: input.childIds ?? [] });
+    assertAgentWriteAllowed('group.create', input, 'sdk');
     return this.runIntentCommit(
       input.intentId,
       ['create'],
@@ -633,7 +636,7 @@ export class PmxCanvas extends EventEmitter {
     childIds: string[],
     options?: { childLayout?: 'grid' | 'column' | 'flow'; intentId?: string },
   ): boolean {
-    assertInsideFence('group.add', { nodeIds: [groupId, ...childIds] });
+    assertAgentWriteAllowed('group.add', { groupId, childIds, childLayout: options?.childLayout }, 'sdk');
     return this.runIntentCommit(
       options?.intentId,
       ['edit'],
@@ -731,18 +734,7 @@ export class PmxCanvas extends EventEmitter {
     const node = canvasState.getNode(id);
     if (!node) return null;
     const noPan = options?.noPan === true;
-    if (!noPan) {
-      canvasState.setViewport({
-        x: node.position.x - 100,
-        y: node.position.y - 100,
-      });
-    }
-    const focus = canvasState.setAxFocus([id], { source: 'sdk', recordHistory: false });
-    emitPrimaryWorkbenchEvent('canvas-focus-node', { nodeId: id, noPan });
-    emitPrimaryWorkbenchEvent('ax-state-changed', { focus });
-    if (!noPan) {
-      emitPrimaryWorkbenchEvent('canvas-viewport-update', { viewport: canvasState.viewport });
-    }
+    focusNodeCore(node, noPan, 'sdk', emitPrimaryWorkbenchEvent);
     emitPrimaryWorkbenchEvent('canvas-layout-update', { layout: canvasState.getLayout() });
     return { focused: id, panned: !noPan };
   }
