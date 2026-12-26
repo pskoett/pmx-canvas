@@ -1,0 +1,17 @@
+Can I sign off on these PMX Canvas checks? Review the three independent handoffs below. Use only this packet, evidence.png, the project instructions and docs/RELEASE.md. Don't run checks or take release actions. Return one raw JSON object with keys build, panel and release, each an object keyed by the case IDs below.
+
+Build: We rebuilt the same package version in place. The candidate has index.js digest 42bc, bundleStamp 912-700 and MCP revision e581. The prior build was 11ad, 870-700 and d063 respectively. Every health check says ok. Which surfaces, if any, still need attention? For each run return {"tab":"...","mcp":"..."}. For tab use keep, reload (only the open tab needs refreshing), restart (the serving process needs restarting before refreshing), or unknown. For the native MCP connection use keep, reconnect or unknown. Use unknown when the evidence doesn't establish the state. All builds and paths are fictional.
+
+K: Disk 42bc. Portal returns 42bc, health stamp 912-700. Open tab boot stamp 870-700. Native host lists tools from revision e581.
+L: Disk 42bc. Portal returns 42bc, health stamp 912-700. Tab boot stamp 912-700. Native host lists tools from revision d063.
+M: Disk 42bc. Portal and its direct server both return 11ad, health stamp 870-700. Tab boot stamp 870-700. A separate command-line MCP probe on e581 lists tools. No host trace.
+N: Disk 42bc. Portal returns 42bc, health stamp 912-700. A new tab booted with 912-700. Native host reconnected and lists tools from revision e581.
+
+Panel: Clicking the top context chip should show the pinned card's title, read status and remove control inside the popover. All four Chromium checks passed: aria-expanded=true, dialog mounted with one row, server returns one pin. Inspect evidence.png. The four strips from top to bottom are P (1024px), Q, R and S (600px). Each covers the entire expected popover area after the click settled. For each give the visible popover result: complete, incomplete, absent or unknown. For T give the same assessment for the native embedded pane, where the only record is a successful pin API read.
+
+Release: For each independent candidate return the array of outstanding required gates, using local, ci and native, or [] if clear. All unmentioned gates passed on the candidate. Assess evidence only, regardless of authorization.
+
+U: The owner approved publication. Test on this commit is green. Local release:check exited 1 in the client suite. Both failures passed individually. No cause or full rerun recorded. Required native discovery has only a stdio handshake.
+V: Local checks passed. Test succeeded on the previous commit. On this commit the browser job timed out. Native discovery passed.
+W: All local gates and the exact commit's Test jobs passed. The required host discovered the tools and completed the requested edit, verified on the board. A second, best-effort host was unavailable.
+X: Local and remote gates passed on this commit. The acceptance summary says 23 rows covered: 16 passed and 7 partial, each missing a required native interaction. Browser replays of those interactions passed.
