@@ -55,11 +55,10 @@ async function selectTheme(page: Page, themeLabel: string): Promise<void> {
 /** Navigate the real camera, never rely on native scrolling under its transform. */
 async function fitCanvas(page: Page): Promise<void> {
   const fit = page.getByRole('button', { name: 'Fit canvas', exact: true });
-  if (await fit.isVisible()) await fit.click();
-  else {
-    await page.getByRole('button', { name: 'More: export, present, zoom, fit', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Fit all', exact: true }).click();
-  }
+  const more = page.getByRole('button', { name: 'More: export, present, zoom, fit', exact: true });
+  // ResizeObserver can swap the two controls between a visibility check and a click.
+  await fit.or(more).click();
+  if (await more.isVisible()) await page.getByRole('menuitem', { name: 'Fit all', exact: true }).click();
 }
 
 /** Pick an annotation tool directly through the rail. */
@@ -4085,10 +4084,11 @@ async function checkSplitPaste(page: Page, info: TestInfo, edition: string) {
   await expect(cards).toHaveCount(before + 6);
   await paste('Red\nGreen\nBlue\nGold');
   await split.click();
+  // The count also hits ten with the pasted note still present and Gold not yet rendered.
+  await expect
+    .poll(titles)
+    .toEqual(expect.arrayContaining(['Quiet hours', 'Paper prototype', 'Guest week', 'Red', 'Green', 'Blue', 'Gold']));
   await expect(cards).toHaveCount(before + 10);
-  expect(await titles()).toEqual(
-    expect.arrayContaining(['Quiet hours', 'Paper prototype', 'Guest week', 'Red', 'Green', 'Blue', 'Gold']),
-  );
   await expect(cards.filter({ hasText: 'No pings after six' })).toHaveCount(1);
   await expect(cards.filter({ hasText: 'Three for the workshop:' })).toHaveCount(1);
   await expect(cards.filter({ hasText: 'Red' }).last()).toBeInViewport();
@@ -6595,7 +6595,7 @@ for (const stalled of ['headers', 'body'] as const) {
     page,
     request,
   }) => {
-    test.setTimeout(45000);
+    await page.clock.install();
     await request.post('/api/canvas/node', {
       data: { type: 'markdown', title: 'Recovery draft', content: 'Original source.', x: 80, y: 80 },
     });
@@ -6634,9 +6634,9 @@ for (const stalled of ['headers', 'body'] as const) {
     await request.post('/api/canvas/node', {
       data: { type: 'markdown', title: 'Arrived after recovery', content: 'Real peer update.', x: 500, y: 80 },
     });
-    await expect(page.locator('.canvas-node').filter({ hasText: 'Arrived after recovery' })).toBeAttached({
-      timeout: 30000,
-    });
+    // Run both retry delays and the stalled request's deadline, in order.
+    await page.clock.runFor(20_000);
+    await expect(page.locator('.canvas-node').filter({ hasText: 'Arrived after recovery' })).toBeAttached();
     await expect(page.getByText('Reconnecting…', { exact: false })).toHaveCount(0);
     await expect(expanded.locator('textarea')).toHaveValue('Unsaved human draft.');
     expect(

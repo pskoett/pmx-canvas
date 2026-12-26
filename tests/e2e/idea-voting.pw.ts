@@ -78,7 +78,9 @@ test('Idea voting covers a 3D model that one person attaches and others turn', a
       await (await chooser).setFiles('tests/fixtures/chair.glb');
       await Promise.all([alex, robin].map((p) => p.goto(`${origin}/?board=${boards[0]}`)));
       const chair = (p: Page) => p.locator('.canvas-node').filter({ has: p.getByText('chair.glb', { exact: true }) });
-      for (const p of [page, alex, robin]) await expect(chair(p).locator('[data-ready="true"] canvas')).toBeVisible();
+      // Three viewers share the CPU for their first WebGL frame.
+      for (const p of [page, alex, robin])
+        await expect(chair(p).locator('[data-ready="true"] canvas')).toBeVisible({ timeout: 15_000 });
       await chair(page).getByText('♡ Like · 0').click();
       await chair(alex).getByText('♡ Like · 1').click();
       await expect(chair(robin).getByText('♡ Like · 2')).toBeDisabled();

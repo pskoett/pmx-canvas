@@ -169,6 +169,8 @@ for (const [name, viewport] of Object.entries({
       const ids = await seed(request);
       await page.goto('/workbench');
       await expect(card(page, ids.short)).toBeAttached();
+      // The empty card shell can still pass the hold through to the board.
+      await expect(card(page, ids.long).getByText('Line 1', { exact: true })).toBeInViewport();
       const touch = await fingers(page);
 
       const menu = page.locator('.context-menu');

@@ -270,28 +270,22 @@ for (const mode of ['src', 'srcdoc']) {
 
   test(`failed HTML refresh keeps painted content until explicit retry (${mode})`, async ({ page, request }, info) => {
     test.setTimeout(60_000);
-    // Hold the initial paint acknowledgement until a replacement has failed.
-    // Seeing document text alone does not mean the host has received that reply.
+    // Hold the actual paint reply at the host, independent of srcdoc script timing.
     await page.addInitScript(() => {
-      if (window === window.parent) return;
-      let held: MessageEvent | undefined;
-      let released = false;
-      window.addEventListener('message', (event: MessageEvent) => {
-        if (event.source !== window.parent) return;
-        if (event.data?.releaseInitialPaint === true) {
-          released = true;
-          if (held) window.dispatchEvent(new MessageEvent('message', { data: held.data, source: held.source }));
-        } else if (
-          !released &&
-          event.data?.source === 'pmx-canvas-html-node' &&
-          event.data?.type === 'check-ready' &&
-          document.querySelector('h1')?.textContent === 'Last healthy HTML'
-        ) {
-          event.stopImmediatePropagation();
-          held = event;
-          document.documentElement.dataset.paintHeld = 'true';
-        }
-      });
+      if (window !== window.parent) return;
+      function hold(event: MessageEvent) {
+        if (event.data?.source !== 'pmx-canvas-html-node' || event.data?.type !== 'ready') return;
+        event.stopImmediatePropagation();
+        window.removeEventListener('message', hold);
+        document.documentElement.dataset.paintHeld = 'true';
+        const { source, data } = event;
+        window.addEventListener(
+          'releaseInitialPaint',
+          () => window.dispatchEvent(new MessageEvent('message', { source, data })),
+          { once: true },
+        );
+      }
+      window.addEventListener('message', hold);
     });
     const html = (text: string) => `<main><h1>${text}</h1></main>`;
     const response = await request.post('/api/canvas/node', {
@@ -319,15 +313,14 @@ for (const mode of ['src', 'srcdoc']) {
     const node = page.locator(`[data-node-id="${id}"]`);
     const painted = node.frameLocator('iframe:not([inert])');
     await expect(painted.getByText('Last healthy HTML', { exact: true })).toBeVisible();
-    await expect(painted.locator('html')).toHaveAttribute('data-paint-held', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-paint-held', 'true');
+    await expect(node.locator('.viewer-fallback')).toContainText('Loading viewer');
     failReplacement = true;
     expect((await request.patch(`/api/canvas/node/${id}`, { data: { html: html('Unavailable HTML') } })).ok()).toBe(
       true,
     );
     await expect.poll(() => failures).toBe(1);
-    await node.locator('iframe:not([inert])').evaluate((frame: HTMLIFrameElement) => {
-      frame.contentWindow?.postMessage({ releaseInitialPaint: true }, '*');
-    });
+    await page.evaluate(() => window.dispatchEvent(new Event('releaseInitialPaint')));
     await expect(node.locator('.viewer-fallback')).toContainText('Keeping the last view.', {
       timeout: 30_000,
     });

@@ -543,7 +543,8 @@ test('Hosted editing cursors refresh the same account on an open stream after si
       const url = `${origin}/?board=${board}`;
       await page.goto(url);
       await editor.goto(url);
-      await other.clearCookies({ name: 'fixture-missing-profile' });
+      // Filtered clearCookies briefly drops the session too, making a live poll reload on 401.
+      await other.addCookies([{ name: 'fixture-missing-profile', value: '', url: origin, expires: 1 }]);
       await editor.reload();
       await expect(editor.locator('html')).toHaveAttribute('data-cursor-stream', '');
       await editor.mouse.move(720, 520);
