@@ -768,7 +768,7 @@ export function attachBoardFile(
   const { name, mime, bytes, x, y } = input;
   let added = false;
   const attach = () => {
-    const obstacles = canvasState.getLayout().nodes;
+    const obstacles = canvasState.nodeGeometry();
     const position =
       !input.atClick && overlapsAny({ x, y }, 440, 360, obstacles, 48)
         ? findOpenCanvasPosition(obstacles, 440, 360, 48)
@@ -1020,7 +1020,7 @@ export function addCanvasNode(input: CanvasAddNodeInput): {
   const position =
     input.x !== undefined && input.y !== undefined
       ? { x: input.x, y: input.y }
-      : findOpenCanvasPosition(input.prepareOnlyNodes ?? canvasState.getLayout().nodes, width, height);
+      : findOpenCanvasPosition(input.prepareOnlyNodes ?? canvasState.nodeGeometry(), width, height);
   const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const data = buildNodeData(input);
   const node: CanvasNodeState = {
@@ -1915,7 +1915,7 @@ export function createCanvasJsonRenderNode(input: JsonRenderNodeInput): {
   const position =
     input.x !== undefined && input.y !== undefined
       ? { x: input.x, y: input.y }
-      : findOpenCanvasPosition(canvasState.getLayout().nodes, width, height);
+      : findOpenCanvasPosition(canvasState.nodeGeometry(), width, height);
   const id = `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const node: CanvasNodeState = {
     id,
@@ -1975,7 +1975,7 @@ export function createCanvasStreamingJsonRenderNode(input: {
   const position =
     input.x !== undefined && input.y !== undefined
       ? { x: input.x, y: input.y }
-      : findOpenCanvasPosition(canvasState.getLayout().nodes, width, height);
+      : findOpenCanvasPosition(canvasState.nodeGeometry(), width, height);
   const id = `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const node: CanvasNodeState = {
     id,
@@ -2061,7 +2061,7 @@ export function createCanvasGraphNode(input: GraphNodeInput): {
   const position =
     input.x !== undefined && input.y !== undefined
       ? { x: input.x, y: input.y }
-      : findOpenCanvasPosition(canvasState.getLayout().nodes, width, height);
+      : findOpenCanvasPosition(canvasState.nodeGeometry(), width, height);
   const id = `graph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const node: CanvasNodeState = {
     id,
