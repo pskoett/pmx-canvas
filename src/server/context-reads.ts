@@ -382,15 +382,19 @@ function loadCardReads(db: Database, boardId: string, field: 'read_nodes' | 'see
     UNION SELECT j.key AS id FROM context_reads r, json_each(r.seen_links) j WHERE r.board_id = ?
   `)
     .all(boardId, boardId, boardId);
+  // CROSS JOIN fixes SQLite's loop order: expand each relevant receipt once,
+  // then look up its cards in history. Keep the UNION's ID order within a receipt.
   return db
     .query<{ nodeId: string; revision: number; at: string; who: string }, [string]>(`
     ${CARD_HISTORY_CTE} SELECT h.node_id AS nodeId, j.value AS revision, r.at,
-      COALESCE(r.consumer, r.agent_id, r.source) AS who FROM history h JOIN context_reads r
-      ON r.board_id = h.board_id AND r.seq > h.read_after AND r.seq <= h.read_through
-      JOIN json_each(r.${field}) j ON j.key = h.node_id
-    ORDER BY r.seq DESC
+      COALESCE(r.consumer, r.agent_id, r.source) AS who
+    FROM context_reads r CROSS JOIN json_each(r.${field}) j CROSS JOIN history h
+    WHERE r.board_id IN (SELECT board_id FROM history)
+      AND h.board_id = r.board_id AND h.node_id = j.key
+      AND r.seq > h.read_after AND r.seq <= h.read_through
+    ORDER BY r.seq DESC, h.node_id
   `)
-    .all(JSON.stringify(ids.map(({ id }) => ({ boardId, cardId: id }))));
+    .iterate(JSON.stringify(ids.map(({ id }) => ({ boardId, cardId: id }))));
 }
 
 /** Per node on a board, the latest agent read that delivered its content (newest row wins). */
