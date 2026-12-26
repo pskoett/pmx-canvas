@@ -907,6 +907,57 @@ test('Home manages shared relation presets while board filters show only existin
   await expect(page.getByLabel('Filter board relations')).toHaveCount(0);
 });
 
+test('folder settings opened before the catalog loads preserve category and override on Save', async ({
+  page,
+  request,
+}) => {
+  await setWorkspaceFeatures(request, { knowledgeLifecycle: true });
+  const path = 'Slow catalog';
+  const { board } = await (
+    await request.post('/api/canvas/boards', { data: { name: 'Research', folder: path } })
+  ).json();
+  await request.post('/api/canvas/boards/open', { data: { id: board.id } });
+  const policy = {
+    decayType: 'reality',
+    rate: 'medium',
+    cadenceDays: 7,
+    triggers: [],
+    revalidationMethod: 'Check original',
+  };
+  const category = { ...policy, id: 'slow-catalog', name: 'Research', glyph: 'R' };
+  const folder = { path, categoryId: category.id, lifecycleOverride: { ...policy, cadenceDays: 42 } };
+  for (const [endpoint, data] of [
+    ['category', { category }],
+    ['folder', folder],
+  ] as const) {
+    expect((await request.post(`/api/canvas/knowledge/${endpoint}`, { headers: HUMAN, data })).ok()).toBe(true);
+  }
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/canvas/knowledge', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/workbench', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'PMX Canvas — Home' }).click();
+  await page.locator('.home-tree-name').filter({ hasText: path }).click();
+  await page.getByRole('button', { name: 'Folder settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Folder settings' });
+  await expect(dialog).toBeVisible();
+  const save = dialog.getByRole('button', { name: 'Save folder settings' });
+  await expect(save).toBeHidden();
+  release();
+  await expect(dialog.getByRole('button', { name: 'Category' })).toHaveText('R Research');
+  await expect(dialog.getByLabel('Override lifecycle for this folder')).toBeChecked();
+  await expect(dialog.getByLabel('Cadence in days')).toHaveValue('42');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  const catalog = await (await request.get('/api/canvas/knowledge')).json();
+  expect(catalog.folders).toContainEqual(folder);
+});
+
 test('category glyph choices preserve custom glyphs and policy with clear search spacing', async ({
   page,
   request,

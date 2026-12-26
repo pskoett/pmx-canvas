@@ -110,7 +110,7 @@ const edgeAddOperation = defineBoardOperation<z.infer<typeof edgeAddSchema>, Can
       };
     },
   },
-  handler: (input) => {
+  handler: (input, ctx) => {
     const body: Record<string, unknown> = input;
     const rawType = body.type;
     const style = typeof body.style === 'string' ? body.style : undefined;
@@ -124,7 +124,7 @@ const edgeAddOperation = defineBoardOperation<z.infer<typeof edgeAddSchema>, Can
       throw new OperationError(`Invalid edge style: "${style}". Use solid, dashed, or dotted.`);
     }
     try {
-      return addCanvasEdge({
+      const edge = addCanvasEdge({
         destinationBoardId: input.destinationBoardId,
         requestId: input.requestId,
         intentId: input.intentId,
@@ -140,6 +140,8 @@ const edgeAddOperation = defineBoardOperation<z.infer<typeof edgeAddSchema>, Can
         ...(style ? { style: style as CanvasEdge['style'] } : {}),
         ...(body.animated !== undefined ? { animated: Boolean(body.animated) } : {}),
       });
+      ctx.captureActivity?.(edge);
+      return edge;
     } catch (error) {
       if (error instanceof OperationError) throw error;
       throw new OperationError(error instanceof Error ? error.message : 'Duplicate or self-edge.');

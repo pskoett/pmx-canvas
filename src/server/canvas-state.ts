@@ -848,36 +848,55 @@ class CanvasStateManager {
   private geometryReplay(originals: Map<string, CanvasNodeState>) {
     const geometry = ({ position, size, zIndex, collapsed }: CanvasNodeState) => ({
       position: { ...position },
-      size: { ...size },
+      width: size.width,
+      height: size.height,
       zIndex,
       collapsed,
     });
-    const keys = ['position', 'size', 'zIndex', 'collapsed'] as const;
+    // Auto-fit writes height independently of a user's width change.
+    const keys = ['position', 'width', 'height', 'zIndex', 'collapsed'] as const;
     const changes = Array.from(originals, ([id, original]) => {
       const before = geometry(original);
       const after = geometry(this.nodes.get(id)!);
       const fields = new Set(keys.filter((key) => !isDeepStrictEqual(before[key], after[key])));
-      return { id, before, after, fields };
+      const parent = original.data.parentGroup;
+      const frame = typeof parent === 'string' && originals.has(parent) ? parent : undefined;
+      return { id, before, after, fields, frame };
     });
     return (undo: boolean) => {
+      // Check before moving any children. A later drag may have resized the
+      // frame explicitly, rather than fitting it to the children's new bounds.
+      const resized = new Set<string>();
+      for (const { id, before, after } of changes) {
+        const node = this.nodes.get(id);
+        if (node?.type !== 'group') continue;
+        const expected = undo ? after : before;
+        if (node.size.width === expected.width && node.size.height === expected.height) continue;
+        const bounds = computeGroupBounds(this.getGroupSnapshot(id, true)!.children);
+        if (node.size.width !== bounds?.width || node.size.height !== bounds.height) resized.add(id);
+      }
       const refit = new Set<string>();
-      for (const { id, before, after, fields } of changes) {
+      for (const { id, before, after, fields, frame } of changes) {
         let node = this.nodes.get(id);
         if (!node) continue;
         const expected = undo ? after : before;
+        const target = undo ? before : after;
+        const live = geometry(node);
         for (const key of keys) {
-          if (!isDeepStrictEqual(node[key], expected[key])) {
+          if (!isDeepStrictEqual(live[key], expected[key])) {
             // A drag can skip history. Permanently yield just the edited field.
             fields.delete(key);
-            if ((key === 'position' || key === 'size') && typeof node.data.parentGroup === 'string')
-              refit.add(node.data.parentGroup);
+            if (frame && (key === 'position' || key === 'width' || key === 'height')) refit.add(frame);
           } else if (fields.has(key)) {
-            node = { ...node, [key]: (undo ? before : after)[key] };
+            node =
+              key === 'width' || key === 'height'
+                ? { ...node, size: { ...node.size, [key]: target[key] } }
+                : { ...node, [key]: target[key] };
           }
         }
         this.nodes.set(id, node);
       }
-      for (const groupId of refit) this.recomputeParentGroupBounds(groupId);
+      for (const groupId of refit) this.recomputeParentGroupBounds(groupId, undefined, new Set(resized));
       this.scheduleSave();
       this.notifyChange('nodes');
     };
@@ -2443,8 +2462,10 @@ class CanvasStateManager {
         savedWikiLinks !== null && !!patch.data && 'content' in patch.data,
       ),
     );
-    const originals = existing.type === 'group' && patch.position ? new Map([[id, existing]]) : undefined;
-    if (originals && patch.position) {
+    const originals = new Map<string, CanvasNodeState>();
+    if (patch.position || patch.size || patch.collapsed !== undefined || patch.zIndex !== undefined)
+      originals.set(id, existing);
+    if (existing.type === 'group' && patch.position) {
       this.translateGroupChildren(
         id,
         patch.position.x - existing.position.x,
@@ -2477,62 +2498,39 @@ class CanvasStateManager {
     this.nodes.set(id, nextNode);
     this.touchWikiRelations(existing, nextNode);
     const parentGroupId = existing.data.parentGroup as string | undefined;
-    // Re-fit ancestors without repacking siblings. Wiki link changes already
-    // scheduled their own writes, which also rule out a single-row commit.
-    const movesPeers = (parentGroupId && this.recomputeParentGroupBounds(parentGroupId, originals)) || !!originals;
+    // A fold or stacking change doesn't own the frame's bounds, even on replay.
+    const movesPeers =
+      (parentGroupId && (patch.position || patch.size) && this.recomputeParentGroupBounds(parentGroupId, originals)) ||
+      (existing.type === 'group' && patch.position);
     this.scheduleSave(movesPeers ? undefined : id);
     this.notifyChange('nodes');
-    const description = `Updated node "${(existing.data.title as string) ?? id}"`;
-    if (originals) {
-      const replayGeometry = this.geometryReplay(originals);
-      const replay = (undo: boolean) => {
-        const frame = this.nodes.get(id);
-        if (!frame) return;
-        const source = undo ? oldSnapshot : nextNode;
-        this.setSemanticNode({
-          ...frame,
-          ...(patch.data && { data: source.data }),
-          ...(patch.pinned !== undefined && { pinned: source.pinned }),
-        });
-        replayGeometry(undo);
+    // Replay content against the live card. Layout writes can bypass history,
+    // so only geometryReplay may restore positions, sizes, stacking or folds.
+    const replayGeometry = this.geometryReplay(originals);
+    const replay = (undo: boolean) => {
+      const current = this.nodes.get(id);
+      if (!current) return;
+      const source = undo ? oldSnapshot : nextNode;
+      const restored = {
+        ...current,
+        ...(patch.type !== undefined && { type: source.type }),
+        ...(patch.data && { data: structuredClone(source.data) }),
+        ...(patch.pinned !== undefined && { pinned: source.pinned }),
       };
-      this.recordMutation({
-        operationType: 'updateNode',
-        description,
-        forward: this.suppressed(() => replay(false)),
-        inverse: this.suppressed(() => replay(true)),
-      });
-      return;
-    }
+      if (this.nodeContentChanged(current, restored)) {
+        restored.contentRevision = this.nextContentRevision();
+        restored.contentChangedAt = new Date().toISOString();
+        restored.lastEditedBy = currentActor();
+      }
+      this.nodes.set(id, restored);
+      this.touchWikiRelations(current, restored);
+      replayGeometry(undo);
+    };
     this.recordMutation({
       operationType: 'updateNode',
-      description,
-      forward: this.suppressed(() =>
-        this.updateNode(
-          id,
-          structuredClone(patch),
-          nextNode.type === 'markdown' ? wikiLinksFromData(nextNode.data) : undefined,
-        ),
-      ),
-      inverse: this.suppressed(() => {
-        const restored = structuredClone(oldSnapshot);
-        const current = this.nodes.get(id);
-        if (current && this.nodeContentChanged(current, restored)) {
-          restored.contentRevision = this.nextContentRevision();
-          restored.contentChangedAt = new Date().toISOString();
-          restored.lastEditedBy = currentActor();
-        } else if (current) {
-          restored.contentRevision = current.contentRevision;
-          restored.contentChangedAt = current.contentChangedAt;
-          restored.lastEditedBy = current.lastEditedBy;
-        }
-        // Links are tracked apart: undoing a node change never rolls its links revision back.
-        if (current) restored.linksRevision = current.linksRevision;
-        this.nodes.set(id, restored);
-        this.touchWikiRelations(current, restored);
-        this.scheduleSave();
-        this.notifyChange('nodes');
-      }),
+      description: `Updated node "${(existing.data.title as string) ?? id}"`,
+      forward: this.suppressed(() => replay(false)),
+      inverse: this.suppressed(() => replay(true)),
     });
   }
 

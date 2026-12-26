@@ -13,7 +13,7 @@
  * richer hooks may `set` a phase, cursor, or focus explicitly.
  */
 import { z } from 'zod';
-import { type AgentPhase, type AgentPresence, type AgentPresenceSnapshot } from '../shared/agent-presence.js';
+import { type AgentActivityEntry, type AgentPhase, type AgentPresence, type AgentPresenceSnapshot } from '../shared/agent-presence.js';
 import type { PmxAxActivityKind } from './ax-state.js';
 type PresenceEmitter = (event: string, payload: Record<string, unknown>) => void;
 /** A legal writer label: short, alphanumeric/dash, letter-first (header and env values). */
@@ -44,11 +44,7 @@ export interface PresenceTouch {
     /** Count this touch as an agent write. */
     op?: boolean;
     /** What the write did, for the activity feed (only meaningful with `op`). */
-    activity?: {
-        op: string;
-        summary: string;
-        nodeId: string | null;
-    };
+    activity?: Pick<AgentActivityEntry, 'op' | 'summary' | 'nodeId' | 'mutationId'>;
 }
 /**
  * One sentence for the activity feed, from the op name plus whatever the

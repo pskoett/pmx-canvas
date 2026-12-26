@@ -176,18 +176,30 @@ describe('mergeTimeline', () => {
     };
     const writes = [
       { id: 'act-3', at: '2026-08-23T14:06:00.000Z', op: 'ax.work.create', summary: 'Opened work item “Draft”' },
-      { id: 'act-2', at: '2026-08-23T14:05:00.000Z', op: 'node.update', summary: 'Updated “Control Tower”' },
-      { id: 'act-1', at: '2026-08-23T14:03:00.000Z', op: 'node.add', summary: 'Created markdown “Notes”' },
+      {
+        id: 'act-2',
+        mutationId: 'mut-2',
+        at: '2026-08-23T14:05:00.000Z',
+        op: 'node.update',
+        summary: 'Updated “Control Tower”',
+      },
+      {
+        id: 'act-1',
+        mutationId: 'mut-1',
+        at: '2026-08-23T14:03:00.000Z',
+        op: 'node.add',
+        summary: 'Created markdown “Notes”',
+      },
     ];
-    const agentTop = mergeTimeline(timeline, 40, writes, { actor: 'agent' });
-    expect(agentTop.map((entry) => `${entry.label}:${entry.body}${entry.undoable ? ' ↩' : ''}`)).toEqual([
+    const agentTop = mergeTimeline(timeline, 40, writes, { actor: 'agent', id: 'mut-2' });
+    expect(agentTop.map((entry) => `${entry.label}:${entry.body}${entry.undoMutationId ? ' ↩' : ''}`)).toEqual([
       'Update:Opened work item “Draft”',
       'Update:Updated “Control Tower” ↩',
       'Update:Created markdown “Notes”',
       'Prompt:Ship it',
     ]);
-    const humanTop = mergeTimeline(timeline, 40, writes, { actor: 'human' });
-    expect(humanTop.some((entry) => entry.undoable)).toBe(false);
-    expect(mergeTimeline(timeline, 40, writes, null).some((entry) => entry.undoable)).toBe(false);
+    for (const top of [{ actor: 'human', id: 'mut-2' }, { actor: 'agent', id: 'not-in-feed' }, null] as const) {
+      expect(mergeTimeline(timeline, 40, writes, top).some((entry) => entry.undoMutationId)).toBe(false);
+    }
   });
 });

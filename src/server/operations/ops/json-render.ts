@@ -336,10 +336,10 @@ const jsonRenderStreamOperation = defineOperation<z.infer<typeof jsonRenderStrea
       return { content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }] };
     },
   },
-  handler: (input) => {
+  handler: (input, ctx) => {
     const body: Record<string, unknown> = input;
     const geometry = resolveCreateGeometry(body);
-    return streamJsonRenderCore({
+    const result = streamJsonRenderCore({
       ...(typeof body.nodeId === 'string' ? { nodeId: body.nodeId } : {}),
       ...(typeof body.title === 'string' ? { title: body.title } : {}),
       ...(Array.isArray(body.patches) ? { patches: body.patches } : {}),
@@ -347,6 +347,8 @@ const jsonRenderStreamOperation = defineOperation<z.infer<typeof jsonRenderStrea
       ...(body.strictSize === true ? { strictSize: true } : {}),
       ...geometry,
     });
+    ctx.captureActivity?.(result);
+    return result;
   },
   // Wire shape is `{ id, url, ok, applied, ... }` — handler output verbatim.
 });

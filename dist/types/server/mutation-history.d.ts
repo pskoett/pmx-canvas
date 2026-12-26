@@ -11,6 +11,7 @@
  * - forward/inverse closures capture cloned state at record time
  * - _replaying flag prevents undo/redo from recording new entries
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CanvasNodeState, CanvasEdge } from './canvas-state.js';
 import type { PersistedCanvasState } from './canvas-db.js';
 export type MutationOp = 'addNode' | 'updateNode' | 'removeNode' | 'addEdge' | 'updateEdge' | 'removeEdge' | 'addAnnotation' | 'updateAnnotation' | 'removeAnnotation' | 'clear' | 'arrange' | 'restoreSnapshot' | 'setPins' | 'setAxFocus' | 'addWorkItem' | 'updateWorkItem' | 'requestApproval' | 'resolveApproval' | 'addReviewAnnotation' | 'updateReviewAnnotation' | 'requestElicitation' | 'respondElicitation' | 'requestMode' | 'resolveModeRequest' | 'setPolicy' | 'batch' | 'viewport' | 'groupNodes' | 'releaseGroupChildren';
@@ -76,6 +77,7 @@ export interface SnapshotDiffResult {
     }[];
 }
 export declare function snapshotContent(state: PersistedCanvasState): string;
+export declare const operationMutations: AsyncLocalStorage<string[]>;
 declare class MutationHistory {
     private readonly board;
     private get entries();

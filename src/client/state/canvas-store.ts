@@ -421,11 +421,14 @@ effect(() => {
   });
   if (invalid >= 0) leaveGroup(invalid);
   const inside = groupContents.value;
-  if (inside) {
+  const hidden = hiddenByCollapsedGroup.value;
+  if (inside || hidden.size) {
+    // A peer can fold a group after the user has already selected its children.
+    const visible = (id: string) => (!inside || inside.has(id)) && !hidden.has(id);
     const selected = selectedNodeIds.value;
-    if ([...selected].some((id) => !inside.has(id)))
-      selectedNodeIds.value = new Set([...selected].filter((id) => inside.has(id)));
-    if (activeNodeId.value && !inside.has(activeNodeId.value)) activeNodeId.value = null;
+    const kept = [...selected].filter(visible);
+    if (kept.length !== selected.size) selectedNodeIds.value = new Set(kept);
+    if (activeNodeId.value && !visible(activeNodeId.value)) activeNodeId.value = null;
   }
 });
 

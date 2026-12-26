@@ -35,7 +35,13 @@ import {
 } from '../../context-brief.js';
 import { summarizeNodeForAgentContext } from '../../../shared/agent-context.js';
 import { memoryKey, type MemoryTarget } from '../../../shared/memory-graph.js';
-import { defineBoardOperation, defineOperation, type Operation, type OperationMcpToolHost } from '../types.js';
+import {
+  defineBoardOperation,
+  defineOperation,
+  type Operation,
+  OperationError,
+  type OperationMcpToolHost,
+} from '../types.js';
 import { isRecord } from './nodes.js';
 import { readTargetBoard } from './boards.js';
 
@@ -632,15 +638,14 @@ async function formatUndoRedoResult(result: unknown, host: OperationMcpToolHost)
   };
 }
 
-const undoRedoShape = {};
+const undoShape = { expectedAgentMutationId: z.string().min(1).optional() };
+const undoSchema = z.looseObject(undoShape);
 
-const undoRedoSchema = z.looseObject(undoRedoShape);
-
-const undoOperation = defineOperation<z.infer<typeof undoRedoSchema>, Record<string, unknown>>({
+const undoOperation = defineOperation<z.infer<typeof undoSchema>, Record<string, unknown>>({
   name: 'canvas.undo',
   mutates: false,
-  input: undoRedoSchema,
-  inputShape: undoRedoShape,
+  input: undoSchema,
+  inputShape: undoShape,
   http: {
     method: 'POST',
     path: '/api/canvas/undo',
@@ -651,12 +656,18 @@ const undoOperation = defineOperation<z.infer<typeof undoRedoSchema>, Record<str
       'Undo the last canvas mutation. Returns a description of what was undone. Use this to backtrack when an approach is wrong — explore without fear.',
     formatResult: (result, _input, host) => formatUndoRedoResult(result, host),
   },
-  transactionHandler: (_input, ctx) => {
+  transactionHandler: ({ expectedAgentMutationId }, ctx) => {
+    if (expectedAgentMutationId !== undefined) throw new OperationError('Agent edit Undo requires local history.', 409);
     const result = canvasState.replayJournalEdit('undo', canvasState.boardWriter?.historyFloor?.() ?? 0);
     ctx.emit('canvas-layout-update', { layout: canvasState.getLayout() });
     return result;
   },
-  handler: async (_input, ctx) => {
+  handler: async ({ expectedAgentMutationId }, ctx) => {
+    if (expectedAgentMutationId !== undefined) {
+      const top = mutationHistory.top();
+      if (top?.actor !== 'agent' || top.id !== expectedAgentMutationId)
+        throw new OperationError('That agent edit is no longer on top. Nothing was undone.', 409);
+    }
     const entry = mutationHistory.undo();
     if (!entry) return { ok: false, description: 'Nothing to undo' };
     await syncCanvasRuntimeBackends();
@@ -671,11 +682,12 @@ const undoOperation = defineOperation<z.infer<typeof undoRedoSchema>, Record<str
   },
 });
 
-const redoOperation = defineOperation<z.infer<typeof undoRedoSchema>, Record<string, unknown>>({
+const redoSchema = z.looseObject({});
+const redoOperation = defineOperation<z.infer<typeof redoSchema>, Record<string, unknown>>({
   name: 'canvas.redo',
   mutates: false,
-  input: undoRedoSchema,
-  inputShape: undoRedoShape,
+  input: redoSchema,
+  inputShape: redoSchema.shape,
   http: {
     method: 'POST',
     path: '/api/canvas/redo',

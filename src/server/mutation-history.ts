@@ -12,6 +12,7 @@
  * - _replaying flag prevents undo/redo from recording new entries
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CanvasNodeState, CanvasEdge, CanvasLayout } from './canvas-state.js';
 import type { PersistedCanvasState } from './canvas-db.js';
 import { currentActor as getActor, setCurrentActor } from './attribution.js';
@@ -141,6 +142,10 @@ export function snapshotContent(state: PersistedCanvasState): string {
 
 const MAX_ENTRIES = 200;
 
+// An operation can await work before publishing its activity. The current
+// stack top at that point may already belong to a different request.
+export const operationMutations = new AsyncLocalStorage<string[]>();
+
 class MutationHistory {
   private readonly board = createBoardLocal(() => ({ entries: [] as MutationEntry[], cursor: -1, replaying: false }));
   private get entries() {
@@ -180,13 +185,14 @@ class MutationHistory {
       ...entry,
       actor: entry.actor ?? actor,
       ...((entry.writer ?? writer) ? { writer: entry.writer ?? writer } : {}),
-      id: `mut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `mut-${crypto.randomUUID()}`,
       timestamp: new Date().toISOString(),
     };
 
     // Truncate redo future
     this.entries.length = this.cursor + 1;
     this.entries.push(full);
+    operationMutations.getStore()?.push(full.id);
 
     // Evict oldest if over capacity
     if (this.entries.length > MAX_ENTRIES) {

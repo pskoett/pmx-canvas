@@ -28,7 +28,7 @@ import {
   timelineEntries,
   timelineFilter,
   undoAgentEdit,
-  undoneActivityIds,
+  undoReceipts,
   type WorkItemStatus,
   type WorkItemView,
 } from '../state/session-store';
@@ -299,7 +299,7 @@ function writerDisplay(who: string): string {
 }
 
 function TimelineRow({ entry }: { entry: TimelineEntry }) {
-  const undone = undoneActivityIds.value.has(entry.id);
+  const undone = undoReceipts.value.get(entry.id);
   return (
     <li class={`session-timeline-row tone-${TIMELINE_TONE[entry.kind] ?? 'muted'}`}>
       <span class="session-timeline-dot" aria-hidden="true" />
@@ -318,7 +318,7 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
         <div class="session-timeline-body">{entry.body}</div>
         {/* Item 10: one shared undo stack — the agent's latest edit can be
             undone from here; the agent hears about it as steering. */}
-        {entry.undoable && !undone && (
+        {entry.undoMutationId && !undone && (
           <button
             type="button"
             class="session-timeline-undo"
@@ -328,7 +328,7 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
             <IconUndo size={14} /> undo this edit
           </button>
         )}
-        {undone && <div class="session-timeline-undone">undone · steering sent</div>}
+        {undone && <div class="session-timeline-undone">{undone}</div>}
       </div>
     </li>
   );
@@ -476,10 +476,10 @@ export function SessionPanel() {
         // proved unfindable in live testing (three rounds of a user hunting
         // it). Whenever the agent's edit tops the shared stack, the same
         // affordance also sits here — always in the same place.
-        const undoable = entries.find((entry) => entry.undoable && !undoneActivityIds.value.has(entry.id));
+        const undoable = entries.find((entry) => entry.undoMutationId && !undoReceipts.value.has(entry.id));
         if (!undoable) return null;
         return (
-          <div class="session-undo-row" data-testid="session-undo-row">
+          <div key={undoable.undoMutationId} class="session-undo-row" data-testid="session-undo-row">
             <span class="session-undo-text">Agent edit on top: {undoable.body}</span>
             <button type="button" class="session-undo-btn" onClick={() => void undoAgentEdit(undoable)}>
               <IconUndo size={14} /> Undo

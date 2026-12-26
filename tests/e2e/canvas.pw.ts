@@ -7395,6 +7395,87 @@ for (const transport of ['sse', 'poll'] as const) {
   });
 }
 
+test('lasso hits only the visible chip of a collapsed group and never its hidden cards', async ({ page, request }) => {
+  const { id } = await (
+    await request.post('/api/canvas/node', {
+      data: {
+        type: 'markdown',
+        title: 'Hidden note',
+        content: 'Keep me',
+        x: 420,
+        y: 330,
+        width: 250,
+        height: 160,
+        strictSize: true,
+      },
+    })
+  ).json();
+  const { id: groupId } = await (
+    await request.post('/api/canvas/group', {
+      data: { title: 'Folded', childIds: [id], x: 120, y: 100, width: 670, height: 500 },
+    })
+  ).json();
+  await request.post('/api/canvas/viewport', { data: { x: 40, y: 20, scale: 0.8 } });
+  await page.goto('/workbench');
+  const child = page.locator(`.canvas-node[data-node-id="${id}"]`).filter({ hasText: 'Hidden note' });
+  const box = (await child.boundingBox())!;
+  await page.getByRole('button', { name: 'Collapse group' }).click();
+  await expect(child).toBeHidden();
+  const chip = page.getByTestId('group-chip');
+  const bounds = (await chip.boundingBox())!;
+  const drag = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y + 40, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(bounds.x - 15, bounds.y - 15);
+  await expect(chip).toHaveClass(/selected/);
+  await drag(box.x + 20, box.y + 20);
+  await expect(page.locator('.canvas-node.selected')).toHaveCount(0);
+  await page.keyboard.press('Delete');
+  // Card content can carry the same classes and data attributes as the outer shell.
+  await request.post('/api/canvas/node', {
+    data: {
+      type: 'markdown',
+      title: 'Visible note',
+      x: 850,
+      y: 160,
+      content: `<div class="canvas-node" data-node-id="${id}" style="position:static;width:80px;height:40px">Example</div>`,
+    },
+  });
+  const example = page.getByText('Example', { exact: true });
+  const nested = (await example.boundingBox())!;
+  const visible = (await page.locator('.canvas-node-owner').filter({ hasText: 'Visible note' }).boundingBox())!;
+  await page.mouse.move(visible.x - 20, visible.y - 20);
+  await page.mouse.down();
+  await page.mouse.move(nested.x + 10, nested.y + 10, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('.selection-bar')).toContainText('1 card selected');
+  await chip.getByRole('button', { name: 'Expand group Folded' }).click();
+  await expect(child).toContainText('Keep me');
+  await page.reload();
+  await expect(child).toBeVisible();
+
+  // A peer can fold the frame after the lasso has already selected both cards.
+  const frame = (await page.locator(`.canvas-node[data-node-id="${groupId}"]`).boundingBox())!;
+  const note = (await child.boundingBox())!;
+  await page.mouse.move(frame.x - 15, frame.y - 15);
+  await page.mouse.down();
+  await page.mouse.move(note.x + 30, note.y + 30, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('.selection-bar')).toContainText('2 cards selected');
+  await request.post('/api/canvas/update', { data: { updates: [{ id: groupId, collapsed: true }] } });
+  await expect(child).toBeHidden();
+  await expect(chip).toHaveClass(/selected/);
+  await expect(page.locator('.selection-bar')).toContainText('1 card selected');
+  await page.keyboard.press('Delete');
+  await expect(chip).toHaveCount(0);
+  await expect(child).toBeVisible();
+  await page.reload();
+  await expect(child).toContainText('Keep me');
+});
+
 test('select tool lassos on background drag; pan tool and Space pan instead', async ({ page, request }) => {
   await request.post('/api/canvas/node', {
     data: { type: 'markdown', title: 'Lasso A', content: 'a', x: 120, y: 80, width: 200, height: 120 },
@@ -8407,6 +8488,47 @@ test('human-started session: start from the quiet board, steer from the command 
   await expect(receipt).toHaveCount(0);
 });
 
+test('panel Undo refuses intervening agent and human edits without sending steering', async ({ page, request }) => {
+  await setWorkspaceFeatures(request, { agentSessions: true });
+  await request.post('/api/canvas/ax/activity', {
+    data: { kind: 'session-start', title: 'Workshop', source: 'copilot' },
+  });
+  await page.goto('/workbench');
+  await page.getByLabel('Expand session panel').click();
+  await request.post('/api/canvas/node', { data: { type: 'markdown', title: 'Earlier draft', content: 'draft' } });
+  const row = page.getByTestId('session-undo-row');
+  await expect(row).toContainText('Earlier draft');
+  const steering = async () => (await (await request.get('/api/canvas/ax/timeline?limit=20')).json()).steering;
+  const before = await steering();
+  for (const actor of ['agent', 'human']) {
+    const title = `New ${actor} note`;
+    await page.route(
+      '**/api/canvas/undo',
+      async (route) => {
+        const token = route.request().headers()['x-pmx-workbench-token'];
+        await request.post('/api/canvas/node', {
+          headers: actor === 'human' ? { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': token } : {},
+          data: { type: 'markdown', title, content: 'Keep me' },
+        });
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const response = page.waitForResponse('**/api/canvas/undo');
+    await row.getByRole('button').click();
+    expect((await response).status()).toBe(409);
+    const { top } = await (await request.get('/api/canvas/history')).json();
+    expect(top.actor).toBe(actor);
+    expect(top.description).toContain(title);
+    if (actor === 'agent') await expect(row).toContainText(title);
+  }
+  await expect(row).toHaveCount(0);
+  for (const title of ['Earlier draft', 'New agent note', 'New human note']) {
+    await expect(page.locator('.canvas-node').filter({ hasText: title })).toHaveCount(1);
+  }
+  expect(await steering()).toEqual(before);
+});
+
 test('shared undo: the panel undoes the agent’s latest edit and tells it; Ctrl+Z works the same stack', async ({
   page,
   request,
@@ -8461,6 +8583,16 @@ test('shared undo: the panel undoes the agent’s latest edit and tells it; Ctrl
   await expect(page.locator('.canvas-node').filter({ hasText: 'Human second' })).toHaveCount(0);
   await page.keyboard.press('Control+y');
   await expect(page.locator('.canvas-node').filter({ hasText: 'Human second' })).toHaveCount(1);
+
+  // Undo and steering are separate writes. A refused steer must not look sent.
+  await request.post('/api/canvas/node', { data: { type: 'markdown', title: 'Unsent feedback' } });
+  const unsent = page.locator('.session-timeline-row').filter({ hasText: 'Created markdown “Unsent feedback”' });
+  await page.route('**/api/canvas/ax/steer', (route) => route.fulfill({ status: 409, json: { ok: false } }), {
+    times: 1,
+  });
+  await unsent.getByTestId('timeline-undo').click();
+  await expect(unsent.locator('.session-timeline-undone')).toHaveText('undone');
+  await expect(page.locator('.canvas-node').filter({ hasText: 'Unsent feedback' })).toHaveCount(0);
 
   await request.post('/api/canvas/ax/activity', { data: { kind: 'session-end', title: 'done', source: 'copilot' } });
 });

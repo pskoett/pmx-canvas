@@ -1724,9 +1724,18 @@ curl http://localhost:4313/api/canvas/history
 
 One shared undo stack, agent and human alike. Each entry's `actor` is `human`
 for workbench writes (`x-pmx-workbench: 1`) and `agent` for everything else;
-`top` is what the next undo reverts. The session panel uses this to offer
-"undo this edit" on the agent's latest board write and tells the agent through
-steering when the human takes it.
+`top` is what the next undo reverts. The local session panel matches an activity
+row's `mutationId` to `top.id` and posts `expectedAgentMutationId` and
+`expectedBoardId` to `/api/canvas/undo`. A changed board, a different entry or
+an empty stack returns 409 without undoing anything or sending steering. The
+panel sends steering only after a successful undo. Without these fields, Undo
+still reverts the latest entry, human or agent.
+
+Undo and Redo of a node update preserve later layout changes made with
+`recordHistory: false`. For example, undoing a rename leaves a later move
+in place. If an edit both moved and resized a card and someone moved it again,
+Undo restores the original size and keeps the newer position. Width and height
+are independent: undoing a width change keeps a later auto-fit height.
 
 ## WebView automation
 

@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { mutationHistory } from '../../src/server/mutation-history.ts';
+import { executeOperation } from '../../src/server/operations/registry.ts';
 import { emitPrimaryWorkbenchEvent } from '../../src/server/server.ts';
 import {
   resetServerApiState,
@@ -32,6 +33,128 @@ describe('canvas server HTTP API: history', () => {
   });
 
   beforeEach(resetServerApiState);
+
+  test('overlapping renames keep the activity title belonging to each undo entry', async () => {
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'markdown', title: 'Original' }),
+    });
+    await Promise.all(['First', 'Second'].map((title) => executeOperation('node.update', { id, title })));
+    const { activity } = await jsonRequest<{ activity: Array<{ mutationId?: string; summary: string }> }>(
+      '/api/canvas/ax/presence',
+    );
+    for (const title of ['Second', 'First']) {
+      const { top } = await jsonRequest<{ top: { id: string } }>('/api/canvas/history');
+      expect(activity.find((row) => row.mutationId === top.id)?.summary).toBe(`Updated “${title}”`);
+      await jsonRequest('/api/canvas/undo', {
+        method: 'POST',
+        body: JSON.stringify({ expectedAgentMutationId: top.id }),
+      });
+    }
+    expect((await jsonRequest<{ title: string }>(`/api/canvas/node/${id}`)).title).toBe('Original');
+  });
+
+  test.each([
+    ['edge.add', 'node', { type: 'markdown' }, 'Connected “A” → “B”'],
+    ['group.add', 'group', { x: 0, y: 0, width: 500, height: 400 }, 'Changed membership of “B”'],
+    ['jsonrender.stream', 'json-render/stream', { patches: [] }, 'Streamed into “B”'],
+  ] as const)('%s keeps its Undo label when the target is renamed concurrently', async (op, path, data, summary) => {
+    const create = (path: string, data: object) =>
+      jsonRequest<{ id: string }>(`/api/canvas/${path}`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    const { id: from } = await create('node', { type: 'markdown', title: 'A' });
+    const { id: to } = await create(path, { title: 'B', ...data });
+    const input = {
+      'edge.add': { from, to, type: 'relation' },
+      'group.add': { groupId: to, childIds: [from] },
+      'jsonrender.stream': { nodeId: to, patches: [{ op: 'add', path: '/root', value: 'card' }] },
+    }[op];
+    await Promise.all([executeOperation(op, input), executeOperation('node.update', { id: to, title: 'C' })]);
+    await jsonRequest('/api/canvas/undo', { method: 'POST' });
+    expect((await jsonRequest<{ title: string }>(`/api/canvas/node/${to}`)).title).toBe('B');
+    const { top } = await jsonRequest<{ top: { id: string } }>('/api/canvas/history');
+    const { activity } = await jsonRequest<{ activity: Array<{ mutationId?: string; summary: string }> }>(
+      '/api/canvas/ax/presence',
+    );
+    expect(activity.find((row) => row.mutationId === top.id)?.summary).toBe(summary);
+  });
+
+  test('agent Undo and redo retain later geometry outside history and replay only the fields still owned', async () => {
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'markdown',
+        title: 'Before',
+        x: 112,
+        y: 244,
+        width: 320,
+        height: 200,
+        strictSize: true,
+      }),
+    });
+    const later = { position: { x: 719, y: 531 }, collapsed: true, zIndex: 90 };
+    for (const geometry of [{}, { x: 410, y: 305, width: 520 }]) {
+      await executeOperation('node.update', { id, title: 'After', ...geometry });
+      const { top } = await jsonRequest<{ top: { id: string } }>('/api/canvas/history');
+      // Auto-fit can write a new height after the agent changes only the width.
+      const size = { width: geometry.width ?? 320, height: geometry.width ? 360 : 250 };
+      await jsonRequest('/api/canvas/update', {
+        method: 'POST',
+        body: JSON.stringify({ recordHistory: false, updates: [{ id, ...later, size }] }),
+      });
+      await jsonRequest('/api/canvas/undo', {
+        method: 'POST',
+        body: JSON.stringify({ expectedAgentMutationId: top.id }),
+      });
+      expect(await jsonRequest(`/api/canvas/node/${id}`)).toMatchObject({
+        ...later,
+        title: 'Before',
+        size: { width: 320, height: size.height },
+      });
+      await jsonRequest('/api/canvas/redo', { method: 'POST' });
+      expect(await jsonRequest(`/api/canvas/node/${id}`)).toMatchObject({
+        ...later,
+        title: 'After',
+        size,
+      });
+      await jsonRequest('/api/canvas/undo', { method: 'POST' });
+    }
+  });
+
+  test.each([
+    {},
+    { width: 520 },
+  ])('undoing a child fold with %j keeps its frame’s later move and resize', async (edit) => {
+    const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'markdown', title: 'Before', width: 320, height: 200, strictSize: true }),
+    });
+    const frame = await jsonRequest<{ id: string }>('/api/canvas/group', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Frame', childIds: [id] }),
+    });
+    await executeOperation('node.update', { id, title: 'After', collapsed: true, ...edit });
+    const { top } = await jsonRequest<{ top: { id: string } }>('/api/canvas/history');
+    const later = { id: frame.id, position: { x: 700, y: 480 }, size: { width: 900, height: 550 } };
+    await jsonRequest('/api/canvas/update', {
+      method: 'POST',
+      body: JSON.stringify({ recordHistory: false, updates: [later] }),
+    });
+    for (const action of ['undo', 'redo']) {
+      await jsonRequest(`/api/canvas/${action}`, {
+        method: 'POST',
+        body: action === 'undo' ? JSON.stringify({ expectedAgentMutationId: top.id }) : undefined,
+      });
+      expect(await jsonRequest(`/api/canvas/node/${id}`)).toMatchObject({
+        title: action === 'undo' ? 'Before' : 'After',
+        collapsed: action === 'redo',
+        size: { width: action === 'undo' ? 320 : (edit.width ?? 320) },
+      });
+      expect(await jsonRequest(`/api/canvas/node/${frame.id}`)).toMatchObject(later);
+    }
+  });
 
   test('records batch updates in history and supports undo/redo over HTTP', async () => {
     const created = await jsonRequest<{ ok: boolean; id: string }>('/api/canvas/node', {

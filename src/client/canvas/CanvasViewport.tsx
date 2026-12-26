@@ -711,29 +711,26 @@ export function CanvasViewport({
     const minY = Math.min(current.startY, current.currentY);
     const maxY = Math.max(current.startY, current.currentY);
 
-    // A sub-threshold lasso is a background CLICK: clear the selection —
-    // pre-rail chrome this was the plain-pointerdown path.
-    if (maxX - minX <= 5 && maxY - minY <= 5) {
-      activeNodeId.value = null;
-      clearSelection();
-    }
-    // Only commit if the lasso was dragged at least a few pixels
-    if (maxX - minX > 5 || maxY - minY > 5) {
-      // Convert screen lasso rect to world-space
-      const vp = viewport.value;
-      const worldMinX = (minX - vp.x) / vp.scale;
-      const worldMaxX = (maxX - vp.x) / vp.scale;
-      const worldMinY = (minY - vp.y) / vp.scale;
-      const worldMaxY = (maxY - vp.y) / vp.scale;
-
-      // Find intersecting nodes (AABB intersection)
+    // Both a background click and an empty drag must leave Delete with no target.
+    activeNodeId.value = null;
+    clearSelection();
+    const area = containerRef.current?.getBoundingClientRect();
+    if (area && worldRef.current && (maxX - minX > 5 || maxY - minY > 5)) {
+      // Use the painted size: a folded frame is only a chip, and its mounted
+      // children have no layout box. Stored geometry is for expanding again.
       const hits: string[] = [];
-      for (const node of nodes.value.values()) {
-        if (groupContents.value && !groupContents.value.has(node.id)) continue;
-        const nx = node.position.x;
-        const ny = node.position.y;
-        if (nx + node.size.width > worldMinX && nx < worldMaxX && ny + node.size.height > worldMinY && ny < worldMaxY) {
-          hits.push(node.id);
+      // Only WorldNode shells own IDs. Rendered Markdown can contain matching descendants.
+      const shells = ':scope > div > .group-chip, :scope > div > .canvas-node-owner > .canvas-node';
+      for (const card of worldRef.current.querySelectorAll<HTMLElement>(shells)) {
+        const box = card.getBoundingClientRect();
+        if (!box.width || !box.height) continue;
+        if (
+          box.right > area.left + minX &&
+          box.left < area.left + maxX &&
+          box.bottom > area.top + minY &&
+          box.top < area.top + maxY
+        ) {
+          hits.push(card.dataset.nodeId!);
         }
       }
       if (hits.length > 0) {

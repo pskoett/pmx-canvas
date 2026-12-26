@@ -152,7 +152,7 @@ const groupAddOperation = defineBoardOperation<z.infer<typeof groupAddSchema>, R
       content: [{ type: 'text' as const, text: JSON.stringify(result) }],
     }),
   },
-  handler: (input) => {
+  handler: (input, ctx) => {
     const body: Record<string, unknown> = input;
     const groupId = typeof body.groupId === 'string' ? body.groupId : '';
     const childIds = Array.isArray(body.childIds)
@@ -164,7 +164,9 @@ const groupAddOperation = defineBoardOperation<z.infer<typeof groupAddSchema>, R
     }
     const { ok, sizeAdjustment } = groupCanvasNodes(groupId, childIds, childLayout ? { childLayout } : {});
     if (!ok) throw new OperationError('Group not found or no valid children.');
-    return { ok: true, groupId, ...(sizeAdjustment ? { sizeAdjustment } : {}) };
+    const result = { ok: true, groupId, ...(sizeAdjustment ? { sizeAdjustment } : {}) };
+    ctx.captureActivity?.(result);
+    return result;
   },
 });
 

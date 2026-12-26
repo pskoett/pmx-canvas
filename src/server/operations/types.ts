@@ -48,6 +48,8 @@ export interface OperationContext extends OperationExecutionOptions {
   proxiedRead?: boolean;
   /** The caller's presence writer label ('mcp', 'cli', …). */
   source?: string;
+  /** Snapshot names of related cards before another operation can rename them. */
+  captureActivity?(result: object): void;
   /** Emit a workbench SSE event (e.g. extra `canvas-layout-update` frames, focus, viewport). */
   emit(event: string, payload?: Record<string, unknown>): void;
 }

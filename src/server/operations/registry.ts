@@ -15,6 +15,7 @@ import { beginLayoutUpdate } from '../canvas-layout-events.js';
 import { intentRegistry } from '../intent-registry.js';
 import { humanPresence } from '../human-presence.js';
 import { withCurrentActor } from '../attribution.js';
+import { operationMutations } from '../mutation-history.js';
 import { withoutExternalMcp } from '../mcp-app-runtime.js';
 import { agentPresence, describeWrite } from '../agent-presence.js';
 import type { CursorPoint } from '../../shared/agent-presence.js';
@@ -388,6 +389,7 @@ function notePresence(
   meta: ExecuteOperationMeta,
   op: Operation,
   result: unknown,
+  activity: ReturnType<typeof describeWrite> | undefined,
   erasedStroke?: CursorPoint[],
 ): void {
   if (!isPresenceWrite(op) || meta.suppressAutoGhost) return;
@@ -414,7 +416,10 @@ function notePresence(
       edge && (!edge.toBoardId || edge.toBoardId === canvasState.activeBoardId) && typeof edge.to === 'string'
         ? canvasState.getNode(edge.to)
         : undefined;
-    const { summary, nodeId } = describeWrite(name, rawInput, result);
+    const { summary, nodeId } = activity ?? describeWrite(name, rawInput, result);
+    // One click can only revert one entry. Never label a partial undo as the whole write.
+    const mutations = operationMutations.getStore();
+    const mutationId = mutations?.length === 1 ? mutations[0] : undefined;
     const consumerIdentity =
       isDeliveryOp && typeof input.consumer === 'string' && input.consumer.trim() ? input.consumer.trim() : null;
     agentPresence.touch({
@@ -437,7 +442,7 @@ function notePresence(
           }
         : {}),
       op: true,
-      ...(isDeliveryOp ? {} : { activity: { op: name, summary, nodeId } }),
+      ...(isDeliveryOp ? {} : { activity: { op: name, summary, nodeId, mutationId } }),
     });
   } catch {
     // never let presence bookkeeping fail a mutation
@@ -531,7 +536,7 @@ async function executeOnCurrentBoard(name: string, rawInput: unknown, meta: Exec
           ? (canvasState.readBoard(requestedBoard, false)?.state.contextPins ?? [])
           : [...canvasState.contextPinnedNodeIds]
         : [];
-      const execute = () => executeOperationInner(name, rawInput, meta);
+      const execute = () => operationMutations.run([], () => executeOperationInner(name, rawInput, meta));
       // Camera and drag frames keep their trailing save. Only boards that
       // schedule a write in this call chain participate in the commit.
       const op = getOperation(name);
@@ -789,6 +794,19 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     const writerKey = typeof rawAgentId === 'string' && rawAgentId.trim() ? rawAgentId.trim() : (meta.source ?? 'api');
     assertAgentWriteAllowed(name, rawInput, writerKey);
   }
+  // Some responses contain only IDs. Capture titles in the synchronous handler
+  // before another write can rename a card while the registry awaits the result.
+  let activity: ReturnType<typeof describeWrite> | undefined;
+  if (!meta.suppressAutoGhost) {
+    operationContext.captureActivity = (result) => {
+      try {
+        activity = describeWrite(name, rawInput, result);
+      } catch {
+        // Presence must never fail a completed mutation or mislabel its Undo.
+        activity = { summary: '', nodeId: null };
+      }
+    };
+  }
   if (storedCreation) {
     const revision = canvasState.getContentRevision().revision;
     meta.signal?.throwIfAborted();
@@ -797,7 +815,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     if (destination === canvasState.activeBoardId || revision !== canvasState.getContentRevision().revision)
       emitOperationEvent('canvas-layout-update', { layout: canvasState.getLayout() });
     emitOperationEvent('boards-changed', boardsPayload());
-    if (destination === canvasState.activeBoardId) notePresence(name, rawInput, meta, op, result);
+    if (destination === canvasState.activeBoardId) notePresence(name, rawInput, meta, op, result, activity);
     return result;
   }
   const linkedId = linkedIntentId(rawInput);
@@ -819,7 +837,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
         const emitLayout = beginLayoutEmit(name, input);
         const result = await op.execute(input, operationContext);
         if (op.mutates) emitLayout();
-        notePresence(name, input, meta, op, result);
+        notePresence(name, input, meta, op, result, activity);
         return result;
       },
       settledNodeId,
@@ -860,7 +878,7 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
         const result = await op.execute(rawInput, operationContext);
         if (op.mutates) emitLayout();
         intentRegistry.clear(ghostId, { settledNodeId: settledNodeId(result, ghost) ?? undefined });
-        notePresence(name, rawInput, meta, op, result);
+        notePresence(name, rawInput, meta, op, result, activity);
         return result;
       } catch (error) {
         intentRegistry.clear(ghostId);
@@ -889,6 +907,6 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       beforeRevision !== canvasState.getContentRevision().revision)
   )
     emitLayout();
-  notePresence(name, rawInput, meta, op, result, erasedStroke);
+  notePresence(name, rawInput, meta, op, result, activity, erasedStroke);
   return result;
 }

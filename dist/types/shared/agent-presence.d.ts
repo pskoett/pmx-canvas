@@ -97,6 +97,8 @@ export interface SessionTouches {
  */
 export interface AgentActivityEntry {
     id: string;
+    /** Present only when this write recorded exactly one undo entry. */
+    mutationId?: string;
     at: string;
     /** Writer key after attribution (the session's when the write was folded into it). */
     sessionId: string;

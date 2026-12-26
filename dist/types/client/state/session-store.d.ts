@@ -102,7 +102,7 @@ export interface TimelineEntry {
      * "Assistant · 23:11" from WHOM? Null when only a bare transport is known. */
     who?: string | null;
     /** Item 10: this agent edit is the top of the shared undo stack — "↩ undo this edit". */
-    undoable?: boolean;
+    undoMutationId?: string;
 }
 /** The row's writer key: per-agent identity first, else a non-transport source. */
 export declare function writerKeyFor(agentId?: string | null, source?: string | null): string | null;
@@ -112,8 +112,8 @@ export declare const historyTop: import("@preact/signals-core").Signal<{
     actor: "human" | "agent";
     description: string;
 } | null>;
-/** Agent edits undone from the panel this page-life — rendered "undone · steering sent". */
-export declare const undoneActivityIds: import("@preact/signals-core").Signal<Set<string>>;
+/** Panel Undo succeeds independently of the follow-up steering request. */
+export declare const undoReceipts: import("@preact/signals-core").Signal<Map<string, "undone" | "undone · steering sent">>;
 /**
  * One reverse-chronological feed out of the three timeline tables plus the
  * agent's board writes (the presence activity feed), so the panel shows what
@@ -127,7 +127,9 @@ export declare function mergeTimeline(timeline: AxTimelineView, limit?: number, 
     summary: string;
     sessionId?: string;
     label?: string;
+    mutationId?: string;
 }>, top?: {
+    id: string;
     actor: 'human' | 'agent';
 } | null, filter?: TimelineFilter): TimelineEntry[];
 export declare const timelineEntries: import("@preact/signals-core").ReadonlySignal<TimelineEntry[]>;

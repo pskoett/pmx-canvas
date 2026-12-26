@@ -6,7 +6,7 @@ import { HUMAN_STARTED_SESSION_LABEL } from '../../shared/agent-presence.js';
 import { axSurfaceState, nodes } from './canvas-store';
 import { requestBestEffort, requestJson, requestOk } from './intent-bridge';
 import { agentActivity, agentPresences } from './presence-store';
-import { activeBoardId } from './boards-store';
+import { activeBoardId, boardIncarnation } from './boards-store';
 import { agentSessionsEnabled } from './workspace-settings';
 
 /** Explicit panel expansion, shared by the panel handle and the agent popover. */
@@ -154,7 +154,7 @@ export interface TimelineEntry {
    * "Assistant · 23:11" from WHOM? Null when only a bare transport is known. */
   who?: string | null;
   /** Item 10: this agent edit is the top of the shared undo stack — "↩ undo this edit". */
-  undoable?: boolean;
+  undoMutationId?: string;
 }
 
 /** Transport enums say nothing about WHICH agent spoke — never show them as a writer. */
@@ -174,8 +174,8 @@ const LAYOUT_OPS =
 
 /** The entry Ctrl+Z would undo next, from GET /api/canvas/history. */
 export const historyTop = signal<{ id: string; actor: 'human' | 'agent'; description: string } | null>(null);
-/** Agent edits undone from the panel this page-life — rendered "undone · steering sent". */
-export const undoneActivityIds = signal<Set<string>>(new Set());
+/** Panel Undo succeeds independently of the follow-up steering request. */
+export const undoReceipts = signal<Map<string, 'undone' | 'undone · steering sent'>>(new Map());
 
 const EVENT_LABELS: Record<AxEventKind, string> = {
   prompt: 'Prompt',
@@ -200,11 +200,18 @@ const EVENT_LABELS: Record<AxEventKind, string> = {
 export function mergeTimeline(
   timeline: AxTimelineView,
   limit = 40,
-  writes: Array<{ id: string; at: string; op: string; summary: string; sessionId?: string; label?: string }> = [],
-  top: { actor: 'human' | 'agent' } | null = null,
+  writes: Array<{
+    id: string;
+    at: string;
+    op: string;
+    summary: string;
+    sessionId?: string;
+    label?: string;
+    mutationId?: string;
+  }> = [],
+  top: { id: string; actor: 'human' | 'agent' } | null = null,
   filter: TimelineFilter = 'all',
 ): TimelineEntry[] {
-  const newestWrite = writes.find((write) => LAYOUT_OPS.test(write.op));
   const entries: TimelineEntry[] = [
     ...writes.map((write) => ({
       id: `update-${write.id}`,
@@ -215,7 +222,9 @@ export function mergeTimeline(
       // Activity entries are already attributed server-side — the sessionId is
       // the identity key (hue-stable across chrome), the label its display name.
       who: write.sessionId ?? null,
-      ...(!isHostedWorkbench() && top?.actor === 'agent' && newestWrite?.id === write.id ? { undoable: true } : {}),
+      ...(!isHostedWorkbench() && top?.actor === 'agent' && top.id === write.mutationId && LAYOUT_OPS.test(write.op)
+        ? { undoMutationId: top.id }
+        : {}),
     })),
     ...timeline.events.map((event) => ({
       id: `event-${event.id}`,
@@ -265,7 +274,10 @@ export const timelineEntries = computed(() =>
   mergeTimeline(axTimeline.value, 40, agentActivity.value, historyTop.value, timelineFilter.value),
 );
 
+let timelineRequest = 0;
 export async function refreshTimeline(): Promise<void> {
+  const request = ++timelineRequest;
+  const board = boardIncarnation;
   const [data, history] = await Promise.all([
     requestJson<Partial<AxTimelineView> | null>('refreshTimeline', '/api/canvas/ax/timeline?limit=40', null),
     requestJson<{ top?: { id: string; actor: 'human' | 'agent'; description: string } | null } | null>(
@@ -274,6 +286,7 @@ export async function refreshTimeline(): Promise<void> {
       null,
     ),
   ]);
+  if (request !== timelineRequest || board !== boardIncarnation) return;
   if (history) historyTop.value = history.top ?? null;
   if (!data) return;
   axTimeline.value = {
@@ -289,17 +302,35 @@ export async function refreshTimeline(): Promise<void> {
  * goes out through the same path a veto takes.
  */
 export async function undoAgentEdit(entry: TimelineEntry): Promise<boolean> {
-  const result = await requestOk('undoAgentEdit', '/api/canvas/undo', { method: 'POST' });
-  if (!result.ok) return false;
-  undoneActivityIds.value = new Set([...undoneActivityIds.value, entry.id]);
-  await requestBestEffort('undoAgentEditSteering', '/api/canvas/ax/steer', {
+  if (!entry.undoMutationId) return false;
+  const expectedBoardId = activeBoardId.value;
+  const result = await requestJson(
+    'undoAgentEdit',
+    '/api/canvas/undo',
+    { ok: false },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedBoardId, expectedAgentMutationId: entry.undoMutationId }),
+    },
+  );
+  if (!result.ok) {
+    void refreshTimeline();
+    return false;
+  }
+  undoReceipts.value = new Map(undoReceipts.value).set(entry.id, 'undone');
+  const steering = await requestOk('undoAgentEditSteering', '/api/canvas/ax/steer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      expectedBoardId,
       message: `Undid your edit: ${entry.body} — it was reverted on the board.`,
       source: 'browser',
     }),
   });
+  if (steering.ok && undoReceipts.value.has(entry.id)) {
+    undoReceipts.value = new Map(undoReceipts.value).set(entry.id, 'undone · steering sent');
+  }
   void refreshTimeline();
   return true;
 }
@@ -643,7 +674,7 @@ export function dismissSessionReceipt(): void {
 
 export function resetSessionStore(): void {
   historyTop.value = null;
-  undoneActivityIds.value = new Set();
+  undoReceipts.value = new Map();
   sessionPanelOpened.value = false;
   sessionReceipt.value = null;
   axTimeline.value = { events: [], evidence: [], steering: [] };

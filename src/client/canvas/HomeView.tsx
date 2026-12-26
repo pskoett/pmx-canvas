@@ -530,7 +530,8 @@ export function HomeView() {
     <div class="home-shell" onDragOver={refuseFiles} onDrop={refuseFiles}>
       {knowledgeDialog !== null && (
         <KnowledgeDialog
-          key={knowledgeDialog}
+          // Initialize the draft once when the catalog arrives, never on later refreshes.
+          key={`${knowledgeDialog}:${knowledge.value !== null}`}
           folder={knowledgeDialog || undefined}
           onClose={() => setKnowledgeDialog(null)}
         />

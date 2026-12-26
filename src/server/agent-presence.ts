@@ -59,7 +59,7 @@ export interface PresenceTouch {
   /** Count this touch as an agent write. */
   op?: boolean;
   /** What the write did, for the activity feed (only meaningful with `op`). */
-  activity?: { op: string; summary: string; nodeId: string | null };
+  activity?: Pick<AgentActivityEntry, 'op' | 'summary' | 'nodeId' | 'mutationId'>;
 }
 
 /** Title a write's summary can name, or a type-based fallback. */
@@ -91,14 +91,10 @@ export function describeWrite(
   const input = rawInput && typeof rawInput === 'object' ? (rawInput as Record<string, unknown>) : {};
   const res = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
   const resNode = res.node && typeof res.node === 'object' ? (res.node as Record<string, unknown>) : {};
-  const nodeId =
-    (typeof input.id === 'string' && input.id) ||
-    (typeof input.nodeId === 'string' && input.nodeId) ||
-    (typeof res.id === 'string' && res.id) ||
-    (typeof resNode.id === 'string' && resNode.id) ||
-    null;
-  const title = nodeTitle(nodeId);
   const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+  const nodeId = str(resNode.id) || str(input.id) || str(input.nodeId) || str(res.id) || null;
+  // A concurrent edit can rename the live card before this write publishes its activity.
+  const title = resNode.type ? str(resNode.title).trim() || `${resNode.type} node` : nodeTitle(nodeId);
   switch (op) {
     case 'node.add':
       return { summary: `Created ${str(input.type) || 'a'} ${quote(title, 'node')}`, nodeId };
@@ -482,6 +478,7 @@ export class AgentPresenceRegistry {
           sessionId: key,
           label: stored.label,
           op: input.activity.op,
+          mutationId: input.activity.mutationId,
           summary: input.activity.summary,
           nodeId: input.activity.nodeId,
         });
