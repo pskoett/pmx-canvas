@@ -8,6 +8,13 @@ test.use({ deviceScaleFactor: 2 });
 const card = (page: Page, title: string) =>
   page.locator('.canvas-node').filter({ has: page.getByText(title, { exact: true }) });
 
+async function readyModelCanvas(container: Locator) {
+  const canvas = container.locator('[data-ready="true"] canvas');
+  // The first WebGL frame can take longer than 5s on a CPU-only runner, including after reload.
+  await expect(canvas).toBeVisible({ timeout: 15_000 });
+  return canvas;
+}
+
 /** What the canvas shows: how much of it is painted, and a fingerprint of the frame. */
 const frame = (canvas: Locator) =>
   canvas.evaluate((el: HTMLCanvasElement) => {
@@ -44,8 +51,7 @@ test('attachment preview: a 3D model fills its card, turns and survives a rename
   page.on('request', (request) => requested.push(request.url()));
   await openWith(page, ['tests/fixtures/chair.glb']);
   const model = card(page, 'chair.glb');
-  const canvas = model.locator('[data-ready="true"] canvas');
-  await expect(canvas).toBeVisible();
+  const canvas = await readyModelCanvas(model);
   const first = await frame(canvas);
   // The fixture is large and off-centre: framed right it covers a good part of the card, not all of it.
   expect(first.share).toBeGreaterThan(0.1);
@@ -66,8 +72,8 @@ test('attachment preview: a 3D model fills its card, turns and survives a rename
 
   await model.getByRole('button', { name: 'Expand (focus mode)' }).click();
   const expanded = page.getByTestId('expanded-node');
-  await expect(expanded.locator('[data-ready="true"] canvas')).toBeVisible();
-  expect((await expanded.locator('canvas').boundingBox())!.width).toBeGreaterThan(box.width * 1.5);
+  const expandedCanvas = await readyModelCanvas(expanded);
+  expect((await expandedCanvas.boundingBox())!.width).toBeGreaterThan(box.width * 1.5);
   await page.screenshot({ path: info.outputPath('model-expanded.png') });
   await page.keyboard.press('Escape');
   await expect(expanded).toHaveCount(0);
@@ -75,7 +81,7 @@ test('attachment preview: a 3D model fills its card, turns and survives a rename
   const id = await model.getAttribute('data-node-id');
   await page.request.patch(`/api/canvas/node/${id}`, { data: { title: 'Oak chair' } });
   await page.reload();
-  await expect(card(page, 'Oak chair').locator('[data-ready="true"] canvas')).toBeVisible();
+  await readyModelCanvas(card(page, 'Oak chair'));
   expect((await card(page, 'Oak chair').boundingBox())!.height).toBeCloseTo(place.height, 0);
   expect(
     requested.filter(
@@ -93,8 +99,7 @@ test('attachment preview: a model shows the images inside it and never fetches t
   });
   // Larger than a preview needs, so it is also scaled down on the way in.
   await openWith(page, [{ name: 'panels.glb', mimeType: '', buffer: texturedGlb(splitPng(2200)) }]);
-  const canvas = card(page, 'panels.glb').locator('[data-ready="true"] canvas');
-  await expect(canvas).toBeVisible();
+  const canvas = await readyModelCanvas(card(page, 'panels.glb'));
   await card(page, 'panels.glb').screenshot({ path: info.outputPath('textured.png') });
   const { blue, yellow } = await canvas.evaluate(splitHeights);
   expect(blue).toBeLessThan(yellow - 0.1);
@@ -276,8 +281,7 @@ test('attachment preview: a board opened through a portal card shows, saves and 
   await expect(page.locator('.canvas-node')).toHaveCount(4);
   await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
 
-  const model = card(page, 'panels.glb').locator('[data-ready="true"] canvas');
-  await expect(model).toBeVisible();
+  const model = await readyModelCanvas(card(page, 'panels.glb'));
   const { blue, yellow } = await model.evaluate(splitHeights);
   expect(blue).toBeLessThan(yellow - 0.1);
   const before = await frame(model);
@@ -313,7 +317,7 @@ test('attachment preview: a board opened through a portal card shows, saves and 
   await expect(card(page, 'jingle.wav').locator('[data-ready="true"]')).toBeVisible();
   await page.screenshot({ path: info.outputPath('portal.png') });
   await page.reload();
-  await expect(card(page, 'panels.glb').locator('[data-ready="true"] canvas')).toBeVisible();
+  await readyModelCanvas(card(page, 'panels.glb'));
   await page.goBack();
   await expect(page.locator('.board-switcher-name')).toHaveText('Source');
   await expect(page.locator('.canvas-node')).toHaveCount(1);
@@ -345,8 +349,7 @@ test('attachment preview: a hosted portal shows files to the owner and to a gues
         // The top bar folds Fit into a menu at some widths; the shortcut works at all of them.
         await visitor.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await visitor.keyboard.press('f');
-        const model = card(visitor, 'panels.glb').locator('[data-ready="true"] canvas');
-        await expect(model).toBeVisible();
+        const model = await readyModelCanvas(card(visitor, 'panels.glb'));
         const { blue, yellow } = await model.evaluate(splitHeights);
         expect(blue).toBeLessThan(yellow - 0.1);
         const tour = card(visitor, 'tour.webm');
