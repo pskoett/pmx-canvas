@@ -46,7 +46,7 @@ describe('readFileNodeContent', () => {
   });
 
   test('detects a PDF by magic bytes even without NUL bytes in the header', () => {
-    const path = workspaceFile('report.pdf', '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n');
+    const path = workspaceFile('report', '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n');
     const content = readFileNodeContent(path);
 
     expect(content.kind).toBe('binary');

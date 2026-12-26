@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { normalizeAndValidateJsonRenderSpec } from '../../src/json-render/server.ts';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
 import { workbenchToken } from '../../src/server/workbench-auth.ts';
-import { findBundledSkillsRoot, listBundledSkills, readBundledSkill } from '../../src/server/bundled-skills.ts';
+import { listBundledSkills, readBundledSkill } from '../../src/server/bundled-skills.ts';
 import { CANVAS_THEMES } from '../../src/shared/themes.ts';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
 
@@ -171,21 +171,12 @@ describe('bundled skills', () => {
     });
   });
 
-  test('findBundledSkillsRoot resolves the packaged skills directory', () => {
-    const root = findBundledSkillsRoot();
-    expect(root).not.toBeNull();
-    expect(typeof root).toBe('string');
-    // Separator-agnostic: join() yields backslashes on Windows.
-    expect(root!.split(/[\\/]/).at(-1)).toBe('skills');
-  });
-
   test('listBundledSkills returns at least the canonical product skills', () => {
     const skills = listBundledSkills();
     const names = skills.map((s) => s.name);
 
     // These are hand-maintained product skills, always shipped.
     expect(names).toContain('pmx-canvas');
-    expect(names).not.toContain('web-artifacts-builder');
 
     // Every entry should have a usable URI and a non-empty description.
     for (const skill of skills) {

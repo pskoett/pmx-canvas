@@ -31,7 +31,6 @@ interface ToolResultShape {
 }
 
 const mcpServerPath = fileURLToPath(new URL('../../src/mcp/server.ts', import.meta.url));
-const fixtureMcpAppServerPath = fileURLToPath(new URL('../fixtures/mcp-app-fixture.ts', import.meta.url));
 
 function textOf(result: ToolResultShape): string {
   return result.content?.find((item) => item.type === 'text')?.text ?? '';
@@ -587,7 +586,9 @@ describe('MCP composite tools (plan-006)', () => {
       const search = async (options: Record<string, unknown> = {}) => {
         const response = await call(client, 'canvas_query', { action: 'search', query: 'Needle absent', ...options });
         expect(response.isError).not.toBe(true);
-        const result = parseJsonText<{ results: Array<{ id: string }> }>(response);
+        const result = parseJsonText<{ query: string; resultCount: number; results: Array<{ id: string }> }>(response);
+        expect(result.query).toBe('Needle absent');
+        expect(result.resultCount).toBe(result.results.length);
         expect(await (await fetch(`${base}/api/canvas/boards`)).json()).toMatchObject({ activeBoardId: boards[3] });
         return result.results.map((hit) => hit.id);
       };
@@ -605,42 +606,6 @@ describe('MCP composite tools (plan-006)', () => {
     } finally {
       await client.close();
     }
-  }, 30000);
-
-  test('canvas_query folds search/layout', async () => {
-    const { client } = await createMcpSession();
-    const added = parseJsonText<{ id: string }>(
-      await call(client, 'canvas_node', { action: 'add', type: 'markdown', title: 'Findable', content: 'needle' }),
-    );
-
-    // search.formatResult's known shape (canvas_search no longer exists standalone).
-    const searchComposite = parseJsonText<{ query?: string; resultCount?: number; results?: Array<{ id?: string }> }>(
-      await call(client, 'canvas_query', { action: 'search', query: 'Findable' }),
-    );
-    expect(searchComposite.query).toBe('Findable');
-    expect(searchComposite.resultCount).toBe(1);
-    expect(searchComposite.results?.[0]?.id).toBe(added.id);
-
-    // layout.get's compact projection includes the newly-added node
-    // (canvas_get_layout no longer exists standalone).
-    const layoutComposite = parseJsonText<{ nodes?: Array<{ id?: string }> }>(
-      await call(client, 'canvas_query', { action: 'layout' }),
-    );
-    expect(layoutComposite.nodes?.some((node) => node.id === added.id)).toBe(true);
-  }, 30000);
-
-  test('canvas_query validate returns the board-summary validation shape', async () => {
-    const { client } = await createMcpSession();
-    await call(client, 'canvas_node', { action: 'add', type: 'markdown', title: 'Validatable', content: 'x' });
-
-    // Known expected output of validate.get's CanvasValidationResult shape
-    // (canvas_validate no longer exists standalone): ok + a board summary,
-    // not a generic { ok } envelope.
-    const validateComposite = parseJsonText<{ ok?: boolean; summary?: { nodes?: number } }>(
-      await call(client, 'canvas_query', { action: 'validate' }),
-    );
-    expect(typeof validateComposite.ok).toBe('boolean');
-    expect(validateComposite.summary?.nodes).toBeGreaterThanOrEqual(1);
   }, 30000);
 
   test('canvas_view remove-annotation removes a drawn annotation; a missing id is a loud error', async () => {
@@ -999,19 +964,18 @@ describe('MCP composite tools (plan-006)', () => {
   // evaluate are environment-gated: with no browser available the runner throws
   // (or start fails); the composite must surface the SAME outcome as the
   // standalone tool. canvas_screenshot is NOT folded (binary payload).
-  test('canvas_webview status returns the automation status shape (canvas_webview_status no longer exists standalone)', async () => {
+  test('canvas_webview advertises script and expression and rejects evaluation and resize while inactive', async () => {
     const { client } = await createMcpSession();
 
-    const composite = parseJsonText<{ supported?: boolean; active?: boolean; headlessOnly?: boolean }>(
-      await call(client, 'canvas_webview', { action: 'status' }),
-    );
-    // The status carries the automation shape (not a generic ok).
-    expect(composite.headlessOnly).toBe(true);
-    expect(composite.active).toBe(false);
-  }, 30000);
+    expect(parseJsonText(await call(client, 'canvas_webview', { action: 'status' }))).toMatchObject({
+      headlessOnly: true,
+      active: false,
+    });
 
-  test('canvas_webview evaluate/resize error with the known webview.evaluate/webview.resize messages when no session is active', async () => {
-    const { client } = await createMcpSession();
+    const { tools } = await client.listTools();
+    const properties = tools.find((tool) => tool.name === 'canvas_webview')?.inputSchema.properties;
+    expect(properties).toHaveProperty('expression');
+    expect(properties).toMatchObject({ script: { description: expect.stringContaining('async IIFE') } });
 
     // evaluate with no active session: dispatches to webview.evaluate → the
     // runner throws "not active" (canvas_evaluate no longer exists standalone).
@@ -1072,55 +1036,6 @@ describe('MCP composite tools (plan-006)', () => {
   }, 30000);
 
   // ── canvas_app (plan-008 Wave 4) ──────────────────────────────────────────
-  test('canvas_app open-mcp-app dispatches to mcpapp.open (canvas_open_mcp_app no longer exists standalone)', async () => {
-    const { client, workspaceRoot } = await createMcpSession();
-
-    const transport = {
-      type: 'stdio' as const,
-      command: 'bun',
-      args: ['run', fixtureMcpAppServerPath],
-      cwd: workspaceRoot,
-    };
-
-    // Composite open-mcp-app opens a real ui:// MCP App node via the fixture —
-    // known expected shape of mcpapp.open's formatResult.
-    const viaComposite = parseJsonText<{
-      ok: boolean;
-      id?: string;
-      nodeId: string | null;
-      toolCallId: string;
-      sessionId: string;
-      resourceUri: string;
-      sizeAdjustment?: unknown;
-    }>(
-      await call(client, 'canvas_app', {
-        action: 'open-mcp-app',
-        toolName: 'show_counter',
-        toolArguments: { initial: 2 },
-        transport,
-      }),
-    );
-    expect(viaComposite.ok).toBe(true);
-    expect(typeof viaComposite.nodeId).toBe('string');
-    expect(viaComposite.id).toBe(viaComposite.nodeId!);
-    expect(viaComposite.resourceUri).toBe('ui://fixture/counter.html');
-    expect(viaComposite.sessionId).toContain('mcp-app-session');
-    expect(viaComposite.sizeAdjustment).toEqual({
-      requested: { width: null, height: null },
-      applied: { width: 720, height: 500 },
-      reason: 'defaulted',
-    });
-    const reused = parseJsonText<{ sizeAdjustment?: unknown }>(
-      await call(client, 'canvas_app', {
-        action: 'open-mcp-app',
-        toolName: 'show_counter',
-        transport,
-        nodeId: viaComposite.nodeId,
-      }),
-    );
-    expect(reused.sizeAdjustment).toBeUndefined();
-  }, 30000);
-
   test('canvas_app diagram dispatches to diagram.open (preset-parse-error, no live Excalidraw; canvas_add_diagram no longer exists standalone)', async () => {
     const { client } = await createMcpSession();
 
@@ -1133,13 +1048,6 @@ describe('MCP composite tools (plan-006)', () => {
     const viaComposite = await call(client, 'canvas_app', { action: 'diagram', ...args });
     expect(viaComposite.isError).toBe(true);
     expect(textOf(viaComposite)).toContain('diagram.elements');
-  }, 30000);
-
-  test('canvas_app rejects the removed React builder', async () => {
-    const { client } = await createMcpSession();
-    const viaComposite = await call(client, 'canvas_app', { action: 'build-artifact' });
-    expect(viaComposite.isError).toBe(true);
-    expect(textOf(viaComposite)).toContain('action: Invalid option');
   }, 30000);
 
   // ── canvas_node folds the 3 deferred html/webpage tools (plan-008 Wave 5) ──

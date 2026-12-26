@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { createElement } from 'preact';
 import { cleanup, render } from '@testing-library/preact';
 import { IntentLayer } from '../../src/client/canvas/IntentLayer.tsx';
@@ -8,7 +8,6 @@ import {
   MIN_FORMING_MS,
   dissolveIntent,
   intents,
-  removeIntent,
   resetIntents,
   settleIntent,
   upsertIntent,
@@ -32,7 +31,8 @@ afterEach(() => {
   cleanup();
   nodes.value = new Map();
   activeBoardId.value = null;
-  for (const id of [...intents.value.keys()]) removeIntent(id);
+  resetIntents();
+  jest.useRealTimers();
 });
 
 test.each([undefined, 'A', 'B'])('connect ghosts qualify duplicate target ids (%s)', (toBoardId) => {
@@ -69,36 +69,37 @@ test.each([undefined, 'A', 'B'])('connect ghosts qualify duplicate target ids (%
 });
 
 describe('intent minimum dwell', () => {
-  test('an instant settle stays forming until the dwell floor, then morphs', async () => {
+  beforeEach(() => jest.useFakeTimers());
+
+  test('an instant settle stays forming until the dwell floor, then morphs', () => {
     upsertIntent(ghost('dwell-1'));
     settleIntent('dwell-1', 'node-real');
-    // Immediately after the settle frame the ghost is still forming.
+    jest.advanceTimersByTime(MIN_FORMING_MS - 1);
     expect(intents.value.get('dwell-1')?.phase).toBe('forming');
-    await new Promise((r) => setTimeout(r, MIN_FORMING_MS + 120));
+    jest.advanceTimersByTime(1);
     expect(intents.value.get('dwell-1')?.phase).toBe('settling');
     expect(intents.value.get('dwell-1')?.settledNodeId).toBe('node-real');
     // A slow renderer may not have finished its CSS animation after 480ms.
     // Only animationend (or the longer hidden-tab backstop) may remove it.
-    await new Promise((r) => setTimeout(r, 450));
+    jest.advanceTimersByTime(570);
     expect(intents.value.get('dwell-1')?.phase).toBe('settling');
   });
 
-  test('a dissolve after the floor has already passed plays immediately', async () => {
+  test('a dissolve after the floor has already passed plays immediately', () => {
     upsertIntent(ghost('dwell-2'));
-    await new Promise((r) => setTimeout(r, MIN_FORMING_MS + 60));
+    jest.advanceTimersByTime(MIN_FORMING_MS);
     dissolveIntent('dwell-2');
     expect(intents.value.get('dwell-2')?.phase).toBe('dissolving');
   });
 
-  test('a settle stays a settle: neither an expiry in the dwell nor a later dissolve replaces it', async () => {
-    resetIntents();
+  test('a settle stays a settle: neither an expiry in the dwell nor a later dissolve replaces it', () => {
     // The first ghost starts the 1s prune tick; the second expires and settles
     // half a second in, so that tick lands inside its dwell.
     upsertIntent(ghost('dwell-anchor'));
-    await new Promise((r) => setTimeout(r, 500));
+    jest.advanceTimersByTime(500);
     upsertIntent({ ...ghost('dwell-3'), expiresAt: Date.now() + 100 });
     settleIntent('dwell-3', 'node-real');
-    await new Promise((r) => setTimeout(r, MIN_FORMING_MS + 120));
+    jest.advanceTimersByTime(MIN_FORMING_MS);
     expect(intents.value.get('dwell-3')?.phase).toBe('settling');
     dissolveIntent('dwell-3');
     expect(intents.value.get('dwell-3')?.phase).toBe('settling');

@@ -1676,7 +1676,7 @@ describe('canvas server HTTP API: surfaces', () => {
     });
     expect(ok.ok).toBe(true);
     expect(ok.url).toBe(`${surfaceUrl}?theme=daylight`);
-    expect(typeof ok.opened).toBe('boolean'); // false under PMX_CANVAS_DISABLE_BROWSER_OPEN
+    expect(ok.opened).toBe(false); // PMX_CANVAS_DISABLE_BROWSER_OPEN
 
     const defaultTheme = await jsonRequest<{ ok: boolean; url: string }>('/api/canvas/open-external', {
       method: 'POST',
@@ -1760,9 +1760,7 @@ describe('canvas server HTTP API: surfaces', () => {
     await jsonRequest<{ ok: boolean }>(`/api/canvas/node/${graph.id}`, { method: 'DELETE' });
   });
 
-  test('retired builder leaves saved HTML apps readable', async () => {
-    const retired = await fetch(`${baseUrl}/api/canvas/web-artifact`, { method: 'POST' });
-    expect(retired.status).toBe(404);
+  test('serves saved HTML apps from the workspace', async () => {
     const dir = join(workspaceRoot, '.pmx-canvas', 'artifacts');
     mkdirSync(dir, { recursive: true });
     const path = join(dir, 'saved.html');

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, jest, onTestFinished, test } from 'bun:test';
 import { adviceSchema, adviseCanvas, type AdviceDecider, type AdviceRequest } from '../../plugins/amp/jev-advice.js';
 import { reviewInput } from '../fixtures/jev-advice.js';
 
@@ -105,7 +105,11 @@ test('advice rejects oversized and ambiguous input and falls back on provider fa
 
 test('late advice cannot replace deterministic timeout fallback', async () => {
   const pending = Promise.withResolvers<Awaited<ReturnType<AdviceDecider>>>();
-  const result = await adviseCanvas(reviewInput(), thread, () => pending.promise);
+  jest.useFakeTimers();
+  onTestFinished(() => jest.useRealTimers());
+  const advice = adviseCanvas(reviewInput(), thread, () => pending.promise);
+  jest.advanceTimersByTime(3000);
+  const result = await advice;
   expect(result).toMatchObject({ mode: 'fallback', reason: 'timeout', orderedIds: ['copy', 'auth'] });
   pending.resolve({ model: 'late', answers: { change0: score(0), change1: score(2) } });
   await pending.promise;

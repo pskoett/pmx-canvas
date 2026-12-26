@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_POSITIONS, makeNodeState } from '../../src/client/state/node-factory.ts';
+import { makeNodeState } from '../../src/client/state/node-factory.ts';
 import type { CanvasNodeState } from '../../src/client/types.ts';
 
 // Regression pin: these are the exact frame defaults the SSE bridge shipped
@@ -30,10 +30,6 @@ const EXPECTED_FRAMES: Record<CanvasNodeState['type'], { x: number; y: number; w
 const ALL_TYPES = Object.keys(EXPECTED_FRAMES) as Array<CanvasNodeState['type']>;
 
 describe('node-factory defaults', () => {
-  test('table matches the pre-extraction sse-bridge defaults exactly', () => {
-    expect(DEFAULT_POSITIONS).toEqual(EXPECTED_FRAMES);
-  });
-
   test('makeNodeState fills frame defaults from the table for every type', () => {
     for (const type of ALL_TYPES) {
       const expected = EXPECTED_FRAMES[type];

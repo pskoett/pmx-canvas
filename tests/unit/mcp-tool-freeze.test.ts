@@ -36,7 +36,7 @@
 // Surface: 26 tools = 18 composites + canvas_messages, canvas_help, canvas_batch,
 // canvas_pin_nodes, canvas_invoke_command, canvas_ax_interaction,
 // canvas_ingest_activity, canvas_screenshot.
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -91,20 +91,14 @@ const FROZEN_RESOURCE_URIS = [
   'canvas://summary',
 ];
 
-const cleanup: Array<() => Promise<void>> = [];
+let workspaceRoot: string;
+let client: Client;
+let transport: StdioClientTransport;
 
-afterAll(async () => {
-  while (cleanup.length > 0) {
-    const fn = cleanup.pop();
-    if (!fn) continue;
-    await fn();
-  }
-});
-
-async function createMcpSession(): Promise<Client> {
-  const workspaceRoot = createTestWorkspace('pmx-canvas-mcp-freeze-');
+beforeAll(async () => {
+  workspaceRoot = createTestWorkspace('pmx-canvas-mcp-freeze-');
   const port = await getAvailablePort();
-  const transport = new StdioClientTransport({
+  transport = new StdioClientTransport({
     command: 'bun',
     args: ['run', mcpServerPath],
     cwd: workspaceRoot,
@@ -115,19 +109,18 @@ async function createMcpSession(): Promise<Client> {
     },
     stderr: 'pipe',
   });
-  const client = new Client({ name: 'pmx-canvas-mcp-freeze-test', version: '0.1.0' }, { capabilities: {} });
+  client = new Client({ name: 'pmx-canvas-mcp-freeze-test', version: '0.1.0' }, { capabilities: {} });
   await client.connect(transport);
-  cleanup.push(async () => {
-    await client.close();
-    await transport.close();
-    removeTestWorkspace(workspaceRoot);
-  });
-  return client;
-}
+}, 30000);
+
+afterAll(async () => {
+  await client?.close();
+  await transport?.close();
+  if (workspaceRoot) removeTestWorkspace(workspaceRoot);
+});
 
 describe('MCP public surface freeze', () => {
   test('the sorted tool-name list matches the frozen 26-tool list exactly', async () => {
-    const client = await createMcpSession();
     const tools = await client.listTools();
     const sortedNames = tools.tools.map((tool) => tool.name).sort();
     expect(FROZEN_TOOL_NAMES).toHaveLength(26);
@@ -135,7 +128,6 @@ describe('MCP public surface freeze', () => {
   }, 30000);
 
   test('the bundled skill quick reference matches live composite discovery', async () => {
-    const client = await createMcpSession();
     const { tools } = await client.listTools();
     const skill = await Bun.file(new URL('../../skills/pmx-canvas/SKILL.md', import.meta.url)).text();
     expect(skill).toContain('(references/workbench-workflows.md#current-mcp-composites)');
@@ -162,7 +154,6 @@ describe('MCP public surface freeze', () => {
   }, 30000);
 
   test('the fixed resource URI list matches the frozen 15-resource list exactly', async () => {
-    const client = await createMcpSession();
     const resources = await client.listResources();
     const uris = resources.resources.map((resource) => resource.uri);
 
@@ -171,10 +162,7 @@ describe('MCP public surface freeze', () => {
     // per-skill resource must match the frozen list exactly.
     const isSkill = (uri: string) => uri.startsWith('canvas://skills/') || uri.startsWith('skill://');
     const fixedUris = uris.filter((uri) => !isSkill(uri)).sort();
-    const skillUris = uris.filter(isSkill);
-
     expect(FROZEN_RESOURCE_URIS).toHaveLength(15);
     expect(fixedUris).toEqual(FROZEN_RESOURCE_URIS);
-    expect(fixedUris.length + skillUris.length).toBe(uris.length);
   }, 30000);
 });

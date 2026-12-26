@@ -442,63 +442,7 @@ describe('agent CLI webview commands', () => {
     expect(output).not.toContain('Server options:');
   });
 
-  test('serve --daemon waits for health and returns machine-readable startup info', async () => {
-    const port = await getAvailablePort();
-    const logPath = join(workspaceRoot, `daemon-${port}.log`);
-    const pidPath = join(workspaceRoot, `daemon-${port}.pid`);
-
-    const proc = Bun.spawn({
-      cmd: [
-        'bun',
-        'run',
-        cliIndexPath,
-        'serve',
-        '--daemon',
-        '--no-open',
-        `--port=${port}`,
-        `--log-file=${logPath}`,
-        `--pid-file=${pidPath}`,
-        '--wait-ms=15000',
-      ],
-      cwd: workspaceRoot,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: {
-        ...process.env,
-        PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
-      },
-    });
-
-    const stdout = await new Response(proc.stdout).text();
-    const stderr = await new Response(proc.stderr).text();
-    const exitCode = await proc.exited;
-    expect(exitCode).toBe(0);
-    expect(stderr).toBe('');
-
-    const payload = JSON.parse(stdout) as {
-      ok: boolean;
-      daemon: boolean;
-      pid: number;
-      url: string;
-      healthUrl: string;
-      logFile: string;
-      pidFile: string;
-    };
-    expect(payload.ok).toBe(true);
-    expect(payload.daemon).toBe(true);
-    expect(payload.pid).toBeGreaterThan(0);
-    expect(payload.logFile).toBe(logPath);
-    expect(payload.pidFile).toBe(pidPath);
-    expect(existsSync(logPath)).toBe(true);
-    expect(existsSync(pidPath)).toBe(true);
-
-    const health = await fetch(payload.healthUrl);
-    expect(health.ok).toBe(true);
-
-    process.kill(payload.pid, 'SIGTERM');
-  }, 20000);
-
-  test('serve status and serve stop manage daemon lifecycle', async () => {
+  test('serve --daemon reports a healthy server that serve status and serve stop manage by PID', async () => {
     const port = await getAvailablePort();
     const logPath = join(workspaceRoot, `status-stop-${port}.log`);
     const pidPath = join(workspaceRoot, `status-stop-${port}.pid`);
@@ -528,8 +472,13 @@ describe('agent CLI webview commands', () => {
     const startStdout = await new Response(startProc.stdout).text();
     const startExitCode = await startProc.exited;
     expect(startExitCode).toBe(0);
+    expect(await new Response(startProc.stderr).text()).toBe('');
     const started = JSON.parse(startStdout) as { pid: number; healthUrl: string };
+    expect(started).toMatchObject({ ok: true, daemon: true, logFile: logPath, pidFile: pidPath });
     expect(started.pid).toBeGreaterThan(0);
+    expect(existsSync(logPath)).toBe(true);
+    expect(existsSync(pidPath)).toBe(true);
+    expect((await fetch(started.healthUrl)).ok).toBe(true);
 
     const statusProc = Bun.spawn({
       cmd: [

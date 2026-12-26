@@ -52,45 +52,21 @@ describe('AX neutral-primitive parity and host isolation', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('every AX operation is wired across SDK, HTTP, MCP, CLI, and CanvasAccess', () => {
+  test('AX operations have SDK, HTTP, MCP and CLI declarations', () => {
     const sdk = readFile('src/server/index.ts');
-    // As AX ops migrate into the operation registry (plan-007 Slice B), the HTTP
-    // route + MCP tool literals move from server.ts / mcp/server.ts into
-    // src/server/operations/ops/ax-*.ts, and the per-op CanvasAccess method is
-    // deleted (the invoker replaces it — that is the registry's whole point). So
-    // the HTTP/MCP corpus includes the registry op files, and a `migrated` op
-    // skips the now-removed CanvasAccess-method assertion (its single definition
-    // site is the registry op, verified by the HTTP/MCP checks + the mcp-tool
-    // freeze + operation-parity suites).
     const opsRegistry = readDir('src/server/operations/ops');
     const httpServer = readFile('src/server/server.ts') + opsRegistry;
     const mcp = readFile('src/mcp/server.ts') + opsRegistry;
     // The CLI command registrations live in per-domain modules under
     // src/cli/commands/ (plan-009 H3 split); concatenate the whole CLI tree.
     const cli = readDir('src/cli');
-    const access = readFile('src/mcp/canvas-access.ts');
-
-    // Each AX operation: the SDK method name, the HTTP route fragment, the MCP
-    // tool name, the CLI command registration, and the CanvasAccess method.
-    // `migrated: true` marks ops that now live in the operation registry — their
-    // CanvasAccess method has been deleted by design.
-    const ops: Array<{
-      label: string;
-      sdkMethod: string;
-      httpRoute: string;
-      mcpTool: string;
-      cliCommand: string;
-      accessMethod: string;
-      migrated?: boolean;
-    }> = [
+    const ops = [
       {
         label: 'agent-event',
         sdkMethod: 'recordAxEvent(',
         httpRoute: '/api/canvas/ax/event',
         mcpTool: "'canvas_record_ax_event'",
         cliCommand: "'ax event add',",
-        accessMethod: 'recordAxEvent(',
-        migrated: true,
       },
       // Steering is deliberately absent: only the human workbench sends it, so it
       // has no SDK, MCP or CLI surface (server-api-ax covers the refusal).
@@ -100,8 +76,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/timeline',
         mcpTool: "'canvas_get_ax_timeline'",
         cliCommand: "'ax timeline',",
-        accessMethod: 'getAxTimeline(',
-        migrated: true,
       },
       {
         label: 'context-reads',
@@ -109,8 +83,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/context-reads',
         mcpTool: "'canvas_get_context_reads'",
         cliCommand: "'ax reads',",
-        accessMethod: 'getContextReads(',
-        migrated: true,
       },
       {
         label: 'work-item-add',
@@ -118,8 +90,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/work',
         mcpTool: "'canvas_add_work_item'",
         cliCommand: "'ax work add',",
-        accessMethod: 'addWorkItem(',
-        migrated: true,
       },
       {
         label: 'work-item-update',
@@ -127,8 +97,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/work/',
         mcpTool: "'canvas_update_work_item'",
         cliCommand: "'ax work update',",
-        accessMethod: 'updateWorkItem(',
-        migrated: true,
       },
       {
         label: 'approval-request',
@@ -136,8 +104,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/approval',
         mcpTool: "'canvas_request_approval'",
         cliCommand: "'ax approval request',",
-        accessMethod: 'requestApproval(',
-        migrated: true,
       },
       {
         label: 'approval-resolve',
@@ -145,8 +111,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/approval/',
         mcpTool: "'canvas_resolve_approval'",
         cliCommand: "'ax approval resolve',",
-        accessMethod: 'resolveApproval(',
-        migrated: true,
       },
       {
         label: 'evidence-item',
@@ -154,8 +118,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/evidence',
         mcpTool: "'canvas_add_evidence'",
         cliCommand: "'ax evidence add',",
-        accessMethod: 'addEvidence(',
-        migrated: true,
       },
       {
         label: 'review-annotation',
@@ -163,8 +125,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/review',
         mcpTool: "'canvas_add_review_annotation'",
         cliCommand: "'ax review add',",
-        accessMethod: 'addReviewAnnotation(',
-        migrated: true,
       },
       {
         label: 'host-capability',
@@ -172,8 +132,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/host-capability',
         mcpTool: "'canvas_report_host_capability'",
         cliCommand: "'ax host report',",
-        accessMethod: 'reportHostCapability(',
-        migrated: true,
       },
       {
         label: 'node-interaction',
@@ -181,8 +139,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/interaction',
         mcpTool: "'canvas_ax_interaction'",
         cliCommand: "'ax interaction',",
-        accessMethod: 'submitAxInteraction(',
-        migrated: true,
       },
       {
         label: 'steering-delivery',
@@ -190,8 +146,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/delivery/',
         mcpTool: "'canvas_claim_ax_delivery'",
         cliCommand: "'ax delivery list',",
-        accessMethod: 'getPendingSteering(',
-        migrated: true,
       },
       {
         label: 'elicitation',
@@ -199,8 +153,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/elicitation',
         mcpTool: "'canvas_request_elicitation'",
         cliCommand: "'ax elicitation request',",
-        accessMethod: 'requestElicitation(',
-        migrated: true,
       },
       {
         label: 'mode-request',
@@ -208,8 +160,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/mode',
         mcpTool: "'canvas_request_mode'",
         cliCommand: "'ax mode request',",
-        accessMethod: 'requestMode(',
-        migrated: true,
       },
       {
         label: 'command',
@@ -217,8 +167,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/command',
         mcpTool: "'canvas_invoke_command'",
         cliCommand: "'ax command invoke',",
-        accessMethod: 'invokeCommand(',
-        migrated: true,
       },
       {
         label: 'policy',
@@ -226,8 +174,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
         httpRoute: '/api/canvas/ax/policy',
         mcpTool: "'canvas_set_ax_policy'",
         cliCommand: "'ax policy set',",
-        accessMethod: 'setPolicy(',
-        migrated: true,
       },
     ];
 
@@ -237,11 +183,6 @@ describe('AX neutral-primitive parity and host isolation', () => {
       if (!httpServer.includes(op.httpRoute)) missing.push(`${op.label}: HTTP ${op.httpRoute}`);
       if (!mcp.includes(op.mcpTool)) missing.push(`${op.label}: MCP ${op.mcpTool}`);
       if (!cli.includes(op.cliCommand)) missing.push(`${op.label}: CLI ${op.cliCommand}`);
-      // Migrated ops have one definition site (the registry op) — their legacy
-      // per-surface CanvasAccess method is deleted by design.
-      if (!op.migrated && !access.includes(op.accessMethod)) {
-        missing.push(`${op.label}: CanvasAccess ${op.accessMethod}`);
-      }
     }
     expect(missing).toEqual([]);
   });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import {
   activeNodeId,
   annotations,
@@ -71,6 +71,7 @@ describe('applyServerCanvasLayout', () => {
 
   afterEach(() => {
     resetClientState();
+    jest.useRealTimers();
   });
 
   test('replaces the full client snapshot without applying viewport by default', () => {
@@ -168,7 +169,8 @@ describe('applyServerCanvasLayout', () => {
     expect(expandedNodeId.value).toBeNull();
   });
 
-  test('delays Excalidraw collapse so debounced checkpoint saves can flush', async () => {
+  test('delays Excalidraw collapse so debounced checkpoint saves can flush', () => {
+    jest.useFakeTimers();
     const node = makeNode('diagram', {
       type: 'mcp-app',
       data: {
@@ -182,14 +184,11 @@ describe('applyServerCanvasLayout', () => {
     expandNode(node.id);
     collapseExpandedNode();
 
+    jest.advanceTimersByTime(2499);
     expect(expandedNodeId.value).toBe(node.id);
     expect(pendingExpandedNodeCloseId.value).toBe(node.id);
 
-    const deadline = Date.now() + 3500;
-    while (expandedNodeId.value !== null && Date.now() < deadline) {
-      await Bun.sleep(25);
-    }
-
+    jest.advanceTimersByTime(1);
     expect(expandedNodeId.value).toBeNull();
     expect(pendingExpandedNodeCloseId.value).toBeNull();
   });

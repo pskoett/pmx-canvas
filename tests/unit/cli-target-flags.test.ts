@@ -93,10 +93,10 @@ describe('agent CLI global target flags', () => {
     return { code: proc.exitCode ?? -1, stdout, stderr };
   }
 
-  test('retired commands fail instead of starting a server', async () => {
-    const result = await runRealCli(['--port', String(serverPort), 'web-artifact', 'build']);
+  test('an unknown command after a global flag fails instead of starting a server', async () => {
+    const result = await runRealCli(['--port', String(serverPort), 'unknown-command']);
     expect(result.code).toBe(1);
-    expect(JSON.parse(result.stderr).error).toBe('Unknown command: web-artifact');
+    expect(JSON.parse(result.stderr).error).toBe('Unknown command: unknown-command');
   });
 
   test('--help lists watch once with its semantic stream options', async () => {

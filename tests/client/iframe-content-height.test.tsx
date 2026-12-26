@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from 'bun:test';
-import { cleanup, render, waitFor } from '@testing-library/preact';
+import { afterEach, expect, jest, test } from 'bun:test';
+import { cleanup, render } from '@testing-library/preact';
 import { useRef } from 'preact/hooks';
 import { useIframeContentHeight } from '../../src/client/nodes/use-iframe-content-height';
 import { nodes } from '../../src/client/state/canvas-store';
@@ -12,7 +12,19 @@ afterEach(() => {
   resetHumanPresence();
   nodes.value = new Map();
   globalThis.fetch = originalFetch;
+  jest.useRealTimers();
 });
+
+// Advance one debounce window, then let the DOM report the resized viewport.
+async function measure() {
+  jest.advanceTimersByTime(400);
+  await Promise.resolve();
+}
+
+async function fit() {
+  await measure();
+  await measure();
+}
 
 function Harness({ node, documentVersion = 0 }: { node: CanvasNodeState; documentVersion?: number }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -59,30 +71,31 @@ test('a page sized to its viewport keeps the authored card height, and later con
   };
   nodes.value = new Map([[node.id, node]]);
   const { container } = render(<Harness node={node} />);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  jest.useFakeTimers();
   const frame = container.querySelector('iframe')!;
   Object.defineProperty(container.querySelector('.canvas-node')!, 'offsetHeight', { value: 280 });
   let content = (viewport: number) => viewport + 32;
   const report = layOut(frame, (viewport) => content(viewport));
   report();
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await fit();
   expect(nodes.value.get(node.id)).toEqual(node);
   expect(frame.style.height).toBe('100%');
 
   // An answer measured before the trial, or while hidden, does not decide it.
   content = (viewport) => viewport + 40;
   report();
-  await waitFor(() => expect(frame.style.height).toBe('281px'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await measure();
+  expect(frame.style.height).toBe('281px');
   report(241);
   report(0);
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await measure();
   expect(nodes.value.get(node.id)).toEqual(node);
   expect(frame.style.height).toBe('100%');
 
   content = (viewport) => Math.max(viewport, 500);
   report();
-  await waitFor(() => expect(nodes.value.get(node.id)?.size.height).toBe(539));
+  await fit();
+  expect(nodes.value.get(node.id)?.size.height).toBe(539);
   expect(frame.style.height).toBe('100%');
 });
 
@@ -115,7 +128,7 @@ for (const remote of [false, true]) {
       [neighbor.id, neighbor],
     ]);
     const { container, rerender } = render(<Harness node={node} />);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    jest.useFakeTimers();
     if (remote)
       humans.value = [
         {
@@ -137,12 +150,14 @@ for (const remote of [false, true]) {
     };
     report(500);
     report(600);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await fit();
+    expect(frame.style.height).toBe('');
     expect(nodes.value.get(node.id)).toEqual(node);
     expect(writes).toHaveLength(0);
     if (remote) humans.value = [];
     else grabbingNodeId.value = null;
-    await waitFor(() => expect(writes).toHaveLength(1));
+    await fit();
+    expect(writes).toHaveLength(1);
     expect(nodes.value.get(node.id)?.size.height).toBe(639);
     expect(nodes.value.get(node.id)?.position).toEqual({ x: 100, y: 724 });
     expect(writes[0]?.updates).toHaveLength(1);
@@ -150,7 +165,8 @@ for (const remote of [false, true]) {
     expect(writes[0]?.recordHistory).not.toBe(false);
     expect(nodes.value.get(neighbor.id)).toEqual(neighbor);
     report(700);
-    await waitFor(() => expect(writes).toHaveLength(2));
+    await fit();
+    expect(writes).toHaveLength(2);
     expect(writes[1]?.recordHistory).toBe(false);
     expect(writes[1]?.updates[0]?.position).toBeUndefined();
 
@@ -161,12 +177,13 @@ for (const remote of [false, true]) {
       [neighbor.id, neighbor],
     ]);
     report(700);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await fit();
     expect(nodes.value.get(node.id)).toEqual(node);
     expect(writes).toHaveLength(2);
     // A subsequent content change still fits normally.
     report(800);
-    await waitFor(() => expect(writes).toHaveLength(3));
+    await fit();
+    expect(writes).toHaveLength(3);
     expect(nodes.value.get(node.id)?.size.height).toBe(839);
 
     // Authored replacement content owns a fresh fit even at the same height.
@@ -179,11 +196,12 @@ for (const remote of [false, true]) {
     rerender(<Harness node={node} documentVersion={1} />);
     frame = container.querySelector('iframe')!;
     send = layOut(frame, () => contentHeight);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await fit();
     expect(nodes.value.get(node.id)).toEqual(node);
     expect(writes).toHaveLength(3);
     report(800);
-    await waitFor(() => expect(nodes.value.get(node.id)?.size.height).toBe(839));
+    await fit();
+    expect(nodes.value.get(node.id)?.size.height).toBe(839);
     expect(writes).toHaveLength(4);
   });
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { resetAttentionBridge, syncAttentionFromSse } from '../../src/client/state/attention-bridge.ts';
 import {
   attentionPulseNodeIds,
@@ -32,6 +32,7 @@ describe('attention bridge', () => {
 
   afterEach(() => {
     resetAttentionBridge();
+    jest.useRealTimers();
   });
 
   test('emits context feedback and focus state from server pin changes', () => {
@@ -160,7 +161,8 @@ describe('attention bridge', () => {
     expect(attentionHistory.value[0]?.detail).toBe('“SMB is price-sensitive” – “Raise Pro to $24?” (relation)');
   });
 
-  test('a burst of changes shows the newest toasts, not a minute-long replay of stale ones', async () => {
+  test('a burst of changes shows the newest toasts, not a minute-long replay of stale ones', () => {
+    jest.useFakeTimers();
     syncAttentionFromSse({
       event: 'canvas-layout-update',
       data: {
@@ -184,7 +186,7 @@ describe('attention bridge', () => {
     // History is newest-first: [8, 7, 6, 5, 4, 3] — the 7th change is history[2].
     const seventh = attentionHistory.value[2]?.id;
     expect(seventh).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    jest.advanceTimersByTime(3000);
     expect(attentionToast.value?.id).not.toBe(first);
     expect(attentionToast.value?.id).toBe(seventh);
   });

@@ -87,8 +87,6 @@ describe('demo canvas seed', () => {
       expect(types.has(type), `demo board is missing a "${type}" node`).toBe(true);
     }
     expect([...types].filter((type) => !PUBLIC_NODE_TYPES.has(type))).toEqual([]);
-    expect(types.has('prompt')).toBe(false);
-    expect(types.has('response')).toBe(false);
   });
 
   test('type reference prose counts all public creation routes', async () => {

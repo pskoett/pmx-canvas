@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, jest, onTestFinished, test } from 'bun:test';
 import type { ScoreAnswer } from '@ampcode/plugin';
 import { rankContextBrief, type ContextDecider } from '../../plugins/amp/context-relevance.js';
 import { relevanceBrief, relevanceCaseBrief, relevanceCases } from '../fixtures/context-relevance.js';
@@ -145,14 +145,15 @@ test('missing API, refused calls and invalid answers keep the complete determini
 
 test('a timed-out decision returns deterministic context and its late answer cannot alter delivery', async () => {
   const brief = relevanceCaseBrief(relevanceCases[0]);
-  let resolve!: (value: Awaited<ReturnType<ContextDecider>>) => void;
-  const pending = new Promise<Awaited<ReturnType<ContextDecider>>>((done) => {
-    resolve = done;
-  });
-  const result = await rankContextBrief(brief, 'task', thread, () => pending);
+  const pending = Promise.withResolvers<Awaited<ReturnType<ContextDecider>>>();
+  jest.useFakeTimers();
+  onTestFinished(() => jest.useRealTimers());
+  const ranking = rankContextBrief(brief, 'task', thread, () => pending.promise);
+  jest.advanceTimersByTime(3000);
+  const result = await ranking;
   expect(result.report.reason).toBe('timeout');
-  resolve({ model: 'late', answers: { candidate0: answer(0), candidate1: answer(2) } });
-  await pending;
+  pending.resolve({ model: 'late', answers: { candidate0: answer(0), candidate1: answer(2) } });
+  await pending.promise;
   expect(result.brief).toBe(brief);
   expect(result.brief.entries[1].nodeId).toBe('picnic');
 });

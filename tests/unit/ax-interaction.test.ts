@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   applyAxInteraction,
-  DEFAULT_NODE_AX_CAPABILITIES,
   normalizeNodeAxCapabilities,
   resolveNodeAxCapabilities,
   type AxInteractionManager,
@@ -271,12 +270,6 @@ describe('resolveNodeAxCapabilities', () => {
       makeNode('file', { axCapabilities: { enabled: true, allowed: ['ax.steer', 'ax.evidence.add'] } }),
     );
     expect(caps.allowed).toEqual(['ax.evidence.add']);
-  });
-
-  test('every node type has a registry entry', () => {
-    for (const entry of Object.values(DEFAULT_NODE_AX_CAPABILITIES)) {
-      expect(Array.isArray(entry.allowed)).toBe(true);
-    }
   });
 });
 

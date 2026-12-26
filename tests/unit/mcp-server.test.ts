@@ -2149,34 +2149,29 @@ describe('MCP parity with CLI', () => {
     expect(context.focus.nodeIds).toEqual([focused.id]);
   });
 
-  test('canvas_open_mcp_app opens a standard ui:// MCP App node', async () => {
+  test('canvas_app opens a ui:// node and defaults its size only on creation', async () => {
     const session = await createMcpSession();
     cleanup.push(async () => {
       await closeTransportAndReapChild(session.transport);
       removeTestWorkspace(session.workspaceRoot);
     });
 
+    const app = {
+      action: 'open-mcp-app',
+      toolName: 'show_counter',
+      transport: { type: 'stdio', command: 'bun', args: ['run', fixtureMcpAppServerPath], cwd: session.workspaceRoot },
+    };
     const opened = parseJsonText<{
       ok: boolean;
       id?: string;
       nodeId: string | null;
-      toolCallId: string;
+      sizeAdjustment?: unknown;
       sessionId: string;
       resourceUri: string;
     }>(
       (await session.client.callTool({
         name: 'canvas_app',
-        arguments: {
-          action: 'open-mcp-app',
-          toolName: 'show_counter',
-          toolArguments: { initial: 2 },
-          transport: {
-            type: 'stdio',
-            command: 'bun',
-            args: ['run', fixtureMcpAppServerPath],
-            cwd: session.workspaceRoot,
-          },
-        },
+        arguments: { ...app, toolArguments: { initial: 2 } },
       })) as ToolResultShape,
     );
 
@@ -2186,6 +2181,11 @@ describe('MCP parity with CLI', () => {
     expect(opened.nodeId?.startsWith('ext-app-ext-app-')).toBe(false);
     expect(opened.sessionId).toContain('mcp-app-session');
     expect(opened.resourceUri).toBe('ui://fixture/counter.html');
+    expect(opened.sizeAdjustment).toEqual({
+      requested: { width: null, height: null },
+      applied: { width: 720, height: 500 },
+      reason: 'defaulted',
+    });
 
     const layout = parseJsonText<{
       nodes: Array<{
@@ -2207,7 +2207,16 @@ describe('MCP parity with CLI', () => {
     expect(appNode?.id).toBe(opened.nodeId!);
     expect(appNode?.data.resourceUri).toBe('ui://fixture/counter.html');
     expect(appNode?.data.toolName).toBe('show_counter');
-  }, 20000);
+
+    const reused = parseJsonText<{ ok: boolean; nodeId: string; sizeAdjustment?: unknown }>(
+      (await session.client.callTool({
+        name: 'canvas_app',
+        arguments: { ...app, nodeId: opened.nodeId },
+      })) as ToolResultShape,
+    );
+    expect(reused).toMatchObject({ ok: true, nodeId: opened.nodeId });
+    expect(reused.sizeAdjustment).toBeUndefined();
+  }, 30000);
 
   test('canvas_get_node and canvas_get_layout full elide hosted MCP app shell HTML', async () => {
     const session = await createMcpSession();
@@ -2524,34 +2533,6 @@ describe('MCP parity with CLI', () => {
     );
   });
 
-  test('canvas_evaluate exposes script and accepts it as input', async () => {
-    const session = await createMcpSession();
-    cleanup.push(async () => {
-      await closeTransportAndReapChild(session.transport);
-      removeTestWorkspace(session.workspaceRoot);
-    });
-
-    const tools = await session.client.listTools();
-    const evaluateTool = tools.tools.find((tool) => tool.name === 'canvas_webview');
-    expect(evaluateTool?.inputSchema.properties).toHaveProperty('script');
-    expect(evaluateTool?.inputSchema.properties).toHaveProperty('expression');
-    const evaluateProperties = evaluateTool?.inputSchema.properties as
-      | Record<string, { description?: string }>
-      | undefined;
-    expect(evaluateProperties?.script?.description).toContain('async IIFE');
-
-    const result = (await session.client.callTool({
-      name: 'canvas_webview',
-      arguments: {
-        action: 'evaluate',
-        script: 'const value = 2 + 2; return value;',
-      },
-    })) as ToolResultShape;
-
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('automation WebView');
-  });
-
   test('canvas_get_node exposes normalized title/content and canvas_add_edge supports style/animated', async () => {
     const session = await createMcpSession();
     cleanup.push(async () => {
@@ -2776,6 +2757,7 @@ describe('MCP parity with CLI', () => {
 
     const validation = parseJsonText<{
       ok: boolean;
+      summary: { nodes: number };
       collisions: unknown[];
       containments: Array<{ groupId: string; childId: string }>;
     }>(
@@ -2785,6 +2767,7 @@ describe('MCP parity with CLI', () => {
       })) as ToolResultShape,
     );
     expect(validation.ok).toBe(true);
+    expect(validation.summary.nodes).toBe(2);
     expect(validation.collisions).toEqual([]);
     expect(validation.containments).toEqual(
       expect.arrayContaining([
@@ -2981,13 +2964,12 @@ describe('MCP parity with CLI', () => {
         })) as ToolResultShape,
       );
       expect(saved.ok).toBe(true);
+      expect(saved.id).toBe(saved.snapshot.id);
       savedSnapshots.push(saved.snapshot);
       // Deliberate 2ms gap: snapshots sort/filter by millisecond createdAt, so each needs a distinct timestamp.
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
-    const saved = { ok: true, id: savedSnapshots[2]!.id, snapshot: savedSnapshots[2]! };
-    expect(saved.ok).toBe(true);
-    expect(saved.id).toBe(saved.snapshot.id);
+    const lastId = savedSnapshots[2]!.id;
 
     const listed = parseJsonText<{ snapshots: Array<{ id: string; name: string }> }>(
       (await session.client.callTool({
@@ -3034,11 +3016,11 @@ describe('MCP parity with CLI', () => {
         name: 'canvas_snapshot',
         arguments: {
           action: 'delete',
-          id: saved.snapshot.id,
+          id: lastId,
         },
       })) as ToolResultShape,
     );
-    expect(deleted).toEqual({ ok: true, deleted: saved.snapshot.id });
+    expect(deleted).toEqual({ ok: true, deleted: lastId });
 
     const afterDelete = parseJsonText<{ snapshots: Array<{ id: string; name: string }> }>(
       (await session.client.callTool({
@@ -3046,7 +3028,7 @@ describe('MCP parity with CLI', () => {
         arguments: { action: 'list', all: true },
       })) as ToolResultShape,
     );
-    expect(afterDelete.snapshots.some((snapshot) => snapshot.id === saved.snapshot.id)).toBe(false);
+    expect(afterDelete.snapshots.some((snapshot) => snapshot.id === lastId)).toBe(false);
   });
 
   test('canvas_snapshot restore returns a compact summary instead of the full layout', async () => {
