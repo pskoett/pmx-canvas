@@ -799,6 +799,8 @@ function handleExtAppOpen(data: Record<string, unknown>): void {
     resourceUri: data.resourceUri,
     toolDefinition: data.toolDefinition,
     resourceMeta: data.resourceMeta,
+    ...(data.sessionStatus !== undefined ? { sessionStatus: data.sessionStatus } : {}),
+    ...(data.sessionError !== undefined ? { sessionError: data.sessionError } : {}),
     hostMode: 'hosted',
     trustedDomain: true,
     ...(data.chartConfig ? { chartConfig: data.chartConfig } : {}),

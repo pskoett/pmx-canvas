@@ -99,9 +99,14 @@ describe('ext-app open browser sync', () => {
       toolInput: {},
       serverName: 'Fixture',
       toolName: 'show_counter',
+      sessionStatus: 'ready',
+      sessionError: null,
     });
 
-    expect(nodes.value.has('ext-app-undo-history-open')).toBe(true);
+    const node = nodes.value.get('ext-app-undo-history-open');
+    expect(node).toBeDefined();
+    expect(node?.data.sessionStatus).toBe('ready');
+    expect(node?.data.sessionError).toBeNull();
     expect(fetchBodies.length).toBeGreaterThanOrEqual(2);
     expect(fetchBodies.every((body) => body.recordHistory === false)).toBe(true);
   });
