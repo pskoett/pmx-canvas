@@ -326,6 +326,57 @@ interface LabelObstacle {
   height: number;
 }
 
+const LABEL_RADII = [128, 640];
+
+// Keep cell iteration bounded even for enormous cards and coordinates. Such
+// obstacles participate in every lookup; oversized queries use the full list.
+function labelCells(left: number, top: number, right: number, bottom: number, visit: (key: string) => void) {
+  const x0 = Math.floor(left / 256);
+  const y0 = Math.floor(top / 256);
+  const x1 = Math.floor(right / 256);
+  const y1 = Math.floor(bottom / 256);
+  if (!(x0 >= -(2 ** 30) && y0 >= -(2 ** 30) && x1 <= 2 ** 30 && y1 <= 2 ** 30)) return false;
+  if (x1 < x0 || y1 < y0 || (x1 - x0 + 1) * (y1 - y0 + 1) > 64) return false;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) visit(`${x}:${y}`);
+  return true;
+}
+
+class LabelObstacles {
+  readonly boxes: LabelObstacle[] = [];
+  private readonly cells = new Map<string, number[]>();
+  private readonly wide: number[] = [];
+  private indexed = 0;
+  private queries = 0;
+
+  nearby(x: number, y: number, dx: number, dy: number) {
+    // Index construction only pays off across many placement queries.
+    if (this.boxes.length < 128 || ++this.queries <= 8) return this.boxes;
+    while (this.indexed < this.boxes.length) {
+      const index = this.indexed++;
+      const box = this.boxes[index]!;
+      const indexed = labelCells(box.x, box.y, box.x + box.width, box.y + box.height, (key) => {
+        const cell = this.cells.get(key);
+        if (cell) cell.push(index);
+        else this.cells.set(key, [index]);
+      });
+      if (!indexed) this.wide.push(index);
+    }
+    // Once half the board is in scope, avoid sorting it and repeating the search.
+    const limit = this.boxes.length / 2;
+    if (this.wide.length >= limit) return this.boxes;
+    const indices = new Set(this.wide);
+    const local = labelCells(x - dx, y - dy, x + dx, y + dy, (key) => {
+      for (const index of this.cells.get(key) ?? []) {
+        if (indices.size >= limit) break;
+        indices.add(index);
+      }
+    });
+    if (!local || indices.size >= limit) return this.boxes;
+    // Preserve obstacle order when two boundaries are equally near.
+    return [...indices].sort((a, b) => a - b).map((i) => this.boxes[i]!);
+  }
+}
+
 /** Nearest clear position along either axis through the original curve midpoint.
  * Expanded obstacles describe forbidden pill centres. Boundary candidates include
  * the outside of the whole occupied area, so even a crowded board has a solution.
@@ -335,32 +386,81 @@ function placeLabel(
   mid: { x: number; y: number },
   width: number,
   height: number,
+  obstacles: LabelObstacles,
+  gap: number,
+) {
+  // Every obstacle that could block or supply a candidate within this radius
+  // intersects the search square expanded by the pill and gap. One extra unit
+  // covers rounding at cell boundaries. Farther answers require the full scan.
+  for (const radius of LABEL_RADII) {
+    const margin = radius + gap + 1;
+    const local = obstacles.nearby(mid.x, mid.y, margin + width / 2, margin + height / 2);
+    const point = nearestLabel(mid, width, height, local, gap);
+    if (local === obstacles.boxes || (point.x - mid.x) ** 2 + (point.y - mid.y) ** 2 <= radius ** 2) return point;
+  }
+  return nearestLabel(mid, width, height, obstacles.boxes, gap);
+}
+
+function nearestLabel(
+  mid: { x: number; y: number },
+  width: number,
+  height: number,
   obstacles: LabelObstacle[],
   gap: number,
 ) {
-  const forbidden = obstacles.map((box) => ({
-    left: box.x - width / 2 - gap,
-    right: box.x + box.width + width / 2 + gap,
-    top: box.y - height / 2 - gap,
-    bottom: box.y + box.height + height / 2 + gap,
-  }));
-  const clear = (point: { x: number; y: number }) =>
-    forbidden.every(
-      (box) => point.x <= box.left || point.x >= box.right || point.y <= box.top || point.y >= box.bottom,
-    );
-  if (clear(mid)) return mid;
-  const candidates = [mid];
-  for (const box of forbidden) {
-    if (mid.x > box.left && mid.x < box.right) {
-      candidates.push({ x: mid.x, y: box.top }, { x: mid.x, y: box.bottom });
-    }
-    if (mid.y > box.top && mid.y < box.bottom) {
-      candidates.push({ x: box.left, y: mid.y }, { x: box.right, y: mid.y });
+  type Boundary = { at: number; order: number; delta: number };
+  const vertical: Boundary[] = [];
+  const horizontal: Boundary[] = [];
+  let blocked = false;
+  let order = 0;
+  function addInterval(boundaries: Boundary[], start: number, end: number) {
+    // Rounding can collapse both ends to one clear candidate at large coordinates.
+    if (start === end) boundaries.push({ at: start, order: order++, delta: 0 });
+    else boundaries.push({ at: start, order: order++, delta: 1 }, { at: end, order: order++, delta: -1 });
+  }
+  for (const box of obstacles) {
+    const left = box.x - width / 2 - gap;
+    const right = box.x + box.width + width / 2 + gap;
+    const top = box.y - height / 2 - gap;
+    const bottom = box.y + box.height + height / 2 + gap;
+    const crossesX = mid.x > left && mid.x < right;
+    const crossesY = mid.y > top && mid.y < bottom;
+    if (crossesX && crossesY) blocked = true;
+    if (crossesX) addInterval(vertical, top, bottom);
+    if (crossesY) addInterval(horizontal, left, right);
+  }
+  if (!blocked) return mid;
+
+  // Sweep the open intervals on each axis. At a shared boundary, remove all
+  // ending intervals before counting starts: touching edges leave a clear point.
+  let best = mid;
+  let distance = Infinity;
+  let bestOrder = Infinity;
+  function sweep(axis: 'x' | 'y', boundaries: Boundary[]) {
+    boundaries.sort((a, b) => a.at - b.at);
+    let active = 0;
+    for (let i = 0; i < boundaries.length; ) {
+      const first = boundaries[i]!;
+      let starts = 0;
+      do {
+        const delta = boundaries[i++]!.delta;
+        if (delta < 0) active--;
+        else starts += delta;
+      } while (boundaries[i]?.at === first.at);
+      if (active === 0) {
+        const d = (first.at - mid[axis]) ** 2;
+        if (d < distance || (d === distance && first.order < bestOrder)) {
+          best = { ...mid, [axis]: first.at };
+          distance = d;
+          bestOrder = first.order;
+        }
+      }
+      active += starts;
     }
   }
-  const distance = (point: { x: number; y: number }) => (point.x - mid.x) ** 2 + (point.y - mid.y) ** 2;
-  candidates.sort((a, b) => distance(a) - distance(b));
-  return candidates.find(clear)!;
+  sweep('y', vertical);
+  sweep('x', horizontal);
+  return best;
 }
 
 // ── EdgePath component ───────────────────────────────────────
@@ -388,7 +488,7 @@ function edgeLayout(
   edge: CanvasEdge,
   { start, end, track }: EdgeRoute,
   scale: number,
-  obstacles: LabelObstacle[],
+  obstacles: LabelObstacles,
   textWidth: (text: string, weight?: number) => number,
   parallelCount: number,
 ) {
@@ -445,7 +545,7 @@ function edgeLayout(
     : bezierMidpoint(start.x, start.y, cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y);
   const mid = hasPill ? placeLabel(curveMid, pillWidth * labelScale, 20 * labelScale, obstacles, 4 * scale) : null;
   if (mid) {
-    obstacles.push({
+    obstacles.boxes.push({
       x: mid.x - (pillWidth / 2) * labelScale,
       y: mid.y - 10 * labelScale,
       width: pillWidth * labelScale,
@@ -806,14 +906,14 @@ export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
         // Reserve the actual four outward handle rectangles, not a padded card:
         // padding the whole card falsely closes row gaps at fractional zoom.
         // Expanded groups have only their 24px edge row, and no ports.
-        const obstacles: LabelObstacle[] = [];
+        const obstacles = new LabelObstacles();
         const portSize = 32 / edgeZoom.value;
         for (const node of nodeMap.values()) {
           if (resolve(node.id)?.id !== node.id) continue;
           const frame = node.type === 'group' && !node.collapsed;
           const { x, y } = node.position;
           const { width, height } = node.size;
-          obstacles.push({
+          obstacles.boxes.push({
             x,
             y: y - (frame ? 12 : 0),
             width,
@@ -826,7 +926,7 @@ export function EdgeLayer({ nodes, edges }: EdgeLayerProps) {
               [x - portSize, y + height / 2 - portSize / 2],
               [x + width, y + height / 2 - portSize / 2],
             ]) {
-              obstacles.push({ x: px, y: py, width: portSize, height: portSize });
+              obstacles.boxes.push({ x: px, y: py, width: portSize, height: portSize });
             }
           }
         }

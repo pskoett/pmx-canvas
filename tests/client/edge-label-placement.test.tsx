@@ -275,6 +275,56 @@ describe('relation label placement', () => {
     expect(host.querySelector('[data-testid="edge-label-leader"]')).not.toBeNull();
   });
 
+  test('distant blockers and earlier labels still count when a crowded midpoint forces a long leader', () => {
+    const cover = card('cover', -1200, -1000);
+    cover.size = { width: 2400, height: 2000 };
+    const cards = [
+      card('a', -2280, -90),
+      card('b', 2000, -90),
+      cover,
+      card('above', -140, -1190),
+      ...Array.from({ length: 30 }, (_, i) => card(`far-${i}`, 4000, i * 300)),
+    ];
+    const links: CanvasEdge[] = ['first', 'second'].map((label) => ({
+      id: label,
+      from: 'a',
+      to: 'b',
+      type: 'relation',
+      label,
+    }));
+    const distant: CanvasEdge[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `link-${i}`,
+      from: `far-${2 * i}`,
+      to: `far-${2 * i + 1}`,
+      type: 'relation',
+      label: 'uses',
+    }));
+    draw(cards, [...distant, ...links]);
+    const [first, second] = assertClearLabels(cards, [...distant, ...links]).slice(-2);
+    expect(first.y).toBeGreaterThan(1000);
+    expect(second.y).toBeGreaterThan(first.y);
+  });
+
+  test('an exact 28px gap fits a 20px label with two 4px margins and wins a tie with the lower edge', () => {
+    const cards = [card('a', 0, 0), card('b', 1000, 0), card('center', 430, 0), card('upper', 430, -208)];
+    const links: CanvasEdge[] = [{ id: 'gap', from: 'a', to: 'b', type: 'relation', label: 'x' }];
+    draw(cards, links);
+    const [paint] = assertClearLabels(cards, links);
+    expect(paint.y).toBe(-24);
+    expect(paint.x + paint.width / 2).toBe(640);
+  });
+
+  test('a rounded point still breaks a tie in obstacle order without blocking the label', () => {
+    const y = 2 ** 62;
+    const cover = card('cover', -2048, y - 1024);
+    cover.size = { width: 4096, height: 2048 };
+    draw(
+      [card('a', -3280, y), card('b', 3000, y), card('early', -140, y + 1024), cover],
+      [{ id: 'tie', from: 'a', to: 'b', type: 'relation', label: 'x' }],
+    );
+    expect(host.querySelector('.edge-pill')?.getAttribute('transform')).toBe(`translate(0, ${y + 1024})`);
+  });
+
   test('expanded group interiors remain usable label space', () => {
     const children = [card('a', 100, 100), card('b', 700, 100)];
     const group = card('group', 0, 0, 'group');
