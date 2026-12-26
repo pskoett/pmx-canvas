@@ -5,6 +5,7 @@ import {
   boxLayoutRevision,
   isBoxWorkbench,
   isHostedWorkbench,
+  keepsOwnCamera,
   visitBoard,
   workbenchFetch,
 } from './workbench-transport';
@@ -506,13 +507,15 @@ export async function submitAxInteractionFromClient(input: AxInteractionRequest)
   );
 }
 
+const cameraKey = () => `pmx-camera:${visitBoard ?? boxBoard() ?? activeBoardId.value}`;
+
 /** Commit the current viewport to the authoritative server state. */
 export async function updateViewportFromClient(
   viewport: { x: number; y: number; scale: number },
   options: { recordHistory?: boolean } = {},
 ): Promise<{ ok: boolean }> {
-  if (isBoxWorkbench() || visitBoard) {
-    sessionStorage.setItem(`pmx-camera:${visitBoard ?? boxBoard()}`, JSON.stringify(viewport));
+  if (keepsOwnCamera()) {
+    sessionStorage.setItem(cameraKey(), JSON.stringify(viewport));
     return { ok: true };
   }
   return requestJson(
@@ -565,7 +568,7 @@ function clientWindowSize():
  * window size before the human ever pans or zooms.
  */
 export async function reportClientViewportSize(): Promise<void> {
-  if (isBoxWorkbench() || visitBoard) return;
+  if (keepsOwnCamera()) return;
   if (isHostedWorkbench() && !boardsLoaded.value) return;
   const size = clientWindowSize();
   if (!('clientWidth' in size)) return;
@@ -589,13 +592,11 @@ export async function reportClientViewportSize(): Promise<void> {
 }
 
 export function boxViewport() {
-  if (!isBoxWorkbench() && !visitBoard) return undefined;
+  if (!keepsOwnCamera()) return undefined;
   try {
     const returning = cameraSchema.safeParse(window.history?.state?.portalCamera);
     if (returning.success) return returning.data;
-    return cameraSchema.safeParse(
-      JSON.parse(sessionStorage.getItem(`pmx-camera:${visitBoard ?? boxBoard()}`) ?? 'null'),
-    ).data;
+    return cameraSchema.safeParse(JSON.parse(sessionStorage.getItem(cameraKey()) ?? 'null')).data;
   } catch {
     return undefined;
   }

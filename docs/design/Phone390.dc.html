@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phones and tablets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.t{width:44px;height:44px;flex-shrink:0;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8ea3bd;font-size:15px}
+.t.on{background:rgba(75,188,255,.1);box-shadow:inset 0 0 0 1px rgba(75,188,255,.25);color:#4BBCFF}
+.a{height:44px;padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#8ea3bd}
+.m{min-height:44px;padding:0 12px;display:flex;align-items:center;font-size:14px}
+.cap{font-size:12px;color:#8ea3bd;max-width:390px}
+</style>
+</helmet>
+<div style="width: 1320px; height: 1040px; box-sizing: border-box; padding: 40px; background: #050d17; color: #e6eef7; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 20px">
+<div><h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.015em">Phones and tablets</h1><p style="margin: 4px 0 0; color: #8ea3bd">Only when the main pointer is a finger. A PC or Mac keeps today's layout at every window width.</p></div>
+<div style="display: flex; gap: 40px">
+<sc-for list="{{phones}}" as="p" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="position: relative; width: 390px; height: 760px; border: 1px solid #2a4566; border-radius: 24px; overflow: hidden; background: #081524">
+<header style="display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px; background: #0f1d31; border-bottom: 1px solid #1b2c44"><span style="width: 8px; height: 8px; border-radius: 999px; background: #2fd07f"></span><b style="font-weight: 600">Pricing research ▾</b><span style="flex: 1"></span><span style="color: #4BBCFF; border: 1px solid rgba(75,188,255,.4); border-radius: 999px; padding: 2px 8px">4 in context</span><span style="width: 36px; text-align: center">⋯</span><span style="width: 34px; height: 34px; border-radius: 999px; border: 1px solid #1b2c44; display: flex; align-items: center; justify-content: center">P</span></header>
+<div style="position: absolute; left: 16px; right: 16px; top: 96px; height: 300px; border: 1px solid #1b2c44; border-radius: 12px; background: #0f1d31; outline: {{p.ring}}; outline-offset: 3px"><div style="padding: 7px 12px; border-bottom: 1px solid #1b2c44; font-weight: 600">Interview notes</div><div style="padding: 12px; color: #b9c6d6">Three teams asked for the same thing: a price they can explain.</div></div>
+<sc-if value="{{p.selected}}"><div style="position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: flex; padding: 4px; border: 1px solid #1b2c44; border-radius: 10px; background: #0f1d31; white-space: nowrap"><span class="a">Edit</span><span class="a">✦ Pin as context</span><span class="a">More</span><span class="t">×</span></div></sc-if>
+<sc-if value="{{p.menu}}"><div style="position: absolute; right: 8px; bottom: 8px; z-index: 2; width: 360px; border: 1px solid #1b2c44; border-radius: 14px; background: #0f1d31; box-shadow: 0 10px 30px rgba(0,0,0,.5)"><div class="m">Focus</div><div class="m">Rename</div><div class="m">Expand</div><div class="m">Collapse</div><div class="m">Pin as context</div><div class="m" style="color: #ff7a8a">Delete</div></div></sc-if>
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 6px; background: #0f1d31; border-top: 1px solid #1b2c44"><span class="t">⌂</span><span class="t on">➤</span><span class="t">✋</span><span class="t">⚯</span><span class="t">▤</span><span class="t">⇪</span><span style="flex: 1"></span><span class="t">⚙</span></nav>
+</div>
+<span class="cap">{{p.cap}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { phones: [
+      { ring: 'none', selected: false, menu: false, cap: 'Open. The board is framed for this screen. The tools sit at the bottom and swipe sideways; Settings stays put. One finger pans from anywhere, cards included. Two fingers pan and zoom. Sideways, the tools return to the left edge.' },
+      { ring: '2px solid #4BBCFF', selected: true, menu: false, cap: 'A tap selects. The bar replaces the card’s small header buttons with 44 px ones. Now the title moves the card and its text scrolls.' },
+      { ring: 'none', selected: false, menu: true, cap: 'A hold, or More, opens the same menu as a right-click, as a sheet at the bottom. A hold on empty board that drags on selects several cards.' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

@@ -236,6 +236,7 @@ the same change.
 | [`Previews.dc.html`](design/Previews.dc.html) | An attached 3D model, video or audio file shown in its card, with loading, failed and no-preview states (approved 2026-12-25). Documents keep the card that asks the agent to import. Built with two details of our own: likes and votes keep their existing borderless header style, and an import in progress shows in a strip under the preview | 4 |
 | [`Zoom.dc.html`](design/Zoom.dc.html) | Native spatial scaling at every zoom, maintainer override 2026-10-25 | 4 |
 | [`Pane600.dc.html`](design/Pane600.dc.html) | Home and a board at the narrow end, 600 px | all |
+| [`Phone390.dc.html`](design/Phone390.dc.html) | Phones and tablets: opened, a card selected, the menu sheet. Applies only where the main pointer is a finger | all |
 | [`Vision.dc.html`](design/Vision.dc.html) | How each design area maps to the vision, and the open decisions | — |
 
 **Empty-board onboarding (owner decision, 2026-10-17).** Keep both starting paths visible:
@@ -451,6 +452,12 @@ Standalone viewers and HTML/artifact viewers retain their existing load path; no
   drawing shows the narrow end (600 px) and a full window before it is built, and the build
   is checked at 600, 1024 and 1920 px (proposal board
   "At 600 px" for the narrow end). Decided 2026-10-05, replacing the single 600 px reference.
+- **Phones and tablets add to that range without changing it.** 600 px is the narrow end for a
+  mouse, not a limit. Where the main pointer is a finger (`pointer: coarse`), `touch.css` and the
+  touch handlers in `use-pan-zoom.ts` apply; a PC or Mac never matches them at any window width.
+  Touch surfaces are checked at 360, 390 and 820 px, upright and sideways. A phone or tablet keeps
+  its own camera, so it never moves the board on a desktop. An agent's `fit` does not move it
+  either; focusing a card does.
 
 ## Build plan
 

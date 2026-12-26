@@ -1,0 +1,172 @@
+
+/* ── Phones and tablets (docs/design/Phone390.dc.html) ──
+   `pointer: coarse` is a device whose main pointer is a finger. A PC or Mac never
+   matches, at any window size, so nothing below the first two rules reaches it.
+   touch-action only governs fingers: the board handles them (use-pan-zoom.ts),
+   and a selected card's text scrolls under one finger. */
+.canvas-viewport,
+.presentation-navigation { touch-action: none; }
+.canvas-viewport .node-body,
+.canvas-viewport .node-body :not(.attachment-model, .attachment-model *) { touch-action: pan-x pan-y; }
+.canvas-viewport.connect-mode :is(.node-body, .node-body *) { touch-action: none !important; }
+
+@media (pointer: coarse) {
+  html {
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  .top-bar,
+  .tool-rail,
+  .selection-bar { touch-action: pan-x pan-y; -webkit-tap-highlight-color: transparent; }
+
+  /* iOS zooms the whole page into any field with smaller text. */
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+  textarea,
+  select,
+  .md-reader-editable { font-size: 16px !important; }
+
+  /* An unselected card pans with the board: no text callout, no embedded page taking the finger. */
+  .canvas-viewport .canvas-node:not(.selected) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .canvas-viewport .canvas-node:not(.selected) iframe { pointer-events: none; }
+
+  /* A tap leaves :hover behind, which would strand action tooltips on screen. */
+  .toolbar-tooltip-anchor:not(.toolbar-tooltip-anchor-tap) > .toolbar-tooltip,
+  .rail-tooltip { display: none; }
+
+  .top-bar .top-bar-btn,
+  .top-bar .account-avatar { min-width: 36px; min-height: 36px; }
+  .top-bar.is-back-short .portal-return {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-color: transparent;
+    background: none;
+  }
+  .top-bar.is-back-short .board-switcher > .toolbar-tooltip-anchor { flex-shrink: 0; }
+
+  .selection-bar { padding: 4px; }
+  .selection-bar-icon,
+  .selection-bar-action { min-width: 44px; height: 44px; font-size: 14px; }
+  .selection-bar-action { padding: 0 14px; }
+
+  /* The bar is taller here, so a toast with buttons sits above it. */
+  .action-toast button { min-width: 44px; min-height: 44px; }
+  .canvas-region:has(> .selection-bar) > .action-toast { bottom: calc(72px + var(--selection-bar-height)); }
+
+  .context-menu {
+    box-sizing: border-box;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .context-menu-item,
+  .toolbar-menu-item { min-height: 44px; font-size: 14px; }
+
+  .expanded-action-btn,
+  .expanded-pin,
+  .expanded-close,
+  .md-toolbar-btn { min-width: 40px; min-height: 40px; }
+
+  .relation-legend select,
+  .relation-legend button,
+  .relation-legend > span { height: 32px; min-height: 32px; }
+  /* WebKit can paint its own white box behind our light text, so draw the arrow ourselves. */
+  .relation-legend select {
+    appearance: none;
+    padding-right: 28px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position: right 15px center, right 10px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+}
+
+/* A phone, either way up. */
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  /* The context chip in the top bar already counts and clears pins. */
+  .context-pin-bar { display: none; }
+  .canvas-region:has(> .context-pin-bar):not(:has(> .command-bar:not([hidden]))) > .selection-bar { bottom: 12px; }
+
+  /* One row that swipes sideways, instead of a wrapped block over the board. */
+  .relation-legend {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+    touch-action: pan-x;
+  }
+  .relation-legend::-webkit-scrollbar { display: none; }
+
+  .expanded-overlay-backdrop { padding: 0; }
+  .expanded-overlay-panel { border: 0; border-radius: 0; }
+  .expanded-footer { display: none; }
+  /* The card fills the board here, so its own Updates tab and toast would sit on Close. */
+  .expanded-overlay-panel > .attention-history-tab { display: none; }
+  .expanded-overlay-panel > .attention-toast { top: auto; bottom: 12px; }
+
+  /* Menus rise from the bottom edge, within reach of a thumb. */
+  .context-menu,
+  .tool-rail .toolbar-menu {
+    width: min(360px, calc(100vw - 16px));
+    max-height: min(70dvh, 560px);
+    border-radius: var(--r-overlay);
+    overflow-y: auto;
+  }
+  .context-menu {
+    top: auto !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    left: auto !important;
+  }
+}
+
+/* Upright, the tools move to the bottom and the board gets the full width. */
+@media (pointer: coarse) and (max-width: 600px) {
+  .app-shell { flex-direction: column; }
+  /* The board name gets the room the gaps give up. */
+  .top-bar { gap: 6px; padding: 0 8px; }
+  .top-bar .share-trigger { padding-inline: 8px; }
+  .top-bar.is-back-short .board-switcher-button { gap: 2px; padding-inline: 2px; }
+  .top-bar.is-back-short.is-compact { padding-inline: 6px; }
+  .top-bar.is-back-short.is-compact :is(.top-bar-more > .top-bar-btn, .account-avatar) { min-width: 32px; width: 32px; }
+  .tool-rail {
+    order: 2;
+    flex-direction: row;
+    box-sizing: border-box;
+    width: 100%;
+    height: 52px;
+    padding: 0 0 0 6px;
+    border-right: 0;
+    border-top: 1px solid var(--c-line);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    /* A tool scrolled into view stops short of the fixed Settings button. */
+    scroll-padding-inline: 6px 66px;
+  }
+  .rail-divider { width: 1px; height: 24px; margin: 0 3px; }
+  .rail-spacer { min-width: 8px; min-height: 0; }
+  /* Settings stays put while the other tools swipe under it. */
+  .tool-rail .toolbar-menu-anchor {
+    position: sticky;
+    right: 0;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    background: var(--c-panel-soft);
+    box-shadow: -10px 0 12px var(--c-panel-soft);
+  }
+  .tool-rail .toolbar-menu {
+    right: 8px !important;
+    bottom: 60px !important;
+    left: auto !important;
+  }
+}

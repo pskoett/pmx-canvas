@@ -4,4 +4,6 @@
  * Connect, Pin to agent context, delete. Restyle over the existing handlers —
  * the geometry actions live in the store and persist like a drag does.
  */
-export declare function SelectionBar(): import("preact/jsx-runtime").JSX.Element | null;
+export declare function SelectionBar({ onMore }: {
+    onMore?: (e: MouseEvent, nodeId: string) => void;
+}): import("preact/jsx-runtime").JSX.Element | null;

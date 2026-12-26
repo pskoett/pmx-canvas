@@ -23,6 +23,7 @@ import { TraceNode } from '../nodes/TraceNode';
 import { ViewerHost } from '../nodes/ViewerHost';
 import {
   activeNodeId,
+  bringToFront,
   cancelViewportAnimation,
   commitViewport,
   clearSelection,
@@ -31,6 +32,7 @@ import {
   expandedNodeId,
   annotations,
   nodes,
+  selectedNodeIds,
   selectNodes,
   setViewport,
   viewport,
@@ -180,6 +182,36 @@ function findAnnotationAtPoint(
   return null;
 }
 
+/** The card under a finger, also when it lands on the card's ports or group frame. */
+function touchedCard(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  return (
+    target.closest<HTMLElement>('.canvas-node') ??
+    target.closest('.canvas-node-owner')?.querySelector<HTMLElement>(':scope > .canvas-node') ??
+    null
+  );
+}
+
+/**
+ * A selected card takes the finger where it can use it: its title bar, handles,
+ * controls and anything that scrolls. Everywhere else the finger pans the board.
+ */
+function cardKeepsTouch(card: HTMLElement, target: Element): boolean {
+  if (!card.matches('.selected')) return false;
+  if (
+    target.closest(
+      '.node-titlebar, .node-resize-handle, .node-port, button, input, select, textarea, video, canvas, [contenteditable="true"]',
+    )
+  )
+    return true;
+  for (let el: Element | null = target; el && el !== card; el = el.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(el);
+    if (/auto|scroll/.test(overflowY) && el.scrollHeight > el.clientHeight + 1) return true;
+    if (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1) return true;
+  }
+  return false;
+}
+
 interface LassoRect {
   startX: number;
   startY: number;
@@ -202,6 +234,7 @@ interface CanvasViewportProps {
   onNodeContextMenu?: (e: MouseEvent, nodeId: string) => void;
   onEdgeContextMenu?: (e: MouseEvent, edgeId: string) => void;
   onCanvasContextMenu?: (e: MouseEvent, canvasX: number, canvasY: number) => void;
+  onCloseMenu?: () => void;
   annotationMode?: boolean;
   annotationTool?: AnnotationTool;
   ink?: string;
@@ -297,6 +330,7 @@ export function CanvasViewport({
   onNodeContextMenu,
   onEdgeContextMenu,
   onCanvasContextMenu,
+  onCloseMenu,
   annotationMode = false,
   annotationTool = null,
   ink = 'currentColor',
@@ -359,19 +393,75 @@ export function CanvasViewport({
     disabled: annotationMode,
     onBackgroundContextMenu: onCanvasContextMenu,
     onEdgeContextMenu,
+    touchOwned: (e) => {
+      const card = touchedCard(e.target);
+      return !card || (canvasTool.value !== 'connect' && !cardKeepsTouch(card, e.target as Element));
+    },
+    touchTap: (e) => {
+      const target = e.target as Element;
+      if (target.closest('button, a, input, select, textarea, label, summary, video, [data-edge-id]')) return;
+      const id = touchedCard(target)?.dataset.nodeId;
+      if (!id) {
+        activeNodeId.value = null;
+        clearSelection();
+        return;
+      }
+      const wasSelected = selectedNodeIds.value.has(id);
+      if (!isReadOnlyBoard()) bringToFront(id);
+      selectedNodeIds.value = new Set([id]);
+      if (wasSelected) return;
+      // This tap only selects: its click must not reach the bar or embedded page that appears under it.
+      onCloseMenu?.();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      return true;
+    },
+    touchHold: onCanvasContextMenu
+      ? (e) => {
+          const target = e.target as Element;
+          const card = touchedCard(target)?.dataset.nodeId;
+          const edge = target.getAttribute('data-edge-id');
+          if (card) return onNodeContextMenu?.(e, card);
+          if (edge) return onEdgeContextMenu?.(e, edge);
+          const rect = containerRef.current!.getBoundingClientRect();
+          const v = viewport.value;
+          onCanvasContextMenu(e, (e.clientX - rect.left - v.x) / v.scale, (e.clientY - rect.top - v.y) / v.scale);
+        }
+      : undefined,
+    touchLasso: (e) => {
+      if (e.target !== containerRef.current) return false;
+      onCloseMenu?.();
+      startLasso(e);
+      return true;
+    },
     onViewportChange: (next) => {
       // Don't pan while lassoing — usePanZoom's pointerdown still fires
       // (native listener) before our Preact handler can stopPropagation.
-      if (isLassoing.current || annotationMode) return;
+      if (isLassoing.current) return;
       cancelViewportAnimation();
       setViewport(next);
     },
     onViewportCommit: (next) => {
-      if (isLassoing.current || annotationMode) return;
+      if (isLassoing.current) return;
       cancelViewportAnimation();
       commitViewport(next);
     },
   });
+
+  const startLasso = useCallback(
+    (e: PointerEvent) => {
+      const container = containerRef.current;
+      if (!container) return;
+      isLassoing.current = true;
+      const rect = container.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const initial = { startX: x, startY: y, currentX: x, currentY: y };
+      lassoRef.current = initial;
+      setLasso(initial);
+      container.setPointerCapture(e.pointerId);
+    },
+    [containerRef],
+  );
 
   const setTextDraft = useCallback((next: TextAnnotationDraft | null) => {
     textDraftRef.current = next;
@@ -506,16 +596,9 @@ export function CanvasViewport({
       // drag (a click) falls through in handlePointerUp and clears selection.
       e.preventDefault();
       e.stopPropagation();
-      isLassoing.current = true;
-      const rect = container.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const initial = { startX: x, startY: y, currentX: x, currentY: y };
-      lassoRef.current = initial;
-      setLasso(initial);
-      container.setPointerCapture(e.pointerId);
+      startLasso(e);
     },
-    [annotationTool, ink, containerRef, commitTextDraft, setTextDraft],
+    [annotationTool, ink, containerRef, commitTextDraft, setTextDraft, startLasso],
   );
 
   // Trackpad pans and zooms move the world under a motionless pointer — no
@@ -946,7 +1029,7 @@ export function CanvasViewport({
 
   return (
     <div
-      class={`canvas-viewport${isPanModeActive() ? ' pan-mode' : ''}`}
+      class={`canvas-viewport${isPanModeActive() ? ' pan-mode' : ''}${canvasTool.value === 'connect' ? ' connect-mode' : ''}`}
       ref={containerRef}
       tabIndex={0}
       onPointerDown={handlePointerDown}

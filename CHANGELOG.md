@@ -8,6 +8,8 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Hosted owners can make other people admins under **People & access**, so a team can manage people, invites and agents when the owner is away.
 - On hosted servers, people, invites and agent connections moved from Settings to your account menu at the top right, next to Sign out. People who can’t edit a board now get the minimap and keyboard shortcuts in Settings.
 - Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
+- Use boards on phones and tablets, local and hosted: one finger pans, two fingers zoom, a tap selects a card and offers Edit, Pin and More, and a hold opens the menu. The tools move to the bottom of an upright phone.
+- A phone or tablet keeps its own view of a board, so panning there no longer moves the board on your computer.
 - See attached files in their cards: turn 3D models (GLB), and play video and audio.
 - Agents on hosted boards can add video, audio, 3D models and documents up to 20 MiB, and images up to 3 MiB, through a short-lived upload link.
 - Paste a list of ideas and split it into one card per idea.

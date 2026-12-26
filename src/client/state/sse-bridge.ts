@@ -8,6 +8,8 @@ import {
   bindPortalVisit,
   isBoxWorkbench,
   isHostedWorkbench,
+  isTouchDevice,
+  keepsOwnCamera,
   observeBoxLayout,
   visitBoard,
   workbenchFetch,
@@ -30,6 +32,7 @@ import {
   replaceContextPinsFromServer,
   edges,
   focusNode,
+  frameForTouch,
   hasInitialServerLayout,
   nodes,
   replaceViewport,
@@ -1080,15 +1083,17 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
   // Routine node/layout broadcasts do not replace the camera, so must not
   // interrupt a focus animation either (view.focus also emits a layout).
   if (shouldApplyViewport) cancelViewportAnimation();
+  const ownCamera = shouldApplyViewport ? boxViewport() : undefined;
   applyServerCanvasLayout(
     {
-      ...(nextViewport ? { viewport: (shouldApplyViewport && boxViewport()) || nextViewport } : {}),
+      ...(nextViewport ? { viewport: ownCamera || nextViewport } : {}),
       nodes: serverNodes,
       edges: serverEdges,
       ...(serverAnnotations ? { annotations: serverAnnotations } : {}),
     },
     { applyViewport: shouldApplyViewport },
   );
+  if (shouldApplyViewport && !ownCamera && isTouchDevice() && keepsOwnCamera()) frameForTouch();
 
   syncAttentionFromSse({ event: 'canvas-layout-update', data });
   // Content changes move the brief's size and can clip it (debounced, so a burst fetches once).
@@ -1199,7 +1204,7 @@ function handleCanvasFocusNode(data: Record<string, unknown>): void {
 }
 
 function handleCanvasViewportUpdate(data: Record<string, unknown>): void {
-  if (isBoxWorkbench() || visitBoard) return;
+  if (keepsOwnCamera()) return;
   // A delayed echo of this tab's earlier commit must not cancel its newer gesture.
   if (ownsCamera() || data.clientId === humanClientId) return;
   const viewport = data.viewport as Record<string, unknown> | undefined;

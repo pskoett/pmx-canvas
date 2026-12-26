@@ -18,6 +18,7 @@ import {
   isBoxWorkbench,
   isHostedWorkbench,
   isReadOnlyBoard,
+  keepsOwnCamera,
   visitBoard,
 } from './workbench-transport';
 import { showToast, syncAttentionFromSse } from './attention-bridge';
@@ -871,7 +872,7 @@ export function replaceViewport(next: ViewportState): void {
 
 export function commitViewport(next: ViewportState, options: { recordHistory?: boolean } = {}): void {
   viewport.value = next;
-  if (!isBoxWorkbench() && !visitBoard) persistLayout(options);
+  if (!keepsOwnCamera()) persistLayout(options);
   void updateViewportFromClient(next, options);
 }
 
@@ -990,7 +991,7 @@ export function animateViewport(
   const from = { ...viewport.value };
   // The Box camera belongs to this tab. Remember the chosen destination even
   // if navigation interrupts the animation; shared cameras commit on completion.
-  const localCamera = isBoxWorkbench() || !!visitBoard;
+  const localCamera = keepsOwnCamera();
   if (localCamera) void updateViewportFromClient(target, options);
   animateCameraPath(
     (t) => {
@@ -1153,11 +1154,11 @@ export function restoreLayout(): Map<string, Partial<CanvasNodeState>> | null {
 }
 
 // ── Fit all ───────────────────────────────────────────────────
-export function fitAll(containerW: number, containerH: number): void {
+function fitCamera(containerW: number, containerH: number): ViewportState | null {
   const all = Array.from(groupViewNodes.value.values());
   const group = nodes.value.get(groupPath.value.at(-1)?.id ?? '');
   if (!all.length && group) all.push(group);
-  if (all.length === 0) return;
+  if (all.length === 0) return null;
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -1188,16 +1189,43 @@ export function fitAll(containerW: number, containerH: number): void {
   const scale = Math.min(1, Math.min(usableW / worldW, usableH / worldH));
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
+  return {
+    x: insets.left + usableW / 2 - cx * scale,
+    y: insets.top + usableH / 2 - cy * scale,
+    scale,
+  };
+}
 
-  animateViewport(
-    {
-      x: insets.left + usableW / 2 - cx * scale,
-      y: insets.top + usableH / 2 - cy * scale,
-      scale,
-    },
-    300,
-    { recordHistory: groupPath.value.length === 0 },
+export function fitAll(containerW: number, containerH: number): void {
+  const camera = fitCamera(containerW, containerH);
+  if (camera) animateViewport(camera, 300, { recordHistory: groupPath.value.length === 0 });
+}
+
+/** Below this, a fitted board is too small to read on a phone. */
+const READABLE_FIT = 0.35;
+
+/**
+ * A phone or tablet opens a board framed for its own screen, not for the desktop
+ * that saved it: the whole board while that stays readable, else its first card.
+ */
+export function frameForTouch(): void {
+  const area = canvasArea();
+  const fitted = fitCamera(area.width, area.height);
+  if (!fitted) return;
+  const [first] = [...groupViewNodes.value.values()].sort(
+    (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
   );
+  if (fitted.scale >= READABLE_FIT || !first) {
+    replaceViewport(fitted);
+    return;
+  }
+  const insets = canvasFitInsets();
+  const scale = Math.min(1, Math.max(0.5, (area.width - insets.left - insets.right) / first.size.width));
+  replaceViewport({
+    x: insets.left - first.position.x * scale,
+    y: insets.top - first.position.y * scale,
+    scale,
+  });
 }
 
 // ── Focus node ────────────────────────────────────────────────

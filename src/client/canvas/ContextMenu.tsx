@@ -29,7 +29,7 @@ import {
   updateNodeFromClient,
 } from '../state/intent-bridge';
 import { canOpenAsSite, openNodeAsSite } from '../nodes/surface-url';
-import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, isTouchDevice } from '../state/workbench-transport';
 import { askAgentToImport, attachmentKind, downloadAttachment } from '../nodes/attachments';
 import { importFiles } from './import-files';
 import { canCopyPrimitiveJson, copyPrimitiveJson } from '../nodes/primitive-copy';
@@ -231,7 +231,8 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
     items = buildCanvasMenuItems(menu.canvasX, menu.canvasY);
   }
   const keyCounts = new Map<string, number>();
-  const estimatedHeight = items.some((item) => item.render) ? items.length * 32 + 168 : items.length * 32 + 8;
+  const rowHeight = isTouchDevice() ? 44 : 32;
+  const estimatedHeight = items.length * rowHeight + (items.some((item) => item.render) ? 168 : 8);
 
   // Keep menu on screen
   const adjustedX = Math.min(menu.x, Math.max(12, window.innerWidth - 240));

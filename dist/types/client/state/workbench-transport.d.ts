@@ -7,6 +7,13 @@ export declare function isBoxWorkbench(): boolean;
 export declare function boxBoard(): string | null;
 export declare let visitBoard: string | null;
 export declare function bindPortalVisit(): void;
+/** The main pointer is a finger: a phone or tablet, not a PC or Mac that also has a touch screen. */
+export declare function isTouchDevice(): boolean;
+/**
+ * This tab keeps its camera to itself: a hosted board, a portal visit, or a phone
+ * or tablet, whose panning must not move the board on someone's desktop.
+ */
+export declare function keepsOwnCamera(): boolean;
 export declare function boxCardTab(): string | null;
 export declare function canManageLibrary(): boolean;
 export declare function canPinBoard(id: string): boolean;

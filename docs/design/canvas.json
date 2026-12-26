@@ -2,6 +2,13 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Phone390.dc.html": {
+      "h": 1040,
+      "title": "Phones and tablets: touch gestures, bottom tools, selected card, menu sheet",
+      "w": 1320,
+      "x": 18100,
+      "y": 1460
+    },
     "Previews.dc.html": {
       "h": 860,
       "title": "Model, video and audio previews; likes and votes on idea cards (approved 2026-12-25)",

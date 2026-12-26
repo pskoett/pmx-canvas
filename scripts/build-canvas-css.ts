@@ -12,6 +12,7 @@ const sources = [
   'context-chip.css',
   'home-map.css',
   'lifecycle.css',
+  'touch.css',
 ];
 
 export function readCanvasCss(): string {

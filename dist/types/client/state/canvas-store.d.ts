@@ -190,6 +190,11 @@ export declare function persistLayout(options?: {
 }): void;
 export declare function restoreLayout(): Map<string, Partial<CanvasNodeState>> | null;
 export declare function fitAll(containerW: number, containerH: number): void;
+/**
+ * A phone or tablet opens a board framed for its own screen, not for the desktop
+ * that saved it: the whole board while that stays readable, else its first card.
+ */
+export declare function frameForTouch(): void;
 export declare function focusNode(id: string, options?: {
     recordHistory?: boolean;
     persistStacking?: boolean;

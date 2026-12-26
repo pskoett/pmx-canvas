@@ -64,6 +64,7 @@ import {
   removeNode,
   selectedEdgeId,
   selectedNodeIds,
+  setViewport,
   spacePanHeld,
   viewport,
   walkGraph,
@@ -78,13 +79,21 @@ import { intents } from './state/intent-store';
 import { sessionActive, sessionChromeActive } from './state/presence-store';
 import { myBoxAgents, watchMyBoxAgents } from './state/box-agents';
 import { agentSessionsEnabled, knowledgeLifecycleEnabled } from './state/workspace-settings';
-import { boxCardTab, isBoxWorkbench, isHostedWorkbench, isReadOnlyBoard } from './state/workbench-transport';
+import {
+  boxCardTab,
+  isBoxWorkbench,
+  isHostedWorkbench,
+  isReadOnlyBoard,
+  isTouchDevice,
+  keepsOwnCamera,
+} from './state/workbench-transport';
 import {
   createGroupFromClient,
   removeEdgeFromClient,
   removeNodeFromClient,
   reportClientViewportSize,
   ungroupFromClient,
+  updateViewportFromClient,
 } from './state/intent-bridge';
 import type { AnnotationTool } from './types';
 import { lifecycleFilter, lifecycleTarget } from './state/knowledge-store';
@@ -149,7 +158,9 @@ export function App() {
 
 function Workbench() {
   // Off by default in a narrow pane (Pane600.dc.html); the Settings menu turns it on.
-  const [minimapVisible, setMinimapVisible] = useState(() => window.innerWidth >= 700);
+  const [minimapVisible, setMinimapVisible] = useState(
+    () => window.innerWidth >= 700 && !(isTouchDevice() && window.innerHeight < 500),
+  );
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [boardLinkOpen, setBoardLinkOpen] = useState(false);
@@ -481,8 +492,23 @@ function Workbench() {
   useLayoutEffect(() => {
     const region = canvasRegionRef.current;
     if (!region) return;
+    let last = canvasArea();
     const observer = new ResizeObserver(() => {
-      setArea(canvasArea());
+      const next = canvasArea();
+      // Turning a phone or tablet keeps the same spot in the middle of the screen.
+      if (isTouchDevice() && !browsingMemory.value) {
+        const { x, y } = viewport.value;
+        setViewport({ x: x + (next.width - last.width) / 2, y: y + (next.height - last.height) / 2 });
+        // Remembered, so a reload or reconnect does not bring the old position back.
+        if (
+          keepsOwnCamera() &&
+          hasInitialServerLayout.value &&
+          (next.width !== last.width || next.height !== last.height)
+        )
+          void updateViewportFromClient(viewport.value);
+      }
+      last = next;
+      setArea(next);
       void reportClientViewportSize();
       const review = lifecycleTarget.value;
       if (review && reviewIsOpen.value) focusNode(review.nodeId, { recordHistory: false });
@@ -526,6 +552,7 @@ function Workbench() {
                 onNodeContextMenu={isReadOnlyBoard() ? undefined : openNodeMenu}
                 onCanvasContextMenu={isReadOnlyBoard() ? undefined : openCanvasMenu}
                 onEdgeContextMenu={isReadOnlyBoard() ? undefined : openEdgeMenu}
+                onCloseMenu={closeMenu}
                 annotationMode={annotationTool !== null}
                 annotationTool={annotationTool}
                 ink={ink}
@@ -548,7 +575,10 @@ function Workbench() {
               !isReadOnlyBoard() &&
               intents.value.size === 0 && <EmptyState onOpenPalette={() => setPaletteOpen(true)} />
             )}
-            {!onHome && !isReadOnlyBoard() && selectedNodeIds.value.size > 0 && <SelectionBar />}
+            {!onHome &&
+              (isReadOnlyBoard()
+                ? isTouchDevice() && selectedNodeIds.value.size === 1
+                : selectedNodeIds.value.size > 0) && <SelectionBar onMore={openNodeMenu} />}
             {!onHome && !sessionsEnabled && <ContextPinBar />}
             {!onHome &&
               (sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)) &&

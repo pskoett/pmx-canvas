@@ -7,10 +7,17 @@ import {
   alignSelection,
   arrangeSelection,
   clearSelection,
+  contextPinnedNodeIds,
   distributeSelection,
   edges,
+  expandNode,
+  nodes,
+  openGroup,
   selectedNodeIds,
+  toggleContextPin,
 } from '../state/canvas-store';
+import { isReadOnlyBoard, isTouchDevice } from '../state/workbench-transport';
+import { EXPANDABLE_TYPES } from '../types';
 import { requestOk, createGroupFromClient, removeNodeFromClient } from '../state/intent-bridge';
 import { BarHint } from './BarHint';
 import { useChromeHeight } from './use-chrome-height';
@@ -23,7 +30,7 @@ import { startAmpAgent } from './start-agent';
  * Connect, Pin to agent context, delete. Restyle over the existing handlers —
  * the geometry actions live in the store and persist like a drag does.
  */
-export function SelectionBar() {
+export function SelectionBar({ onMore }: { onMore?: (e: MouseEvent, nodeId: string) => void }) {
   const selection = selectedNodeIds.value;
   const count = selection.size;
   const missing = count > 1 ? selectionLinks([...selection], edges.value.values()).missing : 0;
@@ -62,6 +69,52 @@ export function SelectionBar() {
 
   if (count === 0) return null;
   const many = count >= 2;
+  // A card's own header buttons shrink with the zoom. On a phone or tablet the bar
+  // carries the same actions for one selected card at finger size.
+  const node = !many && isTouchDevice() ? nodes.value.get([...selection][0]!) : undefined;
+  if (node) {
+    const pinned = contextPinnedNodeIds.value.has(node.id);
+    const readOnly = isReadOnlyBoard();
+    const edits = node.type === 'markdown' && !readOnly;
+    return (
+      <div class="selection-bar" role="toolbar" aria-label="Selection" ref={barRef}>
+        {node.type === 'group' ? (
+          <button type="button" class="selection-bar-action" onClick={() => openGroup(node.id)}>
+            Open
+          </button>
+        ) : (
+          EXPANDABLE_TYPES.has(node.type) && (
+            <button
+              type="button"
+              class="selection-bar-action"
+              onClick={() => expandNode(node.id, edits ? 'edit' : 'read')}
+            >
+              {edits ? 'Edit' : 'Open'}
+            </button>
+          )
+        )}
+        {!readOnly && (
+          <>
+            <button type="button" class="selection-bar-action is-pin" onClick={() => toggleContextPin(node.id)}>
+              <span aria-hidden="true">✦</span>
+              {pinned ? 'Unpin' : 'Pin as context'}
+            </button>
+            <button
+              type="button"
+              class="selection-bar-action"
+              aria-haspopup="menu"
+              onClick={(event) => onMore?.(event, node.id)}
+            >
+              More
+            </button>
+          </>
+        )}
+        <button type="button" class="selection-bar-icon" onClick={clearSelection} aria-label="Clear selection">
+          <IconClose size={14} />
+        </button>
+      </div>
+    );
+  }
   return (
     <div class="selection-bar" role="toolbar" aria-label="Selection" ref={barRef}>
       <span class="selection-bar-count">

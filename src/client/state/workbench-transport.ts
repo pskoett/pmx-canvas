@@ -30,6 +30,19 @@ export function bindPortalVisit() {
   visitBoard = visitFromLocation();
 }
 
+/** The main pointer is a finger: a phone or tablet, not a PC or Mac that also has a touch screen. */
+export function isTouchDevice(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}
+
+/**
+ * This tab keeps its camera to itself: a hosted board, a portal visit, or a phone
+ * or tablet, whose panning must not move the board on someone's desktop.
+ */
+export function keepsOwnCamera(): boolean {
+  return isBoxWorkbench() || !!visitBoard || (isTouchDevice() && !isHostedWorkbench());
+}
+
 export function boxCardTab(): string | null {
   return isBoxWorkbench() ? new URLSearchParams(location.search).get('card') : null;
 }

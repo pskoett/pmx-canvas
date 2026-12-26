@@ -144,7 +144,7 @@ export function canvasSpaHtml(url: URL, personalBox = false): string {
 <html lang="en" data-theme="${theme}"${personalBox ? ' data-personal-box' : ''}>
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
   <title>PMX Canvas</title>
   ${requestedTheme === 'auto' ? `<script>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'daylight' : 'harbor';</script>` : ''}
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=theme-tile" />

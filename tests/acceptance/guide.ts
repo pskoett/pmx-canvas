@@ -1517,4 +1517,36 @@ export const GUIDE: GuideRow[] = [
       'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',
     ],
   },
+  {
+    id: '35',
+    title: 'Phones and tablets',
+    pass: [
+      'Upright and sideways, one finger pans from cards and empty board, two fingers pan and zoom around the point between them, and a tap selects a card with actions at least 44 px high.',
+      'A selected card scrolls its text and moves by its title. A hold opens the menu on screen, and a held drag on empty board selects cards. A card can be edited.',
+      'One finger draws with the pen while two fingers still move the board.',
+      'Panning on a phone or tablet does not move the board in an open desktop window, and the view survives a reload and turning the device.',
+      'Someone who can only read a hosted board gets Open for a tapped card, and no editing actions.',
+      'A hosted board and a portal visit fit 360 px with a whole board name and a 44 px Back button.',
+    ],
+    touches: [
+      'src/client/theme/touch.css',
+      'src/client/canvas/use-pan-zoom.ts',
+      'src/client/canvas/SelectionBar.tsx',
+      'src/client/canvas/TopBar.tsx',
+      'src/client/state/workbench-transport.ts',
+      ...boxFixture,
+    ],
+    e2e: [
+      'fingers pan, pinch, select, scroll and move cards without moving the desktop view',
+      'a hold opens the menu, a held drag selects cards, and a card can be edited',
+      'drawing takes one finger and two fingers still move the board',
+      'phone and works by touch',
+      'Connect works from a card body, and a tap that selects presses nothing else',
+      'turning the phone keeps the same spot in the middle, also after a reload',
+      'someone who can only read a hosted board can open its cards by touch',
+    ],
+    ownerChecks: [
+      'On a real iPhone and a real Android phone, pan, pinch, edit a card with the on-screen keyboard and turn the phone. Emulation covers neither the keyboard nor Safari’s own gestures.',
+    ],
+  },
 ];
