@@ -2,6 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { Marked } from 'marked';
 import { renderWikiMarkdown, wikiReferences } from '../../src/server/wiki-links.ts';
 
+test('escaped brackets form wiki references in Markdown link labels but not plain text', () => {
+  expect(wikiReferences(String.raw`\[\[Plain\]\] [\[\[Board\]\]](url)`)).toEqual(['Board']);
+});
+
 describe('wiki Markdown images', () => {
   const image = `data:image/png;base64,${Buffer.alloc(825_000, 123).toString('base64')}`;
   const document = (src: string) =>

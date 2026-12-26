@@ -79,6 +79,8 @@ function parser(render: (token: WikiToken) => string): Marked {
 }
 
 export function wikiReferences(content: string): string[] {
+  // Marked unescapes brackets in link and image labels before tokenizing them.
+  if (!content.includes('[[') && !content.includes('\\[')) return [];
   const marked = parser(() => '');
   const refs = new Set<string>();
   marked.walkTokens(marked.lexer(content), (token) => {
