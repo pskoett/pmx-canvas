@@ -42,7 +42,9 @@ beforeEach(() => {
   nodes.value = new Map();
   activeBoardId.value = 'board';
   resetAttentionBridge();
-  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    // Delayed requests from earlier tests, such as the context chip's read, are not part of a split.
+    if (!url.startsWith('/api/canvas/node')) return Response.json({ ok: true });
     const body = init.body ? JSON.parse(String(init.body)) : {};
     writes.push({ ...body, method: init.method });
     if (init.method !== 'POST') return Response.json({ ok: true });
