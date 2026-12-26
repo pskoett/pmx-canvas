@@ -8,6 +8,7 @@ import {
   createBoardInDB,
   getActiveBoardIdFromDB,
   getBoardFromDB,
+  listSnapshotsFromDB,
   loadStateFromDB,
   openCanvasDb,
   saveNodeEditToDB,
@@ -273,5 +274,58 @@ describe('saveStateToDB writes only what changed', () => {
     ];
     expect(rowsWrittenBy(() => saveStateToDB(db, boardId, state))).toBe(2);
     expect(loadStateFromDB(db, boardId)?.edges[0].label).toBeUndefined();
+  });
+});
+
+describe('snapshot history', () => {
+  test('a writer can defer the index until the next open without blocking history reads', () => {
+    const path = join(dir, 'canvas.db');
+    db.exec('DROP INDEX IF EXISTS idx_snapshots_board_created');
+    db.run("INSERT INTO snapshots VALUES ('saved', ?, 'saved', '2026-01-01', 0, 0)", [boardId]);
+    db.transaction(() => {
+      using reader = openCanvasDb(path);
+      expect(listSnapshotsFromDB(reader, boardId).map((snapshot) => snapshot.id)).toEqual(['saved']);
+      expect(reader.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+    }).immediate();
+    using reopened = openCanvasDb(path);
+    expect(
+      reopened.query("SELECT name FROM sqlite_master WHERE name = 'idx_snapshots_board_created'").get(),
+    ).toBeTruthy();
+  });
+
+  test('a database from before the history index gains it and lists newest first without sorting', () => {
+    const path = join(dir, 'canvas.db');
+    db.exec('DROP INDEX IF EXISTS idx_snapshots_board_created');
+    const insert = db.prepare(
+      'INSERT INTO snapshots (id, board_id, name, created_at, node_count, edge_count) VALUES (?, ?, ?, ?, 0, 0)',
+    );
+    // Inserted out of time order, with two snapshots sharing a timestamp and another board between them.
+    insert.run('late', boardId, 'late', '2026-03-01T00:00:00.000Z');
+    insert.run('early', boardId, 'early', '2026-01-01T00:00:00.000Z');
+    insert.run('tie-first', boardId, 'tie', '2026-02-01T00:00:00.000Z');
+    insert.run('other', 'other-board', 'other', '2026-02-01T00:00:00.000Z');
+    insert.run('tie-second', boardId, 'tie', '2026-02-01T00:00:00.000Z');
+    db.close();
+
+    db = openCanvasDb(path);
+    const plan = db
+      .query<{ detail: string }, [string]>(
+        'EXPLAIN QUERY PLAN SELECT * FROM snapshots WHERE board_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20',
+      )
+      .all(boardId)
+      .map((row) => row.detail)
+      .join('\n');
+    expect(plan).toContain('USING INDEX idx_snapshots_board_created');
+    expect(plan).not.toContain('TEMP B-TREE');
+    expect(listSnapshotsFromDB(db, boardId).map((snapshot) => snapshot.id)).toEqual([
+      'late',
+      'tie-second',
+      'tie-first',
+      'early',
+    ]);
+    expect(listSnapshotsFromDB(db, boardId, { limit: 2 }).map((snapshot) => snapshot.id)).toEqual([
+      'late',
+      'tie-second',
+    ]);
   });
 });

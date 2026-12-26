@@ -585,6 +585,17 @@ function initializeCanvasSchema(db: Database): void {
   if (!row) {
     db.run('INSERT INTO meta (key, value) VALUES (?, ?)', ['schema_version', String(SCHEMA_VERSION)]);
   }
+
+  // History can still be read while another writer is active. Defer only this
+  // optional index to the next open. Its implicit rowid suffix breaks timestamp ties.
+  db.exec('PRAGMA busy_timeout=0');
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_snapshots_board_created ON snapshots (board_id, created_at)');
+  } catch (error) {
+    if (!(error instanceof SQLiteError && error.code === 'SQLITE_BUSY')) throw error;
+  } finally {
+    db.exec('PRAGMA busy_timeout=5000');
+  }
 }
 
 // ── Many boards migration (schema 1 → 2) ────────────────────────
