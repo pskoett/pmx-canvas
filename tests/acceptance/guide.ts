@@ -1204,7 +1204,7 @@ export const GUIDE: GuideRow[] = [
       'Text, code and Office files keep the import card whatever type the browser reports. Audio over ten minutes plays without a waveform.',
       'Attachment cards show small sizes in bytes and name the import tool for the current edition.',
       'A pasted or dropped URL becomes a webpage card.',
-      'A pasted list becomes one note with an offer to split it into one card per idea. An intro stays in the note, a checked task stays checked, and an edit keeps the note even if the delete is in flight. Long prose and indented or fenced code get no offer.',
+      'A pasted list becomes one note with an offer to split it into one card per idea. An intro stays in the note, a checked task stays checked, and an edit during deletion keeps the note clear of all split cards after reload. Long prose and indented or fenced code get no offer.',
       'An agent on a hosted board adds media and documents up to 20 MiB, and images up to 3 MiB, through a link that stops working when its access does.',
       'Feedback opens a private draft and hands only entered fields to GitHub.',
     ],

@@ -46,14 +46,14 @@ async function splitPastedList({ boardId, nodeId, items, intro, text }: PastedLi
   const columns = Math.ceil(Math.sqrt(items.length));
   const width = columns * (CARD.width + GAP) - GAP;
   const height = Math.ceil(items.length / columns) * (CARD.height + GAP) - GAP;
-  // The note goes away unless it keeps an intro, so its own place is free for the cards.
-  const others = [...nodes.value.values()].filter((node) => intro || node.id !== nodeId);
+  // A concurrent edit or partial split can keep the note even without an intro.
+  const existing = [...nodes.value.values()];
   const wanted = {
     x: Math.round(note.position.x + (note.size.width - width) / 2),
-    y: intro ? note.position.y + note.size.height + GAP : note.position.y,
+    y: note.position.y + note.size.height + GAP,
   };
-  const moved = overlapsAny(wanted, width, height, others, GAP);
-  const origin = moved ? findOpenCanvasPosition(others, width, height, GAP) : wanted;
+  const moved = overlapsAny(wanted, width, height, existing, GAP);
+  const origin = moved ? findOpenCanvasPosition(existing, width, height, GAP) : wanted;
   const created: string[] = [];
   for (const [index, content] of items.entries()) {
     const card =
@@ -90,7 +90,7 @@ async function splitPastedList({ boardId, nodeId, items, intro, text }: PastedLi
     if (!cleared)
       showToast('remove', 'Pasted note kept', 'It changed during the split. Delete it if you no longer need it.');
   }
-  if (moved) {
+  if (moved || !intro) {
     const { scale } = viewport.value;
     const area = canvasArea();
     animateViewport({

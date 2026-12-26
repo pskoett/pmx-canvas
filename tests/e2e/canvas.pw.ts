@@ -4107,10 +4107,14 @@ async function checkSplitPaste(page: Page, info: TestInfo, edition: string) {
       .map((card) => card.getBoundingClientRect().toJSON() as DOMRect),
   );
   expect(boxes).toHaveLength(7);
+  expectNoSplitOverlap(boxes);
+  await page.screenshot({ path: info.outputPath(`split-cards-${edition}.png`) });
+}
+
+function expectNoSplitOverlap(boxes: DOMRect[]) {
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1))
       expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
-  await page.screenshot({ path: info.outputPath(`split-cards-${edition}.png`) });
 }
 
 test('a pasted list can be split into one card per idea', async ({ page }, info) => {
@@ -4138,8 +4142,12 @@ test('a split keeps a peer edit committed while the note deletion is in flight',
   await page.getByRole('button', { name: 'Split into 4 cards' }).click();
   expect((await deletion).status()).toBe(409);
   await page.reload();
-  await expect(page.locator('.canvas-node')).toHaveCount(5);
-  await expect(page.locator('.canvas-node').filter({ hasText: 'New peer decision' })).toHaveCount(1);
+  const cards = page.locator('.canvas-node');
+  await expect(cards).toHaveCount(5);
+  await expect(cards.filter({ hasText: 'New peer decision' })).toHaveCount(1);
+  expectNoSplitOverlap(
+    await cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect)),
+  );
 });
 
 test('a pasted list can be split into cards on a Box', async ({ page }, info) => {
