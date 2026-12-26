@@ -23,9 +23,10 @@ diff -qr hosted/skills "$out/package/dist/hosted/skills"
 diff -qr dist/amp-plugin/pmx-canvas/skills "$out/package/dist/amp-plugin/pmx-canvas/skills"
 # Optional network check: only use a trusted plugin. It runs its pinned npm CLI.
 bun tests/agent-evals/connector.ts "$out/package/plugins/pmx-canvas"
+bun tests/agent-evals/connector.ts "$out/package/dist/amp-plugin/pmx-canvas"
 ```
 
-Repeat the last command on the unpacked registry release (`npm pack pmx-canvas@0.14.1 --ignore-scripts` in an empty directory). Compare the digest against that package's `skills/pmx-canvas/SKILL.md`. The probe tests the real catalog before and after binding with a disposable source HTTP backend. A nonempty delta is a distribution finding, not proof that the backend supports those actions. The local npm release lacks `dist/hosted`; do not count that as a failed local install.
+Repeat the portable probe on the unpacked registry release (`npm pack pmx-canvas@0.14.1 --ignore-scripts` in an empty directory). Compare the digest against that package's `skills/pmx-canvas/SKILL.md`. The probe fails if tool names or action enums change after binding to the pinned runtime with a disposable source HTTP backend. The local npm release lacks `dist/hosted`; do not count that as a failed local install.
 
 ## Fresh-agent comparison, only after cost approval
 

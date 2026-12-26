@@ -136,9 +136,10 @@ bun run build:plugin
 bun test tests/unit/agent-plugin.test.js tests/unit/agent-plugin-mcp.test.ts tests/unit/copilot-runtime.test.js
 ```
 
-The build bundles the MCP bootstrap with the existing SDK, generates its initial tool catalog
-through the real MCP `tools/list` API, and copies the canonical adapter and shared resolver into
-the plugin boundary. It pins their runtime to `package.json`'s version. No plugin code
+When `package.json` changes version, the build snapshots the release's MCP `tools/list` and
+updates the runtime pin. Builds between releases keep that snapshot so clients that cache
+the first tool list see the pinned npm schemas, not unreleased source changes. The build
+bundles the MCP bootstrap and copies the canonical adapter and shared resolver. No plugin code
 imports files outside the installed package. `bun run build` also regenerates the plugin,
 and drift tests byte-compare the distributed files against their canonical sources.
 

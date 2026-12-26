@@ -12,33 +12,39 @@ const packageInfo = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8
 const writeJson = (path: string, value: unknown) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 
 mkdirSync(resolve(pluginRoot, 'com.github.copilot/extensions/pmx-canvas'), { recursive: true });
-const workspace = mkdtempSync(resolve(tmpdir(), 'pmx-plugin-catalog-'));
-const health = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  fetch: () => Response.json({ ok: true, workspace }),
-});
-const client = new Client({ name: 'pmx-plugin-build', version: packageInfo.version }, { capabilities: {} });
-const transport = new StdioClientTransport({
-  command: process.execPath,
-  args: ['run', resolve(root, 'src/mcp/server.ts')],
-  cwd: workspace,
-  env: {
-    ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-    PMX_CANVAS_URL: `http://127.0.0.1:${health.port}`,
-    PMX_CANVAS_WORKSPACE_ROOT: workspace,
-    PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
-  },
-  stderr: 'inherit',
-});
-try {
-  await client.connect(transport);
-  writeJson(resolve(adapterRoot, 'tools.json'), await client.listTools());
-} finally {
-  await client.close();
-  await transport.close();
-  health.stop(true);
-  rmSync(workspace, { recursive: true, force: true });
+// Clients may cache the first tools/list permanently. Snapshot the release only when its pin changes.
+const pin = JSON.parse(readFileSync(resolve(adapterRoot, 'runtime.json'), 'utf8')) as { version: string };
+if (pin.version !== packageInfo.version) {
+  const workspace = mkdtempSync(resolve(tmpdir(), 'pmx-plugin-catalog-'));
+  const health = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => Response.json({ ok: true, workspace }),
+  });
+  const client = new Client({ name: 'pmx-plugin-build', version: packageInfo.version }, { capabilities: {} });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ['run', resolve(root, 'src/mcp/server.ts')],
+    cwd: workspace,
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      ),
+      PMX_CANVAS_URL: `http://127.0.0.1:${health.port}`,
+      PMX_CANVAS_WORKSPACE_ROOT: workspace,
+      PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
+    },
+    stderr: 'inherit',
+  });
+  try {
+    await client.connect(transport);
+    writeJson(resolve(adapterRoot, 'tools.json'), await client.listTools());
+  } finally {
+    await client.close();
+    await transport.close();
+    health.stop(true);
+    rmSync(workspace, { recursive: true, force: true });
+  }
 }
 const launcher = await Bun.build({
   entrypoints: [resolve(adapterRoot, 'mcp-bootstrap.ts')],

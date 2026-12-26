@@ -21,16 +21,18 @@ try {
       env: {
         PATH: process.env.PATH!,
         PMX_CANVAS_URL: base,
-        PMX_CANVAS_WORKSPACE_ROOT: root,
         PMX_CANVAS_DISABLE_BROWSER_OPEN: '1',
       },
     }),
   );
+  // JSON Schema can encode nullable fields as either anyOf or a type array. Compare callable actions.
   const catalog = async () =>
-    (await client.listTools()).tools.flatMap((t) => {
-      const action = t.inputSchema.properties?.action as { enum?: string[] } | undefined;
-      return action?.enum?.map((a) => `${t.name}:${a}`) ?? [t.name];
-    });
+    (await client.listTools()).tools
+      .flatMap((t) => {
+        const action = t.inputSchema.properties?.action as { enum?: string[] } | undefined;
+        return action?.enum?.map((a) => `${t.name}:${a}`) ?? [t.name];
+      })
+      .sort();
   const before = await catalog();
   assert(before.includes('canvas_connect_workspace'));
   assert.equal((await client.listResources()).resources.length, 0);
@@ -44,6 +46,7 @@ try {
       target.workspaceRoot === root,
   );
   const after = await catalog();
+  assert.deepEqual(before, after, 'Cached tool actions must match the pinned runtime');
   const guide = (await client.readResource({ uri: 'skill://pmx-canvas/SKILL.md' })).contents[0];
   assert(guide && 'text' in guide && typeof guide.text === 'string' && guide.text.includes('name: pmx-canvas'));
   const ref = await client.readResource({ uri: 'skill://pmx-canvas/references/html-primitives.md' });
@@ -51,8 +54,7 @@ try {
   console.log({
     pin: client.getServerVersion()?.version,
     guideDigest: new Bun.CryptoHasher('sha256').update(guide.text).digest('hex'),
-    onlyBefore: before.filter((a) => !after.includes(a)),
-    onlyAfter: after.filter((a) => !before.includes(a)),
+    matchingActions: after.length,
   });
 } finally {
   await client.close();
