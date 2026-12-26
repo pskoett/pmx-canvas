@@ -41,6 +41,8 @@ This proves a local packed install, not the identity or integrity of a registry 
 
 For skill or connector changes, also compare the packed `skills/` tree and generated Amp skill files with source. Check `skills/list` and read a reference through `resources/read` on local stdio. List plugin tools before and after `canvas_connect_workspace` on the disposable project. Compare connected actions to the runtime actually launched: the plugin can resolve a published npm pin rather than the packed checkout. Report each result separately. The hosted OAuth skill is a separate deployment.
 
+For a separate portable connector probe in the source checkout, run `bun tests/agent-evals/connector.ts /absolute/path/to/unpacked/plugins/pmx-canvas`. It can download the pinned runtime. Compare the reported guide digest with `sha256sum` on that runtime's `skills/pmx-canvas/SKILL.md`. The probe supplies a disposable source HTTP workbench, so it measures connector discovery, not released HTTP behavior. Check `dist/hosted/skills` in a fresh candidate pack separately from local `skills/`: packaging the hosted file does not make writer MCP serve it.
+
 ## Flags
 
 - `--port=4600` to change the server port

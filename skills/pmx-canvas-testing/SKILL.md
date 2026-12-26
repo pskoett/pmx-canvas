@@ -59,7 +59,7 @@ and check `$?`, then read the file.
 - Client/UI/browser interaction changes: run `bun run test:client` and `bun run test:web-canvas`. Update affected criteria in `tests/acceptance/guide.ts`, run acceptance and inspect `test-results/acceptance/report.md` and recordings. Report native-host gaps separately.
 - CLI changes: include `test:e2e-cli`.
 - Hosted roles, session or schema changes: run `bun test tests/unit/hosted-box.test.ts` and, with the separate OAuth dependencies installed (`bun install --cwd hosted/oauth --frozen-lockfile`), `bun test hosted/oauth/runtime.test.ts`. Check both permitted and denied actions.
-- For skill or tool changes, run `bun test tests/unit/bundled-skills.test.ts tests/unit/mcp-contracts.test.ts tests/unit/mcp-tool-freeze.test.ts tests/unit/mcp-skills.test.ts tests/unit/amp-plugin.test.ts`. Check hosted guidance with the hosted suite above.
+- For skill or tool changes, run `bun tests/agent-evals/first-use.ts` and `bun test tests/unit/bundled-skills.test.ts tests/unit/mcp-contracts.test.ts tests/unit/mcp-tool-freeze.test.ts tests/unit/mcp-skills.test.ts tests/unit/amp-plugin.test.ts tests/unit/agent-plugin-mcp.test.ts`. Check hosted guidance with the hosted suite above and `bun test tests/unit/hosted-upload.test.ts tests/unit/hosted-agent-launch.test.ts`. See `tests/agent-evals/first-use.md` in the source checkout for draft scoring and controls. Automated replay is not a fresh-agent trial.
 - Cross-stack or non-trivial changes: run `bun run test:all`
 - Bundled skill/documentation-only changes: run
   `bun test tests/unit/bundled-skills.test.ts tests/unit/no-native-tooltips.test.ts`

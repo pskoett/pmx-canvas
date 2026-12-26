@@ -31,7 +31,7 @@ const server = new Server(
   { name: 'pmx-canvas-plugin', version: runtimeVersion },
   {
     capabilities: { tools: { listChanged: true }, resources: { listChanged: true } },
-    instructions: `Before using any PMX board tool, call ${connector} with the absolute active project directory. Never use the plugin installation directory as the workspace. Then read skill://pmx-canvas/SKILL.md for workbench guidance. The connection returns a browser workbench URL; the native Copilot canvas is client-specific.`,
+    instructions: `This is a local workspace, not a hosted board connection. Before using any PMX board tool, call ${connector} with the absolute active project directory. Never use the plugin installation directory as the workspace. Verify workspaceRoot, refresh tools/list and use the connected actions: the initial catalog may differ from the pinned runtime. Read skill://pmx-canvas/SKILL.md via resources/read. Verify the active board before writes. The connection returns a browser workbench URL; the native Copilot canvas is client-specific.`,
   },
 );
 let upstream: Client | undefined;

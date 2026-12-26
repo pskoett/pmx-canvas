@@ -65,9 +65,11 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   const client = store.client(connection);
   const server = new McpServer(connectorInfo(store.origin), {
       instructions:
+        'Read skill://working-on-canvas/SKILL.md via resources/read if supported. Join private handoffs with canvas_session, not a direct board read. Tool visibility does not grant permission. ' +
         (client.owner
           ? `To make a new board or subboard, start with canvas_create_board. Use canvas_manage_library for board and folder management. ${deletionInstructions} `
-          : 'Only the Box owner can create boards. ') + boardMarkupInstructions,
+          : 'Only the Box owner can create boards. ') +
+        boardMarkupInstructions,
     }),
     sessionId = z.uuid();
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });

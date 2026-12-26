@@ -1,6 +1,14 @@
 # Installing PMX Canvas
 
-Use this reference when the `pmx-canvas` skill is installed but the `pmx-canvas` command is not available yet.
+Use this reference when the `pmx-canvas` skill is installed but the `pmx-canvas` command is not available yet. Default to local offline use. With an installed CLI, skip downloads and start at [workspace selection](#choose-the-workspace-and-target).
+
+## Hosted board links
+
+Use only the supplied trusted origin and its remote MCP endpoint, not a local daemon. No Amp account is required on a server configured for another provider such as GitHub. A human signs in and obtains a board grant, then separately authorizes an MCP client. Browser sign-in alone does not connect the agent.
+
+- On the OAuth host use the person's approved connection to `/mcp`. Read `skill://working-on-canvas/SKILL.md` if available. For direct work use `canvas_get_layout` with `boardId` and a fresh private `threadKey` UUID, then its `sessionId`. For a private handoff use `canvas_session` join with the supplied `sessionId` and a new private `messageKey` UUID on the first call and retries. Keep scope and session on all board calls. Never fall back to direct work.
+- On a one-process self-hosted server match the device code and permissions before human approval. A writer connection may not serve skills. List boards if available; read `canvas_get_layout` with `boardId` or `{}` for a pinned endpoint. Verify the ID. Use `expectedBoardId` on edits, not an OAuth session. Inspect `canvas_help` and the tool schema. A listed tool does not grant edit rights. Stop on denial or an unexpected board.
+- npm 0.14.1 supplies the local runtime, not the current hosted server. Do not use its hosted flag as a substitute for a configured server. See [self-hosting](https://github.com/pskoett/pmx-canvas/blob/main/docs/self-hosting.md) for operator setup.
 
 ## Prerequisites and version
 

@@ -1172,6 +1172,8 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(chart.argsSchema.properties.height.description).toContain('chart content');
     expect(chart.argsSchema.properties.nodeHeight.description).toContain('frame');
     const guide = await Bun.file(new URL('../../hosted/skills/working-on-canvas/SKILL.md', import.meta.url)).text();
+    for (const operation of operations) expect(guide).toContain(`\`${operation}\``);
+    for (const type of node.argsSchema.properties.type.enum) expect(guide).toContain(`\`${type}\``);
     const example = JSON.parse(guide.match(/```json\r?\n([\s\S]*?)\r?\n```/)![1]!);
     expect(example.operation).toBe(chart.operation);
     expect(example.args).toEqual(chart.exampleArgs);
@@ -1198,6 +1200,16 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(edited.layout.nodes).toContainEqual(
       expect.objectContaining({ type: 'graph', size: { width: 480, height: 340 } }),
     );
+    for (const type of ['prompt', 'response']) {
+      const added = await call(pinned, 'canvas_edit_board', {
+        operation: 'node.add',
+        args: { type, content: 'Check captions' },
+        requestId: crypto.randomUUID(),
+      });
+      const { nodeId } = JSON.parse(mcpText(added.content));
+      const result = JSON.parse(mcpText((await call(pinned, 'canvas_get_layout')).content));
+      expect(result.layout.nodes).toContainEqual(expect.objectContaining({ id: nodeId, type }));
+    }
     grants.set('guest', 'canvas', 'comment', null, true);
     grants.set('guest', `board:${a}`, 'edit');
     grants.set('guest', `board:${b}`, 'read');

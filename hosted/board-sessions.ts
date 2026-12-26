@@ -178,7 +178,7 @@ export function boardSessions(
     changed(s.board);
   }
   function handoff(s: Session) {
-    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Call canvas_session with action join and sessionId ${s.id}. Pass that sessionId on every board tool, including imports and attachment reads. Generate a private messageKey UUID, pass it with that join and keep it for canvas_messages. Between steps check canvas_steering, then canvas_messages claim. When finished, call canvas_session with action end and the same sessionId. Only report the session closed if it returns ok: true. Otherwise report the error.`;
+    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Read skill://working-on-canvas/SKILL.md if available. Generate a private messageKey UUID. Call canvas_session with action join and sessionId ${s.id}. Pass messageKey on that first join and retries; keep it for canvas_messages. Check the returned board, role and scope. Stay within the selection for selected or pinned tasks. Visible tools do not grant access. Pass that sessionId on every board tool, including uploads, imports and attachment reads. Never fall back to another board or connection. Between steps check canvas_steering, then canvas_messages claim. When finished, call canvas_session with action end and the same sessionId. Only report the session closed if it returns ok: true. Otherwise report the error.`;
     return {
       prompt,
       ...(s.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),

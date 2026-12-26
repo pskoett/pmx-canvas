@@ -703,6 +703,8 @@ test(
       expect(started.status).toBe(201);
       const { sessionId, handoff } = await started.json();
       expect(handoff.prompt).not.toContain(body.instruction);
+      expect(handoff.prompt).toContain(skillUri);
+      expect(handshake.result.instructions).toContain(skillUri);
       expect(handoff.prompt).toContain('canvas_session with action end');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
@@ -714,9 +716,12 @@ test(
         text: 'Session unavailable.',
         data: null,
       });
-      expect((await claude.call('canvas_session', { sessionId, action: 'join' })).data.instruction).toBe(
-        body.instruction,
-      );
+      const joinTask = { sessionId, action: 'join', messageKey: crypto.randomUUID() };
+      expect((await claude.call('canvas_session', joinTask)).data.instruction).toBe(body.instruction);
+      expect((await claude.call('canvas_session', joinTask)).data.boardId).toBe(a);
+      expect(
+        (await claude.call('canvas_messages', { sessionId, messageKey: joinTask.messageKey, action: 'claim' })).data,
+      ).toBeTruthy();
       for (const late of [otherClaude, web])
         expect((await late.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
       {

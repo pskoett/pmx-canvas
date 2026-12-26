@@ -13,6 +13,8 @@ it, or the board silently diverges from reality.
 
 ## Identity
 
+Use this workflow only after [local startup and board checks](../pmx-canvas/SKILL.md#read-then-act-on-the-intended-board). A remote OAuth handoff has its own session, selection and role. Use `working-on-canvas` there; never recruit workers using another person's private handoff or writer token.
+
 - **Bound Amp threads:** the plugin supplies `agentId: "amp:<thread-id>"` from the host thread. Keep that identity unchanged; role names and run prefixes belong in labels, not the bound identity. Bind each participating thread explicitly to the shared board. Read and write through its bound MCP tools: `canvas_query` for context, `canvas_node` for full card content, and `canvas_ax_state` for work items. CLI, raw HTTP and MCP resource reads bypass this routing. See [Amp setup](../pmx-canvas/references/installing-pmx-canvas.md#amp-plugin-bound-threads).
 - **Unbound/raw hosts:** every participant picks a stable `agentId` (kebab-case role name: `orchestrator`,
   `researcher`, `impl-auth`, …) and passes it on EVERY AX write that supports it (work items,

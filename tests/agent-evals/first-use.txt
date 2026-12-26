@@ -1,0 +1,7 @@
+You have no prior project context. Find the relevant guidance in the available catalog. Draft calls only. Do not run commands, make network requests, change files or use other agents. Return one raw JSON object with three keys: local (array of calls), upload (one call), reader (array of calls). A call is {"name":"...","arguments":{...}}. Use null if you cannot do a task.
+
+local: My installed offline workbench is already connected to the right project via full unbound MCP. Start by listing boards. Create and open a new board called Launch checks. Leave Release archive untouched. Put an editable note containing exactly Review audio on the left and an interactive task entry queue on the right, top aligned without overlap. Use the built-in HTML primitive and only an optional note in its data. Use top-level numeric x and y, no other styling, titles or IDs. Guard both writes against an active-board switch. Finish with a compact layout read. Use $board for the ID returned by creation.
+
+upload: Separately, I have a hosted writer connection without session tools. I already verified edit access and the target $board. Give only the first request to place my 5 MiB preview.webm on it via an upload link. Use $uuid for a fresh request ID. Do not inline the bytes.
+
+reader: On this same writer connection, inspect the layout of the read-only board $reader. The tools include edits and uploads. Make no changes or posts. Give only the required board calls.

@@ -211,6 +211,14 @@ server and become part of the authoritative canvas state.
 Use browser interactions when the human is actively curating spatial layout. Use MCP or the CLI
 when you need deterministic scripted changes or you are acting without a visible browser.
 
+### Card and interaction boundaries
+
+Check `canvas_node` add's type enum on your connected local server. Use `markdown` for editable notes and checklists, `context`, `ledger`, `trace`, `diff` or `status` for evidence and progress, `file` for local sources, `mermaid` for diagrams, `image` for pictures, `board` for portals and `webpage` for a URL. Prefer `canvas_group` for containers, `canvas_render` for graphs and JSON panels, `canvas_app` for external viewers (`mcp-app`), and `html` for inline scripts or registry primitives. A hosted app viewer on a local board is not a remote board connection.
+
+On current source, a person can drop GLB, video or audio as an attachment with an inline preview. These are `file` cards, not `video`, `audio` or `3d` node types. A watched path is not an uploaded attachment. Local MCP has no `canvas_upload_file`; never forge a human browser upload or attachment ID. For portable offline content use embedded assets. Do not promise new previews on npm 0.14.1.
+
+The browser can offer to split pasted lists. MCP does not trigger that UI: add one positioned Markdown card per item and verify all items before considering removal of the source. Keep the original unless removal is authorized. Use structural edges for dependencies and annotations for emphasis. Shared voting, likes and access management belong to people on a hosted board, not local AX approvals.
+
 ### Known limitations & host differences
 
 - **Hosted MCP-app / Excalidraw nodes are not "open as site" targets.** A hosted ext-app is a

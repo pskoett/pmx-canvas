@@ -8,6 +8,8 @@ The [standalone agent plugin](https://github.com/pskoett/pmx-canvas/blob/main/do
 MCP launcher. Its native canvas is Copilot-only; other Agent Plugins-compatible clients use
 the portable MCP tools and browser workbench.
 
+The portable directory has no skill tree. Bind `canvas_connect_workspace` to the absolute project root, refresh `tools/list`, then read `skill://pmx-canvas/SKILL.md` via `resources/read`. This launcher forwards resources, not the Skills extension. The checkout's initial catalog can advertise `canvas_messages` and Library actions that disappear when it connects to npm 0.14.1. Use the connected schemas and never substitute human steering for missing peer messaging.
+
 ## Adapter Identity
 
 - Extension path: `.github/extensions/pmx-canvas/extension.mjs`

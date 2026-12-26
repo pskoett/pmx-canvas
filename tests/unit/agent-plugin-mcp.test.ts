@@ -126,6 +126,8 @@ describe('portable plugin MCP workspace connector', () => {
     expect(new URL(serverUrl).port).not.toBe(String(occupied.port));
     expect((await client.listTools()).tools.some((tool) => tool.name === 'canvas_node')).toBe(true);
     expect((await client.listResources()).resources.some((resource) => resource.uri === 'canvas://layout')).toBe(true);
+    const guide = await client.readResource({ uri: 'skill://pmx-canvas/SKILL.md' });
+    expect(guide.contents[0]).toMatchObject({ text: await Bun.file('skills/pmx-canvas/SKILL.md').text() });
 
     const created = await client.callTool({
       name: 'canvas_node',

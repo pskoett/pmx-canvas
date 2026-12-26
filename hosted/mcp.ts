@@ -87,7 +87,14 @@ export async function hostedMcp(
   if (!level || (pinned !== null && !canvasState.listBoards().some(({ id }) => id === pinned)))
     return new Response('Board unavailable.', { status: 403 });
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
-  const server = new McpServer({ name: 'pmx-canvas-box', version: '1' }, { instructions: boardMarkupInstructions });
+  const server = new McpServer(
+    { name: 'pmx-canvas-box', version: '1' },
+    {
+      instructions:
+        'Writer connection: list boards if available, then canvas_get_layout with boardId or {} for a fixed board. Check the target and role before acting. Visible tools do not grant permission. Use canvas_help before canvas_edit_board and expectedBoardId on writes. Use canvas_upload_file for media. No OAuth session keys. ' +
+        boardMarkupInstructions,
+    },
+  );
   const board = z.string().min(1);
   const target = pinned === null ? board : board.optional();
   function onBoard<T>(target: BoardTarget, need: Permission, run: (view: SharedBoard, id: string) => T) {

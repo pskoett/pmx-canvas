@@ -89,6 +89,27 @@ function dataOf(result: CallToolResult): Record<string, unknown> {
 }
 
 describe('registry MCP output contracts', () => {
+  test('the local action index and card guide cover the connected schema', async () => {
+    const { tools } = await session();
+    const reference = new URL('../../skills/pmx-canvas/references/', import.meta.url);
+    const index = await Bun.file(new URL('workbench-workflows.md', reference)).text();
+    const cards = await Bun.file(new URL('full-reference.md', reference)).text();
+    const rows = new Map([...index.matchAll(/^\| `(canvas_\w+)` \| (.+?) \|/gm)].map((m) => [m[1], m[2]]));
+    for (const tool of tools) {
+      const properties = tool.inputSchema.properties;
+      const actions = (properties?.action as { enum?: string[] } | undefined)?.enum;
+      if (actions) {
+        const row = rows.get(tool.name)?.split(' with ')[0] ?? '';
+        expect([...row.matchAll(/`([\w-]+)`/g)].map((m) => m[1]).sort(), tool.name).toEqual([...actions].sort());
+        rows.delete(tool.name);
+      }
+      if (tool.name === 'canvas_node') {
+        for (const kind of (properties?.type as { enum: string[] }).enum) expect(cards).toContain(`\`${kind}\``);
+      }
+    }
+    expect([...rows.keys()]).toEqual([]);
+  });
+
   test('the skill covers every HTML primitive and its examples create working registry cards', async () => {
     const guide = await Bun.file(
       new URL('../../skills/pmx-canvas/references/html-primitives.md', import.meta.url),

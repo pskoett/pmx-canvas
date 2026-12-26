@@ -1,9 +1,9 @@
 ---
 name: pmx-canvas
 description: >
-  Builds and edits visual workspaces with the standalone pmx-canvas npm package, local CLI
-  and stdio MCP. Use for local investigation boards, architecture diagrams, dependency maps,
-  task plans and spatial layouts. Hosted Box board links and private handoffs use working-on-canvas instead.
+  Sets up and uses PMX Canvas offline via CLI or local MCP. Use for a first board, pinned context,
+  investigations, diagrams, interactive HTML, media, charts and spatial layouts. For hosted URLs
+  and private handoffs use working-on-canvas instead.
 ---
 
 # PMX Canvas
@@ -12,11 +12,31 @@ PMX Canvas is a server-authoritative spatial workbench controlled through MCP, H
 Humans pin nodes to curate agent context through `canvas://pinned-context`. State survives refresh.
 Use this guide for standalone boards. A hosted board link is not a target for the local CLI or stdio server.
 
+## Start here
+
+- Default to the local project, offline, without sign-in. A skill alone installs no runtime. For a new machine follow [setup](references/installing-pmx-canvas.md) first. An installed runtime needs no network for local cards; avoid remote embeds and CDN scripts offline.
+- With the portable plugin, call `canvas_connect_workspace` with `workspaceRoot` set to the absolute project directory, not the plugin folder. Check its returned workspace and URL. Before connection the catalog is static and board resources are unavailable. After connection read `skill://pmx-canvas/SKILL.md` via `resources/read`. The private `--mcp-app` profile has narrower `pmx_*` tools for notes, links, pins and movement; it is not full `--mcp`.
+- For a remote board use the authenticated server's `skill://working-on-canvas/SKILL.md` when offered. If absent, use [hosted setup](references/installing-pmx-canvas.md#hosted-board-links). Never open a local namesake. A private handoff requires its own session connection.
+- For multiple local workers use `pmx-canvas-orchestration`; for changes to Canvas itself use `pmx-canvas-testing` or `published-consumer-e2e` for an isolated npm install. These are not prerequisites for making a board.
+
 Verify workspace and binding below before any write. After connecting (including `canvas_connect_workspace` where offered), refresh `tools/list`. A plugin's initial catalog and package version do not prove runtime support. Check the action enum and `canvas_help` on that connection. If absent, report the limitation or use an authorized equivalent on the same target. Never bypass a binding.
 
 Release boundary: npm 0.14.1 has 25 local tools. The source catalog adds `canvas_messages`, `canvas_board` actions `library`, `export-preview` and `export`, and `canvas_view` action `update-annotation`. These are unreleased relative to that package. Source removes `send-steering` and `build-artifact`: reserve steering for humans and use HTML or an externally built document instead. Check CLI `--help` and installed SDK types separately.
 
-For a new unbound local board, call `canvas_board` with `action: "create"` and `name`, then `action: "open"` with the returned `board.id`. Verify `activeBoardId` before adding cards. No hosted connection is needed.
+For a new unbound local board, list first, create only if requested, then open the returned `board.id`. For example, substitute that ID for `$board` below. Verify `activeBoardId` before adding cards. Guard writes with `expectedBoardId` when supported; stop on mismatch rather than reopening or redirecting automatically. Verify the saved card and its position on that board.
+
+```json
+[
+  {"name":"canvas_board","arguments":{"action":"list"}},
+  {"name":"canvas_board","arguments":{"action":"create","name":"Release review"}},
+  {"name":"canvas_board","arguments":{"action":"open","id":"$board"}},
+  {"name":"canvas_node","arguments":{"action":"add","expectedBoardId":"$board","type":"markdown","content":"Check captions","x":40,"y":80}},
+  {"name":"canvas_node","arguments":{"action":"add","expectedBoardId":"$board","type":"html","primitive":"ax-board","data":{"note":"Review tasks"},"x":760,"y":80}},
+  {"name":"canvas_query","arguments":{"action":"layout"}}
+]
+```
+
+Choose a [card or interaction](references/full-reference.md#card-and-interaction-boundaries) before building HTML. For separate ideas create separate Markdown cards, not a pasted list. For an interactive queue use the example above; for ordered steps use [ax-flow](references/html-primitives.md). An interactive iframe is not a shared vote or permission grant.
 
 For a subboard, create the child and add a `canvas_node` with `action: "add"`, `type: "board"`, `targetBoardId: parentId`, `data: {boardId: childId}` and the child's title. For Library folders, use `canvas_board` with `action: "library"`; `operation: "list"` shows the folder paths, board locations and pins.
 

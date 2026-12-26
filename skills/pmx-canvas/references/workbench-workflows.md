@@ -476,7 +476,7 @@ The board has three modes, all gated on one fact — whether a session is attach
   extension) attach for you; the human can also start a session from the board's *Start agent
   session* button — your writes (transport or `PMX_CANVAS_AGENT_SOURCE` label alike) are
   attributed to it and it takes your name.
-- **Start agent session** attaches presence; it does not launch a CLI. If the local workbench offers a separate **Start agent** action, it launches a thread with the user's signed-in Amp CLI. Use the supplied `pmx-canvas-local` connection, consumer and `expectedBoardId`. After a successful first turn, the launcher starts a pump to continue that thread while its session is attached. Do not start a second pump.
+- **Start agent session** attaches presence; it does not launch a CLI. On current source the separate local launcher can run the selected signed-in Amp, Claude Code or Copilot CLI. Local boards need none of these accounts. Use only the supplied `pmx-canvas-local` connection, consumer and `expectedBoardId`. After a successful first turn, the launcher starts a pump to continue that session. Do not start a second pump.
 - **No adapter? Use the pump.** Any CLI agent becomes steer-reactive with one command in a
   terminal: `pmx-canvas pump --consumer <your-key> --exec '<command>'`. It long-polls your
   delivery queue, runs the command once per steer (message on stdin plus the
