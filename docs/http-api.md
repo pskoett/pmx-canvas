@@ -1554,8 +1554,8 @@ current tab, surviving close/reopen and board switches (not a page reload); supe
 cannot resume an older render and overwrite newer text. Do not log or forward this human capability: hosted MCP
 workbench polling strips it from tool results, including hydration metadata.
 
-`canvas-layout-update` carries its owning `boardId` (null for Home), `catalogEpoch`
-and `boardGeneration`; accept its baseline only for the activation in the accepted catalog.
+`canvas-layout-update` carries its owning `boardId` (null for Home), `catalogEpoch`,
+`boardGeneration` and `geometryRevision`; accept its baseline only for the activation in the accepted catalog.
 `context-pins-changed` carries the owning `boardId`. A board transition is a new baseline,
 not a deletion or unpin. Same-board reconnects install a fresh baseline without closing
 the editor or discarding its draft and selection, whichever snapshot arrives first.
@@ -1569,8 +1569,19 @@ the next layout would contain it, with the same `boardId`,
 `catalogEpoch`, `boardGeneration` (and `boardRevision` for Box viewers). Replace that
 card for the accepted activation, ignore older `contentRevision` or `linksRevision`
 values and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>` when
-the card is unknown. Batches, geometry, group membership, pins and changes affecting
-other cards still publish `canvas-layout-update`.
+the card is unknown.
+
+Positional `node.update` calls and `POST /api/canvas/update` (`canvas.apply-updates`)
+can publish `canvas-geometry-update` instead of the full layout when only card frames
+change (moves, resizes, raises, or collapses, including translated group children and
+normalized fit frames). Its `nodes` array holds `{ id, position, size, zIndex,
+collapsed, geometryRevision }` entries alongside the same `boardId`, `catalogEpoch`,
+`boardGeneration` (and `boardRevision` for Box viewers). Apply each entry for the
+accepted activation when its `geometryRevision` is newer than the card's current
+revision (`canvas-layout-update` and `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>`
+also carry `geometryRevision`), and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>`
+when any referenced card is unknown. Batches, mixed content and geometry edits, group
+membership, pins and other board changes still publish `canvas-layout-update`.
 
 `agent-presence` frames carry the full presence snapshot (the same body as
 `GET /api/canvas/ax/presence`) on every change, including TTL expiry — a
