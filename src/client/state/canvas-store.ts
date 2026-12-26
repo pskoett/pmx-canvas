@@ -700,6 +700,18 @@ export function translateSelection(origins: Map<string, CanvasNodeState['positio
   nodes.value = next;
 }
 
+/** Put back what dragging `id` moved: the selection, or the card with its group's contents and stretched parent. */
+export function undoDrag(id: string, before: Map<string, CanvasNodeState>, selection?: Iterable<string>): void {
+  const { children, parentGroup } = before.get(id)?.data ?? {};
+  const next = new Map(nodes.value);
+  for (const moved of selection ?? [id, parentGroup, ...(Array.isArray(children) ? children : [])]) {
+    const node = next.get(moved);
+    const start = before.get(moved);
+    if (node && start) next.set(moved, { ...node, position: start.position, size: start.size });
+  }
+  nodes.value = next;
+}
+
 function updateNodeWithOptions(
   id: string,
   patch: Partial<CanvasNodeState>,

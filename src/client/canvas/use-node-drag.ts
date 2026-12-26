@@ -6,7 +6,8 @@ interface NodeDragOptions {
   nodeId: string;
   viewport: Signal<ViewportState>;
   onMove: (id: string, x: number, y: number) => void;
-  onDragEnd: () => void;
+  /** `cancelled`: a second finger took over, so the drag must leave nothing behind. */
+  onDragEnd: (cancelled: boolean) => void;
   onClick?: () => void;
 }
 
@@ -55,16 +56,17 @@ export function useNodeDrag({ nodeId, viewport, onMove, onDragEnd, onClick }: No
       };
 
       const finishDrag = (ev: PointerEvent) => {
+        const cancelled = moved && e.pointerType === 'touch' && ev.type === 'pointercancel';
         if (frameId !== null) {
           window.cancelAnimationFrame(frameId);
-          flushMove();
+          if (!cancelled) flushMove();
         }
         isDragging.current = false;
         document.documentElement.classList.remove('is-node-dragging', 'is-node-moving');
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', finishDrag);
         document.removeEventListener('pointercancel', finishDrag);
-        onDragEnd();
+        onDragEnd(cancelled);
         if (!moved && ev.type === 'pointerup') onClick?.();
       };
 

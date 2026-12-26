@@ -39,6 +39,7 @@ import {
   toggleSelected,
   trackDragMembership,
   translateSelection,
+  undoDrag,
   updateNode,
   updateNodeData,
   viewport,
@@ -187,36 +188,44 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
   // Esc while dragging keeps the node out of (or in) the group it hovers.
   const escListener = useRef<((e: KeyboardEvent) => void) | null>(null);
   const gestureRevision = useRef<number>();
+  const nodesAtGrab = useRef(nodes.value);
 
-  const handleDragEnd = useCallback(() => {
-    clearSnapCache();
-    activeGuides.value = null;
-    reportHumanGrab(null);
-    settleNearAfterDrop(node.id);
-    if (escListener.current) {
-      document.removeEventListener('keydown', escListener.current);
-      escListener.current = null;
-    }
-    persistLayout({
-      raisedNodeId: node.id,
-      movedIds: selectionOrigins.current?.keys(),
-      expectedBoardRevision: gestureRevision.current,
-    });
-    selectionOrigins.current = undefined;
-    // Membership changes ONLY here, and only while the pill was showing.
-    const target = dragDropTarget.value;
-    endDropTracking();
-    if (!target || target.nodeId !== node.id) return;
-    if (target.mode === 'add') {
-      void addToGroupFromClient(target.groupId, [node.id]);
-    } else {
-      const group = nodes.value.get(target.groupId);
-      const remaining = Array.isArray(group?.data.children)
-        ? group.data.children.filter((id): id is string => typeof id === 'string' && id !== node.id)
-        : [];
-      void setGroupChildrenFromClient(target.groupId, remaining);
-    }
-  }, [node.id]);
+  const handleDragEnd = useCallback(
+    (cancelled: boolean) => {
+      if (cancelled) {
+        undoDrag(node.id, nodesAtGrab.current, selectionOrigins.current?.keys());
+        endDropTracking();
+      }
+      clearSnapCache();
+      activeGuides.value = null;
+      reportHumanGrab(null);
+      settleNearAfterDrop(node.id);
+      if (escListener.current) {
+        document.removeEventListener('keydown', escListener.current);
+        escListener.current = null;
+      }
+      persistLayout({
+        raisedNodeId: node.id,
+        movedIds: selectionOrigins.current?.keys(),
+        expectedBoardRevision: gestureRevision.current,
+      });
+      selectionOrigins.current = undefined;
+      // Membership changes ONLY here, and only while the pill was showing.
+      const target = dragDropTarget.value;
+      endDropTracking();
+      if (!target || target.nodeId !== node.id) return;
+      if (target.mode === 'add') {
+        void addToGroupFromClient(target.groupId, [node.id]);
+      } else {
+        const group = nodes.value.get(target.groupId);
+        const remaining = Array.isArray(group?.data.children)
+          ? group.data.children.filter((id): id is string => typeof id === 'string' && id !== node.id)
+          : [];
+        void setGroupChildrenFromClient(target.groupId, remaining);
+      }
+    },
+    [node.id],
+  );
 
   const startDrag = useNodeDrag({
     nodeId: node.id,
@@ -315,6 +324,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
         document.addEventListener('keydown', onKey);
       }
       gestureRevision.current = boxLayoutRevision();
+      nodesAtGrab.current = nodes.value;
       startDrag(e, node.position.x, node.position.y);
     },
     [node.id, node.type, node.data.title, node.position.x, node.position.y, startDrag, renaming, startEdgeDrag],

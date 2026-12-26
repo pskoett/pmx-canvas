@@ -4,7 +4,8 @@ interface NodeDragOptions {
     nodeId: string;
     viewport: Signal<ViewportState>;
     onMove: (id: string, x: number, y: number) => void;
-    onDragEnd: () => void;
+    /** `cancelled`: a second finger took over, so the drag must leave nothing behind. */
+    onDragEnd: (cancelled: boolean) => void;
     onClick?: () => void;
 }
 /**

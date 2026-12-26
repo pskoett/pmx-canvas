@@ -54,17 +54,21 @@ export function useNodeResize({ nodeId, viewport, onResize, onResizeEnd }: NodeR
         frameId = window.requestAnimationFrame(flushResize);
       };
 
-      const finishResize = () => {
+      const finishResize = (ev: PointerEvent) => {
+        // A second finger took over: the card keeps the size it had.
+        const cancelled = e.pointerType === 'touch' && ev.type === 'pointercancel';
         if (frameId !== null) {
           window.cancelAnimationFrame(frameId);
-          flushResize();
+          if (!cancelled) flushResize();
         }
         isResizing.current = false;
         document.documentElement.classList.remove('is-node-resizing');
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', finishResize);
         document.removeEventListener('pointercancel', finishResize);
-        if (resized) onResizeEnd();
+        if (!resized) return;
+        if (cancelled) onResize(nodeId, startSize.current.w, startSize.current.h);
+        else onResizeEnd();
       };
 
       document.addEventListener('pointermove', onPointerMove);

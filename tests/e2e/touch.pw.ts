@@ -270,6 +270,70 @@ test.describe('phone', () => {
     await expect(page.locator('.context-menu')).toHaveCount(0);
   });
 
+  test('a second finger puts a dragged or resized card back, in its group', async ({ page, request }) => {
+    const ids = await seed(request);
+    await request.post('/api/canvas/group', { data: { title: 'Frame', childIds: [ids.long] } });
+    await page.goto('/workbench');
+    await expect(card(page, ids.long)).toBeInViewport();
+    const touch = await fingers(page);
+    const geometry = async () =>
+      ((await (await request.get('/api/canvas/state')).json()).nodes as Record<string, unknown>[]).map((node) => [
+        node.id,
+        node.position,
+        node.size,
+        (node.data as Record<string, unknown>).parentGroup,
+      ]);
+    // Board coordinates of every card on this phone, whatever the camera does meanwhile.
+    const shown = () =>
+      page
+        .locator('.canvas-node')
+        .evaluateAll((all) =>
+          all.map((el) => [
+            el.getAttribute('data-node-id'),
+            (el as HTMLElement).offsetWidth,
+            (el as HTMLElement).offsetHeight,
+          ]),
+        );
+    const offset = async () => {
+      const [a, b, { scale }] = [await boxOf(page, ids.long), await boxOf(page, ids.short), await camera(page)];
+      return [Math.round((a.x - b.x) / scale), Math.round((a.y - b.y) / scale)];
+    };
+    const box = await boxOf(page, ids.long);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.6);
+    await expect(card(page, ids.long)).toHaveClass(/selected/);
+    const [saved, sizes, place] = [await geometry(), await shown(), await offset()];
+
+    const interrupt = async ([x, y]: Point, [dx, dy]: Point, changed: () => Promise<unknown>, was: unknown) => {
+      const scale = (await camera(page)).scale;
+      await touch.send('touchStart', [[x, y]]);
+      for (let step = 1; step <= 6; step++) {
+        await touch.send('touchMove', [[x + (dx * step) / 6, y + (dy * step) / 6]]);
+        await page.waitForTimeout(16);
+      }
+      await expect.poll(changed).not.toEqual(was);
+      const [ex, ey] = [x + dx, y + dy];
+      await touch.send('touchStart', [
+        [ex, ey],
+        [ex - 60, ey],
+      ]);
+      await touch.send('touchMove', [
+        [ex, ey],
+        [ex - 80, ey],
+      ]);
+      await touch.send('touchEnd', []);
+      await expect.poll(shown).toEqual(sizes);
+      await expect.poll(offset).toEqual(place);
+      expect((await camera(page)).scale).toBeGreaterThan(scale);
+      await page.waitForTimeout(800);
+      expect(await geometry()).toEqual(saved);
+    };
+    // Far enough down to leave the frame, which offers to take the card out of it.
+    const title = (await card(page, ids.long).locator('.node-title').boundingBox())!;
+    await interrupt([title.x + 20, title.y + title.height / 2], [20, 330], offset, place);
+    const handle = (await card(page, ids.long).locator('.node-resize-handle').last().boundingBox())!;
+    await interrupt([handle.x + handle.width / 2, handle.y + handle.height / 2], [-40, 60], shown, sizes);
+  });
+
   test('turning the phone keeps the same spot in the middle, also after a reload', async ({ page, request }) => {
     const ids = await seed(request);
     await page.goto('/workbench');

@@ -117,6 +117,8 @@ export declare function updateNode(id: string, patch: Partial<CanvasNodeState>):
 /** Freeze the moving set at grab time, including each selected frame's contents once. */
 export declare function selectionDragOrigins(grabbed: string): Map<string, CanvasNodeState['position']> | undefined;
 export declare function translateSelection(origins: Map<string, CanvasNodeState['position']>, dx: number, dy: number): void;
+/** Put back what dragging `id` moved: the selection, or the card with its group's contents and stretched parent. */
+export declare function undoDrag(id: string, before: Map<string, CanvasNodeState>, selection?: Iterable<string>): void;
 export declare function updateNodeData(id: string, dataPatch: Record<string, unknown>): void;
 export declare function removeNode(id: string): void;
 export declare function addEdge(edge: CanvasEdge): void;
