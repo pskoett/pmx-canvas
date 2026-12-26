@@ -200,6 +200,69 @@ describe('canvas server HTTP API: nodes', () => {
     }
   });
 
+  test('a dropped card saves only its row after the debounce; overlapping or failed saves reconcile the board', async () => {
+    const create = (content: string) =>
+      jsonRequest<{ id: string }>('/api/canvas/node', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'markdown', content }),
+      });
+    const a = await create('Dragged');
+    const b = await create('Neighbour');
+    canvasState.flushToDisk();
+    const board = canvasState.activeBoardId!;
+    using db = new Database(canvasState.databasePath!);
+    db.exec(`CREATE TABLE attempted_nodes(id TEXT);
+      CREATE TRIGGER count_nodes BEFORE INSERT ON nodes BEGIN INSERT INTO attempted_nodes VALUES (NEW.id); END`);
+    const attempted = () => {
+      const ids = db
+        .query<{ id: string }, []>('SELECT id FROM attempted_nodes')
+        .all()
+        .map((row) => row.id);
+      db.exec('DELETE FROM attempted_nodes');
+      return ids.sort();
+    };
+    const position = (id: string) => loadStateFromDB(db, board)!.nodes.find((node) => node.id === id)?.position;
+    // The workbench's drop: persistLayout({ raisedNodeId, movedIds }) with no local commit.
+    const drop = (id: string, x: number) =>
+      jsonRequest('/api/canvas/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' },
+        body: JSON.stringify({ updates: [{ id, position: { x, y: 40 } }], expectedBoardId: board }),
+      });
+    const settled = () => Bun.sleep(700);
+    try {
+      await drop(a.id, 1000);
+      expect(position(a.id)?.x).not.toBe(1000);
+      await settled();
+      expect(attempted()).toEqual([a.id]);
+      expect(position(a.id)).toEqual({ x: 1000, y: 40 });
+
+      await drop(a.id, 1100);
+      await drop(b.id, 1200);
+      await settled();
+      expect(attempted()).toEqual([a.id, b.id].sort());
+      expect([position(a.id), position(b.id)]).toEqual([
+        { x: 1100, y: 40 },
+        { x: 1200, y: 40 },
+      ]);
+
+      db.exec("CREATE TRIGGER refuse_save BEFORE INSERT ON nodes BEGIN SELECT RAISE(FAIL, 'save rejected'); END");
+      await drop(a.id, 1300);
+      await settled();
+      expect(canvasState.persistenceHealth.ok).toBe(false);
+      expect(position(a.id)?.x).toBe(1100);
+      db.exec('DROP TRIGGER refuse_save');
+      attempted();
+      await drop(a.id, 1400);
+      await settled();
+      expect(attempted()).toEqual([a.id, b.id].sort());
+      expect(position(a.id)).toEqual({ x: 1400, y: 40 });
+      expect(canvasState.persistenceHealth.ok).toBe(true);
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS refuse_save; DROP TRIGGER count_nodes; DROP TABLE attempted_nodes');
+    }
+  });
+
   test('local content is committed before acknowledgement and a failed save cannot report success', async () => {
     const headers = { 'Content-Type': 'application/json' };
     const { id } = await jsonRequest<{ id: string }>('/api/canvas/node', {

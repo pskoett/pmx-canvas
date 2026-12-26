@@ -1540,17 +1540,19 @@ class CanvasStateManager {
     this.localSaves.getStore()?.touched?.add(this.boardState);
     if (this._db)
       this.boardState.save.schedule(
-        this.bindBoard(() => this.saveToDisk()),
+        this.bindBoard((isolatedNodeId?: string) => this.saveToDisk(isolatedNodeId)),
         editedNodeId,
       );
   }
 
-  private saveToDisk() {
+  private saveToDisk(isolatedNodeId?: string) {
+    const edited = isolatedNodeId ? this.nodes.get(isolatedNodeId) : undefined;
     return this.persistence.save(
       this.boardState,
       this._theme,
       () => (this._activeBoardId || this.hasBoardContent() ? this.ensureActiveBoard() : null),
       () => this.persistedState(),
+      edited && { node: edited, revision: this.revisionState() },
     );
   }
 
@@ -3325,12 +3327,16 @@ class CanvasStateManager {
     // repack siblings — that would discard their explicit positions and the
     // moved child's requested coordinates. Compaction is opt-in, applied only
     // through an explicit layout (group create/add with childLayout, or arrange).
+    let movesPeers = false;
     for (const groupId of touchedParentGroups) {
-      this.recomputeParentGroupBounds(groupId);
+      if (this.recomputeParentGroupBounds(groupId)) movesPeers = true;
     }
 
     if (applied > 0) {
-      this.scheduleSave();
+      // A lone card drop that moved no peers saves only its row, like updateNode.
+      const [only] = appliedUpdates;
+      const isolated = applied === 1 && !movesPeers && !(this.nodes.get(only.id)?.type === 'group' && only.position);
+      this.scheduleSave(isolated ? only.id : undefined);
       this.notifyChange('nodes');
       const inverseSnapshots = Array.from(oldSnapshots.entries()).map(([id, node]) => ({ id, node }));
       this.recordMutation({

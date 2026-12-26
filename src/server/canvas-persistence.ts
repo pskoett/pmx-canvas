@@ -7,6 +7,7 @@ import {
   openCanvasDb,
   journalWriteError,
   saveStateToDB,
+  saveNodeEditToDB,
   writeBlobToDB,
   readBlobFromDB,
   checkpointCanvasDb,
@@ -77,15 +78,16 @@ export class BoardSave {
     this.timer = null;
     this.isolatedNodeId = undefined;
   }
-  schedule(save: () => void, editedNodeId?: string) {
+  schedule(save: (isolatedNodeId?: string) => void, editedNodeId?: string) {
     // Any pending write or failed commit requires reconciliation of the entire board.
     const isolated = this.reconciled && !this.dirty;
     this.reconciled = false;
     this.cancel();
     if (isolated) this.isolatedNodeId = editedNodeId;
     this.timer = setTimeout(() => {
+      const nodeId = this.isolatedNodeId;
       this.cancel();
-      save();
+      save(nodeId);
     }, SAVE_DEBOUNCE_MS);
   }
 }
@@ -434,16 +436,31 @@ export class CanvasPersistence {
     theme: CanvasTheme,
     boardForSave: () => string | null,
     snapshot: () => PersistedCanvasState,
+    edit?: { node: CanvasNodeState; revision: NonNullable<PersistedCanvasState['revisionState']> },
   ): boolean {
-    if (!this.db) return false;
+    const db = this.db;
+    if (!db) return false;
     try {
       const boardId = boardForSave();
       if (!boardId) {
-        saveThemeToDB(this.db, theme);
+        saveThemeToDB(db, theme);
         board.save.error = null;
         return true;
       }
-      board.storageVersion = saveStateToDB(this.db, boardId, snapshot());
+      // An isolated edit on a reconciled board writes only its row, as withLocalSaves does.
+      board.storageVersion = edit
+        ? db
+            .transaction(() =>
+              saveNodeEditToDB(
+                db,
+                boardId,
+                board.storageVersion,
+                this.externalizeNodeDataBlobs(edit.node),
+                edit.revision,
+              ),
+            )
+            .immediate()
+        : saveStateToDB(db, boardId, snapshot());
       board.save.reconciled = true;
       board.save.error = null;
       return true;

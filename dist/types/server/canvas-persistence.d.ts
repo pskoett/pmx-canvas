@@ -13,7 +13,7 @@ export declare class BoardSave {
     get pending(): boolean;
     get dirty(): boolean;
     cancel(): void;
-    schedule(save: () => void, editedNodeId?: string): void;
+    schedule(save: (isolatedNodeId?: string) => void, editedNodeId?: string): void;
 }
 /** The mutable, board-owned partition. Workspace services remain on the manager. */
 export interface LiveBoardState {
@@ -71,7 +71,10 @@ export declare class CanvasPersistence {
     }): void;
     persistedState(board: LiveBoardState, theme: CanvasTheme, pinMeta: Record<string, ContextPinMeta>, revisionState: PersistedCanvasState['revisionState'], externalize: boolean): PersistedCanvasState;
     /** Write current state to SQLite immediately. */
-    save(board: LiveBoardState, theme: CanvasTheme, boardForSave: () => string | null, snapshot: () => PersistedCanvasState): boolean;
+    save(board: LiveBoardState, theme: CanvasTheme, boardForSave: () => string | null, snapshot: () => PersistedCanvasState, edit?: {
+        node: CanvasNodeState;
+        revision: NonNullable<PersistedCanvasState['revisionState']>;
+    }): boolean;
     /** Health view of state persistence: not ok while the database is unopened or the last save failed. */
     health(boards: LiveBoardState[]): {
         ok: boolean;
