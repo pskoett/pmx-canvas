@@ -19,7 +19,7 @@ Prevents regressions in the published-agent CLI flows that caused the 0.1.2 E2E 
 
 - Bun is installed.
 - The repo has been built with `bun run build` when client/browser assets changed.
-- Network is available for the hosted Excalidraw MCP preset.
+- The Excalidraw preset runs against the local fixture `tests/fixtures/mcp-app-fixture.ts`, not the hosted service.
 - Port `4567` is free, or `PMX_CANVAS_E2E_PORT` is set to a free port.
 
 ## Verification Method

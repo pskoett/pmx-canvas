@@ -43,7 +43,9 @@ fi
 
 cd "${WORK_DIR}"
 
-PMX_CANVAS_DISABLE_BROWSER_OPEN=1 "${CLI[@]}" --no-open --port="${PORT}" >"${SERVER_LOG}" 2>&1 &
+# Diagrams use the local MCP fixture so an outage at mcp.excalidraw.com cannot fail this test.
+PMX_CANVAS_EXCALIDRAW_MCP_COMMAND="${BUN_BIN} run ${ROOT_DIR}/tests/fixtures/mcp-app-fixture.ts" \
+  PMX_CANVAS_DISABLE_BROWSER_OPEN=1 "${CLI[@]}" --no-open --port="${PORT}" >"${SERVER_LOG}" 2>&1 &
 SERVER_PID="$!"
 
 READY=0
