@@ -123,6 +123,7 @@ import {
   type CanvasSnapshotGcOptions,
   type CanvasSnapshotGcResult,
   type CanvasNodeState,
+  type CanvasNodeGeometry,
   type NodeDeletionTombstone,
   type BoardContentRevision,
   type BoardContentDelta,
@@ -529,7 +530,14 @@ class CanvasStateManager {
     }
   }
 
+  // SQLite revisions advance only on save. Live frames and reads must also order moves within a debounce.
+  private nodeClock = 0;
+  get liveGeometryRevision() {
+    return this.nodeClock;
+  }
+
   private notifyChange(type: CanvasChangeType): void {
+    if (type === 'nodes') this.nodeClock++;
     if (this.pendingCommit) {
       this.pendingCommit.changes.add(type);
       return;
@@ -3233,6 +3241,35 @@ class CanvasStateManager {
     });
     const before = surroundings();
     return () => (isDeepStrictEqual(before, surroundings()) ? this.getNode(id) : undefined);
+  }
+
+  /** Return the cards whose geometry changed only if nothing else in the next layout did. */
+  captureGeometryEdit(): () => CanvasNodeGeometry[] | undefined {
+    const surroundings = () => ({
+      boardId: this.activeBoardId,
+      generation: this.boardGeneration,
+      pins: [...this._contextPinnedNodeIds],
+      ...this.layoutSnapshot((node) =>
+        node.type === 'status' && typeof node.data.workItemId === 'string' ? this.nodeForRead(node) : node,
+      ),
+    });
+    const { nodes: before, ...context } = surroundings();
+    return () => {
+      const { nodes: after, ...nextContext } = surroundings();
+      if (after.length !== before.length || !isDeepStrictEqual(context, nextContext)) return undefined;
+      const moved: CanvasNodeGeometry[] = [];
+      for (const [index, node] of after.entries()) {
+        const previous = before[index]!;
+        // A fit frame can grow under the pointer and normalize back to its original bounds on drop.
+        if (node === previous || (node.type !== 'group' && isDeepStrictEqual(previous, node))) continue;
+        const { id, position, size, zIndex, collapsed } = node;
+        if (!isDeepStrictEqual({ ...previous, position, size, zIndex, collapsed }, node)) return undefined;
+        moved.push(
+          structuredClone({ id, position, size, zIndex, collapsed, geometryRevision: this.liveGeometryRevision }),
+        );
+      }
+      return moved.length ? moved : undefined;
+    };
   }
 
   getLayoutForPersistence(): CanvasLayout {

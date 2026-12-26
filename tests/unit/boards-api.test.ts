@@ -982,7 +982,7 @@ describe('boards over HTTP', () => {
     const moved = (await call('GET', `/api/workbench/poll?since=${beforeMove}`, HUMAN)).body.events as Array<{
       event: string;
     }>;
-    expect(moved.some((event) => event.event === 'canvas-layout-update')).toBe(true);
+    expect(moved.some((event) => event.event === 'canvas-geometry-update')).toBe(true);
     expect(moved.some((event) => event.event === 'boards-changed')).toBe(false);
     expect(
       (await call('POST', '/api/canvas/edge', AGENT, { from: card, to: card, toBoardId: 'missing', type: 'relation' }))

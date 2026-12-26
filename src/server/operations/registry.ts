@@ -72,7 +72,10 @@ function beginLayoutEmit(name: string, input: unknown): () => void {
   if (isEmitSuppressed()) return () => {};
   const record = asRecord(input);
   const id = name === 'node.update' ? record.id : name === 'jsonrender.stream' ? record.nodeId : undefined;
-  return beginLayoutUpdate(emitOperationEvent, typeof id === 'string' ? id : undefined);
+  const moving =
+    name === 'canvas.apply-updates' ||
+    (name === 'node.update' && (record.x !== undefined || record.y !== undefined || record.position !== undefined));
+  return beginLayoutUpdate(emitOperationEvent, typeof id === 'string' ? id : undefined, moving);
 }
 
 /** True while operation SSE emits are being suppressed (inside a meta-op such as

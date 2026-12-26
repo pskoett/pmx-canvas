@@ -372,6 +372,20 @@ export class SemanticWatchReducer {
       }
       return [];
     }
+    if (message.event === 'canvas-geometry-update') {
+      // A move frame carries only changed card frames; reduce it as the layout it implies.
+      const record = message.data && typeof message.data === 'object' ? (message.data as Record<string, unknown>) : {};
+      const frames = Array.isArray(record.nodes) ? (record.nodes as Array<Partial<CanvasNodeState>>) : [];
+      if (!this.currentLayout || record.boardId !== this.currentBoardId) return [];
+      const byId = new Map(frames.map((frame) => [frame.id, frame]));
+      return this.handleLayoutUpdate({
+        ...record,
+        layout: {
+          ...this.currentLayout,
+          nodes: this.currentLayout.nodes.map((node) => (byId.has(node.id) ? { ...node, ...byId.get(node.id) } : node)),
+        },
+      });
+    }
     if (message.event === 'context-pins-changed') {
       return this.handleContextPinsChanged(message.data);
     }

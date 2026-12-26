@@ -29,7 +29,7 @@ import {
   viewport,
 } from '../../src/client/state/canvas-store.ts';
 import { EVENT_HANDLERS } from '../../src/client/state/sse-bridge.ts';
-import { stopHumanPresence } from '../../src/client/state/human-store.ts';
+import { grabbingNodeId, stopHumanPresence } from '../../src/client/state/human-store.ts';
 import { resetAttentionBridge } from '../../src/client/state/attention-bridge.ts';
 import { attentionHistory } from '../../src/client/state/attention-store.ts';
 import { applySessionReceipt, dismissSessionReceipt, sessionReceipt } from '../../src/client/state/session-store.ts';
@@ -41,7 +41,7 @@ import {
   reportClientViewportSize,
   updateViewportFromClient,
 } from '../../src/client/state/intent-bridge.ts';
-import { installWorkbenchTransport } from '../../src/client/state/workbench-transport.ts';
+import { installWorkbenchTransport, workbenchFetch } from '../../src/client/state/workbench-transport.ts';
 
 const originalFetch = globalThis.fetch;
 let fixtureEpoch = 0;
@@ -264,9 +264,205 @@ describe('board switch client state', () => {
     EVENT_HANDLERS['canvas-layout-update']({ boardId: 'B', layout: layout('B-card') });
     const edited = { ...layout('B-card').nodes[0]!, contentRevision: 1, data: { content: 'typed on B' } };
     EVENT_HANDLERS['canvas-node-update']({ boardId: 'B', node: edited });
+    EVENT_HANDLERS['canvas-geometry-update']({
+      boardId: 'B',
+      nodes: [
+        {
+          id: edited.id,
+          position: { x: 83, y: -17 },
+          size: edited.size,
+          zIndex: 3,
+          collapsed: false,
+          geometryRevision: 1,
+        },
+      ],
+    });
     expect(nodes.value.has('B-card')).toBe(false);
     applyBoards(boardPayload('B'));
     expect(nodes.value.get('B-card')?.data.content).toBe('typed on B');
+    expect(nodes.value.get('B-card')?.position).toEqual({ x: 83, y: -17 });
+  });
+
+  test('pending geometry rejects an older move and a content echo with old coordinates', () => {
+    globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    const base = layout('pending');
+    const card = base.nodes[0]!;
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'B', layout: base, geometryRevision: 7 });
+    const move = (x: number, geometryRevision: number) =>
+      EVENT_HANDLERS['canvas-geometry-update']({
+        boardId: 'B',
+        nodes: [{ ...card, position: { x, y: 2 }, geometryRevision }],
+      });
+    move(80, 8);
+    EVENT_HANDLERS['canvas-node-update']({
+      boardId: 'B',
+      node: { ...card, contentRevision: 2, data: { title: 'Edited' } },
+    });
+    move(40, 4);
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'B', layout: layout('pending'), geometryRevision: 6 });
+    applyBoards(boardPayload('B'));
+    expect(nodes.value.get('pending')).toMatchObject({ position: { x: 80, y: 2 }, data: { title: 'Edited' } });
+  });
+
+  test('recovery keeps newer snapshot geometry and the newest buffered move per card', async () => {
+    const response = deferredResponse();
+    globalThis.fetch = Object.assign(() => response.promise, { preconnect: originalFetch.preconnect });
+    const base = layout('a');
+    const card = base.nodes[0]!;
+    EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: base, geometryRevision: 1 });
+    const move = (id: string, geometryRevision: number) =>
+      EVENT_HANDLERS['canvas-geometry-update']({
+        boardId: 'A',
+        nodes: [{ ...card, id, position: { x: geometryRevision, y: 2 }, geometryRevision }],
+      });
+    move('b', 2);
+    move('a', 7);
+    move('a', 3);
+    response.resolve(
+      json({ ...base, geometryRevision: 5, nodes: [card, { ...card, id: 'b', position: { x: 5, y: 2 } }] }),
+    );
+    await Bun.sleep(0);
+    expect([nodes.value.get('a')?.position.x, nodes.value.get('b')?.position.x]).toEqual([7, 5]);
+    move('b', 4);
+    expect(nodes.value.get('b')?.position.x).toBe(5);
+  });
+
+  test('a delayed full layout cannot undo a newer move, but a fresh connection resets the clock', () => {
+    const base = layout('a');
+    const send = () => EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: base, geometryRevision: 7 });
+    send();
+    EVENT_HANDLERS['canvas-geometry-update']({
+      boardId: 'A',
+      nodes: [{ ...base.nodes[0], position: { x: 80, y: 20 }, geometryRevision: 8 }],
+    });
+    send();
+    expect(nodes.value.get('a')?.position.x).toBe(80);
+    hasInitialServerLayout.value = false;
+    send();
+    expect(nodes.value.get('a')?.position.x).toBe(0);
+  });
+
+  test.each([
+    'pending',
+    'recovering',
+    'recovering with content',
+  ])('Box writes use the revision of a move merged while %s', async (mode) => {
+    const response = deferredResponse();
+    const boardId = mode === 'pending' ? 'B' : 'A';
+    const base = layout('a');
+    const url = location.href;
+    const { happyDOM } = window as typeof window & { happyDOM: { setURL(url: string): void } };
+    const sent: Array<string | null> = [];
+    document.documentElement.setAttribute('data-personal-box', '');
+    try {
+      happyDOM.setURL(`http://localhost/?board=${boardId}`);
+      globalThis.fetch = Object.assign(
+        (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).includes('/api/canvas/state')) return response.promise;
+          if (String(input) === '/api/canvas/update') sent.push(new Headers(init?.headers).get('x-pmx-board-revision'));
+          return Promise.resolve(json({}));
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+      if (mode === 'pending')
+        EVENT_HANDLERS['canvas-layout-update']({ boardId, layout: base, geometryRevision: 4, boardRevision: 10 });
+      EVENT_HANDLERS['canvas-geometry-update']({
+        boardId,
+        boardRevision: 11,
+        nodes: [{ ...base.nodes[0], position: { x: 50, y: 5 }, geometryRevision: 5 }],
+      });
+      if (mode === 'recovering with content')
+        EVENT_HANDLERS['canvas-node-update']({
+          boardId,
+          boardRevision: 12,
+          node: { ...base.nodes[0], contentRevision: 1, data: { title: 'Edited' } },
+        });
+      if (mode === 'pending') applyBoards(boardPayload(boardId));
+      else response.resolve(json({ ...base, geometryRevision: 4, boardRevision: 10 }));
+      await Bun.sleep(0);
+      expect(nodes.value.get('a')?.position.x).toBe(50);
+      if (mode === 'recovering with content') expect(nodes.value.get('a')?.data.title).toBe('Edited');
+      await workbenchFetch('/api/canvas/update', { method: 'POST', body: '{}' });
+      expect(sent).toEqual([mode === 'recovering with content' ? '12' : '11']);
+    } finally {
+      EVENT_HANDLERS['canvas-layout-update']({ boardId, layout: base });
+      document.documentElement.removeAttribute('data-personal-box');
+      happyDOM.setURL(url);
+    }
+  });
+
+  test('a geometry frame moves cards like their layout, except a held drag, and outlasts a stale recovery read', async () => {
+    const response = deferredResponse();
+    let reads = 0;
+    globalThis.fetch = Object.assign(
+      (input: RequestInfo | URL) => {
+        if (!String(input).includes('/api/canvas/state')) return Promise.resolve(json({}));
+        reads++;
+        return response.promise;
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    const base = layout('a');
+    const a = base.nodes[0]!;
+    const b = { ...a, id: 'b', position: { x: 500, y: 0 }, data: { title: 'B' } };
+    const frame = (id: string, x: number, geometryRevision = x) => ({
+      id,
+      geometryRevision,
+      position: { x, y: 9 },
+      size: { width: 300, height: 200 },
+      zIndex: 7,
+      collapsed: true,
+    });
+    const start = () => {
+      hasInitialServerLayout.value = false;
+      EVENT_HANDLERS['canvas-layout-update']({ boardId: 'A', layout: { ...base, nodes: [a, b] } });
+    };
+    start();
+    EVENT_HANDLERS['canvas-layout-update']({
+      boardId: 'A',
+      layout: {
+        ...base,
+        nodes: [
+          { ...a, ...frame('a', 100) },
+          { ...b, ...frame('b', 900) },
+        ],
+      },
+    });
+    const viaLayout = new Map(nodes.value);
+    start();
+    EVENT_HANDLERS['canvas-geometry-update']({ boardId: 'A', nodes: [frame('a', 100), frame('b', 900)] });
+    expect(nodes.value).toEqual(viaLayout);
+
+    // The pointer owns a held card's frame; the other card still moves.
+    grabbingNodeId.value = 'b';
+    try {
+      EVENT_HANDLERS['canvas-geometry-update']({ boardId: 'A', nodes: [frame('a', 150), frame('b', 1, 901)] });
+    } finally {
+      grabbingNodeId.value = null;
+    }
+    expect(nodes.value.get('a')?.position.x).toBe(150);
+    expect(nodes.value.get('b')?.position.x).toBe(900);
+    // Frames for another board, or a card this tab lacks, never move a local card.
+    EVENT_HANDLERS['canvas-geometry-update']({ boardId: 'B', nodes: [frame('a', 777)] });
+    expect(nodes.value.get('a')?.position.x).toBe(150);
+
+    // An unknown card reads the board; a move received during that read survives a staler snapshot.
+    EVENT_HANDLERS['canvas-geometry-update']({ boardId: 'A', nodes: [frame('c', 5)] });
+    EVENT_HANDLERS['canvas-geometry-update']({ boardId: 'A', nodes: [frame('a', 4242)] });
+    response.resolve(
+      json({
+        ...base,
+        nodes: [
+          { ...a, ...frame('a', 150) },
+          { ...b, ...frame('b', 900) },
+          { ...a, id: 'c' },
+        ],
+      }),
+    );
+    await Bun.sleep(0);
+    expect(reads).toBe(1);
+    expect(nodes.value.get('a')?.position.x).toBe(4242);
+    expect(nodes.value.get('c')?.position.x).toBe(5);
   });
 
   test('a tagged replacement layout never renders under the previous board identity', () => {

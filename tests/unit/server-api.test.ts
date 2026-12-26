@@ -332,6 +332,86 @@ describe('canvas server HTTP API', () => {
     expect(connected[0]!.payload.layout).toEqual(canvasState.getLayout());
   });
 
+  test('a move sends only the changed card frames; any other effect still sends the layout', async () => {
+    seedDemoCanvas();
+    type PollEntry = { event: string; payload: Record<string, unknown> };
+    let cursor = (await jsonRequest<{ seq: number }>('/api/workbench/poll')).seq;
+    const send = async (path: string, method: string, body: Record<string, unknown>) => {
+      const before = canvasState.getLayout();
+      await jsonRequest(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const batch = await jsonRequest<{ seq: number; events: PollEntry[] }>(`/api/workbench/poll?since=${cursor}`);
+      cursor = batch.seq;
+      const frames = batch.events.filter((e) => e.event.startsWith('canvas-') && e.event.endsWith('-update'));
+      return { before, frames };
+    };
+    // Replacing each sent frame in the earlier layout must reproduce the server's layout exactly.
+    const move = async (path: string, method: string, body: Record<string, unknown>) => {
+      const { before, frames } = await send(path, method, body);
+      expect(frames.map((e) => e.event)).toEqual(['canvas-geometry-update']);
+      expect(frames[0]!.payload).toMatchObject({
+        boardId: canvasState.activeBoardId,
+        catalogEpoch: expect.any(String),
+      });
+      const moved = frames[0]!.payload.nodes as Array<{ id: string; geometryRevision: number }>;
+      const byId = new Map(
+        moved.map(({ geometryRevision, ...frame }) => {
+          expect(geometryRevision).toBeGreaterThan(0);
+          return [frame.id, frame] as const;
+        }),
+      );
+      expect({
+        ...before,
+        nodes: before.nodes.map((node) => (byId.has(node.id) ? { ...node, ...byId.get(node.id) } : node)),
+      }).toEqual(canvasState.getLayout());
+      return moved.map((frame) => frame.id).sort();
+    };
+    const update = (updates: unknown[]) => move('/api/canvas/update', 'POST', { updates });
+
+    const loose = canvasState.getLayout().nodes.find((n) => n.type === 'markdown' && !n.data.parentGroup)!;
+    expect(await move(`/api/canvas/node/${loose.id}`, 'PATCH', { x: 1234 })).toEqual([loose.id]);
+    const original = canvasState.getNode('image');
+    expect(await update([{ id: 'image', position: { x: 50, y: 2400 } }])).toEqual(['image']);
+    const movedImage = canvasState.getNode('image');
+    expect(movedImage?.data).toEqual(original?.data);
+    await send('/api/canvas/undo', 'POST', {});
+    expect(canvasState.getNode('image')).toEqual(original);
+    await send('/api/canvas/redo', 'POST', {});
+    expect(canvasState.getNode('image')).toEqual(movedImage);
+    expect(await update([{ id: loose.id, size: { width: 333, height: 222 }, zIndex: 999, collapsed: true }])).toEqual([
+      loose.id,
+    ]);
+    // A manual frame carries its children; a fit frame follows a moved child.
+    expect(await update([{ id: 'group', position: { x: -900, y: -900 } }])).toEqual(
+      ['group', 'group-note', 'group-status', 'group-trace'].sort(),
+    );
+    const a = canvasState.getLayout().nodes.find((n) => n.type === 'diff')!;
+    const b = canvasState.getLayout().nodes.find((n) => n.type === 'mermaid')!;
+    const fit = await jsonRequest<{ id: string }>('/api/canvas/group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Fit', childIds: [a.id, b.id] }),
+    });
+    cursor = (await jsonRequest<{ seq: number }>('/api/workbench/poll')).seq;
+    expect(await update([{ id: a.id, position: { x: a.position.x - 500, y: a.position.y } }])).toEqual(
+      [a.id, fit.id].sort(),
+    );
+    // A drag grew the fit frame locally, then returned to the same bounds with a raised child.
+    const originalFit = canvasState.getNode(fit.id)!;
+    expect(
+      await update([
+        { id: fit.id, size: { ...originalFit.size, width: originalFit.size.width + 300 } },
+        { id: a.id, zIndex: a.zIndex + 100 },
+      ]),
+    ).toEqual([a.id, fit.id].sort());
+    expect(canvasState.getNode(fit.id)?.size).toEqual(originalFit.size);
+
+    // Unchanged geometry, or geometry together with content, still sends the layout.
+    const noop = await send('/api/canvas/update', 'POST', { updates: [{ id: 'image', position: { x: 50, y: 2400 } }] });
+    expect(noop.frames.map((e) => e.event)).toEqual(['canvas-layout-update']);
+    const mixed = await send(`/api/canvas/node/${loose.id}`, 'PATCH', { x: 10, content: 'moved and edited' });
+    expect(mixed.frames.map((e) => e.event)).toEqual(['canvas-layout-update']);
+  });
+
   test('image reuse reconstructs mixed Markdown edits without changing plain poll replay', async () => {
     const a = `data:image/png;base64,${'A'.repeat(9000)}`;
     const b = `data:image/png;base64,${'B'.repeat(9000)}`;

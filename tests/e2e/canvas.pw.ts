@@ -7217,6 +7217,7 @@ test('a paused title drag survives delayed stacking echoes and persists its fina
       },
     })
   ).json();
+  await request.post('/api/canvas/node', { data: { type: 'markdown', content: 'Unrelated', x: 900, y: 80 } });
   await request.post('/api/canvas/viewport', { data: { x: 0, y: 0, scale: 1 } });
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
@@ -7244,7 +7245,9 @@ test('a paused title drag survives delayed stacking echoes and persists its fina
   // Let any drag-start stacking response arrive while the pointer is held
   // still. Releasing it must not commit the stale server position.
   await page.waitForTimeout(400);
+  const saved = page.waitForRequest((r) => r.url().endsWith('/api/canvas/update'));
   await page.mouse.up();
+  expect((await saved).postDataJSON().updates).toEqual([expect.objectContaining({ id, position: { x: 210, y: 180 } })]);
   await expect
     .poll(async () => (await (await request.get(`/api/canvas/node/${id}`)).json()).position)
     .toEqual({ x: 210, y: 180 });

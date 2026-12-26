@@ -6,6 +6,7 @@ import { restoreImages, WorkbenchImages } from '../../shared/workbench-images.js
 import { applyTourExit, applyTourStep, ownsCamera, playStop, presenting, recordingCamera } from './presentation';
 import {
   bindPortalVisit,
+  boxLayoutRevision,
   isBoxWorkbench,
   isHostedWorkbench,
   isTouchDevice,
@@ -15,12 +16,13 @@ import {
   workbenchFetch,
 } from './workbench-transport';
 import { normalizeExtAppToolResult } from '../utils/ext-app-tool-result.js';
-import type { CanvasAnnotation, CanvasEdge, CanvasNodeState, NodeActor } from '../types';
+import type { CanvasAnnotation, CanvasEdge, CanvasNodeGeometry, CanvasNodeState, NodeActor } from '../types';
 import {
   activeNodeId,
   addEdge,
   addNode,
   applyServerCanvasLayout,
+  applyServerNodeGeometry,
   axSurfaceState,
   bringToFront,
   cancelViewportAnimation,
@@ -421,6 +423,7 @@ function parseCanvasNode(raw: Record<string, unknown>): CanvasNodeState | null {
     zIndex: typeof raw.zIndex === 'number' ? raw.zIndex : 1,
     collapsed: raw.collapsed === true,
     pinned: raw.pinned === true,
+    ...(typeof raw.geometryRevision === 'number' && { geometryRevision: raw.geometryRevision }),
     contentRevision: typeof raw.contentRevision === 'number' ? raw.contentRevision : 0,
     linksRevision: typeof raw.linksRevision === 'number' ? raw.linksRevision : 0,
     ...(isActor(raw.createdBy) ? { createdBy: raw.createdBy } : {}),
@@ -534,7 +537,12 @@ function handleAgentSessionEnded(data: Record<string, unknown>): void {
 }
 
 let boardResyncGeneration = 0;
-let recoveryEdits: Map<string, CanvasNodeState> | null = null;
+type RecoveryEdits = {
+  cards: Map<string, CanvasNodeState>;
+  frames: Map<string, CanvasNodeGeometry>;
+  boardRevision?: number;
+};
+let recoveryEdits: RecoveryEdits | null = null;
 let pendingBoardLayout: Record<string, unknown> | null = null;
 
 function handleHumanPresence(data: Record<string, unknown>): void {
@@ -1041,6 +1049,24 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
       }
     | undefined;
   if (!layout?.nodes) return;
+  const pending = pendingBoardLayout;
+  if (
+    pending &&
+    pending.boardId === data.boardId &&
+    pending.catalogEpoch === data.catalogEpoch &&
+    pending.boardGeneration === data.boardGeneration &&
+    typeof data.geometryRevision === 'number'
+  ) {
+    if (Number(pending.geometryRevision) > data.geometryRevision) return;
+    const prior = (pending.layout as { nodes: Record<string, unknown>[] }).nodes;
+    const byId = new Map(prior.map((entry) => [entry.id, entry]));
+    for (const entry of layout.nodes) {
+      const frame = parseNodeGeometry(byId.get(entry.id));
+      if (frame && frame.geometryRevision > data.geometryRevision) Object.assign(entry, frame);
+    }
+    if (typeof pending.boardRevision === 'number')
+      data.boardRevision = Math.max(pending.boardRevision, Number(data.boardRevision ?? 0));
+  }
   // Board IDs repeat on A → B → A and after restores. Only the accepted
   // activation may establish its camera/content baseline.
   if (typeof data.boardGeneration === 'number') {
@@ -1062,8 +1088,22 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
   hasInitialServerLayout.value = true;
 
   const serverNodes = layout.nodes.map(parseCanvasNode).filter((node): node is CanvasNodeState => node !== null);
+  let retainedGeometry = false;
+  for (const node of serverNodes) {
+    if (typeof data.geometryRevision === 'number') node.geometryRevision ??= data.geometryRevision;
+    const current = !shouldApplyViewport && nodes.value.get(node.id);
+    if (current && node.geometryRevision !== undefined && (current.geometryRevision ?? -1) > node.geometryRevision) {
+      const { position, size, zIndex, collapsed, geometryRevision } = current;
+      Object.assign(node, { position, size, zIndex, collapsed, geometryRevision });
+      retainedGeometry = true;
+    }
+  }
   if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
-    observeBoxLayout(data.boardId, data.boardRevision, serverNodes);
+    observeBoxLayout(
+      data.boardId,
+      shouldApplyViewport ? data.boardRevision : Math.max(data.boardRevision, boxLayoutRevision() ?? 0),
+      serverNodes,
+    );
   const serverEdges = Array.isArray(layout.edges)
     ? layout.edges.map(parseCanvasEdge).filter((edge): edge is CanvasEdge => edge !== null)
     : Array.from(edges.value.values());
@@ -1095,7 +1135,10 @@ function handleCanvasLayoutUpdate(data: Record<string, unknown>): void {
   );
   if (shouldApplyViewport && !ownCamera && isTouchDevice() && keepsOwnCamera()) frameForTouch();
 
-  syncAttentionFromSse({ event: 'canvas-layout-update', data });
+  syncAttentionFromSse({
+    event: 'canvas-layout-update',
+    data: retainedGeometry ? { ...data, layout: { ...layout, nodes: serverNodes } } : data,
+  });
   // Content changes move the brief's size and can clip it (debounced, so a burst fetches once).
   refreshContextChip(1_000);
 }
@@ -1107,11 +1150,10 @@ function isOlderNode(node: CanvasNodeState, current: { contentRevision?: unknown
   );
 }
 
-function handleCanvasNodeUpdate(data: Record<string, unknown>): void {
-  memoryGraphRevision.value++;
-  const node =
-    data.node && typeof data.node === 'object' ? parseCanvasNode(data.node as Record<string, unknown>) : null;
-  if (!node) return;
+function targetsCurrentLayout(
+  data: Record<string, unknown>,
+  updatePending: (entry: Record<string, unknown>) => Record<string, unknown>,
+): boolean {
   const forActivation =
     (typeof data.boardGeneration !== 'number' ||
       (data.catalogEpoch === catalogEpoch && data.boardGeneration === boardGeneration)) &&
@@ -1124,62 +1166,164 @@ function handleCanvasNodeUpdate(data: Record<string, unknown>): void {
       pendingBoardLayout?.boardId === data.boardId &&
       pendingBoardLayout?.catalogEpoch === data.catalogEpoch &&
       pendingBoardLayout?.boardGeneration === data.boardGeneration
-    )
-      pending.nodes = pending.nodes.map((entry) =>
-        entry.id === node.id && !isOlderNode(node, entry) ? (data.node as Record<string, unknown>) : entry,
-      );
-    return;
+    ) {
+      pending.nodes = pending.nodes.map((entry) => {
+        const next = updatePending(entry);
+        if (next !== entry && typeof data.boardRevision === 'number' && pendingBoardLayout)
+          pendingBoardLayout.boardRevision = Math.max(
+            Number(pendingBoardLayout.boardRevision ?? 0),
+            data.boardRevision,
+          );
+        return next;
+      });
+    }
   }
+  return forActivation;
+}
+
+function advanceRecoveryRevision(revision: unknown): void {
+  if (recoveryEdits && typeof revision === 'number')
+    recoveryEdits.boardRevision = Math.max(recoveryEdits.boardRevision ?? 0, revision);
+}
+
+function handleCanvasNodeUpdate(data: Record<string, unknown>): void {
+  memoryGraphRevision.value++;
+  const node =
+    data.node && typeof data.node === 'object' ? parseCanvasNode(data.node as Record<string, unknown>) : null;
+  if (!node) return;
+  if (
+    !targetsCurrentLayout(data, (entry) =>
+      entry.id === node.id && !isOlderNode(node, entry)
+        ? {
+            ...entry,
+            data: node.data,
+            contentRevision: node.contentRevision,
+            linksRevision: node.linksRevision,
+            lastEditedBy: node.lastEditedBy,
+          }
+        : entry,
+    )
+  )
+    return;
   const current = hasInitialServerLayout.value ? nodes.value.get(node.id) : undefined;
-  const previous = recoveryEdits?.get(node.id) ?? current;
+  const previous = recoveryEdits?.cards.get(node.id) ?? current;
   if (previous && isOlderNode(node, previous)) return;
   if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
     observeBoxLayout(data.boardId, data.boardRevision, node);
-  if (
+  const missing =
     !current ||
     current.type !== node.type ||
     current.data.parentGroup !== node.data.parentGroup ||
-    (node.type === 'group' && JSON.stringify(current.data.children) !== JSON.stringify(node.data.children))
-  ) {
-    void recoverCanvasLayout();
-    recoveryEdits?.set(node.id, node);
-    return;
-  }
-  recoveryEdits?.set(node.id, node);
+    (node.type === 'group' && JSON.stringify(current.data.children) !== JSON.stringify(node.data.children));
+  if (missing) void recoverCanvasLayout();
+  recoveryEdits?.cards.set(node.id, node);
+  advanceRecoveryRevision(data.boardRevision);
+  if (missing) return;
   // The server kept the frame. Preserve local geometry, including a held drag.
   nodes.value = new Map(nodes.value).set(node.id, {
     ...node,
     position: current.position,
     size: current.size,
     zIndex: current.zIndex,
+    collapsed: current.collapsed,
+    geometryRevision: current.geometryRevision,
   });
   syncAttentionFromSse({ event: 'canvas-node-update', data });
   refreshContextChip(1_000);
+}
+
+function parseNodeGeometry(value: unknown): CanvasNodeGeometry | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  const { id, zIndex, collapsed, geometryRevision } = raw;
+  const position = parseCanvasPosition(raw.position);
+  const size = parseCanvasSize(raw.size);
+  if (typeof id !== 'string' || !position || !size || typeof zIndex !== 'number' || typeof collapsed !== 'boolean')
+    return null;
+  if (typeof geometryRevision !== 'number') return null;
+  return { id, position, size, zIndex, collapsed, geometryRevision };
+}
+
+/** Moves, resizes and raises carry only the changed card frames. Apply them as a layout would. */
+function handleCanvasGeometryUpdate(data: Record<string, unknown>): void {
+  const parsed = (Array.isArray(data.nodes) ? data.nodes : [])
+    .map(parseNodeGeometry)
+    .filter((frame): frame is CanvasNodeGeometry => frame !== null);
+  const byId = new Map(parsed.map((frame) => [frame.id, frame]));
+  if (
+    !targetsCurrentLayout(data, (entry) => {
+      const frame = byId.get(String(entry.id));
+      return frame &&
+        frame.geometryRevision > Number(entry.geometryRevision ?? pendingBoardLayout?.geometryRevision ?? -1)
+        ? { ...entry, ...frame }
+        : entry;
+    })
+  )
+    return;
+  const frames = parsed.filter(
+    (frame) =>
+      frame.geometryRevision >
+      Math.max(
+        nodes.value.get(frame.id)?.geometryRevision ?? -1,
+        recoveryEdits?.frames.get(frame.id)?.geometryRevision ?? -1,
+      ),
+  );
+  if (!frames.length) return;
+  const missing = !hasInitialServerLayout.value || frames.some((frame) => !nodes.value.has(frame.id));
+  if (missing) void recoverCanvasLayout();
+  // The read may predate these frames, so they apply over it, the unknown card's included.
+  if (recoveryEdits) {
+    for (const frame of frames) recoveryEdits.frames.set(frame.id, frame);
+    advanceRecoveryRevision(data.boardRevision);
+  }
+  if (missing) return;
+  if (isBoxWorkbench() && typeof data.boardId === 'string' && typeof data.boardRevision === 'number')
+    for (const frame of frames)
+      observeBoxLayout(data.boardId, data.boardRevision, { ...nodes.value.get(frame.id)!, ...frame });
+  applyServerNodeGeometry(frames);
+  syncAttentionFromSse({ event: 'canvas-geometry-update', data: { ...data, nodes: frames } });
 }
 
 /** A stream can outpace a board read. Share the read and fold in edits received while it ran. */
 async function recoverCanvasLayout(): Promise<void> {
   if (recoveryEdits) return;
   const boardId = activeBoardId.value;
-  const edits = new Map<string, CanvasNodeState>();
+  const edits: RecoveryEdits = {
+    cards: new Map<string, CanvasNodeState>(),
+    frames: new Map<string, CanvasNodeGeometry>(),
+  };
   recoveryEdits = edits;
   for (let attempt = 0; attempt < 2; attempt++) {
     const layout = await fetchCanvasState(boardId);
     if (recoveryEdits !== edits || boardId !== activeBoardId.value) return;
     if (!Array.isArray(layout.nodes)) continue;
     layout.nodes = layout.nodes.map((entry: Record<string, unknown>) => {
-      const edit = edits.get(String(entry.id));
-      if (!edit || isOlderNode(edit, entry)) return entry;
+      const edit = edits.cards.get(String(entry.id));
+      const buffered = edits.frames.get(String(entry.id));
+      const frame =
+        buffered && buffered.geometryRevision > Number(entry.geometryRevision ?? layout.geometryRevision ?? -1)
+          ? buffered
+          : undefined;
+      if (!edit || isOlderNode(edit, entry)) return frame ? { ...entry, ...frame } : entry;
       // The snapshot owns geometry, which may have changed after the edit.
       return {
         ...entry,
+        ...frame,
         data: edit.data,
         contentRevision: edit.contentRevision,
         linksRevision: edit.linksRevision,
         lastEditedBy: edit.lastEditedBy,
       };
     });
-    handleCanvasLayoutUpdate({ layout, boardId, boardRevision: layout.boardRevision });
+    handleCanvasLayoutUpdate({
+      layout,
+      boardId,
+      boardRevision:
+        edits.boardRevision === undefined
+          ? layout.boardRevision
+          : Math.max(Number(layout.boardRevision ?? 0), edits.boardRevision),
+      geometryRevision: layout.geometryRevision,
+    });
     return;
   }
   recoveryEdits = null;
@@ -1377,6 +1521,7 @@ export const EVENT_HANDLERS: Record<string, (data: Record<string, unknown>) => v
   },
   'canvas-layout-update': handleCanvasLayoutUpdate,
   'canvas-node-update': handleCanvasNodeUpdate,
+  'canvas-geometry-update': handleCanvasGeometryUpdate,
   'canvas-focus-node': handleCanvasFocusNode,
   'canvas-viewport-update': handleCanvasViewportUpdate,
   'canvas-tour-step': handleCanvasTourStep,
@@ -1558,7 +1703,10 @@ function startPollingTransport(): () => void {
           if (entry.event === 'canvas-layout-update' && sameActivation) {
             for (const earlier of superseded) supersededLayouts.add(earlier);
             superseded = [entry];
-          } else if (entry.event === 'canvas-node-update' && sameActivation) {
+          } else if (
+            (entry.event === 'canvas-node-update' || entry.event === 'canvas-geometry-update') &&
+            sameActivation
+          ) {
             superseded.push(entry);
           } else if (
             !(entry.event === 'boards-changed' && sameActivation) &&

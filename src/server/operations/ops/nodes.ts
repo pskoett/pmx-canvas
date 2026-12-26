@@ -1556,7 +1556,10 @@ const layoutGetOperation = defineOperation<z.infer<typeof layoutGetSchema>, Reco
     return (full
       ? {
           ...serializeCanvasLayout(canvasState.getLayout()),
-          ...(expectedBoardId === canvasState.activeBoardId && { boardRevision: canvasState.boardStorageRevision }),
+          ...(expectedBoardId === canvasState.activeBoardId && {
+            boardRevision: canvasState.boardStorageRevision,
+            geometryRevision: canvasState.liveGeometryRevision,
+          }),
         }
       : serializeCanvasLayoutWithBlobSummaries(
           withContextPinLayoutReadState({

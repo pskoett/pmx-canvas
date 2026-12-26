@@ -169,9 +169,15 @@ export function createWorkbenchRuntime(
   }
 
   function broadcastWorkbenchEvent(event: string, payload: PrimaryWorkbenchEventPayload): void {
+    if (event === 'canvas-layout-update') payload = { ...payload, geometryRevision: canvasState.liveGeometryRevision };
     if (!independentViewers && canvasState.isBackgroundBoard) {
       bufferEvent(event, { ...payload, boardId: canvasState.activeBoardId }, true);
-      if (event === 'canvas-layout-update' || event === 'canvas-node-update' || event === 'boards-changed')
+      if (
+        event === 'canvas-layout-update' ||
+        event === 'canvas-node-update' ||
+        event === 'canvas-geometry-update' ||
+        event === 'boards-changed'
+      )
         canvasState.withVisibleBoard(() => broadcastWorkbenchEvent('boards-changed', boardsPayload()));
       else if (event === 'ax-state-changed') {
         const ownerBoardId = canvasState.activeBoardId;
@@ -188,7 +194,8 @@ export function createWorkbenchRuntime(
     let remoteEdgesChanged = false;
     // A node update replaces one card of the board a layout describes, so viewers
     // check it against the same board, activation and revision.
-    const boardFrame = event === 'canvas-layout-update' || event === 'canvas-node-update';
+    const boardFrame =
+      event === 'canvas-layout-update' || event === 'canvas-node-update' || event === 'canvas-geometry-update';
     if (independentViewers && boardFrame) payload.boardRevision = canvasState.boardStorageRevision;
     if (event === 'canvas-layout-update') {
       // Remote footer titles come from the catalog. Refresh it on endpoint changes
@@ -457,6 +464,7 @@ export function createWorkbenchRuntime(
         ...(independentViewers ? { boardRevision: canvasState.boardStorageRevision } : {}),
         boardGeneration: canvasState.boardGeneration,
         boardId: canvasState.activeBoardId,
+        geometryRevision: canvasState.liveGeometryRevision,
         layout: canvasState.getLayout(),
         sessionId: primaryWorkbenchSessionId,
         timestamp: new Date().toISOString(),
@@ -573,7 +581,10 @@ export function createWorkbenchRuntime(
       event,
       payload:
         visiting &&
-        (event === 'canvas-layout-update' || event === 'canvas-node-update' || event === 'context-pins-changed')
+        (event === 'canvas-layout-update' ||
+          event === 'canvas-node-update' ||
+          event === 'canvas-geometry-update' ||
+          event === 'context-pins-changed')
           ? { ...payload, catalogEpoch: boardCatalogEpoch, boardGeneration: generation }
           : payload,
     }));

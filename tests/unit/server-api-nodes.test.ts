@@ -237,8 +237,23 @@ describe('canvas server HTTP API: nodes', () => {
       expect(attempted()).toEqual([a.id]);
       expect(position(a.id)).toEqual({ x: 1000, y: 40 });
 
+      const { seq } = await jsonRequest<{ seq: number }>('/api/workbench/poll');
       await drop(a.id, 1100);
+      const snapshot = await jsonRequest<{ geometryRevision: number }>(
+        `/api/canvas/state?includeBlobs=true&expectedBoardId=${board}`,
+        { headers: { 'X-PMX-Workbench': '1' } },
+      );
+      expect(position(a.id)?.x).toBe(1000);
       await drop(b.id, 1200);
+      const { events } = await jsonRequest<{
+        events: Array<{ event: string; payload: { nodes: { geometryRevision: number }[] } }>;
+      }>(`/api/workbench/poll?since=${seq}`);
+      const revisions = events
+        .filter((e) => e.event === 'canvas-geometry-update')
+        .map((e) => e.payload.nodes[0]!.geometryRevision);
+      expect(revisions).toHaveLength(2);
+      expect(revisions[0]).toBe(snapshot.geometryRevision);
+      expect(revisions[1]).toBeGreaterThan(snapshot.geometryRevision);
       await settled();
       expect(attempted()).toEqual([a.id, b.id].sort());
       expect([position(a.id), position(b.id)]).toEqual([

@@ -1,4 +1,4 @@
-import { type CanvasAnnotation, type CanvasEdge, type CanvasLayout, type CanvasNodeState, type ConnectionStatus, type ViewportState } from '../types';
+import { type CanvasAnnotation, type CanvasEdge, type CanvasLayout, type CanvasNodeGeometry, type CanvasNodeState, type ConnectionStatus, type ViewportState } from '../types';
 export declare const viewport: import("@preact/signals-core").Signal<ViewportState>;
 export declare const nodes: import("@preact/signals-core").Signal<Map<string, CanvasNodeState>>;
 export declare const edges: import("@preact/signals-core").Signal<Map<string, CanvasEdge>>;
@@ -151,6 +151,8 @@ export declare function replaceViewport(next: ViewportState): void;
 export declare function commitViewport(next: ViewportState, options?: {
     recordHistory?: boolean;
 }): void;
+/** Apply server card frames, keeping the ones a held drag owns, as a full layout does. */
+export declare function applyServerNodeGeometry(frames: CanvasNodeGeometry[]): void;
 export declare function applyServerCanvasLayout(layout: Pick<CanvasLayout, 'nodes' | 'edges'> & {
     viewport?: ViewportState;
     annotations?: CanvasAnnotation[];

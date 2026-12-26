@@ -1037,9 +1037,9 @@ describe('operation parity across HTTP, MCP, CLI, and SDK surfaces', () => {
       sdk.updateNode(created.id, { title: 'SSE SDK update' });
       expect(await sse.waitForCount('canvas-node-update', baseline + 1)).toBe(true);
 
-      baseline = sse.count('canvas-layout-update');
+      baseline = sse.count('canvas-geometry-update');
       await runCliJson(['node', 'update', created.id, '--x', '320']);
-      expect(await sse.waitForCount('canvas-layout-update', baseline + 1)).toBe(true);
+      expect(await sse.waitForCount('canvas-geometry-update', baseline + 1)).toBe(true);
 
       baseline = sse.count('canvas-layout-update');
       sdk.removeNode(created.id);

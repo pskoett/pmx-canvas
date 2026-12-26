@@ -23,7 +23,7 @@ import { type CanvasBoard, type ContextPinMeta, type PersistedCanvasState, type 
 import { type DocumentImport } from './document-import.js';
 import { type PmxAxActivityKind, type PmxAxElicitation, type PmxAxModeRequest, type PmxAxMode, type PmxAxCommandDescriptor, type PmxAxPolicy, type PmxAxFocusState, type PmxAxSource, type PmxAxState, type PmxAxWorkItem, type PmxAxWorkItemStatus, type PmxAxApprovalGate, type PmxAxReviewAnnotation, type PmxAxReviewKind, type PmxAxReviewSeverity, type PmxAxReviewStatus, type PmxAxReviewAnchorType, type PmxAxReviewRegion, type PmxAxEvent, type PmxAxEventKind, type PmxAxEvidence, type PmxAxEvidenceKind, type PmxAxSteeringMessage, type PmxAxHostCapability, type PmxAxTimelineSummary } from './ax-state.js';
 import { type ContextRead, type ContextReadConsumerSummary, type ContextReadInput, type NodeReadStatus } from './context-reads.js';
-import { type PersistedBlobRef, type CanvasSnapshot, type CanvasSnapshotListOptions, type CanvasSnapshotGcOptions, type CanvasSnapshotGcResult, type CanvasNodeState, type BoardContentRevision, type BoardContentDelta, type ViewportState, type CanvasEdge, type CanvasAnnotation, type CanvasLayout, type CanvasNodeUpdate, type CanvasChangeType, type MutationRecordInfo } from './canvas-types.js';
+import { type PersistedBlobRef, type CanvasSnapshot, type CanvasSnapshotListOptions, type CanvasSnapshotGcOptions, type CanvasSnapshotGcResult, type CanvasNodeState, type CanvasNodeGeometry, type BoardContentRevision, type BoardContentDelta, type ViewportState, type CanvasEdge, type CanvasAnnotation, type CanvasLayout, type CanvasNodeUpdate, type CanvasChangeType, type MutationRecordInfo } from './canvas-types.js';
 export * from './canvas-types.js';
 export type { PersistedCanvasState } from './canvas-db.js';
 interface LoadFromDiskOptions {
@@ -116,6 +116,8 @@ declare class CanvasStateManager {
     private readonly workItemListeners;
     onWorkItemsChanged(listener: () => void): () => void;
     private notifyWorkItemsChanged;
+    private nodeClock;
+    get liveGeometryRevision(): number;
     private notifyChange;
     private readonly mutationListeners;
     onMutation(listener: (info: MutationRecordInfo) => void): () => void;
@@ -386,6 +388,8 @@ declare class CanvasStateManager {
     getLayout(includeBlobs?: boolean): CanvasLayout;
     /** Return the edited card only if replacing it reproduces the entire next layout. */
     captureNodeEdit(id: string): () => CanvasNodeState | undefined;
+    /** Return the cards whose geometry changed only if nothing else in the next layout did. */
+    captureGeometryEdit(): () => CanvasNodeGeometry[] | undefined;
     getLayoutForPersistence(): CanvasLayout;
     getTour(): Tour | undefined;
     setTour(tour: Tour | null): void;

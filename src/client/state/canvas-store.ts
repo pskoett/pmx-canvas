@@ -4,6 +4,7 @@ import {
   type CanvasAnnotation,
   type CanvasEdge,
   type CanvasLayout,
+  type CanvasNodeGeometry,
   type CanvasNodeState,
   type ConnectionStatus,
   type ViewportState,
@@ -888,11 +889,8 @@ export function commitViewport(next: ViewportState, options: { recordHistory?: b
   void updateViewportFromClient(next, options);
 }
 
-export function applyServerCanvasLayout(
-  layout: Pick<CanvasLayout, 'nodes' | 'edges'> & { viewport?: ViewportState; annotations?: CanvasAnnotation[] },
-  options: { applyViewport?: boolean } = {},
-): void {
-  const nextNodes = new Map<string, CanvasNodeState>();
+/** Cards whose geometry the pointer owns while a drag is held. */
+function heldNodeIds(): Set<string> {
   const grabbed = grabbingNodeId.value ? nodes.value.get(grabbingNodeId.value) : undefined;
   // A multi-selection drag moves every selected card (and selected frames' contents)
   // with the pointer. Hold that whole set, or a layout landing mid-drag splits it.
@@ -902,6 +900,32 @@ export function applyServerCanvasLayout(
   }
   const parent = typeof grabbed?.data.parentGroup === 'string' ? nodes.value.get(grabbed.data.parentGroup) : undefined;
   if (parent && parent.data.frameMode !== 'manual') heldIds.add(parent.id);
+  return heldIds;
+}
+
+/** Apply server card frames, keeping the ones a held drag owns, as a full layout does. */
+export function applyServerNodeGeometry(frames: CanvasNodeGeometry[]): void {
+  const heldIds = heldNodeIds();
+  const nextNodes = new Map(nodes.value);
+  for (const frame of frames) {
+    const current = nextNodes.get(frame.id);
+    if (!current) continue;
+    if (heldIds.has(frame.id)) {
+      nextNodes.set(frame.id, { ...current, collapsed: frame.collapsed, geometryRevision: frame.geometryRevision });
+    } else {
+      nextNodes.set(frame.id, { ...current, ...frame });
+      maxZ = Math.max(maxZ, frame.zIndex + 1);
+    }
+  }
+  nodes.value = nextNodes;
+}
+
+export function applyServerCanvasLayout(
+  layout: Pick<CanvasLayout, 'nodes' | 'edges'> & { viewport?: ViewportState; annotations?: CanvasAnnotation[] },
+  options: { applyViewport?: boolean } = {},
+): void {
+  const nextNodes = new Map<string, CanvasNodeState>();
+  const heldIds = heldNodeIds();
   let nextMaxZ = 1;
   for (const node of layout.nodes) {
     const current = nodes.value.get(node.id);
@@ -1082,8 +1106,10 @@ export function persistLayout(
     const raisedChildren = raised?.type === 'group' && Array.isArray(raised.data.children) ? raised.data.children : [];
     // A queued drag must not send the old geometry of other cards, including a
     // card this tab just deleted. A group translates its children; a fit parent can grow.
-    const affected = options.movedIds
-      ? Array.from(options.movedIds, (id) => nodes.value.get(id)).filter((n) => n !== undefined)
+    const movedIds =
+      options.movedIds ?? (raised && raised.type !== 'group' && !raised.data.parentGroup ? [raised.id] : undefined);
+    const affected = movedIds
+      ? Array.from(movedIds, (id) => nodes.value.get(id)).filter((n) => n !== undefined)
       : raised && isBoxWorkbench()
         ? allNodes.filter((n) => n === raised || raisedChildren.includes(n.id) || n.id === raised.data.parentGroup)
         : allNodes;

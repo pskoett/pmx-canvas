@@ -42,6 +42,11 @@ export interface CanvasSnapshotGcResult {
   dryRun: boolean;
 }
 
+/** The frame a move, resize, raise or collapse changes; see `canvas-geometry-update`. */
+export type CanvasNodeGeometry = Pick<CanvasNodeState, 'id' | 'position' | 'size' | 'zIndex' | 'collapsed'> & {
+  geometryRevision: number;
+};
+
 export interface CanvasNodeState {
   id: string;
   type:

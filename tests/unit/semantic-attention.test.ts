@@ -116,6 +116,27 @@ describe('SemanticWatchReducer message routing', () => {
     expect(removed.nodes.map((node) => node.title)).toEqual(['New']);
   });
 
+  test('a geometry frame reports the same move as the layout it implies', () => {
+    const start = makeLayout([{ id: 'a' }, { id: 'b', x: 1500 }, { id: 'c', x: 3000 }]);
+    const viaLayout = new SemanticWatchReducer();
+    const viaFrame = new SemanticWatchReducer();
+    for (const reducer of [viaLayout, viaFrame]) reducer.handleMessage(layoutMessage(start, { boardId: 'board' }));
+    const moved = { ...makeNode({ id: 'b', x: 150 }), zIndex: 4 };
+    const expected = viaLayout.handleMessage(
+      layoutMessage(
+        { ...start, nodes: start.nodes.map((node) => (node.id === 'b' ? moved : node)) },
+        { boardId: 'board' },
+      ),
+    );
+    expect(eventTypes(expected)).toContain('move-end');
+    const frame = { id: 'b', position: moved.position, size: moved.size, zIndex: 4, collapsed: false };
+    const other = { event: 'canvas-geometry-update', data: { nodes: [frame], boardId: 'other' } };
+    expect(viaFrame.handleMessage(other)).toEqual([]);
+    expect(
+      viaFrame.handleMessage({ event: 'canvas-geometry-update', data: { nodes: [frame], boardId: 'board' } }),
+    ).toEqual(expected);
+  });
+
   test('ignores SSE events it does not understand', () => {
     const reducer = new SemanticWatchReducer();
 

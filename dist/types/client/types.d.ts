@@ -4,6 +4,10 @@ export interface ViewportState {
     y: number;
     scale: number;
 }
+/** The frame a move, resize, raise or collapse changes; see `canvas-geometry-update`. */
+export type CanvasNodeGeometry = Pick<CanvasNodeState, 'id' | 'position' | 'size' | 'zIndex' | 'collapsed'> & {
+    geometryRevision: number;
+};
 export interface CanvasNodeState {
     id: string;
     type: 'markdown' | 'mcp-app' | 'webpage' | 'json-render' | 'graph' | 'board' | 'prompt' | 'response' | 'status' | 'context' | 'ledger' | 'trace' | 'file' | 'diff' | 'mermaid' | 'image' | 'html' | 'group';
@@ -18,6 +22,7 @@ export interface CanvasNodeState {
     zIndex: number;
     collapsed: boolean;
     pinned: boolean;
+    geometryRevision?: number;
     contentRevision?: number;
     /** Revision of this node's latest link change, kept apart from its text. */
     linksRevision?: number;

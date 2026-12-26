@@ -1068,6 +1068,7 @@ export const GUIDE: GuideRow[] = [
       'Local and Box file and image actions open a chooser at the click. Box attachments stay centered on the click even near another card. Cancel adds nothing, imports survive reload and local workspace links remain separate.',
       'Connect drags an edge; lasso, title-bar selection, grouping and group snapping work; ungroup is the same action for human and agent.',
       'Dragging a selected title moves the selection together, survives reload, and takes one Undo.',
+      'Moving a card sends its frame and any affected group frames. Peers follow without displacing a held drag. Recovery and board activation keep the newest geometry and Box write revision.',
       'A layout arriving while a selection drag is paused keeps every selected card under the pointer, and the release saves them all over SSE and polling.',
       'Multi-selection Connect previews missing pairs and one Undo restores the original links.',
       'Two quick card deletes both persist after reload, even if the first request is still in flight.',
@@ -1130,6 +1131,9 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/unit/snap-guides.test.ts',
+      { file: 'tests/unit/server-api.test.ts', name: 'a move sends only the changed card frames' },
+      { file: 'tests/unit/server-api-nodes.test.ts', name: 'a dropped card saves only its row' },
+      'tests/client/board-switch-state.test.ts',
       { file: 'tests/unit/server-api-nodes.test.ts', name: 'creation accepts nested groups' },
       'tests/unit/placement.test.ts',
       'tests/unit/auto-arrange.test.ts',
