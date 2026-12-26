@@ -4046,6 +4046,86 @@ test('board paste prefers explicit Markdown and deduplicates URI lists', async (
   expect(await paste({ 'text/plain': 'Do not add behind the dialog' })).toBe(true);
 });
 
+async function checkSplitPaste(page: Page, info: TestInfo, edition: string) {
+  const cards = page.locator('.canvas-node');
+  const before = await cards.count();
+  const paste = (text: string) =>
+    page.evaluate((body) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', body);
+      document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+    }, text);
+  const split = page.getByRole('button', { name: /^Split into/ });
+  const titles = () => page.locator('.canvas-node .node-title').allTextContents();
+
+  await paste('Just one thought');
+  await expect(cards).toHaveCount(before + 1);
+  await expect(split).toHaveCount(0);
+
+  await paste('Dark mode\nOffline boards\nVoice notes\nShared cursors\nWeekly digest');
+  await expect(split).toHaveText('Split into 5 cards');
+  await expect(cards).toHaveCount(before + 2);
+  await page.screenshot({ path: info.outputPath(`split-offer-${edition}.png`) });
+  await page.setViewportSize({ width: 600, height: 900 });
+  const offer = (await page.locator('.action-toast').boundingBox())!;
+  const map = (await page.getByTestId('minimap').boundingBox())!;
+  expect(offer.height).toBeLessThan(60);
+  expect(map.y + map.height).toBeLessThanOrEqual(offer.y);
+  await page.screenshot({ path: info.outputPath(`split-offer-600-${edition}.png`) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Keep one note' }).click();
+  await expect(split).toHaveCount(0);
+  await expect(cards).toHaveCount(before + 2);
+
+  await paste(
+    'Three for the workshop:\n\n1. **Quiet hours**\n   - No pings after six\n2. [x] Paper prototype\n3. Guest week',
+  );
+  await split.click();
+  await expect(split).toHaveCount(0);
+  await expect(cards).toHaveCount(before + 6);
+  await paste('Red\nGreen\nBlue\nGold');
+  await split.click();
+  await expect(cards).toHaveCount(before + 10);
+  expect(await titles()).toEqual(
+    expect.arrayContaining(['Quiet hours', 'Paper prototype', 'Guest week', 'Red', 'Green', 'Blue', 'Gold']),
+  );
+  await expect(cards.filter({ hasText: 'No pings after six' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Three for the workshop:' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Red' }).last()).toBeInViewport();
+
+  await page.reload();
+  await expect(cards).toHaveCount(before + 10);
+  await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+  await page.waitForTimeout(500);
+  const boxes = await cards.evaluateAll((all) =>
+    all
+      .filter((card) =>
+        /^(Quiet hours|Paper prototype|Guest week|Red|Green|Blue|Gold)$/.test(
+          card.querySelector('.node-title')?.textContent ?? '',
+        ),
+      )
+      .map((card) => card.getBoundingClientRect().toJSON() as DOMRect),
+  );
+  expect(boxes).toHaveLength(7);
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1))
+      expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+  await page.screenshot({ path: info.outputPath(`split-cards-${edition}.png`) });
+}
+
+test('a pasted list can be split into one card per idea', async ({ page }, info) => {
+  await openPasteBoard(page);
+  await checkSplitPaste(page, info, 'local');
+});
+
+test('a pasted list can be split into cards on a Box', async ({ page }, info) => {
+  await withBox(async ({ origin, boards }) => {
+    await page.goto(`${origin}/?board=${boards[1]}`);
+    await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
+    await checkSplitPaste(page, info, 'box');
+  });
+});
+
 test('pasting a URL onto the canvas creates a webpage node', async ({ page, request }) => {
   await openPasteBoard(page);
   await page.evaluate(() => {
@@ -9656,7 +9736,7 @@ test('human lifecycle review preserves evidence clocks, refuses stale drafts, re
   await expect(dialog.getByRole('button', { name: 'Undo retirement' })).toBeVisible();
   await expect(card).toHaveClass(/lifecycle-retired/);
   await dialog.getByRole('button', { name: 'Close review' }).click();
-  await page.locator('.retirement-toast').getByRole('button', { name: 'Undo retirement' }).click();
+  await page.locator('.action-toast').getByRole('button', { name: 'Undo retirement' }).click();
   await expect(card).not.toHaveClass(/lifecycle-retired/);
   const restored = (await (await request.get(`/api/canvas/node/${id}/lifecycle`)).json()) as typeof validated;
   expect(restored.lastValidation.when).toBe(validated.lastValidation.when);

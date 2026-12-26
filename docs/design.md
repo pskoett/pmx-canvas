@@ -569,6 +569,11 @@ links disagree, the Map shows it (folders as regions) rather than forcing them t
 Portal visits belong to browser history. The destination top bar puts a neutral **← Back to [source board]**
 beside the board switcher. Both names stay whole until every top-bar button has folded into ⋯; then Back keeps only its arrow, with the board named in its hint. Returning restores the source camera and keyboard focus to the portal's Open board button.
 
+**Pasted lists (2026-12-25).** A paste still becomes one note at once. When its text is a list, the
+existing action toast (drawn for Undo in [`Restore.dc.html`](design/Restore.dc.html)) offers
+**Split into N cards**. An intro above the list stays in the note; otherwise the note goes. The toast adds no new
+colours or controls, and the minimap moves above it in a narrow pane.
+
 **Search excerpts (2026-11-12).** Home keeps its existing search rows, typography and
 colours. Matching passages now wrap inside the row rather than widening the grid;
 they use the 1.5 line-height of Home's README excerpts. The API bounds the passage

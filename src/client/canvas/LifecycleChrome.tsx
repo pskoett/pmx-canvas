@@ -72,7 +72,7 @@ function RetirementToast() {
   )
     return null;
   return (
-    <div class="retirement-toast" role="status">
+    <div class="action-toast" role="status">
       <span>Retired from active context. History kept.</span>
       <button
         type="button"

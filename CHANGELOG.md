@@ -10,6 +10,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
 - See attached files in their cards: turn 3D models (GLB), and play video and audio.
 - Agents on hosted boards can add video, audio, 3D models and documents up to 20 MiB, and images up to 3 MiB, through a short-lived upload link.
+- Paste a list of ideas and split it into one card per idea.
 - Like and vote on file, image, webpage and HTML cards on shared boards, not only Markdown.
 - Choose a colour for drawings and text notes, or use Auto to follow the board theme.
 - Explore boards and cards directly in Home Map, with one tile per connected board and no separate Graph tab.

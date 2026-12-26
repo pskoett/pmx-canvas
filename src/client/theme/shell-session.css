@@ -1392,6 +1392,11 @@
 .canvas-region:has(> .context-pin-bar) > .selection-bar {
   bottom: 62px;
 }
+@container canvas (max-width: 760px) {
+  .canvas-region:has(> .action-toast) > .minimap {
+    bottom: 124px;
+  }
+}
 @container canvas (max-width: 1200px) {
   .canvas-region:has(> .selection-bar) > .minimap {
     bottom: calc(28px + var(--selection-bar-height));

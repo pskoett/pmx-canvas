@@ -37,6 +37,7 @@ import { AgentControls, SessionPanel } from './canvas/SessionPanel';
 import { SessionReceipt } from './canvas/SessionReceipt';
 import { ShortcutOverlay } from './canvas/ShortcutOverlay';
 import { SnapshotPanel } from './canvas/SnapshotPanel';
+import { SplitPasteOffer } from './canvas/SplitPaste';
 import { promptedCreate, ToolRail } from './canvas/ToolRail';
 import { EdgeHint, RelationLegend } from './canvas/EdgeLayer';
 import { SelectedEdgeEditor } from './canvas/EdgeEditor';
@@ -533,6 +534,7 @@ function Workbench() {
             {(onHome || !expandedNodeId.value) && <AttentionToast />}
             <KnowledgeSync />
             {!onHome && <LifecycleFilters />}
+            {!onHome && !isReadOnlyBoard() && <SplitPasteOffer />}
             {!onHome && <RelationLegend />}
             {!onHome && <GroupBreadcrumbs />}
             {(onHome || !expandedNodeId.value) && <AttentionHistory />}

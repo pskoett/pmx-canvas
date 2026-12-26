@@ -47,6 +47,7 @@ import {
 import { createEdgeFromClient, createNodeFromClient } from '../state/intent-bridge';
 import type { AnnotationTool, CanvasAnnotation, CanvasNodeState } from '../types';
 import { importFiles } from './import-files';
+import { offerSplit } from './SplitPaste';
 import { IntentLayer } from './IntentLayer';
 import { AgentPresenceLayer } from './AgentPresenceLayer';
 import { HumanPresenceLayer } from './HumanPresenceLayer';
@@ -883,7 +884,8 @@ export function CanvasViewport({
       if (!urls.length && !text.trim()) return;
       e.preventDefault();
       if (urls.length) return createWebpageNodes(urls, x, y);
-      await createNodeFromClient({
+      const boardId = activeBoardId.value;
+      const note = await createNodeFromClient({
         type: 'markdown',
         title: 'Pasted note',
         content: text,
@@ -891,8 +893,9 @@ export function CanvasViewport({
         y: y - 180,
         width: 520,
         height: 360,
-        expectedBoardId: activeBoardId.value,
+        expectedBoardId: boardId,
       });
+      offerSplit(boardId, note.id, text);
     };
 
     document.addEventListener('paste', handlePaste);
