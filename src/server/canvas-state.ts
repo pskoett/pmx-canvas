@@ -157,6 +157,7 @@ function normalizeSnapshotTimestamp(value: string | undefined): string | undefin
 }
 
 const SNAPSHOTS_SUBDIR = 'snapshots';
+const WORK_PROJECTION = 'system.work-projection';
 
 // Capture before the draft takes ownership. Only decode rows Undo actually needs.
 function captureInverse<T extends { id: string }>(before: T[]) {
@@ -731,6 +732,19 @@ class CanvasStateManager {
         if (node.type !== 'status' || typeof node.data.workItemId !== 'string') continue;
         const next = this.normalizeNode(node, tasks);
         if (!this.nodeContentChanged(node, next)) continue;
+        // A clean destination can use the same journaled projection as a reopened board.
+        if (
+          this._db &&
+          !this._db.inTransaction &&
+          this._activeBoardId &&
+          !this.boardState.save.dirty &&
+          node.data.workItemBoardId &&
+          node.data.workItemBoardId !== this._activeBoardId
+        ) {
+          this.readProjectedBoard(this._activeBoardId);
+          this.notifyChange('nodes');
+          return;
+        }
         if (preserveAttribution) {
           delete next.data.agentSummary;
           delete next.data.summary;
@@ -771,7 +785,15 @@ class CanvasStateManager {
           projected.push(next);
           return next;
         });
-        if (projected.length) state.storageVersion = saveStateToDB(db, boardId, state);
+        if (projected.length) {
+          const save = () => {
+            state.storageVersion = saveStateToDB(db, boardId, state);
+            return { ok: true };
+          };
+          if (db.query('SELECT 1 FROM board_changes WHERE board_id=? LIMIT 1').get(boardId))
+            commitBoardChange(db, boardId, '', null, randomUUID(), WORK_PROJECTION, '', save);
+          else save();
+        }
         return state;
       })
       .immediate();
@@ -2557,7 +2579,10 @@ class CanvasStateManager {
         'SELECT seq,operation,inverse IS NOT NULL AS reversible,before_revision,after_revision FROM board_changes WHERE board_id=? AND seq>? ORDER BY seq',
       )
       .all(board, floor)) {
-      if (previous !== row.before_revision || (!row.reversible && row.before_revision !== row.after_revision)) {
+      if (
+        previous !== row.before_revision ||
+        (row.operation !== WORK_PROJECTION && !row.reversible && row.before_revision !== row.after_revision)
+      ) {
         undo.length = 0;
         redo.length = 0;
       }
@@ -2602,12 +2627,15 @@ class CanvasStateManager {
     const patch: Required<BoardInverse> = { nodes: [], edges: [], annotations: [], workItems: [], elicitations: [] };
     let revision = this.boardStorageRevision;
     for (const row of this._db!.query<
-      { before_revision: number; after_revision: number; inverse: string | null },
+      { operation: string; before_revision: number; after_revision: number; inverse: string | null },
       [string, number]
     >(
-      'SELECT before_revision,after_revision,inverse FROM board_changes WHERE board_id=? AND seq>=? ORDER BY seq DESC',
+      'SELECT operation,before_revision,after_revision,inverse FROM board_changes WHERE board_id=? AND seq>=? ORDER BY seq DESC',
     ).all(this.activeBoardId!, seq)) {
-      if (row.after_revision !== revision || (!row.inverse && row.before_revision !== row.after_revision))
+      if (
+        row.after_revision !== revision ||
+        (row.operation !== WORK_PROJECTION && !row.inverse && row.before_revision !== row.after_revision)
+      )
         throw new OperationError('An intervening write cannot be restored from board history.', 409);
       revision = row.before_revision;
       if (!row.inverse) continue;
@@ -2705,7 +2733,11 @@ class CanvasStateManager {
             this.applyPersistedState(state, false, false);
             const receipt = edit();
             // Save live mirrors with their task so a later cache write cannot split the undo history.
-            if (operation.startsWith('ax.work.')) this.refreshCurrentLiveWorkCards();
+            if (
+              operation.startsWith('ax.work.') ||
+              ['canvas.undo', 'canvas.redo', 'snapshot.restore'].includes(operation)
+            )
+              this.refreshCurrentLiveWorkCards(true);
             const next = this.persistedState();
             let patch: BoardInverse | undefined;
             if (before) {

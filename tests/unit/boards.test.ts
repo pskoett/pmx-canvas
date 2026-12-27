@@ -931,6 +931,54 @@ test('Move expands nested groups, preserves live task ownership and leaves unrel
   expect(canvasState.getWorkItemsOnBoard(source.id)[0]?.nodeIds).toEqual(['other']);
 });
 
+test.each(['resident', 'reopened'])('a task refresh preserves the %s destination’s edit history', (mode) => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  const source = canvasState.createBoard('Tasks')!.id;
+  const dest = canvasState.createBoard('Review')!.id;
+  canvasState.switchBoard(source);
+  const task = canvasState.addWorkItem({ title: 'Export', status: 'todo' });
+  canvasState.switchBoard(dest);
+  canvasState.addNode({
+    ...note('mirror', 'Export'),
+    type: 'status',
+    data: { workItemId: task.id, workItemBoardId: source },
+  });
+  canvasState.flushToDisk();
+  const edit = (board: string, op: string, run: () => object) =>
+    canvasState.withBoard(board, () =>
+      canvasState.withBoardWriter(
+        `editor-${board}`,
+        null,
+        () => canvasState.commitEdit(crypto.randomUUID(), op, op, run),
+        (id) => id === board,
+      ),
+    );
+  edit(dest, 'snapshot.save', () => ({ snapshot: { id: 'baseline' } }));
+  const bookmark = canvasState.journalBookmarks(0)[0]!.seq;
+  edit(dest, 'node.add', () => {
+    canvasState.addNode(note('local', 'Review notes'));
+    return { ok: true };
+  });
+  if (mode === 'reopened') {
+    canvasState.switchBoard(source);
+    canvasState.close();
+    canvasState.setWorkspaceRoot(root);
+    canvasState.loadFromDisk({ clearExisting: true });
+  }
+  edit(source, 'ax.work.update', () => ({ workItem: canvasState.updateWorkItem(task.id, { status: 'blocked' }) }));
+  canvasState.flushToDisk();
+  canvasState.switchBoard(dest);
+  expect(canvasState.getNode('mirror')?.data.workState).toBe('blocked');
+  edit(dest, 'canvas.undo', () => canvasState.replayJournalEdit('undo', 0));
+  expect(canvasState.getNode('local')).toBeUndefined();
+  edit(dest, 'canvas.redo', () => canvasState.replayJournalEdit('redo', 0));
+  expect(canvasState.getNode('local')?.data.title).toBe('Review notes');
+  edit(dest, 'snapshot.restore', () => canvasState.restoreJournalBookmark(bookmark));
+  expect(canvasState.getNode('local')).toBeUndefined();
+  expect(canvasState.getNode('mirror')?.data.workState).toBe('blocked');
+});
+
 test.each([
   'nonresident',
   'externally updated',
