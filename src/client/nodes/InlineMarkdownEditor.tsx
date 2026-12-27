@@ -15,6 +15,11 @@ function getTurndown(): TurndownService {
     bulletListMarker: '-',
   });
   td.use(gfm);
+  // Marked wraps a loose task's checkbox in a paragraph; the GFM rule only handles compact tasks.
+  td.addRule('looseTaskCheckbox', {
+    filter: (node) => node.matches('li > p:first-child > input[type="checkbox"]:first-child'),
+    replacement: (_content, node) => (node.hasAttribute('checked') ? '[x] ' : '[ ] '),
+  });
   td.addRule('wikiLink', {
     filter: (node) => node.nodeName === 'A' && node.hasAttribute('data-wiki-markdown'),
     replacement: (_content, node) => {

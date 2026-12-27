@@ -851,6 +851,28 @@ body,
 }
 
 /* In-card editing is view state, never a persisted resize. */
+.workboard-view { display: flex; flex-direction: column; flex: 1; height: 100%; width: 100%; min-height: 0; container-type: inline-size; }
+.workboard-view > nav { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--c-line); background: var(--c-panel); }
+.workboard-view > div { min-height: 0; }
+.workboard-view button, .workboard-view input { font: inherit; color: var(--c-text); background: var(--c-input-bg); border: 1px solid var(--c-line); border-radius: var(--r-control); padding: 5px 10px; }
+.workboard-view button, .workboard-view summary { cursor: pointer; }
+.workboard-view button[aria-pressed='true'] { border-color: var(--c-text-soft); font-weight: 600; }
+.workboard-view :is(button, summary):hover { color: var(--c-text); border-color: var(--c-text-soft); }
+.workboard-return { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 10px 16px 14px; font: var(--fs-body)/1.35 var(--font-ui); overflow-wrap: anywhere; color: var(--c-text); background: var(--c-bg); }
+.workboard-return header h2 { font-size: var(--fs-title, 20px); }
+.workboard-view .workboard-grid h3 { margin: 0 0 6px; font-size: 15px; }
+.workboard-return header small { letter-spacing: .09em; }
+.workboard-return h2, .workboard-return h3, .workboard-return h4 { margin: 3px 0; }
+.workboard-return p { color: var(--c-text-soft); margin: 3px 0 6px; }
+.workboard-grid { display: grid; grid-template-columns: minmax(0,.95fr) minmax(0,1.15fr); gap: 12px; margin-top: 12px; align-items: start; }
+.workboard-stack { display: grid; gap: 10px; }
+.workboard-grid section { padding: 9px 12px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-panel); }
+.workboard-grid article, .workboard-grid section > details { padding: 6px 0; border-top: 1px solid var(--c-line); }
+.workboard-grid form, .workboard-grid label { display: grid; gap: 4px; margin: 5px 0; }
+.workboard-return small { color: var(--c-muted); font-size: var(--fs-meta); }
+.workboard-return .workboard-agent { color: var(--c-agent); }
+.workboard-return .workboard-attention { color: var(--c-warn); }
+@container (max-width: 560px) { .workboard-grid { grid-template-columns: minmax(0,1fr); } }
 .canvas-node:has(.work-card-editor) { height: auto !important; }
 .canvas-node:has(.work-card-editor) .node-body { flex: none; overflow: visible; }
 .work-card { display: flex; flex-direction: column; gap: 12px; }
@@ -2484,6 +2506,17 @@ body,
   font-size: var(--fs-meta);
   color: var(--c-dim);
 }
+.command-bar-handoff {
+  width: min(700px, calc(100% - 48px));
+  padding: 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  background: var(--c-panel);
+  box-shadow: var(--e-2);
+}
+.command-bar-handoff .command-bar-chips { justify-content: space-between; font: var(--fs-ui) var(--font-ui); }
+.command-bar-handoff textarea { resize: vertical; line-height: 1.4; }
+.command-bar-handoff .command-bar-send:disabled { background: var(--c-panel-soft); color: var(--c-muted); opacity: 1; }
 .command-bar-composer {
   position: relative;
   display: flex;

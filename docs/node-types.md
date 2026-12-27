@@ -569,6 +569,10 @@ the only primitives created with AX enabled:
 Use the workbench composer for human steering. Sandboxed panels cannot send instructions.
 Both panels stop their loop on reload; the work items are the durable record.
 
+The workboard opens in **Status columns**. Choose **Return view** to see authored work cards, pending questions, reported task activity and results. Saving a plan or answering a question does not dispatch work. **Prepare handoff** copies the card into the workbench composer. Review it, choose an agent with an inbox, then **Send**. A local inbox write does not confirm that a host picked up the message.
+
+Use the read-only HTML primitive **`verification`** for a result's change diagram, decision rationales, video and screenshots. Supply a revision and outcome; missing media stays visibly missing. Media accepts HTTPS sources or inline raster images and WebM/MP4 video. Link the verification node **to** the result with a `supports` or `contradicts` edge. The return view follows that edge rather than storing another copy of the report.
+
 ### The flow on ordinary nodes
 
 You do not need the panel to drive a flow. A materialized step node carries

@@ -1065,6 +1065,10 @@ async function bandStructuredUi(): Promise<void> {
 
 /** Realistic data for every kind in HTML_PRIMITIVE_KINDS, keyed by kind. */
 const PRIMITIVE_DATA: Record<string, { title: string; data: Record<string, unknown> }> = {
+  verification: {
+    title: 'Offline install · evidence requested',
+    data: { outcome: 'Unverified: the reviewer requested an offline installation recording.', decisions: [{ title: 'Check a warm cache', rationale: 'A fresh cache tests the registry connection rather than offline recovery.' }] },
+  },
   'choice-grid': {
     title: 'How should the demo board be generated?',
     data: {

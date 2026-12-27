@@ -133,6 +133,7 @@ export declare function updateNodeFromClient(id: string, patch: {
     refresh?: boolean;
     expectedContentRevision?: number;
     expectedBoardId?: string | null;
+    expectedFileContent?: string;
     persistFile?: boolean;
 }): Promise<{
     ok: boolean;

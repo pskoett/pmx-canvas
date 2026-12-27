@@ -887,9 +887,12 @@ describe('boards over HTTP', () => {
     const conditional = {
       expectedBoardId,
       expectedContentRevision: current.contentRevision,
+      expectedFileContent: 'Original on disk.',
       persistFile: true,
       content: 'Both\r\nnormalized.',
     };
+    expect((await update({ ...conditional, expectedFileContent: undefined })).status).toBe(409);
+    expect((await update({ ...conditional, expectedFileContent: 'Original on DISK.' })).status).toBe(409);
     expect((await update({ ...conditional, expectedContentRevision: originalRevision })).status).toBe(409);
     expect((await update({ ...conditional, expectedBoardId: 'another-board' })).status).toBe(409);
     expect((await update({ ...conditional, expectedContentRevision: undefined })).status).toBe(400);

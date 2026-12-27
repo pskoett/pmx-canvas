@@ -163,6 +163,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Markdown editing & saved checkboxes',
     pass: [
       'Saved text and checkboxes never roll back, including an immediate expand/close after a toggle.',
+      'Editing a heading preserves loose and compact task markers and their continuation paragraphs on save and reopen.',
       'New note and Edit focus the document for the first keystroke; Expand keeps reading focus.',
       'An unsaved draft stays with its board and card across close/reopen and a board switch.',
       'Returning to Document before a slow preview finishes shows no stale preview.',
@@ -179,6 +180,7 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'a Source-saved task persists when the card is immediately expanded and closed',
       'task checkboxes tick on the CARD and persist',
+      'a heading edit preserves loose and compact Markdown tasks',
       'expanded task ticking preserves a peer update',
       'inline markdown save updates authoritative canvas node content',
       'rail and keyboard creates land in the current viewport',
@@ -670,6 +672,7 @@ export const GUIDE: GuideRow[] = [
     id: '20',
     title: 'Conflicting saves, ownership & human locks',
     pass: [
+      'A file-backed card tick preserves a separately appended section; a conflicting file edit stays on disk and the refused draft stays in the editor.',
       'A stale draft refuses even when peer changes arrive before Save or the user retries; valid consecutive saves do not self-conflict or change ownership.',
       'Refusal history stays readable and reachable by pointer and keyboard after toast expiry or collapse, without losing the expanded draft.',
       'An already-open history does not steal focus when entering or leaving an expanded editor.',
@@ -679,6 +682,7 @@ export const GUIDE: GuideRow[] = [
     ],
     touches: ['src/client/nodes/MarkdownNode.tsx', 'src/server/file-watcher.ts', 'src/server/file-content.ts'],
     e2e: [
+      'a stale file-backed checklist preserves an appended note',
       'a stale native Save refuses newer canonical content',
       'a superseded native save cannot overwrite newer content',
       'close saves a trailing native draft',
@@ -1259,9 +1263,14 @@ export const GUIDE: GuideRow[] = [
       'A sandboxed panel cannot send steering, even when a person clicks inside it. Human steering remains available in native controls.',
       'Step controls drive the work item; step cards keep one compact footer at common widths and zooms.',
       'The live workboard fills its width with equal columns in dark and light.',
+      'Return view projects authored plans, AX questions and tasks, and explicit evidence links. Recording an answer or preparing a handoff sends nothing. Reload never repeats Send.',
+      'The returned result opens its verification card with a change diagram, decisions, video and screenshots; absent proof never becomes sample evidence.',
     ],
     touches: [
       'src/client/nodes/AxStepControls.tsx',
+      'src/client/nodes/Workboard.tsx',
+      'src/client/canvas/CommandBar.tsx',
+      'src/server/html-primitives.ts',
       'src/client/nodes/ax-node-actions.ts',
       'src/client/nodes/use-ax-surface-bridge.ts',
       'src/server/ax-*.ts',
@@ -1279,6 +1288,7 @@ export const GUIDE: GuideRow[] = [
       'native step controls on a materialized flow node',
       'step cards keep one compact footer',
       'live workboard fills',
+      'workboard return keeps',
       'file node evidence control records AX evidence',
     ],
     unit: [
@@ -1286,6 +1296,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/ax-state-manager.test.ts',
       'tests/unit/ax-interaction.test.ts',
       'tests/unit/workboard.test.ts',
+      'tests/unit/html-primitives-fallbacks.test.ts',
     ],
   },
   {

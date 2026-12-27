@@ -12,6 +12,8 @@ import { agentSessionsEnabled } from './workspace-settings';
 /** Explicit panel expansion, shared by the panel handle and the agent popover. */
 export const sessionPanelOpened = signal(false);
 export const peerMessagesRevision = signal(0);
+/** A reviewed plan opens the existing composer. Only its Send action writes. */
+export const handoffPlan = signal<{ id: string; board: string; revision: number; text: string } | null>(null);
 
 // Structural views of the AX wire shapes (the client never imports server
 // modules; the status/kind unions come from shared/). Only the fields the
@@ -19,6 +21,7 @@ export const peerMessagesRevision = signal(0);
 export type WorkItemStatus = AxWorkItemStatus;
 export interface WorkItemView {
   id: string;
+  agentId?: string | null;
   title: string;
   status: WorkItemStatus;
   detail: string | null;
@@ -84,6 +87,7 @@ export interface ScopeFenceView {
 
 interface SurfaceView {
   workItems?: WorkItemView[];
+  elicitations?: { id: string; prompt: string; fields: string[]; status: string }[];
   approvalGates?: ApprovalGateView[];
   policy?: { scope?: ScopeFenceView | null };
 }
@@ -94,6 +98,9 @@ function surface(): SurfaceView {
 }
 
 export const sessionWorkItems = computed<WorkItemView[]>(() => surface().workItems ?? []);
+export const pendingQuestions = computed(
+  () => surface().elicitations?.filter((question) => question.status === 'pending') ?? [],
+);
 export const sessionGates = computed<ApprovalGateView[]>(() => surface().approvalGates ?? []);
 export const pendingGates = computed(() => sessionGates.value.filter((gate) => gate.status === 'pending'));
 /** The scope fence the human granted the session (null = unscoped). */
@@ -381,12 +388,16 @@ export async function reopenGate(gate: ApprovalGateView): Promise<boolean> {
 }
 
 /** Post a steering message the agent reads on its next turn. */
-export async function sendSteering(message: string, target?: string | null): Promise<boolean> {
+export async function sendSteering(
+  message: string,
+  target?: string | null,
+  expectedBoardId?: string,
+): Promise<boolean> {
   const result = await requestOk('sendSteering', '/api/canvas/ax/steer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // `target` addresses one connected agent (its consumer label); omitted = broadcast.
-    body: JSON.stringify({ message, source: 'browser', ...(target ? { target } : {}) }),
+    body: JSON.stringify({ message, source: 'browser', expectedBoardId, ...(target ? { target } : {}) }),
   });
   return result.ok;
 }
@@ -673,6 +684,7 @@ export function dismissSessionReceipt(): void {
 }
 
 export function resetSessionStore(): void {
+  handoffPlan.value = null;
   historyTop.value = null;
   undoReceipts.value = new Map();
   sessionPanelOpened.value = false;

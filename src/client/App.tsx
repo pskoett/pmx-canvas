@@ -27,6 +27,7 @@ import {
   pendingGates,
   scopeFence,
   sessionPanelOpened,
+  handoffPlan,
   undoFromKeyboard,
 } from './state/session-store';
 import { ActivityFeed, WritersSheet } from './canvas/ExternalWriters';
@@ -581,7 +582,7 @@ function Workbench() {
                 : selectedNodeIds.value.size > 0) && <SelectionBar onMore={openNodeMenu} />}
             {!onHome && !sessionsEnabled && <ContextPinBar />}
             {!onHome &&
-              (sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)) &&
+              (handoffPlan.value || sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)) &&
               !isHostedWorkbench() && <CommandBar />}
             {!onHome && <SessionReceipt onOpenSnapshots={() => setSnapshotOpen(true)} />}
             <TextPrompt />

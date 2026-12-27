@@ -22,6 +22,7 @@ export const HTML_PRIMITIVE_KINDS = [
   'prompt-tuner',
   'ax-board',
   'ax-flow',
+  'verification',
 ] as const;
 
 export type HtmlPrimitiveKind = (typeof HTML_PRIMITIVE_KINDS)[number];
@@ -74,6 +75,20 @@ type PrimitiveRenderer = (input: {
 }) => string;
 
 const DESCRIPTORS: HtmlPrimitiveDescriptor[] = [
+  {
+    kind: 'verification',
+    title: 'Verification',
+    description: 'Change diagram, decisions and visual evidence for one returned result.',
+    useWhen: 'Connect this read-only card to the result it supports or contradicts.',
+    defaultSize: { width: 920, height: 720 },
+    dataShape:
+      '{ revision, outcome, diagram: { src, caption }, decisions: [{ title, rationale, commit }], video: { src, caption }, screenshots: [{ src, caption }] }',
+    example: {
+      kind: 'verification',
+      title: 'Install check',
+      data: { outcome: 'Waiting for an installation recording.' },
+    },
+  },
   {
     kind: 'choice-grid',
     title: 'Choice Grid',
@@ -2178,6 +2193,37 @@ applyAxState();`,
 }
 
 const RENDERERS: Record<HtmlPrimitiveKind, PrimitiveRenderer> = {
+  verification: ({ title, data }) => {
+    const media = (item: unknown, video = false) => {
+      if (!isRecord(item)) return '';
+      const src = text(item.src);
+      const allowed = video ? /^data:video\/(webm|mp4);base64,/i : /^data:image\/(png|jpeg|webp|gif);base64,/i;
+      if (!allowed.test(src) && !/^https:\/\//i.test(src)) return '';
+      const caption = escapeHtml(text(item.caption, video ? 'Verification recording' : 'Verification image'));
+      const attrs = `src="${escapeHtml(src)}" style="display:block;width:100%;max-height:360px;object-fit:contain"`;
+      return `<figure style="margin:0"><figcaption>${caption}</figcaption>${video ? `<video controls preload="metadata" aria-label="${caption}" ${attrs}></video>` : `<img alt="${caption}" ${attrs}>`}</figure>`;
+    };
+    const section = (heading: string, body: string) =>
+      `<section class="panel"><h2>${heading}</h2>${body || '<p>Not supplied.</p>'}</section>`;
+    const decisions = records(data.decisions)
+      .map(
+        (d) =>
+          `<h3>${escapeHtml(text(d.title))}</h3><p>${escapeHtml(text(d.rationale))} <code>${escapeHtml(text(d.commit))}</code></p>`,
+      )
+      .join('');
+    return page({
+      title,
+      kind: 'verification',
+      data,
+      summary: [text(data.revision), text(data.outcome)].filter(Boolean).join(' · '),
+      body: `<div class="two">${section('What changed', media(data.diagram))}${section('Decisions', decisions)}${section('Video proof', media(data.video, true))}${section(
+        'Screenshots',
+        records(data.screenshots)
+          .map((s) => media(s))
+          .join(''),
+      )}</div>`,
+    });
+  },
   'choice-grid': renderChoiceGrid,
   'plan-timeline': renderPlanTimeline,
   'review-sheet': renderReviewSheet,

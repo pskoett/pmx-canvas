@@ -402,6 +402,7 @@ export async function updateNodeFromClient(
     refresh?: boolean;
     expectedContentRevision?: number;
     expectedBoardId?: string | null;
+    expectedFileContent?: string;
     persistFile?: boolean;
   },
 ): Promise<{

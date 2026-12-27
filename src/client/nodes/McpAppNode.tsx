@@ -4,6 +4,7 @@ import { canvasThemeScheme } from '../../shared/themes.js';
 import type { CanvasNodeState } from '../types';
 import { axSurfaceState, canvasTheme } from '../state/canvas-store';
 import { RefreshingViewerFrame } from './ViewerFrame';
+import { Workboard } from './Workboard';
 import { shouldContentFitIframeNode } from '../canvas/auto-fit';
 import { ExtAppFrame } from './ExtAppFrame';
 import { useAxSurfaceBridge } from './use-ax-surface-bridge';
@@ -68,6 +69,13 @@ export function McpAppNode({ node, expanded = false }: { node: CanvasNodeState; 
   }
   if (node.data.mode === 'ext-app') {
     return <ExtAppFrame node={node} expanded={expanded} />;
+  }
+  if (node.type === 'json-render' && node.data.workboard === true && !isHostedWorkbench()) {
+    return (
+      <Workboard node={node}>
+        <McpAppViewer node={node} expanded={expanded} />
+      </Workboard>
+    );
   }
   return <McpAppViewer node={node} expanded={expanded} />;
 }

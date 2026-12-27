@@ -3256,6 +3256,83 @@ test('ax-board primitive: clicking Add task creates real AX work and the board r
   await expect(node).toHaveCount(0);
 });
 
+test('workboard return keeps plans and decisions inert and never resends a handoff on reload', async ({
+  page,
+  request,
+}) => {
+  const post = async (path: string, data: object) => {
+    const response = await request.post(`/api/canvas/${path}`, { data });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const { board } = await post('boards', { name: 'Return to guide planning' });
+  await setWorkspaceFeatures(request, { agentSessions: true });
+  await post('boards/open', { id: board.id });
+  await post('workboard', { x: 20, y: 35 });
+  const { id: result } = await post('node', {
+    type: 'status',
+    title: 'Install checked',
+    data: { workState: 'done' },
+    x: 1500,
+  });
+  const { id: evidence } = await post('node', {
+    type: 'html',
+    primitive: 'verification',
+    title: 'Checked change',
+    x: 2000,
+    data: {
+      revision: 'fixture revision',
+      outcome: 'Linux passed. Windows not run.',
+      decisions: [{ title: 'Test the published package', rationale: 'Source builds skip packaging.' }],
+    },
+  });
+  await post('edge', { from: evidence, to: result, kind: 'supports', type: 'relation' });
+  await post('ax/work', { title: 'Returned transcript', status: 'done', agentId: 'Scribe', nodeIds: [result] });
+  await post('ax/work', { title: 'Windows check failed', status: 'blocked', agentId: 'Tester' });
+  await post('ax/elicitation', { prompt: 'Which install path?', fields: ['Path'] });
+  await post('ax/presence', { source: 'guide', agentId: 'guide', label: 'Guide tester', attached: true });
+  await post('viewport', { x: 0, y: 0, scale: 1 });
+  await page.goto('/workbench');
+  const view = page.locator('.workboard-return');
+  await page.getByRole('button', { name: 'Return view', exact: true }).click();
+  await expect(view.getByText('Windows check failed')).toBeVisible();
+  await view.getByText(/Evidence · Checked change/).click();
+  await view.getByRole('button', { name: 'Open card' }).click();
+  const report = page.getByRole('dialog', { name: 'Checked change' });
+  const doc = report.frameLocator('iframe');
+  await expect(doc.getByText('Source builds skip packaging.')).toBeVisible();
+  for (const name of ['What changed', 'Decisions', 'Video proof', 'Screenshots'])
+    await expect(doc.getByRole('heading', { name, exact: true })).toBeVisible();
+  await report.getByRole('button', { name: 'Close', exact: true }).click();
+  await view.getByText(/Which install path/).click();
+  await view.getByLabel('Path', { exact: true }).fill('Package install');
+  await view.getByRole('button', { name: 'Record answer' }).click();
+  await expect(view.getByText('No pending questions.')).toBeVisible();
+  await view.getByText('+ Work card').click();
+  await view.getByLabel('Plan title').fill('Verify offline install');
+  await view.getByLabel('Requested result').fill('One command transcript');
+  await view.getByRole('button', { name: 'Save plan' }).click();
+  await view.getByText(/○ Verify offline install/).click();
+  await view.getByRole('button', { name: 'Prepare handoff' }).click();
+  const draft = await page.getByRole('textbox', { name: 'Steer the agent' }).inputValue();
+  expect(draft).toContain('Verify offline install');
+  const deliveries = async () =>
+    (await (await request.get('/api/canvas/ax/timeline')).json()).steering.filter(
+      (s: { message: string }) => s.message === draft,
+    );
+  expect(await deliveries()).toHaveLength(0);
+  expect((await (await request.get('/api/canvas/ax/work')).json()).workItems).toHaveLength(2);
+  await page.getByRole('button', { name: 'Steer which agent' }).click();
+  await page.getByRole('menuitemradio', { name: /Guide tester/ }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Host pickup unconfirmed' })).toBeVisible();
+  await page.reload();
+  await expect(view.getByText(/○ Verify offline install/)).toBeVisible();
+  expect(await deliveries()).toHaveLength(1);
+  await page.getByRole('button', { name: 'Status columns' }).click();
+  await expect(page.locator('.workboard-view').frameLocator('iframe').getByText('Returned transcript')).toBeVisible();
+});
+
 for (const counts of [
   [1, 3, 6],
   [2, 4, 5],

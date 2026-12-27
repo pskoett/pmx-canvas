@@ -70,10 +70,10 @@ describe('demo canvas seed', () => {
   });
 
   test('seeds the showcase board with the expected counts', () => {
-    expect(seedDemoCanvas()).toEqual({ nodes: 70, edges: 10, groups: 1 });
+    expect(seedDemoCanvas()).toEqual({ nodes: 71, edges: 10, groups: 1 });
     expect(canvasState.getActiveBoard()?.name).toBe('Demo board');
     const layout = canvasState.getLayout();
-    expect(layout.nodes).toHaveLength(70);
+    expect(layout.nodes).toHaveLength(71);
     expect(layout.edges).toHaveLength(10);
     expect(layout.edges.some((edge) => edge.kind === 'loop')).toBe(true);
     expect(layout.annotations).toHaveLength(1);

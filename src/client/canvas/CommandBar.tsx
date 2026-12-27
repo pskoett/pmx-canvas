@@ -4,7 +4,8 @@ import { IconSteer, IconClose } from '../icons';
 import { nodes, toggleContextPin } from '../state/canvas-store';
 import { activeContextPinnedNodeIds } from '../state/knowledge-store';
 import { steerableAgents } from '../state/presence-store';
-import { sendSteering } from '../state/session-store';
+import { handoffPlan, sendSteering } from '../state/session-store';
+import { activeBoardId } from '../state/boards-store';
 import { requestJson } from '../state/intent-bridge';
 import { modChord } from '../utils/platform';
 import { ChoiceMenu } from './ChoiceMenu';
@@ -27,8 +28,19 @@ export function CommandBar() {
   const nodeMap = nodes.value;
   // A Box steers only the agents its sender started, without the local sessions beta, and never broadcasts.
   const box = isBoxWorkbench();
+  const handoff = handoffPlan.value;
   const enabled = agentSessionsEnabled.value || box;
-  const [draft, setDraft] = useState('');
+  const [ordinaryDraft, setOrdinaryDraft] = useState('');
+  const draft = handoff?.text ?? ordinaryDraft;
+  const setDraft = (text: string) => {
+    if (handoff) handoffPlan.value = { ...handoff, text };
+    else setOrdinaryDraft(text);
+  };
+  const stale =
+    !!handoff &&
+    (activeBoardId.value !== handoff.board ||
+      !nodeMap.has(handoff.id) ||
+      (nodeMap.get(handoff.id)?.contentRevision ?? 0) !== handoff.revision);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState('');
   const attempt = useRef<{ target: string; message: string; requestId: string }>();
@@ -42,7 +54,7 @@ export function CommandBar() {
   // real information: two or more rows. A LONE steerable agent needs no
   // dropdown — steers auto-address it (the placeholder names it), which also
   // keeps stale broadcasts from leaking to agents that join later.
-  const showPicker = agents.length >= 2 || (box && !!draft && !agents.some((a) => a.value === target));
+  const showPicker = !!handoff || agents.length >= 2 || (box && !!draft && !agents.some((a) => a.value === target));
   const soloTarget = !showPicker && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
   // A picked agent that loses its inbox (or leaves) falls back to All —
   // steers must never keep targeting a roster row that cannot receive.
@@ -55,7 +67,7 @@ export function CommandBar() {
 
   const submit = async () => {
     const message = draft.trim();
-    if (!enabled || !message || sending || (box && !effectiveTarget)) return;
+    if (!enabled || !message || sending || stale || ((box || handoff) && !effectiveTarget)) return;
     setSending(true);
     let ok: boolean;
     if (effectiveTarget && box && document.documentElement.hasAttribute('data-task-sessions')) {
@@ -76,15 +88,24 @@ export function CommandBar() {
       else if (result?.state === 'received') setStatus('Received by the agent.');
       else setStatus('Not confirmed. Check your connection and try again.');
       if (ok) attempt.current = undefined;
-    } else ok = await sendSteering(message, effectiveTarget);
+    } else {
+      ok = await sendSteering(message, effectiveTarget, handoff?.board);
+      if (handoff)
+        setStatus(
+          ok
+            ? 'Saved to the Canvas inbox. Host pickup unconfirmed.'
+            : 'Delivery unconfirmed. Check the inbox before sending again.',
+        );
+    }
     setSending(false);
-    if (ok) setDraft('');
+    if (ok && !handoff) setDraft('');
+    if (ok && handoff && handoffPlan.peek() === handoff) handoffPlan.value = { ...handoff, text: '' };
   };
 
   return (
     <div
       ref={barRef}
-      class="command-bar"
+      class={`command-bar${handoff ? ' command-bar-handoff' : ''}`}
       data-testid="command-bar"
       hidden={!enabled}
       style={!enabled ? { display: 'none' } : undefined}
@@ -114,6 +135,25 @@ export function CommandBar() {
           <span class="command-bar-chips-note">in agent context</span>
         </div>
       )}
+      {handoff && (
+        <div class="command-bar-chips">
+          {stale
+            ? 'Plan changed. Close and prepare a fresh draft.'
+            : !agents.some((a) => a.steerable)
+              ? 'No receiving agent connected. Your plan stays on the board.'
+              : 'Plan handoff · choose the receiving agent, review, then Send.'}
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => {
+              handoffPlan.value = null;
+              setStatus('');
+            }}
+          >
+            Close handoff
+          </button>
+        </div>
+      )}
       <div class="command-bar-composer">
         <IconSteer size={15} class="command-bar-icon" />
         {showPicker && (
@@ -124,7 +164,11 @@ export function CommandBar() {
             above
             onChange={(value) => setTarget(value || null)}
             options={[
-              ...(box ? [] : [{ value: '', label: 'All agents' }]),
+              ...(handoff
+                ? [{ value: '', label: 'Choose agent', disabled: true }]
+                : box
+                  ? []
+                  : [{ value: '', label: 'All agents' }]),
               ...agents.map((agent) => {
                 // Pump health at the point of choice: unclaimed steers already
                 // sitting in this agent's queue (a growing number means its loop
@@ -146,28 +190,39 @@ export function CommandBar() {
             ]}
           />
         )}
-        <input
-          class="command-bar-input"
-          type="text"
-          value={draft}
-          placeholder={`Steer ${effective?.label ?? 'the agent'}, or ${modChord('K')} to search the board…`}
-          aria-label="Steer the agent"
-          disabled={sending}
-          onInput={(e) => {
-            if (box && !draft) setTarget(effectiveTarget);
-            setDraft((e.target as HTMLInputElement).value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void submit();
-            }
-          }}
-        />
+        {handoff ? (
+          <textarea
+            class="command-bar-input"
+            aria-label="Steer the agent"
+            rows={3}
+            value={draft}
+            disabled={sending || stale}
+            onInput={(e) => setDraft(e.currentTarget.value)}
+          />
+        ) : (
+          <input
+            class="command-bar-input"
+            type="text"
+            value={draft}
+            placeholder={`Steer ${effective?.label ?? 'the agent'}, or ${modChord('K')} to search the board…`}
+            aria-label="Steer the agent"
+            disabled={sending || stale}
+            onInput={(e) => {
+              if (box && !draft) setTarget(effectiveTarget);
+              setDraft((e.target as HTMLInputElement).value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+        )}
         <button
           type="button"
           class="command-bar-send"
-          disabled={sending || !draft.trim() || (box && !effectiveTarget)}
+          disabled={sending || stale || !draft.trim() || ((box || !!handoff) && !effectiveTarget)}
           onClick={() => void submit()}
         >
           {sending ? 'Sending…' : 'Send'}

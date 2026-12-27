@@ -569,7 +569,8 @@ static node creation remain in force.
 `canvas_node { action: "update" }` accepts `expectedBoardId` and `expectedContentRevision`
 to refuse stale writes. Ordinary updates change the card only. File-backed Markdown may opt
 into `persistFile: true` with both preconditions and top-level `content` to save the existing
-workspace `.md` file and card together. In this mode, `data` accepts only the `rendered` preview;
+workspace `.md` file and card together. When editing the file directly, send the original disk text as
+`expectedFileContent`; otherwise the server compares disk against the card revision. In this mode, `data` accepts only the `rendered` preview;
 refused saves change neither. See [the file-save contract](http-api.md#nodes).
 
 For Markdown nodes, `canvas_node` actions `add` and `update` accept

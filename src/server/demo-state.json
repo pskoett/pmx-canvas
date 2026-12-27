@@ -161,7 +161,7 @@
         "source": "api"
       },
       "contentRevision": 4,
-      "linksRevision": 92,
+      "linksRevision": 93,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "status",
@@ -204,7 +204,7 @@
         "source": "api"
       },
       "contentRevision": 5,
-      "linksRevision": 94,
+      "linksRevision": 95,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "trace",
@@ -247,7 +247,7 @@
         "source": "api"
       },
       "contentRevision": 6,
-      "linksRevision": 94,
+      "linksRevision": 95,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "trace",
@@ -319,7 +319,7 @@
         "source": "api"
       },
       "contentRevision": 7,
-      "linksRevision": 95,
+      "linksRevision": 96,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "context",
@@ -362,7 +362,7 @@
         "source": "api"
       },
       "contentRevision": 8,
-      "linksRevision": 95,
+      "linksRevision": 96,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "ledger",
@@ -444,7 +444,7 @@
         "source": "api"
       },
       "contentRevision": 10,
-      "linksRevision": 96,
+      "linksRevision": 97,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "file",
@@ -483,7 +483,7 @@
         "source": "api"
       },
       "contentRevision": 11,
-      "linksRevision": 96,
+      "linksRevision": 97,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "diff",
@@ -778,7 +778,7 @@
         "source": "api"
       },
       "contentRevision": 19,
-      "linksRevision": 97,
+      "linksRevision": 98,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "mermaid",
@@ -817,7 +817,7 @@
         "source": "api"
       },
       "contentRevision": 20,
-      "linksRevision": 97,
+      "linksRevision": 98,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "mermaid",
@@ -3264,7 +3264,7 @@
         "source": "api"
       },
       "contentRevision": 46,
-      "linksRevision": 98,
+      "linksRevision": 99,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "markdown",
@@ -3308,7 +3308,7 @@
         "source": "api"
       },
       "contentRevision": 47,
-      "linksRevision": 98,
+      "linksRevision": 99,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "status",
@@ -3449,10 +3449,62 @@
       "provenance": null
     },
     {
-      "id": "primitive-choice-grid",
+      "id": "primitive-verification",
       "type": "html",
       "position": {
         "x": 3272,
+        "y": 1320
+      },
+      "size": {
+        "width": 920,
+        "height": 720
+      },
+      "zIndex": 1,
+      "collapsed": false,
+      "pinned": false,
+      "data": {
+        "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Offline install · evidence requested</title>\n<style>\n  :root { color-scheme: dark light; }\n  * { box-sizing: border-box; }\n  body { margin: 0; padding: 22px; background: radial-gradient(circle at top left, color-mix(in srgb, var(--color-accent, #4a9eff) 18%, transparent), transparent 34rem), var(--color-bg, #0b0f14); color: var(--color-text, #e8edf2); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); }\n  .shell { max-width: 1160px; margin: 0 auto; }\n  header.hero { margin-bottom: 20px; }\n  .kicker { color: var(--color-accent, #4a9eff); text-transform: uppercase; letter-spacing: .16em; font-size: 11px; font-weight: 800; }\n  h1 { margin: 5px 0 8px; font-size: clamp(28px, 4vw, 46px); line-height: .95; letter-spacing: -.04em; }\n  h2 { margin: 0 0 12px; font-size: 19px; letter-spacing: -.02em; }\n  h3 { margin: 0 0 8px; font-size: 15px; }\n  p { color: var(--color-text-secondary, #aeb8c2); margin: 0 0 12px; }\n  button { border: 1px solid var(--color-border, #263241); background: var(--color-panel, #111821); color: var(--color-text, #e8edf2); border-radius: 999px; padding: 8px 12px; font: inherit; cursor: pointer; }\n  button:hover { border-color: var(--color-accent, #4a9eff); transform: translateY(-1px); }\n  table { width: 100%; border-collapse: collapse; color: var(--color-text-secondary, #aeb8c2); font-size: 13px; }\n  th, td { text-align: left; border-bottom: 1px solid var(--color-border, #263241); padding: 9px 8px; vertical-align: top; }\n  th { color: var(--color-text, #e8edf2); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }\n  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 14px; }\n  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }\n  .three { display: grid; grid-template-columns: 1.1fr 1fr .9fr; gap: 14px; align-items: start; }\n  .card, details, .panel { border: 1px solid var(--color-border, #263241); background: color-mix(in srgb, var(--color-panel, #111821) 88%, transparent); border-radius: 18px; padding: 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, .18); }\n  .card.emphasis { border-color: color-mix(in srgb, var(--color-accent, #4a9eff) 55%, var(--color-border, #263241)); }\n  .sticky { position: sticky; top: 14px; }\n  .metric { min-height: 104px; display: grid; align-content: space-between; }\n  .metric strong { font-size: clamp(24px, 4vw, 42px); letter-spacing: -.04em; }\n  .muted { color: var(--color-text-secondary, #aeb8c2); }\n  .small { font-size: 12px; color: var(--color-text-muted, #7e8a97); }\n  ul { padding-left: 18px; margin: 8px 0 0; color: var(--color-text-secondary, #aeb8c2); }\n  li + li { margin-top: 5px; }\n  pre { white-space: pre-wrap; overflow: auto; margin: 10px 0 0; padding: 12px; border-radius: 12px; background: #05070a; border: 1px solid color-mix(in srgb, var(--color-border, #263241) 75%, black); color: #d7eadb; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 1.45; }\n  .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }\n  .badge.ok { color: #062b18; background: var(--color-success, #22c55e); }\n  .badge.warn { color: #2b1a02; background: var(--color-warning, #eab308); }\n  .badge.danger { color: white; background: var(--color-danger, #ef4444); }\n  .badge.info { color: #051a33; background: var(--color-accent, #4a9eff); }\n  .timeline { position: relative; display: grid; gap: 12px; }\n  .timeline .step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }\n  .dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent, #4a9eff); color: #06111f; font-weight: 900; }\n  .flow { display: flex; gap: 10px; align-items: stretch; overflow-x: auto; padding-bottom: 4px; }\n  .flow-node { min-width: 180px; border-radius: 16px; border: 1px solid var(--color-border, #263241); padding: 14px; background: var(--color-surface, #17202b); }\n  .arrow { align-self: center; color: var(--color-accent, #4a9eff); font-weight: 900; }\n  .swatches { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }\n  .swatch { width: 44px; height: 44px; border-radius: 13px; border: 1px solid rgba(255,255,255,.22); }\n  textarea, input[type=\"text\"] { width: 100%; border: 1px solid var(--color-border, #263241); border-radius: 14px; padding: 12px; background: var(--color-bg, #0b0f14); color: var(--color-text, #e8edf2); font: inherit; }\n  textarea { min-height: 220px; resize: vertical; font-family: var(--font-mono, ui-monospace, monospace); }\n  .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: start; }\n  .column { min-height: 220px; border: 1px dashed var(--color-border, #263241); border-radius: 18px; padding: 12px; background: color-mix(in srgb, var(--color-panel, #111821) 70%, transparent); }\n  .ticket { cursor: grab; margin: 10px 0; }\n  .ticket:active { cursor: grabbing; }\n  .slide { min-height: 390px; display: none; align-content: center; }\n  .slide.active { display: grid; }\n  .slide h2 { font-size: clamp(30px, 5vw, 58px); line-height: .95; }\n  .preview { white-space: pre-wrap; min-height: 220px; }\n  .figure svg { width: 100%; min-height: 220px; border-radius: 14px; background: color-mix(in srgb, var(--color-bg, #0b0f14) 86%, white); border: 1px solid var(--color-border, #263241); }\n  @media (max-width: 760px) { body { padding: 14px; } .two, .three { grid-template-columns: 1fr; } .sticky { position: static; } }\n</style>\n</head>\n<body>\n<div class=\"shell\">\n  <header class=\"hero\">\n    <div><div class=\"kicker\">PMX HTML primitive / verification</div><h1>Offline install · evidence requested</h1><p>Unverified: the reviewer requested an offline installation recording.</p></div>\n  </header>\n  <div class=\"two\"><section class=\"panel\"><h2>What changed</h2><p>Not supplied.</p></section><section class=\"panel\"><h2>Decisions</h2><h3>Check a warm cache</h3><p>A fresh cache tests the registry connection rather than offline recovery. <code></code></p></section><section class=\"panel\"><h2>Video proof</h2><p>Not supplied.</p></section><section class=\"panel\"><h2>Screenshots</h2><p>Not supplied.</p></section></div>\n</div>\n<script type=\"application/json\" id=\"pmx-data\">{\n  \"outcome\": \"Unverified: the reviewer requested an offline installation recording.\",\n  \"decisions\": [\n    {\n      \"title\": \"Check a warm cache\",\n      \"rationale\": \"A fresh cache tests the registry connection rather than offline recovery.\"\n    }\n  ]\n}</script>\n<script>\nconst PMX_DATA = JSON.parse(document.getElementById('pmx-data').textContent);\nwindow.__pmxGetCopyJson = () => PMX_DATA;\nfunction fallbackCopy(text) {\n  const el = document.createElement('textarea');\n  el.value = text;\n  el.setAttribute('readonly', '');\n  el.style.position = 'fixed';\n  el.style.left = '-9999px';\n  document.body.appendChild(el);\n  el.select();\n  document.execCommand('copy');\n  el.remove();\n}\nasync function copyText(text) {\n  if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);\n  else fallbackCopy(text);\n}\n\n</script>\n</body>\n</html>",
+        "htmlPrimitive": "verification",
+        "primitiveData": {
+          "outcome": "Unverified: the reviewer requested an offline installation recording.",
+          "decisions": [
+            {
+              "title": "Check a warm cache",
+              "rationale": "A fresh cache tests the registry connection rather than offline recovery."
+            }
+          ]
+        },
+        "description": "Change diagram, decisions and visual evidence for one returned result.",
+        "title": "Offline install · evidence requested",
+        "strictSize": true,
+        "contentSummary": "Offline install · evidence requested PMX HTML primitive / verification Offline install · evidence requested Unverified: the reviewer requested an offline installation recording. What changed Not supplied. Decisions Check a warm cache A fresh cache tests the registry connection rather than offline recovery. Video proof Not supplied. Screenshots Not supplied.",
+        "agentSummary": "Change diagram, decisions and visual evidence for one returned result."
+      },
+      "createdBy": {
+        "actor": "agent",
+        "source": "api"
+      },
+      "lastEditedBy": {
+        "actor": "agent",
+        "source": "api"
+      },
+      "contentRevision": 50,
+      "linksRevision": 0,
+      "contentChangedAt": "2026-08-01T09:00:00.000Z",
+      "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
+      "kind": "html",
+      "title": "Offline install · evidence requested",
+      "content": "Change diagram, decisions and visual evidence for one returned result.",
+      "path": null,
+      "url": null,
+      "surfaceUrl": "/api/canvas/surface/primitive-verification",
+      "provenance": null
+    },
+    {
+      "id": "primitive-choice-grid",
+      "type": "html",
+      "position": {
+        "x": 4448,
         "y": 1320
       },
       "size": {
@@ -3524,7 +3576,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 50,
+      "contentRevision": 51,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -3540,7 +3592,7 @@
       "id": "primitive-plan-timeline",
       "type": "html",
       "position": {
-        "x": 4448,
+        "x": 5624,
         "y": 1320
       },
       "size": {
@@ -3637,7 +3689,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 51,
+      "contentRevision": 52,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -3653,7 +3705,7 @@
       "id": "primitive-review-sheet",
       "type": "html",
       "position": {
-        "x": 5624,
+        "x": 6800,
         "y": 1320
       },
       "size": {
@@ -3719,7 +3771,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 52,
+      "contentRevision": 53,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -3735,8 +3787,8 @@
       "id": "primitive-pr-writeup",
       "type": "html",
       "position": {
-        "x": 6800,
-        "y": 1320
+        "x": 3272,
+        "y": 2144
       },
       "size": {
         "width": 1040,
@@ -3810,7 +3862,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 53,
+      "contentRevision": 54,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -3826,7 +3878,7 @@
       "id": "primitive-system-map",
       "type": "html",
       "position": {
-        "x": 3272,
+        "x": 4448,
         "y": 2144
       },
       "size": {
@@ -3925,7 +3977,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 54,
+      "contentRevision": 55,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -3941,7 +3993,7 @@
       "id": "primitive-code-walkthrough",
       "type": "html",
       "position": {
-        "x": 4448,
+        "x": 5624,
         "y": 2144
       },
       "size": {
@@ -4057,7 +4109,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 55,
+      "contentRevision": 56,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4073,7 +4125,7 @@
       "id": "primitive-design-sheet",
       "type": "html",
       "position": {
-        "x": 5624,
+        "x": 6800,
         "y": 2144
       },
       "size": {
@@ -4163,7 +4215,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 56,
+      "contentRevision": 57,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4179,8 +4231,8 @@
       "id": "primitive-component-gallery",
       "type": "html",
       "position": {
-        "x": 6800,
-        "y": 2144
+        "x": 3272,
+        "y": 2968
       },
       "size": {
         "width": 980,
@@ -4249,7 +4301,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 57,
+      "contentRevision": 58,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4265,7 +4317,7 @@
       "id": "primitive-interaction-prototype",
       "type": "html",
       "position": {
-        "x": 3272,
+        "x": 4448,
         "y": 2968
       },
       "size": {
@@ -4350,7 +4402,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 58,
+      "contentRevision": 59,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4366,7 +4418,7 @@
       "id": "primitive-flowchart",
       "type": "html",
       "position": {
-        "x": 4448,
+        "x": 5624,
         "y": 2968
       },
       "size": {
@@ -4439,7 +4491,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 59,
+      "contentRevision": 60,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4455,7 +4507,7 @@
       "id": "primitive-deck",
       "type": "html",
       "position": {
-        "x": 5624,
+        "x": 6800,
         "y": 2968
       },
       "size": {
@@ -4537,7 +4589,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 60,
+      "contentRevision": 61,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4553,8 +4605,8 @@
       "id": "primitive-presentation",
       "type": "html",
       "position": {
-        "x": 6800,
-        "y": 2968
+        "x": 3272,
+        "y": 3792
       },
       "size": {
         "width": 1120,
@@ -4658,7 +4710,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 61,
+      "contentRevision": 62,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4674,7 +4726,7 @@
       "id": "primitive-illustration-set",
       "type": "html",
       "position": {
-        "x": 3272,
+        "x": 4448,
         "y": 3792
       },
       "size": {
@@ -4826,7 +4878,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 62,
+      "contentRevision": 63,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4842,7 +4894,7 @@
       "id": "primitive-explainer",
       "type": "html",
       "position": {
-        "x": 4448,
+        "x": 5624,
         "y": 3792
       },
       "size": {
@@ -4935,7 +4987,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 63,
+      "contentRevision": 64,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -4951,7 +5003,7 @@
       "id": "primitive-incident-report",
       "type": "html",
       "position": {
-        "x": 5624,
+        "x": 6800,
         "y": 3792
       },
       "size": {
@@ -5059,7 +5111,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 64,
+      "contentRevision": 65,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5075,8 +5127,8 @@
       "id": "primitive-status-report",
       "type": "html",
       "position": {
-        "x": 6800,
-        "y": 3792
+        "x": 3272,
+        "y": 4616
       },
       "size": {
         "width": 980,
@@ -5148,7 +5200,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 65,
+      "contentRevision": 66,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5164,7 +5216,7 @@
       "id": "primitive-triage-board",
       "type": "html",
       "position": {
-        "x": 3272,
+        "x": 4448,
         "y": 4616
       },
       "size": {
@@ -5237,7 +5289,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 66,
+      "contentRevision": 67,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5253,7 +5305,7 @@
       "id": "primitive-config-editor",
       "type": "html",
       "position": {
-        "x": 4448,
+        "x": 5624,
         "y": 4616
       },
       "size": {
@@ -5332,7 +5384,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 67,
+      "contentRevision": 68,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5348,7 +5400,7 @@
       "id": "primitive-prompt-tuner",
       "type": "html",
       "position": {
-        "x": 5624,
+        "x": 6800,
         "y": 4616
       },
       "size": {
@@ -5404,7 +5456,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 68,
+      "contentRevision": 69,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5420,8 +5472,8 @@
       "id": "primitive-ax-board",
       "type": "html",
       "position": {
-        "x": 6800,
-        "y": 4616
+        "x": 3272,
+        "y": 5440
       },
       "size": {
         "width": 1000,
@@ -5459,7 +5511,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 69,
+      "contentRevision": 70,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5475,8 +5527,8 @@
       "id": "primitive-ax-flow",
       "type": "html",
       "position": {
-        "x": 3272,
-        "y": 5480
+        "x": 4448,
+        "y": 5440
       },
       "size": {
         "width": 1040,
@@ -5542,7 +5594,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 88,
+      "contentRevision": 89,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5583,7 +5635,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 71,
+      "contentRevision": 72,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5668,8 +5720,8 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 89,
-      "linksRevision": 84,
+      "contentRevision": 90,
+      "linksRevision": 85,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "markdown",
@@ -5718,8 +5770,8 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 90,
-      "linksRevision": 85,
+      "contentRevision": 91,
+      "linksRevision": 86,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "markdown",
@@ -5768,8 +5820,8 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 80,
-      "linksRevision": 86,
+      "contentRevision": 81,
+      "linksRevision": 87,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "markdown",
@@ -5818,8 +5870,8 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 83,
-      "linksRevision": 86,
+      "contentRevision": 84,
+      "linksRevision": 87,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
       "kind": "markdown",
@@ -5858,7 +5910,7 @@
         "actor": "agent",
         "source": "api"
       },
-      "contentRevision": 91,
+      "contentRevision": 92,
       "linksRevision": 0,
       "contentChangedAt": "2026-08-01T09:00:00.000Z",
       "freshnessStartedAt": "2026-08-01T09:00:00.000Z",
@@ -5878,7 +5930,7 @@
       "to": "axflow-primitive-ax-flow-step-2",
       "type": "flow",
       "style": "solid",
-      "revision": 84,
+      "revision": 85,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -5896,7 +5948,7 @@
       "to": "axflow-primitive-ax-flow-step-3",
       "type": "flow",
       "style": "solid",
-      "revision": 85,
+      "revision": 86,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -5914,7 +5966,7 @@
       "to": "axflow-primitive-ax-flow-step-4",
       "type": "flow",
       "style": "solid",
-      "revision": 86,
+      "revision": 87,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -5933,7 +5985,7 @@
       "type": "flow",
       "label": "runs",
       "animated": true,
-      "revision": 92,
+      "revision": 93,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -5952,7 +6004,7 @@
       "type": "flow",
       "label": "then",
       "style": "dotted",
-      "revision": 93,
+      "revision": 94,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -5972,7 +6024,7 @@
       "kind": "loop",
       "reason": "An illustrated review loop, not an execution trigger.",
       "label": "review again",
-      "revision": 94,
+      "revision": 95,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -5992,7 +6044,7 @@
       "kind": "supports",
       "reason": "The working context explains the recorded decisions.",
       "label": "decisions",
-      "revision": 95,
+      "revision": 96,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -6011,7 +6063,7 @@
       "type": "depends-on",
       "label": "changed in",
       "sourceRevision": 11,
-      "revision": 96,
+      "revision": 97,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -6030,7 +6082,7 @@
       "type": "references",
       "label": "approval gate",
       "style": "dashed",
-      "revision": 97,
+      "revision": 98,
       "changedBy": {
         "actor": "agent",
         "source": "api"
@@ -6048,7 +6100,7 @@
       "to": "group-status",
       "type": "relation",
       "style": "dashed",
-      "revision": 98,
+      "revision": 99,
       "changedBy": {
         "actor": "agent",
         "source": "api"

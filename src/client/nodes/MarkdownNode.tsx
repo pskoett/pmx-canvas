@@ -161,6 +161,7 @@ export function toggleTaskMarker(markdown: string, index: number): string {
 // showing it. Keep dirty or in-flight work across close, expand and board switches.
 type MarkdownDraft = {
   latestMdRef: { current: string };
+  fileBase?: string;
   renderedMdRef: { current: { markdown: string; html: string } | null };
   dirty: Signal<boolean>;
   editBase: { current: { boardId: string | null; revision: number } };
@@ -297,6 +298,7 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
       setRendered(html);
       setLoaded(true);
       if (!renderingDraft && !draft.dirty.value) {
+        if (path) draft.fileBase = raw;
         latestMdRef.current = raw;
         setContent(raw);
         // The HTML cache is local. Publishing each preview redraws the whole board.
@@ -399,12 +401,13 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
           data: { rendered: html },
           expectedBoardId: boardId,
           expectedContentRevision,
-          ...(path ? { persistFile: true } : {}),
+          ...(path ? { persistFile: true, expectedFileContent: draft.fileBase } : {}),
         });
         // A restored/restarted library may reuse this ID with a lower revision.
         // The old ACK grants neither canonical state nor queued-save authority.
         if (incarnation !== boardIncarnation) return;
         if (result.ok && result.contentRevision !== undefined) {
+          if (path) draft.fileBase = newContent.replace(/\r\n?/g, '\n');
           // Advance only through a successful predecessor in this board/card's
           // queue. An external revision or a refused save grants no retry.
           editBase.current.revision = result.contentRevision;
@@ -761,10 +764,37 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
           onTaskToggle={
             isReadOnlyBoard()
               ? undefined
-              : (index) => {
+              : async (index) => {
                   const preview = renderedMdRef.current;
                   if (preview?.html !== rendered || preview.markdown !== latestMdRef.current) return;
-                  const next = toggleTaskMarker(preview.markdown, index);
+                  let next = toggleTaskMarker(preview.markdown, index);
+                  if (next === preview.markdown) return;
+                  if (path && !isHostedWorkbench() && !draft.dirty.value && !draft.pending.value) {
+                    const disk = (await fetchFile(path)).content;
+                    if (
+                      incarnation !== boardIncarnation ||
+                      !draft.owners ||
+                      renderedMdRef.current !== preview ||
+                      latestMdRef.current !== preview.markdown ||
+                      draft.dirty.value ||
+                      draft.pending.value
+                    )
+                      return;
+                    // A new section after the unchanged checklist cannot move our marker.
+                    // Parse the combined source too: appended Markdown can change earlier tokens.
+                    const suffix = disk?.slice(preview.markdown.length);
+                    if (
+                      disk?.startsWith(preview.markdown) &&
+                      suffix &&
+                      (preview.markdown.endsWith('\n') || /^\r?\n/.test(suffix))
+                    ) {
+                      const merged = next + suffix;
+                      if (toggleTaskMarker(disk, index) === merged) {
+                        draft.fileBase = disk;
+                        next = merged;
+                      }
+                    }
+                  }
                   if (next !== content) handleInlineSave(next);
                 }
           }

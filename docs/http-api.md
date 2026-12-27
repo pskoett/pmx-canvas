@@ -798,8 +798,9 @@ replacement layout arrives, keeping unsaved drafts under their original board/ca
 tab switching boards before the read returns causes `409`, not a layout attributed to the wrong board.
 
 For file-backed Markdown, `PATCH /api/canvas/node/:id` accepts `persistFile: true` with top-level
-`content`, `expectedBoardId`, and `expectedContentRevision`. It checks both preconditions and
-validates the patch before synchronously writing the existing workspace `.md` file and card,
+`content`, `expectedBoardId`, and `expectedContentRevision`. The disk file must match the text
+at that card revision, or the caller's `expectedFileContent` if it edited a copy read directly
+from disk. A mismatch returns `409`. The server validates the patch before synchronously writing the existing workspace `.md` file and card,
 normalizing line endings to LF. In this mode, `data` accepts only the `rendered` preview;
 change other metadata separately, never alongside the disk save.
 A stale/refused save changes neither disk nor card. Ordinary PATCH remains data-only, and the

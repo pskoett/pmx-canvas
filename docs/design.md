@@ -983,6 +983,8 @@ after pointer movement; Tab away dismisses the hint after its fade transition.
 
 ## History
 
+The [planning and activity design](https://ampcode.com/artifacts/canvas-return-board-f8deab28-ac16-4a55-ab1d-c51b60f62b29) adds an optional return layout to the workboard. Questions and returned evidence come first on a laptop. Authored plans and reported activity stay separate; dispatch belongs to the addressed workbench composer. Verification follows the published proof and decision timelines in [PR 37](https://github.com/pskoett/pmx-canvas/pull/37) and [PR 38](https://github.com/pskoett/pmx-canvas/pull/38). It carries no execution controls.
+
 - **Rail-chrome v2 (August 2026).** The rail, top bar, presence layer, session panel,
   command bar, external steering and canvas-quality waves shipped from the design
   handoff that lived in `design/rail-chrome-v2/`. That folder was retired on

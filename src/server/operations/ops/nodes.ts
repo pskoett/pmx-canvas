@@ -8,7 +8,7 @@
  *
  * This module must never import server.ts or index.ts.
  */
-import { realpathSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { canvasState, type CanvasLayout, type CanvasNodeState } from '../../canvas-state.js';
@@ -1131,6 +1131,7 @@ const nodeGetOperation = defineOperation<z.infer<typeof nodeGetSchema>, Serializ
 const nodeUpdateShape = {
   id: z.string().describe('Node ID to update'),
   expectedContentRevision: z.number().int().nonnegative().optional().describe('Reject an edit based on stale content'),
+  expectedFileContent: z.string().optional().describe('Exact text read from disk before editing file-backed Markdown'),
   persistFile: z
     .boolean()
     .optional()
@@ -1393,6 +1394,17 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
     if (markdownPath && patch.data) {
       // No await between revision validation, disk persistence and the card
       // update: a refused/stale attempt must not write either half.
+      const expected = input.expectedFileContent ?? existing.data.content;
+      if (
+        typeof expected !== 'string' ||
+        statSync(markdownPath).size !== Buffer.byteLength(expected) ||
+        !readFileSync(markdownPath).equals(Buffer.from(expected))
+      ) {
+        throw new OperationError(
+          'The file changed on disk. Your draft was not saved. Open a fresh tab to compare before reapplying your changes.',
+          409,
+        );
+      }
       writeFileSync(markdownPath, String(patch.data.content), 'utf8');
       patch.data.savedAt = new Date().toISOString();
     }

@@ -3709,6 +3709,61 @@ for (const transport of ['sse', 'poll']) {
 
 test.describe('save and board ownership boundaries', () => {
   test.use({ deviceScaleFactor: 2 });
+  test('a stale file-backed checklist preserves an appended note and refuses conflicting edits', async ({
+    page,
+    request,
+    context,
+  }) => {
+    const directory = mkdtempSync(join(process.cwd(), '.pmx-plan-'));
+    const path = join(directory, 'plan.md');
+    const plan = '## Release checklist\n\n- [ ] Publish the summary';
+    const appended = '\n\n### Agent update\n\nBrowser checks passed.';
+    try {
+      writeFileSync(path, plan);
+      const { id } = await (
+        await request.post('/api/canvas/node', {
+          headers: HUMAN,
+          data: {
+            type: 'markdown',
+            title: 'Agent handoff plan',
+            content: plan,
+            data: { path },
+            x: 80,
+            y: 55,
+          },
+        })
+      ).json();
+      const selector = `[data-node-id="${id}"]`;
+      await page.goto('/workbench');
+      const card = page.locator(selector);
+      await expect(card.getByRole('checkbox')).toBeVisible();
+      writeFileSync(path, plan + appended);
+      await card.getByRole('checkbox').click();
+      const merged = plan.replace('[ ]', '[x]') + appended;
+      await expect.poll(() => readFileSync(path, 'utf8')).toBe(merged);
+      const fresh = await context.newPage();
+      await fresh.goto('/workbench');
+      await expect(fresh.locator(selector).getByRole('checkbox')).toBeChecked();
+      await expect(fresh.locator(selector)).toContainText('Browser checks passed.');
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await page.getByRole('button', { name: '</> Source' }).click();
+      const editor = page.locator('.md-editor-expanded textarea');
+      await expect(editor).toHaveValue(merged);
+      const draft = merged.replace('Publish the summary', 'Publish the draft');
+      const external = merged.replace('Publish the summary', 'Hold publication');
+      await editor.fill(draft);
+      writeFileSync(path, external);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.locator('.attention-toast')).toContainText('file changed on disk');
+      await expect(editor).toHaveValue(draft);
+      expect(readFileSync(path, 'utf8')).toBe(external);
+      await fresh.reload();
+      await expect(fresh.locator(selector)).toContainText('Hold publication');
+      expect((await (await request.get(`/api/canvas/node/${id}`)).json()).content).toBe(merged);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
   for (const [fileBacked, suspended] of [
     [false, false],
     [true, false],

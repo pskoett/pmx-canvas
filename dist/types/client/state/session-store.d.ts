@@ -2,9 +2,17 @@ import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../../shar
 /** Explicit panel expansion, shared by the panel handle and the agent popover. */
 export declare const sessionPanelOpened: import("@preact/signals-core").Signal<boolean>;
 export declare const peerMessagesRevision: import("@preact/signals-core").Signal<number>;
+/** A reviewed plan opens the existing composer. Only its Send action writes. */
+export declare const handoffPlan: import("@preact/signals-core").Signal<{
+    id: string;
+    board: string;
+    revision: number;
+    text: string;
+} | null>;
 export type WorkItemStatus = AxWorkItemStatus;
 export interface WorkItemView {
     id: string;
+    agentId?: string | null;
     title: string;
     status: WorkItemStatus;
     detail: string | null;
@@ -70,6 +78,12 @@ export interface ScopeFenceView {
     padding: number;
 }
 export declare const sessionWorkItems: import("@preact/signals-core").ReadonlySignal<WorkItemView[]>;
+export declare const pendingQuestions: import("@preact/signals-core").ReadonlySignal<{
+    id: string;
+    prompt: string;
+    fields: string[];
+    status: string;
+}[]>;
 export declare const sessionGates: import("@preact/signals-core").ReadonlySignal<ApprovalGateView[]>;
 export declare const pendingGates: import("@preact/signals-core").ReadonlySignal<ApprovalGateView[]>;
 /** The scope fence the human granted the session (null = unscoped). */
@@ -151,7 +165,7 @@ export declare function resolveGate(gate: ApprovalGateView, decision: 'approved'
 /** Reopen an auto-held gate so it can be answered (fresh TTL). */
 export declare function reopenGate(gate: ApprovalGateView): Promise<boolean>;
 /** Post a steering message the agent reads on its next turn. */
-export declare function sendSteering(message: string, target?: string | null): Promise<boolean>;
+export declare function sendSteering(message: string, target?: string | null, expectedBoardId?: string): Promise<boolean>;
 /** Attach a human-started session; the agent's writes are attributed to it. */
 export declare function startSession(): Promise<boolean>;
 /** End the attached session (whoever attached it) — the server answers with a receipt. */

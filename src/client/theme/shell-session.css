@@ -1479,6 +1479,17 @@
   font-size: var(--fs-meta);
   color: var(--c-dim);
 }
+.command-bar-handoff {
+  width: min(700px, calc(100% - 48px));
+  padding: 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  background: var(--c-panel);
+  box-shadow: var(--e-2);
+}
+.command-bar-handoff .command-bar-chips { justify-content: space-between; font: var(--fs-ui) var(--font-ui); }
+.command-bar-handoff textarea { resize: vertical; line-height: 1.4; }
+.command-bar-handoff .command-bar-send:disabled { background: var(--c-panel-soft); color: var(--c-muted); opacity: 1; }
 .command-bar-composer {
   position: relative;
   display: flex;

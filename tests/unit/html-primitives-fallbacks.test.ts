@@ -6,6 +6,21 @@ function html(kind: HtmlPrimitiveKind, data?: Record<string, unknown>): string {
 }
 
 describe('HTML primitive example fallbacks', () => {
+  test('verification identifies missing proof instead of substituting sample media', () => {
+    const body = html('verification', {
+      outcome: 'Waiting for Windows',
+      diagram: { src: 'https://example.org/change.png', caption: 'Changed path' },
+      decisions: [{ title: 'Keep the offline path', rationale: 'The runner has no network.' }],
+    })
+      .split('<body>')[1]!
+      .split('<script')[0]!;
+    expect(body).toContain('Waiting for Windows');
+    expect(body).toContain('<img alt="Changed path"');
+    expect(body).toContain('The runner has no network.');
+    expect(body).toContain('<h2>Video proof</h2><p>Not supplied.</p>');
+    expect(body).toContain('<h2>Screenshots</h2><p>Not supplied.</p>');
+  });
+
   const emptyDocuments: Array<[HtmlPrimitiveKind, Record<string, unknown>]> = [
     ['choice-grid', { items: [] }],
     ['plan-timeline', { milestones: [], flow: [], risks: [], snippets: [] }],
