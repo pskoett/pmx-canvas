@@ -52,6 +52,14 @@ async function selectTheme(page: Page, themeLabel: string): Promise<void> {
   await page.locator('.toolbar-menu').getByRole('menuitemradio', { name: themeLabel }).click();
 }
 
+async function resizeToolbar(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 900 });
+  // Let ResizeObserver fold or unfold the toolbar before a click can bind to the old control.
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+}
+
 /** Navigate the real camera, never rely on native scrolling under its transform. */
 async function fitCanvas(page: Page): Promise<void> {
   const fit = page.getByRole('button', { name: 'Fit canvas', exact: true });
@@ -1111,7 +1119,7 @@ test('group drill-in keeps original cards, outside links and nested camera retur
   await expect(nav.getByRole('button', { name: 'Design', exact: true })).toHaveCount(0);
   expect(await renderedCamera(page)).toEqual(innerCamera);
   for (const width of [600, 1024, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeToolbar(page, width);
     await fitCanvas(page);
     await page.waitForTimeout(400);
     const bounds = (await node(child.id).boundingBox())!;
@@ -7011,12 +7019,7 @@ test('populated multi-agent bars keep view controls reachable after resizing', a
   await expect(page.getByRole('button', { name: 'End Toolbar Beta session', includeHidden: true })).toBeAttached();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   for (const width of [1280, 1024, 600, 390, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    // ResizeObserver folds controls after layout. Cross a rendered frame before
-    // resolving the click target; Playwright retains a hidden, attached target.
-    await page.evaluate(
-      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    );
+    await resizeToolbar(page, width);
     const more = page.getByRole('button', {
       name: 'More: export, present, zoom, fit',
       exact: true,
