@@ -3708,19 +3708,31 @@ test('step cards keep one compact footer and a complete status at common widths 
   const [anchor, step] = flow.primitive.steps.map((s) => s.nodeId);
   await page.goto('/workbench');
   const card = page.locator(`.canvas-node[data-node-id="${step}"]`);
+  const { position } = await (await request.get(`/api/canvas/node/${anchor}`)).json();
+  // Keep both cards on screen: a card first draws its content when it comes near the viewport.
+  const showCards = async (scale: number) => {
+    const camera = { x: 40 - position.x * scale, y: 120 - position.y * scale, scale };
+    await request.post('/api/canvas/focus', { data: { id: step } });
+    await request.post('/api/canvas/viewport', { data: camera });
+    await expect
+      .poll(async () => {
+        const rendered = await renderedCamera(page);
+        return Math.hypot(rendered.x - camera.x, rendered.y - camera.y) < 1 && Math.abs(rendered.scale - scale) < 0.001;
+      })
+      .toBe(true);
+    for (const id of [anchor, step]) {
+      await expect(page.locator(`.canvas-node[data-node-id="${id}"] .md-card-edit`)).toBeInViewport({ ratio: 1 });
+    }
+  };
   for (const width of [360, 440]) {
     for (const id of [anchor, step]) {
       await request.patch(`/api/canvas/node/${id}`, { data: { size: { width, height: 240 }, strictSize: true } });
     }
-    await request.post('/api/canvas/focus', { data: { id: step } });
-    await page
-      .locator(`.canvas-node[data-node-id="${step}"]`)
-      .getByRole('button', { name: 'Start', exact: true })
-      .click();
+    await showCards(1);
+    await card.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(card.locator('.node-ax-status')).toHaveText('in-progress');
     for (const scale of [1, 0.73]) {
-      await request.post('/api/canvas/focus', { data: { id: step } });
-      await request.post('/api/canvas/viewport', { data: { x: 40, y: 40, scale } });
+      await showCards(scale);
       for (const id of [anchor, step]) {
         const layout = await page.locator(`.canvas-node[data-node-id="${id}"]`).evaluate((node) => {
           const body = node.querySelector('.node-body')!;
