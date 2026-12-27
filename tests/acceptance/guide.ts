@@ -1644,6 +1644,7 @@ export const GUIDE: GuideRow[] = [
       'With reduced motion, changing materials updates the rotatable model beside the floor plan, itemised CSV download and monthly forecast. The forecast keeps the latest price even when the chart finishes loading after the change.',
       'Visitors can plan a five-day release, forecast hiring costs and compare two concert posters on a station wall. Under Personal they can choose a trip and resize a sofa to leave an 80 cm path. Work and Personal show the latest choices. Reopening a board restores the choice and its evidence.',
       'Get started copies a single setup message that asks permission before installing. At narrow widths the chat and the reply after Send both fit without horizontal scrolling. Leaving an unsent prompt keeps it closed, with the pin and other board controls available.',
+      'On a phone the photo and sketch open together. The budget pin is easy to tap. After Send the next step stays with the estimate. In landscape the timber options and cabin tabs are reachable together, the first drag turns the 3D cabin, and the cost column and final month fit without sideways scrolling.',
       'Both Docs links work without JavaScript. The saved-board guide explains how a new chat can use the pinned decision. The assistant guide explains MCP compatibility, links to the Amp plugin in an orb (Open, then Bind) and includes local instructions and narrow-screen references.',
       'Setup links lead to the portable PMX Canvas plugin, its Awesome Copilot listing and both marketplace and direct GitHub CLI installs. Separate guides cover Codex in the ChatGPT desktop app (Settings or TOML) and ChatGPT on the web with a hosted board. The embedded MCP App is a private preview.',
       'The CLI hosting section distinguishes the local npm package from the source build and links to the signed-out check.',
@@ -1676,6 +1677,7 @@ export const GUIDE: GuideRow[] = [
       'project page finishes agree',
       'project page examples',
       'project page copies the setup message',
+      'project page touch controls',
       'project page docs',
     ],
     ownerChecks: [

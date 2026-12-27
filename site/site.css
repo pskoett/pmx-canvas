@@ -297,34 +297,81 @@ footer .brand { font-size: 16px; }
   .chain .paper { padding: 13px; gap: 10px; font-size: 15px; }
   .chain .paper > strong { font-size: 18px; }
 }
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
+  nav.project { height: 52px; }
   .project .brand { margin-right: auto; }
   .tagline, .tools, .map, .stage .elsewhere, .stage .canvas-world > svg, .stage .human-presence-layer, .stage .agent-presence-layer { display: none; }
-  .showcase { height: auto; grid-template-rows: auto auto auto; padding-bottom: 28px; }
-  .demo-bar, .locations, .stage { width: min(530px, 94%); margin-inline: auto; padding: 0; }
-  .demo-bar { display: grid; grid-template-columns: 1fr auto; background: none; border: none; padding-block: 12px; }
-  .demo-bar .switcher { grid-column: 1 / -1; }
-  .demo-bar .switcher button { min-height: 44px; }
-  .sample { justify-self: start; text-align: left; }
+  /* Keep the tabs and the next step in reach, but only while scrolling the demo. */
+  .showcase { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; height: auto; max-width: 560px; margin-inline: auto; padding-top: 8px; }
+  .demo-bar { display: contents; }
+  .demo-bar .switcher, .locations:has(.switcher) { width: calc(100% - 24px); margin-inline: auto; }
+  .sample { flex: 1; margin-left: 12px; text-align: left; white-space: normal; }
   .collaborators { justify-content: flex-start; }
-  .guide-action { grid-area: 3 / 1 / 4 / 3; justify-content: space-between; width: 100%; line-height: 1.3; }
-  .locations { grid-row: 2; grid-template-columns: 100%; padding-bottom: 18px; }
-  .locations .switcher { flex-wrap: wrap; }
-  .demo-hint { text-align: center; }
+  .reset { order: 1; margin-right: 12px; padding-inline: 8px; }
+  .locations { display: block; padding: 0; }
+  .demo-hint a { display: inline-flex; align-items: center; min-height: 44px; margin: 0; font-size: 13px; }
+  .locations:has(.switcher) { order: 2; position: sticky; top: 0; z-index: 1; }
+  .locations .switcher { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; }
+  .stage {
+    /* Allow for the tabs, the 61px action bar and the gaps around the cards. */
+    --tabs: 104px;
+    --card-space: calc(100svh - var(--tabs) - 75px);
+    order: 3; flex: none; width: calc(100% - 16px); margin-inline: auto; scroll-margin-top: var(--tabs);
+  }
+  .guide-action { order: 4; position: sticky; bottom: 0; z-index: 1; width: 100%; justify-content: space-between; padding: 8px 12px; background: var(--c-panel); border-top: 1px solid var(--c-line); line-height: 1.3; }
+  .project a, .demo-bar .guide-action :is(button, a), .demo-bar .switcher button, .reset, .switcher button { min-height: 44px; }
+  .guide-action a { display: inline-flex; align-items: center; }
+  .switcher button { padding-inline: 6px; flex: 1; font-size: 14px; line-height: 1.15; }
+
   .stage .canvas-viewport, .stage .node-titlebar { cursor: default !important; touch-action: pan-y; }
   .stage .canvas-viewport .canvas-node:not(.selected) iframe { pointer-events: auto; }
   .stage .canvas-world, .stage .canvas-node-owner { position: relative !important; inset: auto !important; transform: none !important; width: 100% !important; }
-  .stage .canvas-world { display: grid; grid-template-columns: 100%; gap: 16px; padding: 4px; }
-  .stage .canvas-node-owner:has(:is([data-node-type=markdown], [data-node-type=status])) { height: auto !important; }
+  .stage .canvas-world { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 4px; }
+  .stage .canvas-node-owner { grid-column: 1 / -1; }
+  .stage .canvas-node-owner:has([data-node-id=source], [data-node-id=drawing]) { order: -1; grid-column: auto; height: clamp(158px, min(30vw + 68px, 100svh - 194px), 268px) !important; }
+  .stage .canvas-node-owner:has([data-node-type=markdown], [data-node-type=response], [data-node-type=status]) { height: auto !important; }
+  .stage .node-titlebar { padding: 1px 2px 1px 10px; gap: 5px; }
+  .stage .node-title { white-space: normal; line-height: 1.15; }
+  .stage .node-controls { gap: 0; }
+  .stage .node-controls button { min-width: 44px; min-height: 44px; font-size: 16px; }
+  .stage :is(.node-port, .node-port-dot, .node-selection-handle) { display: none; }
+  .stage .canvas-node.selected { box-shadow: var(--e-1); }
+  .stage .image-node-footer { margin-top: 0; }
+  .stage [data-node-id=question] .node-body h2 { font-size: 24px; }
+  .stage :is([data-node-id=answer], [data-node-id=budget]) .node-body { font-size: 16px; }
+  .stage [data-node-id=answer] .node-body p:first-child { margin-top: 0; }
+  .stage .file-table-shell .file-table-wrap .file-table { width: 100%; font-size: 13px; }
+  .stage .file-table-shell .file-table-wrap .file-table :is(th, td), .stage .node-body :is(th, td) { padding: 5px 3px; white-space: normal; }
   /* Reserve the notes' space before the reply scrolls into view. Markdown loads asynchronously. */
   .stage .canvas-node-owner, .stage .canvas-node { transition: none; }
-  .stage .canvas-node-owner:has([data-node-id=breakdown], [data-node-id=note]) { min-height: 156px; }
-  .stage :is([data-node-id=quick-cost], [data-node-id=estimate]) { scroll-margin-bottom: 16px; }
-  .stage [data-node-id=question] .node-body h2 { font-size: 24px; }
-  .stage .canvas-node-owner:has([data-node-id=answer]) { height: 260px !important; }
-  .stage .canvas-node-owner:has([data-node-id=estimate], [data-node-id=quick-cost]) { height: 230px !important; }
-  .demo-bar button, .switcher button, .copy-line button, .chain :is(button, label, input[type=range]), header a, footer a { min-height: 44px; }
-  .switcher button { padding-inline: 6px; flex: 1; font-size: 14px; line-height: 1.15; }
+  .stage .canvas-node-owner:has([data-node-id=breakdown], [data-node-id=note]) { min-height: 164px; }
+  .stage .canvas-node-owner:has([data-node-id=estimate], [data-node-id=quick-cost]) { height: 218px !important; }
+  .stage .canvas-node-owner:has([data-node-id=choices]) { height: 374px !important; }
+  .stage .canvas-node-owner:has([data-node-id=reply][data-node-type=image]) { height: clamp(158px, var(--card-space) - 228px, 320px) !important; }
+  .stage .canvas-node-owner:has([data-node-id=plan], [data-node-id=model]) { height: clamp(186px, (var(--card-space) - 10px) / 2, 360px) !important; }
+  @media (max-width: 559px) {
+    .stage :is([data-node-id=source], [data-node-id=drawing]) .node-titlebar { padding-left: 6px; gap: 0; }
+    .stage :is([data-node-id=source], [data-node-id=drawing]) .node-type-icon { display: none; }
+    .stage .image-node-footer { padding-inline: 6px; gap: 0; }
+    .stage .image-node-caption { white-space: normal; line-height: 1.15; }
+  }
+  @media (min-width: 600px) {
+    .locations .switcher { grid-template-columns: repeat(6, 1fr); }
+    .stage { --tabs: 58px; }
+  }
+  @media (min-width: 640px) {
+    .showcase { max-width: 960px; }
+    .demo-bar .switcher { width: auto; margin: 0 0 0 12px; }
+    .stage .canvas-node-owner { grid-column: auto; }
+    .stage .canvas-node-owner:has([data-node-id=question], [data-node-id=today]) { grid-column: 1 / -1; }
+    .stage .canvas-node-owner:has([data-node-id=plan], [data-node-id=model]) { height: clamp(186px, var(--card-space), 360px) !important; }
+    .stage .canvas-node-owner:has([data-node-id=reply][data-node-type=image]) { height: clamp(218px, var(--card-space), 272px) !important; }
+    .stage .canvas-node-owner:has([data-node-id=csv]) { grid-row: span 2; }
+    .stage .canvas-node-owner:has([data-node-id=forecast]) { height: clamp(276px, var(--card-space), 324px) !important; }
+  }
+}
+@media (max-width: 899px) {
+  .copy-line button, .chain :is(button, label, input[type=range]), footer a { min-height: 44px; }
   .split, .offline, .chain { grid-template-columns: 100%; gap: 24px; }
   .split, #examples .wrap, .offline { max-width: 580px; padding-block: 44px; }
   .example-library .home-card { grid-template-columns: auto auto 1fr; min-height: 44px; }
@@ -350,8 +397,6 @@ footer .brand { font-size: 16px; }
   .switcher { padding: 3px; }
   .switcher button { padding-inline: 4px; }
   .locations .switcher button { font-size: 13px; padding-inline: 2px; flex-basis: 30%; }
-  .stage .file-table-shell .file-table-wrap .file-table { width: 100%; font-size: 13px; }
-  .stage .file-table-shell .file-table-wrap .file-table :is(th, td), .stage .node-body :is(th, td) { padding: 5px 3px; white-space: normal; }
   .copy-line { flex-direction: column; }
 }
 @media (max-width: 375px) {

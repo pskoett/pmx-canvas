@@ -6,6 +6,10 @@ import { applyPresenceSnapshot } from '../src/client/state/presence-store.js';
 import type { CanvasAnnotation } from '../src/client/types.js';
 import type { AgentPresence } from '../src/shared/agent-presence.js';
 
+// The scrolling layout in site.css has no camera, including on wide phones turned sideways.
+export const narrow = matchMedia('(max-width: 899px), (pointer: coarse) and (max-height: 500px)');
+export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
 // The prepared turns use the same presence and read indicators as a live board.
 // Interrupting a turn always leaves the completed cards, never a partial answer.
 type Turn = 'answer' | 'budget' | 'note' | 'pine';
@@ -232,13 +236,12 @@ export function onAssistantArrival(event: AnimationEvent) {
 
 export function playTurn(turn: Turn) {
   finishTurn();
-  const skip = matchMedia('(max-width: 899px), (prefers-reduced-motion: reduce)').matches;
   // Snapshot the selection at Send. Visit Anna’s note and the sketch first if pinned.
   const pins = contextPinnedNodeIds.peek();
   const order = turn === 'pine' ? new Set(['note', 'first', ...pins]) : pins;
   pendingReads = turn === 'answer' ? [] : [...order].filter((id) => pins.has(id));
   draft.value = turn;
-  if (skip) {
+  if (narrow.matches || reduced.matches) {
     recordReads();
     draft.value = null;
     return;

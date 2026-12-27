@@ -21,6 +21,7 @@ import {
   edges,
   expandedNodeId,
   nodes,
+  selectNodes,
   setViewport,
   spacePanHeld,
   toggleContextPin,
@@ -43,10 +44,7 @@ import {
   scenario,
   sendPrompt,
 } from './boards.js';
-import { building, draft, finishTurn, onAssistantArrival, onStoryImage, opening } from './playback.js';
-
-const narrow = matchMedia('(max-width: 899px)');
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+import { building, draft, finishTurn, narrow, onAssistantArrival, onStoryImage, opening, reduced } from './playback.js';
 
 function interrupt(event: Event) {
   // Leave Skip build in place until its own click, including a keyboard click.
@@ -73,7 +71,12 @@ export function CanvasDemo() {
   function visit(index: number, duration = 220) {
     if (narrow.matches && index === -1) index = 0;
     setArea(index);
-    if (narrow.matches) return;
+    if (narrow.matches) {
+      // The workbench gives a gesture to the model only when its card is selected.
+      selectNodes(index === 1 ? ['model'] : []);
+      if (duration) stage.current?.scrollIntoView({ block: 'start' });
+      return;
+    }
     // Frame the finished board, including the headings that arrive after the zoom.
     const overview = index === -1;
     const step = building.peek();
@@ -176,14 +179,12 @@ export function CanvasDemo() {
     previousBoard.current = project;
   }, [ready, project]);
 
-  // On a phone the new reply appears below the fold rather than beside the note.
+  // On phones bring the estimate and the next action into view together.
   const previousReply = useRef(false);
   useLayoutEffect(() => {
     const on = project ? onSlope : revealed;
     if (narrow.matches && on && !previousReply.current && area === 0) {
-      stage.current
-        ?.querySelector(project ? '[data-node-id=estimate]' : '[data-node-id=quick-cost]')
-        ?.scrollIntoView({ block: 'end' });
+      stage.current?.parentElement?.scrollIntoView({ block: 'end' });
     }
     previousReply.current = on;
   }, [project, onSlope, revealed]);

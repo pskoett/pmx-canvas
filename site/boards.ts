@@ -134,6 +134,7 @@ const calculator = (body: string) => `
       background: var(--c-panel); padding: 8px 2px; border: 1px solid var(--c-line); border-radius: 7px; }
     button[aria-pressed=true] { color: var(--c-panel); background: var(--c-text); border-color: var(--c-text); }
     small { font-size: 13px; font-weight: 400; }
+    @media (pointer: coarse) { button { min-height: 44px; } }
     @media (hover: hover) { button:hover { border-color: var(--c-text); } }
     @media (prefers-reduced-motion: no-preference) { button:active { transform: scale(.97); } }
   </style>

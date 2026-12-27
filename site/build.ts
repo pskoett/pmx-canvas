@@ -50,7 +50,16 @@ const graph = await buildJsonRenderViewerHtml({
 if (!graph.includes('"AX_TOKEN"') || !graph.includes('"STATE_TOKEN"')) throw new Error('Missing graph viewer');
 // The viewer can mount off screen. Draw the whole line even if the browser
 // suspends the chart's entrance animation until the visitor pans over to it.
+// All six months fit even when a phone card is narrower than the usual 320px plot.
 await Bun.write(
   'dist/pages/forecast.html',
-  graph.replace('</head>', '<style>.recharts-line-curve { stroke-dasharray: none !important }</style></head>'),
+  graph.replace(
+    '</head>',
+    `<style>
+      .recharts-line-curve { stroke-dasharray: none !important }
+      .pmx-chart--line { min-width: 0 }
+      /* Keep the 220px plot's month labels above the landscape action bar. */
+      @media (max-height: 240px) { .pmx-chart--line { padding-block: 0; zoom: .9 } }
+    </style></head>`,
+  ),
 );

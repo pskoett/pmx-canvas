@@ -584,6 +584,66 @@ test('project page copies the setup message and keeps the answer visible at narr
   await csv.scrollIntoViewIfNeeded();
   await expect(csv.getByRole('cell', { name: '52000' })).toBeInViewport({ ratio: 0.999 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.getByRole('button', { name: 'Budget', exact: true }).click();
+  const costs = csv.getByRole('columnheader', { name: 'Cost (GBP)' });
+  const september = card(page, 'forecast').frameLocator('iframe').getByText('Sep', { exact: true });
+  await expect(costs).toBeInViewport({ ratio: 0.99 });
+  await expect(september).toBeInViewport({ ratio: 0.99 });
+  const label = (await september.boundingBox())!;
+  const bar = (await page.locator('.guide-action').boundingBox())!;
+  expect(label.y + label.height).toBeLessThanOrEqual(bar.y);
+});
+
+test.describe('phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 725 } });
+
+  test('project page touch controls stay with the result and a first swipe turns the cabin', async ({ page }) => {
+    await page.goto(site);
+    await expect(card(page, 'answer')).toContainText('Pin what');
+    for (const id of ['source', 'drawing']) await expect(card(page, id).locator('img')).toBeInViewport({ ratio: 0.99 });
+    const pin = card(page, 'budget').getByRole('button', { name: 'Add to context' });
+    const box = (await pin.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await pin.tap();
+    await expect(card(page, 'quick-cost')).toHaveCount(0);
+    await send(page).tap();
+    const project = page.getByRole('button', { name: /Open the full project/ });
+    await expect(project).toBeInViewport({ ratio: 1 });
+    await expect(card(page, 'quick-cost').frameLocator('iframe').getByText('£48,000')).toBeInViewport();
+
+    await page.setViewportSize({ width: 915, height: 412 });
+    await project.tap();
+    await page.getByRole('button', { name: 'Pin Anna’s note' }).tap();
+    await send(page).tap();
+    const estimate = card(page, 'estimate').frameLocator('iframe');
+    const larch = estimate.getByRole('button', { name: /Larch/ });
+    await expect(estimate.getByText('£52,000')).toBeInViewport();
+    await expect(card(page, 'estimate').locator('.viewer-fallback')).toHaveCount(0);
+    await expect(larch).toBeInViewport({ ratio: 1 });
+    const plan = page.getByRole('button', { name: 'Plan & 3D' });
+    await expect(plan).toBeInViewport({ ratio: 1 });
+    // Chromium 145 misroutes emulated taps across the sandboxed frame boundary.
+    await larch.click();
+    await expect(estimate.getByText('£49,000')).toBeInViewport();
+    await plan.tap();
+    await expect(card(page, 'plan').locator('img')).toBeInViewport();
+    const model = card(page, 'model').locator('[data-ready=true] canvas');
+    await expect(model).toBeInViewport({ ratio: 0.999, timeout: 15_000 });
+    const { x, y, width, height } = (await model.boundingBox())!;
+    const frame = () => model.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const initial = await frame();
+    const cdp = await page.context().newCDPSession(page);
+    for (const dx of [0, 30, 60, 90]) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: dx ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: x + width / 2 + dx, y: y + height / 2 }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(await frame()).not.toBe(initial);
+  });
 });
 
 test.describe('static fallback', () => {
