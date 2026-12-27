@@ -701,6 +701,7 @@ export const GUIDE: GuideRow[] = [
       'A layout delivered during a held drag preserves the rendered drop and its saved position in hosted polling and SSE.',
       'Stalled animation frames abort recording within five seconds at startup or a camera step, without finalizing.',
       'Wheel zoom commits survive intervening renders and reload into the same visible camera.',
+      'Fit all or the next card right after a wheel zoom keeps and saves the new view.',
     ],
     touches: [
       'src/client/canvas/Presentation.tsx',
@@ -724,6 +725,7 @@ export const GUIDE: GuideRow[] = [
       'a paused title drag survives delayed stacking echoes',
       'layout delivered',
       'wheel zoom survives rerenders and persists the rendered camera across reload',
+      'navigation right after a wheel zoom is kept and saved',
     ],
     unit: ['tests/unit/tour.test.ts', 'tests/client/presentation.test.ts', 'tests/client/pan-zoom.test.tsx'],
   },

@@ -1,5 +1,5 @@
 import type { Signal } from '@preact/signals';
-import { isPanModeActive } from '../state/canvas-store';
+import { cameraEpoch, isPanModeActive } from '../state/canvas-store';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ViewportState } from '../types';
 
@@ -87,9 +87,11 @@ export function usePanZoom({
       if (wheelCommitTimer.current !== null) {
         window.clearTimeout(wheelCommitTimer.current);
       }
+      const epoch = cameraEpoch;
       wheelCommitTimer.current = window.setTimeout(() => {
         wheelCommitTimer.current = null;
-        onViewportCommit(next);
+        // A newer camera move, such as Fit all, saves its own destination.
+        if (epoch === cameraEpoch) onViewportCommit(next);
       }, 140);
     },
     [onViewportCommit],

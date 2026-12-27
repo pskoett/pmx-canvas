@@ -159,6 +159,8 @@ export declare function applyServerCanvasLayout(layout: Pick<CanvasLayout, 'node
 }, options?: {
     applyViewport?: boolean;
 }): void;
+/** Counts camera moves, so a delayed save can tell that a newer move replaced its camera. */
+export declare let cameraEpoch: number;
 /**
  * Smoothly animate the viewport to a target state.
  * Cancels any in-flight animation. Direct manipulation (pan/zoom gestures)
@@ -183,7 +185,7 @@ export declare function animateViewport(target: ViewportState, duration?: number
  * capture frame (cancelViewportAnimation) interrupts it. Duration 0 jumps.
  */
 export declare function animateCameraPath(frameAt: (t: number) => ViewportState, duration: number, onDone?: (end: ViewportState) => void): void;
-/** Cancel any in-flight viewport animation (e.g. when user starts dragging). */
+/** Every camera move starts here: cancel any in-flight animation and outdate a pending wheel save. */
 export declare function cancelViewportAnimation(): void;
 export declare function persistLayout(options?: {
     recordHistory?: boolean;

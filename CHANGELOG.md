@@ -39,6 +39,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - HTML cards that resize with their frame, such as a 3D scene or game, keep their size instead of growing until they push other cards away.
 - Escape closes a prompt or confirmation, such as Arrange, as soon as it opens.
 - Cards that show live board data keep the newest value and theme when they finish loading late, for example after you pan away and back.
+- Fit all, the next card and other view changes work right after a wheel zoom, instead of jumping back to the zoomed view.
 - A Claude Code handoff now works in Claude Code on desktop, web and the command line, whichever Claude connection you use.
 - When several links arrive together, Updates names the cards they point to.
 - Local card edits survive an immediate restart after a successful save.

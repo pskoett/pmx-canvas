@@ -565,6 +565,44 @@ test('wheel zoom survives rerenders and persists the rendered camera across relo
   await page.screenshot({ path: info.outputPath('wheel-reloaded.png') });
 });
 
+for (const [action, key] of [
+  ['Fit all', 'f'],
+  ['next card', 'Tab'],
+]) {
+  test(`navigation right after a wheel zoom is kept and saved (${action})`, async ({ page, request }) => {
+    for (const [title, x, y] of [
+      ['Off to the left', 200, 120],
+      ['Far right', 3000, 1500],
+    ]) {
+      const created = await request.post('/api/canvas/node', {
+        data: { type: 'markdown', title, content: title, x, y, width: 420, height: 180 },
+      });
+      expect(created.ok()).toBe(true);
+    }
+    await request.post('/api/canvas/viewport', { data: { x: -900, y: 29, scale: 0.9, recordHistory: false } });
+    await page.goto('/workbench');
+    await expect.poll(async () => (await renderedCamera(page)).scale).toBeCloseTo(0.9);
+    const card = page.locator('.canvas-node').filter({ hasText: 'Off to the left' });
+    await expect(card).not.toBeInViewport();
+
+    // Navigate before the wheel's delayed save lands.
+    await page.mouse.move(800, 500);
+    await page.mouse.wheel(0, 100 * (await page.evaluate(() => window.devicePixelRatio)));
+    await page.keyboard.press(key);
+
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const { viewport } = await (await request.get('/api/canvas/state')).json();
+        const camera = await renderedCamera(page);
+        return Math.hypot(viewport.x - camera.x, viewport.y - camera.y) < 1;
+      })
+      .toBe(true);
+    await page.reload();
+    await expect(card).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test('right-drag pans over blank canvas and node content without moving or creating nodes', async ({
   page,
   request,

@@ -994,6 +994,8 @@ export function applyServerCanvasLayout(
 
 // ── Animated viewport transitions ────────────────────────────
 let animationId: number | null = null;
+/** Counts camera moves, so a delayed save can tell that a newer move replaced its camera. */
+export let cameraEpoch = 0;
 
 function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
@@ -1072,8 +1074,9 @@ export function animateCameraPath(
   else animationId = requestAnimationFrame(tick);
 }
 
-/** Cancel any in-flight viewport animation (e.g. when user starts dragging). */
+/** Every camera move starts here: cancel any in-flight animation and outdate a pending wheel save. */
 export function cancelViewportAnimation(): void {
+  cameraEpoch += 1;
   if (animationId !== null) {
     cancelAnimationFrame(animationId);
     animationId = null;
