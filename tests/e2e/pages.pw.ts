@@ -454,9 +454,8 @@ test('project page finishes agree in the 3D model, itemised CSV and spending for
   expect(rows.at(-1)).toBe(',Total,,51500');
 });
 
-test('project page examples let visitors plan a release, forecast cash, test a design and choose a day trip', async ({
-  page,
-}) => {
+test('project page examples keep plans, forecasts, poster designs, trips and room layouts', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(site);
   await page.getByRole('link', { name: 'Examples' }).click();
   const examples = page.getByRole('group', { name: 'Try an example' });
@@ -481,13 +480,22 @@ test('project page examples let visitors plan a release, forecast cash, test a d
   await start.press('ArrowRight');
   await expect(page.getByText('£4,000 above reserve.')).toBeInViewport();
 
-  await examples.getByText('Design').click();
-  await page.getByRole('button', { name: 'Audience', exact: true }).click();
-  await expect(page.getByText('The audience is clear.')).toBeInViewport();
-  await page.getByRole('button', { name: 'Email choice' }).click();
-  await page.getByRole('checkbox', { name: 'Send an email' }).uncheck();
-  await page.getByRole('button', { name: 'Give access only' }).click();
-  await expect(page.getByText('Four teammates have access. No email sent.')).toBeInViewport();
+  const design = work.getByRole('button', { name: 'Design' });
+  await design.click();
+  const sunset = page.getByRole('button', { name: 'Sunset' }).locator('img');
+  const night = page.getByRole('button', { name: 'Night sky' }).locator('img');
+  const platform = page.getByRole('img', { name: /on the station wall/ });
+  for (const poster of [sunset, night, platform]) {
+    await expect(poster).toBeInViewport({ ratio: 1 });
+    await poster.evaluate((img: HTMLImageElement) => img.decode());
+  }
+  const first = await sunset.getAttribute('src');
+  const second = await night.getAttribute('src');
+  expect(second).not.toBe(first);
+  await expect(platform).toHaveAttribute('src', first!);
+  await night.click();
+  await expect(platform).toHaveAttribute('src', second!);
+  await expect(design).toContainText('Night sky');
 
   await examples.getByText('Day trip').click();
   await expect(page.getByText('Box Hill · £28 each')).toBeInViewport();
@@ -498,6 +506,30 @@ test('project page examples let visitors plan a release, forecast cash, test a d
   await expect(page.getByText('Brighton · £50 each')).toBeInViewport();
   await expect(hike).toBeDisabled();
   await expect(personal.getByRole('button', { name: 'Day trip' })).toContainText('Brighton');
+
+  const room = personal.getByRole('button', { name: 'Living room' });
+  await room.click();
+  const sofa = page.getByRole('slider', { name: 'Sofa width' });
+  const plan = page.getByRole('img', { name: /path to the balcony/ });
+  const drawing = plan.locator('.sofa');
+  await expect(page.getByText('20 cm too wide.')).toBeInViewport();
+  await expect(drawing).toBeInViewport({ ratio: 1 });
+  const original = (await drawing.boundingBox())!.width;
+  await page.getByRole('button', { name: /Try 220 cm/ }).click();
+  await expect(plan.getByText('80 cm', { exact: true })).toBeInViewport();
+  await expect(page.getByText('An exact fit.')).toBeInViewport();
+  expect((await drawing.boundingBox())!.width / original).toBeCloseTo(220 / 240);
+  await sofa.press('ArrowLeft');
+  await expect(plan.getByText('90 cm', { exact: true })).toBeInViewport();
+  await expect(page.getByText('10 cm to spare.')).toBeInViewport();
+  await expect(room).toContainText('210 cm');
+  await design.click();
+  await expect(platform).toHaveAttribute('src', second!);
+  await expect(page.getByText('Read: Client brief')).toBeInViewport();
+  await room.click();
+  await expect(sofa).toHaveValue('210');
+  await expect(page.getByText('Read: Room notes')).toBeInViewport();
+
   const finance = work.getByRole('button', { name: 'Finance' });
   await expect(finance).toContainText('August · £28,000 left');
   await finance.click();

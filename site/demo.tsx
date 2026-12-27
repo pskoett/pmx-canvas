@@ -1,7 +1,15 @@
 import { type ComponentChildren, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { GLYPHS } from '../src/client/canvas/NodeContextMark.js';
-import { getNodeIcon, IconArrange, IconNodeGraph, IconNodeImage, IconPen, IconPin } from '../src/client/icons.js';
+import {
+  getNodeIcon,
+  IconArrange,
+  IconMinimap,
+  IconNodeGraph,
+  IconNodeImage,
+  IconPen,
+  IconPin,
+} from '../src/client/icons.js';
 import { pounds, startDemo } from './boards.js';
 import { CanvasDemo } from './canvas.js';
 
@@ -66,6 +74,20 @@ const months = [
   'November',
   'December',
 ];
+const posters = [
+  {
+    name: 'Sunset',
+    image: './jazz-day.webp',
+    description: 'Harbour Jazz above a saxophone, with 16 Aug in small print at the bottom.',
+    feedback: 'I can read the name, but the date gets lost.',
+  },
+  {
+    name: 'Night sky',
+    image: './jazz-night.webp',
+    description: 'Harbour Jazz with 16 Aug in large yellow letters above a saxophone.',
+    feedback: 'I’d print this one. The name and date both stand out.',
+  },
+];
 
 function Examples() {
   const [view, select] = useState(0);
@@ -82,11 +104,10 @@ function Examples() {
   const x = (month: number) => 56 + 25 * month;
   const y = (balance: number) => 130 - balance / 800;
 
-  const variants = ['Original', 'Audience', 'Email choice'];
-  const [variant, design] = useState(0);
-  const [notify, setNotify] = useState(true);
-  const [shared, share] = useState(false);
-  const email = variant !== 2 || notify;
+  const [poster, choosePoster] = useState(posters[0]);
+  const [sofa, resizeSofa] = useState(240);
+  const gap = 300 - sofa;
+  const spare = gap - 80;
 
   const [coast, chooseCoast] = useState(false);
   const [hike, chooseHike] = useState(true);
@@ -274,76 +295,43 @@ function Examples() {
     {
       name: 'Design',
       folder: 'Work',
-      summary: variant === 2 && !email ? 'Access without email' : `${variants[variant]} prototype`,
+      summary: `${poster.name} poster`,
       Icon: IconPen,
-      question: 'Why do people hesitate to share?',
-      instruction: 'Try three versions of the Share button. No one gets an email.',
-      source: 'Interviews',
+      question: 'Which poster would you print?',
+      instruction: 'Pick a poster to see how it looks across the station platform.',
+      source: 'Client brief',
       note: (
         <>
-          <strong>5 of 8 stopped at Share.</strong>
-          <p>“Can the client see this too? It’s still a draft.”</p>
-          <p>“I want the team to have access, but I don’t want to email everyone again.”</p>
+          <strong>Harbour Jazz</strong>
+          <p>16 August at 7 pm on Pier 4</p>
+          <p>“People will see this from a passing train. Can they catch the name and the date?”</p>
         </>
       ),
       controls: (
         <div class="canvas-node">
-          <CardTitle type="html" title="Sharing prototype" />
-          <div class="paper prototype">
-            <div role="group" aria-label="Design variants">
-              {variants.map((label, i) => (
-                <button
-                  type="button"
-                  key={label}
-                  aria-pressed={i === variant}
-                  onClick={() => {
-                    design(i);
-                    share(false);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <strong>{shared ? 'Report shared' : 'Share April report'}</strong>
-            <p>
-              {shared
-                ? `Four teammates have access. ${email ? 'All four got an email.' : 'No email sent.'}`
-                : variant === 0
-                  ? 'Share this report with the project?'
-                  : 'Only the four people on your team can open this report.'}
-            </p>
-            {!shared && variant === 2 && (
-              <label>
-                <input type="checkbox" checked={notify} onChange={() => setNotify(!notify)} /> Send an email
-              </label>
-            )}
-            <button class="start" type="button" onClick={() => share(!shared)}>
-              {shared ? 'Try again' : variant === 0 ? 'Share' : email ? 'Share and email 4 people' : 'Give access only'}
-            </button>
+          <CardTitle type="image" title="Concert posters" />
+          <div class="paper posters" role="group" aria-label="Choose a poster">
+            {posters.map((option) => (
+              <button
+                type="button"
+                key={option.name}
+                aria-pressed={poster === option}
+                onClick={() => choosePoster(option)}
+              >
+                <img width="480" height="600" src={option.image} alt={option.description} />
+                {poster === option && <span aria-hidden="true">✓ </span>}
+                {option.name}
+              </button>
+            ))}
           </div>
         </div>
       ),
       answer: (
         <>
-          <strong>
-            {
-              [
-                'Who is “the project”?',
-                'The audience is clear.',
-                email ? 'Let people opt out.' : 'Access without email.',
-              ][variant]
-            }
-          </strong>
-          <p>
-            {
-              [
-                'People have to click Share to find out who gets the report. Try naming the audience before they commit.',
-                'This answers the client question. But the second person still has to send an email to grant access.',
-                'Try this in the next interview: “Give your team access without sending an email.” See if they can do it without help.',
-              ][variant]
-            }
-          </p>
+          <div class="platform">
+            <img src={poster.image} alt={`${poster.name} poster on the station wall`} />
+          </div>
+          <p>{poster.feedback}</p>
         </>
       ),
     },
@@ -385,6 +373,81 @@ function Examples() {
             Allow £{trip.fare} for a return train and £{trip.lunch} for lunch. That leaves £
             {60 - trip.fare - trip.lunch} each.
           </p>
+        </>
+      ),
+    },
+    {
+      name: 'Living room',
+      folder: 'Personal',
+      summary: `${sofa} cm sofa`,
+      Icon: IconMinimap,
+      question: 'How wide can our new sofa be?',
+      instruction: 'Resize the sofa to leave a clear path to the balcony.',
+      source: 'Room notes',
+      note: (
+        <>
+          <strong>3 metres wall to wall</strong>
+          <p>The sofa goes against the left wall. The balcony door is on the right.</p>
+          <p>
+            Leave at least <strong>80 cm</strong> to walk past the sofa.
+          </p>
+        </>
+      ),
+      controls: (
+        <div class="canvas-node calculator">
+          <CardTitle type="html" title="Floor plan" />
+          <div class="paper">
+            <svg
+              class="room"
+              viewBox="0 -20 300 170"
+              role="img"
+              aria-label={`A ${sofa} cm sofa leaves ${gap} cm for the path to the balcony.`}
+            >
+              <image href="./room.webp" width="300" height="150" />
+              <rect x="220" width="80" height="150" fill="white" opacity=".5" />
+              <path d="M220 84V150" stroke="var(--c-muted)" stroke-dasharray="4 3" />
+              <path d="M0 1H220" stroke="var(--c-text)" stroke-width="4" />
+              <text x="260" y="-5" text-anchor="middle">
+                Balcony ↑
+              </text>
+              <image class="sofa" href="./sofa.webp" y="4" width={sofa} height="80" preserveAspectRatio="none" />
+              <path
+                d={`M${sofa + 2} 51H298m-5 -4 5 4 -5 4M${sofa + 7} 47l-5 4 5 4`}
+                fill="none"
+                stroke="var(--c-text)"
+                stroke-width="1.5"
+              />
+              <text x={sofa + gap / 2} y="43" fill="var(--c-text)" font-weight="600" text-anchor="middle">
+                {gap} cm
+              </text>
+            </svg>
+            <label>
+              Sofa width <strong>{sofa} cm</strong>
+              <input
+                type="range"
+                aria-label="Sofa width"
+                aria-valuetext={`${sofa} cm`}
+                min="180"
+                max="250"
+                step="10"
+                value={sofa}
+                onInput={(e) => resizeSofa(e.currentTarget.valueAsNumber)}
+              />
+            </label>
+          </div>
+        </div>
+      ),
+      answer: (
+        <>
+          <strong>
+            {spare < 0 ? `${-spare} cm too wide.` : spare === 0 ? 'An exact fit.' : `${spare} cm to spare.`}
+          </strong>
+          <p>
+            A {sofa} cm sofa leaves {gap} cm to walk past. The widest sofa that keeps the doorway clear is 220 cm.
+          </p>
+          <button type="button" class="compare-plan" onClick={() => resizeSofa(spare === 0 ? 240 : 220)}>
+            {spare === 0 ? 'Compare 240 cm' : 'Try 220 cm'} →
+          </button>
         </>
       ),
     },
