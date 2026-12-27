@@ -1,14 +1,16 @@
 # Environment variables
 
-Every `PMX_*` variable the server, CLI, MCP transport, and build read. All are
-optional; defaults are listed.
+These settings are optional for a local workspace. For a hosted board, follow the
+[Bun or Docker setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
+Hosting requires a source build, persistent storage and sign-in settings. Keep the
+local npm release `0.14.1` private.
 
 ## Ports and workspace targeting
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `PMX_WEB_CANVAS_PORT` | server, CLI `serve` | Preferred server port (default `4313`). CLI `--port` wins over it. |
-| `PMX_CANVAS_PORT` | all entry points | Client-side target port for CLI commands and the `--mcp` lookup; as of 0.4.0 the server also falls back to it when `--port`/`PMX_WEB_CANVAS_PORT` are unset, so one var can drive the whole stack. |
+| `PMX_WEB_CANVAS_PORT` | local server, local CLI `serve` | Preferred local server port. CLI `--port` takes precedence. |
+| `PMX_CANVAS_PORT` | CLI, MCP transport, server | Target for CLI commands and `--mcp` lookup. Local startup uses it after `--port` and `PMX_WEB_CANVAS_PORT`. Hosted `serve` uses `--port`, then `PMX_CANVAS_PORT`, then `4313`. |
 | `PMX_CANVAS_URL` | agent CLI, MCP transport | Full base URL target (wins over `PMX_CANVAS_PORT`). |
 | `PMX_CANVAS_WORKSPACE_ROOT` | server, MCP transport | Pins the workspace root for daemon binds and the MCP same-workspace lookup, overriding the launch cwd. Set it when a host spawns `--mcp` from an incidental dir. |
 | `PMX_CANVAS_ALLOW_WORKSPACE_SPLIT` | MCP transport | `1` forces a separate canvas instead of attaching to a different-workspace daemon on the preferred port. |
@@ -21,6 +23,7 @@ optional; defaults are listed.
 | `PMX_CANVAS_STATE_FILE` | server | `.db`-path alias only as of 0.4.0 (non-`.db` values are ignored with a boot warning; the pre-0.2 JSON import was removed). |
 | `PMX_CANVAS_BLOB_THRESHOLD_BYTES` | server | Node payloads above this many JSON bytes are stored as blobs (default `2048`). |
 | `PMX_CANVAS_AGENT_SOURCE` | MCP transport, CLI | Names the agent behind this transport for presence (`codex`, `claude-code`, …) so its writes, attach and cursor share one identity; default is the transport label (`mcp` / `cli`). |
+| `PMX_CANVAS_MESSAGE_SESSION` | CLI `messages` | Private session returned by [messages start](cli.md#messages). `--session` takes precedence. Keep it in the agent’s own shell. |
 | `PMX_CANVAS_GATE_TTL_MS` | server | Default TTL for approval gates before the unattended-approval policy auto-holds them (default `300000` = 5 min, clamped to 1 s – 24 h). |
 
 ## Server behavior
@@ -39,8 +42,8 @@ optional; defaults are listed.
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `PMX_MCP_APP_HOST_MODE` | server | Gates which hosted MCP app servers may be opened. |
-| `PMX_MCP_APP_HOST_ALLOWLIST` | server | Additional allowed MCP app server origins. |
+| `PMX_MCP_APP_HOST_MODE` | server | The MCP app host runtime is enabled by default. Set to `0`, `false`, `off` or `disabled` to turn it off. |
+| `PMX_MCP_APP_HOST_ALLOWLIST` | server | Comma-separated hostnames in addition to the built-in list. Each entry includes its subdomains. Omit schemes, paths and ports. |
 | `PMX_MCP_APP_HOST_STATE_FILE` | server | Overrides the app-host session state file. |
 
 ## Build and diagnostics

@@ -30,11 +30,10 @@ see [MCP tools](mcp.md), [HTTP API](http-api.md), and [SDK](sdk.md).
 | `mermaid` | Mermaid diagram rendered client-side from text (flowchart, sequence, state, …) |
 | `image` | Image viewer (file paths, data URIs, URLs) |
 | `webpage` | Persisted webpage snapshot with stored URL, extracted text, refresh |
-| `mcp-app` | Tool-backed hosted MCP App iframes (Excalidraw, etc.) |
+| `mcp-app` | Tool-backed MCP Apps such as Excalidraw, or a local [Web App](#web-app) that loads a workspace file with `data.viewerType: "web-artifact"` |
 | `json-render` | Structured UI from JSON specs (cards, tables, forms) |
 | `graph` | Charts (line, bar, pie, area, scatter, radar, stacked-bar, composed, plus Tufte primitives: sparkline, dot-plot, bullet, slopegraph) |
 | `html` | [HTML](#html-nodes): the board stores the HTML and JavaScript |
-| `web-artifact` | [Web App](#web-app): a local card that loads a single HTML file from the workspace |
 | `group` | Spatial container/frame around other nodes |
 | `board` | Lightweight thumbnail link to another board, with its README summary and navigation |
 
@@ -49,8 +48,9 @@ For `graph` nodes, `height` controls the chart plot inside the viewer.
 only `height` is supplied, the frame keeps its default height and the create
 response warns about the distinction.
 
-Thread node types `prompt` and `response` exist internally for agent
-conversation rendering and are not created through public APIs.
+`prompt` and `response` render conversation turns. Direct node creation through
+HTTP or MCP excludes these internal types. Batch `node.add` accepts them only
+without `destinationBoardId` or `requestId`.
 
 ## Work cards
 

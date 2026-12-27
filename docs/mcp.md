@@ -1,7 +1,15 @@
 # MCP reference
 
-PMX Canvas ships an MCP stdio server with **26 tools**, **15 static canvas
-resources**, and two canvas resource templates, plus per-skill resources at
+The local MCP server in `pmx-canvas@0.14.1` exposes **25 tools**. The main branch adds
+`canvas_messages` for a total of **26 tools**: 19 composites plus 7 standalones.
+Each [composite](#composite-tools-recommended) groups related operations under an `action` field.
+
+Check `tools/list` on your connection. The [portable plugin](agent-plugin.md#connect-the-workspace)
+adds `canvas_connect_workspace` to its pinned release, so a count of 26 alone doesn’t
+tell you whether `canvas_messages` is available. [Hosted boards](personal-box.md#connect-from-a-shared-board-link)
+use a different set of tools.
+
+The stdio server exposes **15 static canvas resources** and two canvas resource templates, plus per-skill resources at
 `canvas://skills/<name>` and the `skill://{+path}` template. The server uses MCP SDK 2.4 and supports July 2026 discovery as well as initialization by older clients.
 
 On Home, `canvas_query` layout results (compact and full) and the `canvas://layout`,
@@ -120,18 +128,6 @@ subscribed resources to cover missed events. Notification delivery does not reco
 a context read or advance a consumer cursor. Explicit `resources/read` works without
 subscriptions, including on hosts that do not use this capability.
 
-> **Consolidation complete (plan-006/008).** The MCP surface shrank from 84
-> tools to 22: 16 action-discriminated **composites** (recommended — see
-> below) plus 6 standalone tools. The 57 legacy single-purpose tools the
-> composites replaced were removed in v0.3.0, and v0.4.0 finished the fold by
-> shipping the `canvas_snapshot` composite and removing the 6 deprecated
-> snapshot standalones — each step under the deprecate-one-minor-before-removal
-> rule in force at the time ([`api-stability.md`](api-stability.md) has since
-> retired it). 0.7 adds the `canvas_board` composite
-> (23 tools: 17 composites plus 6 standalones). The current import workflow
-> adds `canvas_import`. With `canvas_help` and `canvas_messages` the current surface has 26 tools:
-> 19 composites plus 7 standalones. **Prefer the composites.**
-
 ## Knowledge lifecycle data
 
 `canvas_board` adds `knowledge-list`, `category-set` (`category`), `category-remove` (`id`), and `folder-set`
@@ -190,7 +186,10 @@ tool is added.
 
 ## Connect
 
-For hosts using JSON `mcpServers` configuration, add:
+For a local board, use the [PMX Canvas plugin](agent-plugin.md), the [Amp plugin](amp-plugin.md#start-in-an-orb)
+or a direct connection. The plugins already configure MCP. For a direct connection, install
+[Bun](https://bun.sh/docs/installation) 1.4.4 or newer. Start your client in the project folder.
+For clients using JSON `mcpServers` configuration, add:
 
 ```json
 {
@@ -203,14 +202,19 @@ For hosts using JSON `mcpServers` configuration, add:
 }
 ```
 
-Codex uses TOML in `~/.codex/config.toml` or a trusted project's `.codex/config.toml`, not this JSON. Use the [Codex setup examples](../skills/pmx-canvas/references/codex-app-adapter.md#setup) for the pinned package, workspace, port and source identity.
+If your client starts servers from another directory, set `PMX_CANVAS_WORKSPACE_ROOT`
+to the absolute project path and `PMX_CANVAS_PORT` to a free port in the server environment.
+Check the workspace before writing. [Codex](codex.md) in the ChatGPT desktop app
+uses MCP settings or TOML instead of this JSON.
 
 The canvas auto-starts on first canvas operation, not on `canvas_help`.
 
 ## Private MCP App preview
 
-`pmx-canvas --mcp-app` runs a **separate, experimental stdio profile**; the
-26-tool `--mcp` profile above is separate. Build from this checkout first:
+`pmx-canvas --mcp-app` runs a **separate, experimental stdio profile** for embedding
+the board inside a compatible host. It ships in npm 0.14.1. It is separate from
+`--mcp` and the [ChatGPT web connection to a hosted board](chatgpt.md#chatgpt-on-the-web).
+To test the version on the main branch, build from this checkout first:
 
 ```bash
 bun run build
@@ -340,8 +344,8 @@ plugin. No plugin manifest or invented plugin ID is needed for this step. Follow
 OpenAI's [connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 and [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels):
 
-1. Enable **Settings → Security and login → Developer mode** in ChatGPT (subject
-   to your account/workspace policy).
+1. Check that your ChatGPT workspace allows adding a custom MCP server and using
+   a tunnel. Follow the current connection guide for your account.
 2. Create a tunnel in [Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels)
    and associate it with your target **ChatGPT workspace**. Tunnel creation needs
    Tunnels Read + Manage; running/selecting it needs Read + Use.
@@ -349,7 +353,7 @@ and [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secu
    [latest release](https://github.com/openai/tunnel-client/releases/latest).
    Supply its runtime key privately as `CONTROL_PLANE_API_KEY` in your shell.
    Do not paste the key into chat, commit it or put it in a command argument.
-4. Run the following from the root of **this modified checkout**, with Bun installed:
+4. To test the main branch, run the following from the PMX Canvas repository root with Bun installed:
 
    ```bash
    bun install --frozen-lockfile
@@ -373,14 +377,11 @@ and [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secu
    its data persists under `~/pmx-chatgpt-test/.pmx-canvas/`. To test an existing
    board instead, explicitly set that project's workspace root.
 
-   For an **unpublished preview tarball**, install it into a clean directory with
-   `bun add /absolute/path/pmx-canvas-chatgpt-preview.tgz`; skip the checkout build
-   and use `bun run '$PWD/node_modules/pmx-canvas/src/cli/index.ts' --mcp-app` as
-   the MCP command above. The tarball includes the built app HTML. Do not use
-   `bunx pmx-canvas` for this preview: that fetches the published version.
-5. Open [ChatGPT Plugins](https://chatgpt.com/plugins), select **+**, name it
-   **PMX Canvas**, choose **Connection → Tunnel**, select your tunnel and create
-   the connection. Confirm discovery of **ten assistant tools**, including
+   To test the **npm release** instead, skip the install and build steps above and use
+   `bunx pmx-canvas@0.14.1 --mcp-app` as the MCP command. Keep the same workspace settings.
+5. Open [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**,
+   name it **PMX Canvas** and select your tunnel under **Connection → Tunnel**. Review the
+   warning and choose **Create as a plugin**. Confirm discovery of **ten assistant tools**, including
    `pmx_open_canvas`, plus the app-only `pmx_workbench_request` transport (eleven
    descriptors in `tools/list`), then start a new conversation with it enabled.
 
@@ -551,8 +552,9 @@ even after the node is deleted; mismatched reuse fails. Either field restricts c
 to static markdown/status/context/ledger/trace/diff/mermaid/plain-html nodes. Runtime
 types, primitives, intents and membership mutations fail explicitly. Both boards'
 scope fences apply conservatively. Batch entries support these fields and named refs;
-this does not add inactive-board update/remove support. See [the full creation/retry
-contract](http-api.md#nodes).
+`destinationBoardId` selects where to create the card. To update or remove an existing card
+on another board, route the operation with [targetBoardId](#board-targeted-tools).
+See [the full creation/retry contract](http-api.md#nodes).
 
 `canvas_group { action: "create" }` and `canvas_edge { action: "add" }` accept
 the same `destinationBoardId`, `requestId` and active `expectedBoardId` guard.
@@ -561,8 +563,8 @@ refs, without switching the human's board. Groups resolve children on the
 destination and preserve positions unless `childLayout` is supplied. Edge source
 ownership uses `destinationBoardId`; `toBoardId` remains an independent cross-board
 target. Retry receipts preserve edits/removals and survive restart. This extends
-creation, not background update/remove operations; runtime and intent restrictions
-on static node creation remain in force.
+the same creation contract to groups and edges. Runtime and intent restrictions on
+static node creation remain in force.
 
 `canvas_node { action: "update" }` accepts `expectedBoardId` and `expectedContentRevision`
 to refuse stale writes. Ordinary updates change the card only. File-backed Markdown may opt
@@ -826,10 +828,10 @@ remain available. Use `pmx-canvas skills sync` for installed local mirrors. See 
 
 Eligible nodes emit one normalized, validated interaction envelope
 (`{ type, sourceNodeId, payload, sourceSurface }`) via `canvas_ax_interaction`
-(HTTP `POST /api/canvas/ax/interaction`) that maps onto an AX operation — work
-item, evidence, approval, review, focus, steering, event, elicitation, mode, or
-command. The server is the single trust boundary and re-validates every
-interaction against the node's effective capabilities.
+(HTTP `POST /api/canvas/ax/interaction`) that maps onto an AX operation: work
+item, evidence, approval, review, focus, event, elicitation, mode, or command.
+The server checks every interaction against the node's effective capabilities.
+Only a human can send steering from the workbench.
 
 - **Capabilities:** each node type has a default capability set (a ceiling). A
   node may opt in or narrow via `data.axCapabilities` (`{ enabled, allowed }`),
@@ -867,18 +869,15 @@ Notifications require an explicit subscription to each live resource URI. See
 [Resource subscriptions](#resource-subscriptions-010) for connection lifetime,
 reconnection and broad cache invalidation. Receiving a notification is not a content read.
 
-## Codex App Adapter
+## Codex in the ChatGPT desktop app
 
-In the Codex app, PMX Canvas runs natively through the existing Codex surfaces:
-MCP for tools/resources and the in-app Browser for the live `/workbench` view.
-No separate PMX renderer is needed. Prefer MCP over the CLI for Codex-native
-operation; keep the CLI for fallback scripts and manual debugging.
+Connect [Codex](codex.md) over MCP for tools and resources, then open the
+live `/workbench` URL in a browser. There is no separate Codex extension to install.
 
 Use `canvas://ax-context` or `canvas_ax_state { action: "get" }` to read
 pinned/focused context. When Codex-hosted steering sets the current attention
 target, call `canvas_ax_state { action: "set-focus", source: "codex" }` so the
-AX state records where the focus came from. The full workflow lives in
-`skills/pmx-canvas/references/codex-app-adapter.md`.
+AX state records where the focus came from.
 
 ## Annotation Visibility
 
@@ -902,8 +901,9 @@ The human can answer in the external agent host's composer; the agent then uses
 its canvas tools to act on the answer. No PMX composer or Session is required,
 and drawing or erasing a mark never resolves an approval.
 
-Use WebView automation when an agent needs to actually see annotations as drawn.
-For example, inspect `.annotation-layer path` with `canvas_webview { action: "evaluate" }`
+To see annotations as drawn, check `canvas_webview { action: "status" }`. If no session
+is active, run `canvas_webview { action: "start", backend: "chrome" }` first. The `webkit`
+backend requires macOS. Inspect `.annotation-layer path` with `canvas_webview { action: "evaluate" }`
 or capture a `canvas_screenshot` to distinguish an arrow from a line, circle, or highlight.
 
 ## Node-type routing

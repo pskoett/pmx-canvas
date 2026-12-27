@@ -1,16 +1,24 @@
-# Personal Box
+# Personal Amp Box
 
-One owner and one SQLite workspace. Bun serves the board; a private Node service issues OAuth credentials. The Box starts empty and never mounts your checkout or syncs a local board. The local CLI, SDK, stdio MCP, file watchers and static export do not use either service.
+An Amp Box keeps Canvas online so you can share boards and connect your own assistant. If someone invited you, open the invitation, sign in and bookmark the board. You don’t need a local installation. To run your own Box, [deploy from source](#set-up-the-deployment). The local npm release `0.14.1` doesn’t provide this service.
 
-MCP clients that support [Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) can load `working-on-canvas` from the authenticated Box. It explains direct board access, session handoffs and steering. The Box does not serve the local CLI or tooling skills.
+## Connect from a shared board link
 
-**Agent access on the OAuth Box.** Each person authorizes their own MCP client. In **Share → Manage connections**, copy the server URL for the client. In the account menu at the top right, under **People & access → People**, the owner can change **Allow agents** for anyone, including **You (Owner)**. This policy applies across that person’s boards. Under **Connections**, disconnect one OAuth consent without changing anyone’s board roles or other connections. Owners see everyone’s clients; collaborators see only their own. Use `/access` to reach your settings without a board link. Share never creates an agent credential or starts a task.
+On Home or a shared board, choose **Connect agent**. In **Use your agent**, pick the client you use. If you already have a connection, open **Sessions & setup** on the board to add another. If agent access is off, choose **Share → Request access**. You can ask for agent access without changing your board role.
 
-**Cutover from writer tokens.** Deploy the gateway and issuer together. `/health` must return 200 before accepting traffic. `/mcp` accepts only OAuth access tokens for this origin; there is no fallback to legacy credentials, pairing or one-time claims. Each person must authorize their MCP client on this origin. Pilot consent on a different hostname does not carry over. Verify `/agent/token` and `/agent/claim` return 404 and an old writer token returns 401. Before rolling back to any version that accepts writer tokens, stop traffic and retire the legacy writer store so rollback cannot reactivate credentials. Never roll back authorization databases from a board backup.
+| Client | How to connect |
+| --- | --- |
+| Amp | Choose **Connect in Amp** and send the setup prompt. For manual setup, choose **Copy MCP URL**, then **Open Amp integrations**. |
+| ChatGPT web | Choose **Copy MCP URL → Open ChatGPT Plugins**. Reconnect the plugin for that URL or [add a custom MCP server](chatgpt.md#chatgpt-on-the-web) with OAuth. |
+| Claude web or desktop | Choose **Connect in Claude**, check the name and URL, keep Claude’s published identity and connect. The desktop app uses the same account connection. Your organisation may require an owner to add it first. |
+| Claude Code | Choose **Copy setup command**. Run it in your project’s terminal. It adds this Box’s server and opens sign-in. For Claude Code on the web or desktop, use the Claude connection above. |
+| GitHub Copilot | Choose **Copy MCP URL → Open GitHub Copilot app**. Under **Customize → MCP**, add a custom HTTP server named `pmx-canvas` and paste the URL. For VS Code or the CLI, expand **Use VS Code or Copilot CLI**. Choose **Connect in VS Code**, or run the copied command and then `/mcp auth pmx-canvas`. |
 
-### Connect from a shared board link
+Sign in with the Canvas account that has board access. If sign-in opened another tab, return to the original tab and reload. Check the requesting client, your account and its provider. **Review access** shows the permissions. ChatGPT can go straight to consent. The account you use for your assistant can differ from your Canvas account.
 
-On Home or a shared board, choose **Connect agent**, then **Connect in Amp**. Send the setup prompt and approve the connection with your Canvas account. To set it up manually, choose **Copy MCP URL** and **Open Amp integrations** instead. If agents are disabled, request agent access from the board without changing your board role. Once connected, **Manage** opens your connections.
+**Allow access** lets the client use every board you can access, limited to your current role on each. If the account is wrong, choose **Decline**, sign out of Canvas and reconnect with the right account. You don’t need a client secret. Use **Manage** to review connections.
+
+## Work on a shared board
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
@@ -28,26 +36,13 @@ On a connected board, **New task** opens the task composer. Dismiss an unfinishe
 
 If you have several active connections for the same client, Canvas preselects the most recently used one, preferring an Amp web connection for the Amp composer. You can change **Personal connection** before starting the task. Claude tasks have no connection to choose: a handoff for **Claude Code** or **Claude (web/desktop)** works in any Claude app you connected, and the first one to join keeps the session.
 
-In connection setup, select the surface you use. Each connection uses your Canvas sign-in and current board permissions; model billing and login stay in the client. No client secret is required. The counts below exclude personal sign-in, installer confirmation and OAuth consent.
+Use a local session in the [GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app/customize-github-copilot-app). Your organisation must allow the app and this MCP server. GitHub.com chat does not add arbitrary tools, and [Copilot cloud agent](https://docs.github.com/en/copilot/concepts/customizations/mcp) does not support this server’s personal OAuth flow. The app, VS Code and CLI share one connection, though each can ask you to sign in. For VS Code or CLI, paste **Copy handoff** into the connected session. Open hosted boards in a regular browser to use the sandboxed HTML, graph and JSON Render viewers. The [Awesome Copilot plugin](agent-plugin.md#github-copilot) is for local boards.
 
-| Client | From the Connect step |
-| --- | --- |
-| GitHub Copilot | **Copy MCP URL → Open GitHub Copilot app**. In **Customize → MCP**, add a custom HTTP server named `pmx-canvas`, paste the URL and approve Canvas sign-in. For the same connection in VS Code or the CLI, expand **Use VS Code or Copilot CLI**. Choose **Connect in VS Code**, or run the copied CLI command and `/mcp auth pmx-canvas`. Each surface can ask you to sign in; Canvas shows one connection and one label. [App setup](https://docs.github.com/en/copilot/how-tos/github-copilot-app/customize-github-copilot-app) · [Task launcher](https://docs.github.com/en/copilot/how-tos/github-copilot-app/open-with-deep-links). |
-| Claude Code | Copy one shell line: `claude mcp add --transport http pmx-canvas https://canvas--pskoett.onamp.dev/mcp && claude mcp login pmx-canvas`. Run it in your project. The first command adds the server; the second immediately opens OAuth. This is for the CLI. Claude Code on desktop and web uses the Claude web or desktop connection below. |
-| Claude web or desktop | **Connect in Claude** (one link). Review the prefilled name and URL, keep Claude’s published identity, add and connect. Desktop uses the same account connector. Team/Enterprise may require an owner to add it first. |
-| ChatGPT web | **Copy MCP URL → Open ChatGPT Plugins**. Reuse the installed plugin with that endpoint, regardless of its name; open its Settings to reconnect. Only if none exists, choose **+ → Add custom MCP server**, name it `PMX Canvas`, paste the URL under **Connection**, choose **OAuth → Client ID Metadata Document (CIMD)**, acknowledge the warning, then **Create as a plugin → Install**. Sign in to Canvas. In a new chat select the installed name and paste the handoff. |
-
-Use a local session in the GitHub Copilot app. All Copilot plans support the app; Business/Enterprise must allow the app and this MCP server. GitHub.com chat does not add arbitrary tools, and [Copilot cloud agent](https://docs.github.com/en/copilot/concepts/customizations/mcp) does not support this custom server’s personal OAuth flow. To work in VS Code or the CLI instead of the app, paste **Copy handoff** into the connected session. Open hosted boards in a regular browser rather than the GitHub Copilot app’s built-in browser pane, which does not support Canvas’s sandboxed HTML, graph and JSON Render viewers.
-
-ChatGPT write tasks need Business or Enterprise/Edu on the web. On Business, an owner/admin creates the plugin; on Enterprise/Edu, a member with **Create plugins with MCPs** can also test it. Pro is read/fetch only. ChatGPT can ask for confirmation on writes. Custom MCP chat tools do not need `search`/`fetch`; this is not a company-knowledge or deep-research integration. ChatGPT has no standalone launcher. See [OpenAI’s plan and admin requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [MCP OAuth](https://developers.openai.com/apps-sdk/build/auth), [Claude’s install-link format](https://claude.com/docs/connectors/building/directory-vs-custom) and [Claude Code’s MCP login](https://code.claude.com/docs/en/mcp#authenticate-from-the-command-line).
-
-If Canvas opens sign-in in a new tab, sign in with the account that has board access, then return to the original tab and reload. Check the requesting client, your account and its provider. **Review access** shows the permissions. ChatGPT can go straight to consent. Your client login and Canvas login are independent: you can connect Amp while signed in to Canvas with GitHub.
-
-**Allow access** lets the client use every board you can access, limited to your current role on each. **Decline** ends this request without a new connection. If the account is wrong, decline, sign out of Canvas, then reconnect with the right account. To revoke an existing connection, open your account menu at the top right and choose **Your access → Connections** (**People & access** for owners and admins).
+ChatGPT may ask for confirmation before writing. Check [OpenAI’s plan and admin requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). For client details, see [MCP OAuth](https://developers.openai.com/plugins/build/auth), [Claude’s install-link format](https://claude.com/docs/connectors/building/directory-vs-custom), [Claude Code’s MCP login](https://code.claude.com/docs/en/mcp#authenticate-from-the-command-line) and [Copilot’s task launcher](https://docs.github.com/en/copilot/how-tos/github-copilot-app/open-with-deep-links).
 
 ChatGPT discovers the issuer and `canvas:session` scope from the MCP endpoint’s HTTP 401 challenge. Canvas fetches [ChatGPT’s published client metadata](https://chatgpt.com/oauth/client.json). The common token authentication method is `none`: no client secret, client ID entry or DCR is needed. ChatGPT sends the `/mcp` resource on authorization and token exchange, uses S256 PKCE and receives `iss` at `https://chatgpt.com/connector_platform_oauth_redirect`. The gateway checks the token and current board permissions before serving data. This is server-wide OAuth, not anonymous discovery followed by per-tool sign-in.
 
-Standalone Canvas launches `amp`, `claude` or `copilot` from your PATH with this board's stdio MCP server. Sign in to that CLI first. After a successful turn, steering resumes the same CLI session. To discover guidance in a client that reads MCP resources, use `skill://working-on-canvas/SKILL.md` on the Box or `canvas://skills/pmx-canvas` locally.
+MCP clients that support [Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) can load `skill://working-on-canvas/SKILL.md` from the authenticated Box. It explains direct board access, session handoffs and steering. The Box does not serve the local CLI or tooling skills.
 
 Each active board session has a cursor labeled with the agent, the signed-in person's name and a short session ID. Everyone on the board sees it move when the agent reads, creates or edits a card, whether it arrived directly or through a handoff. Before its first position is known, the cursor stays in the upper-left corner as you pan or zoom. Its label stays beside it and hides if it would cover a card or control. Cursors on the same card stack with fixed spacing. Ending a session removes its cursor without disconnecting the reusable OAuth connection.
 
@@ -61,13 +56,23 @@ For placement, `canvas_get_layout` accepts `compact: true` to omit card bodies a
 
 Board collaborators see activity and receipts, not other people's private instructions or steering. The person using the agent can steer it from the board composer. A connected agent can pick up a queued instruction between steps in the same turn. An idle session shows **Queued for next turn**. Sending an instruction does not wake the client. Disconnect the client under **Connections**, from your account menu, to stop future calls.
 
+## Manage agent access
+
+Under **People & access → People**, the owner or an admin can change **Allow agents** across a person’s boards. Admins can’t change the owner’s agent access. To disconnect a client without changing board roles, open **Your access → Connections** (**People & access** for owners and admins). The owner sees everyone’s clients, admins see all except the owner’s, and other people see only their own.
+
+**Share → Manage connections → Copy server URL** copies the MCP address. Use `/access` to reach settings without a board link. Sharing a link never connects a client or starts a task.
+
 ## Set up the deployment
+
+A personal Box has one owner and one SQLite workspace. Bun serves the board and a private Node service issues OAuth credentials. The Box starts empty. It doesn’t mount your checkout or sync local boards.
 
 Deploy only to a **personal Box**. Check the owner namespace with `amp boxes show <namespace>/<box>` before deploying. On a workspace Box, members can run live threads against the machine and read operator data directly; the workbench login does not protect that access.
 
 Deploy from the approved `main` commit using `.amp/box.yaml`. The URL must be reachable without an Amp browser session for remote MCP clients. Do not deploy with `--private`. PMX checks data requests itself. Before credentials are configured `/health` returns `configured: false` and the app returns 503.
 
 The Box build packages Node 24.24.0 LTS from the build orb for the private issuer. It rejects other versions; `.agents/setup` installs the tested version. The issuer uses `./box-runtime/node`, not the Box's system Node. The web service still runs on Bun.
+
+**Cutover from writer tokens.** Deploy the gateway and issuer together. `/health` must return 200 before accepting traffic. `/mcp` accepts only OAuth access tokens for this origin; there is no fallback to legacy credentials, pairing or one-time claims. Each person must authorize their MCP client on this origin. Pilot consent on a different hostname does not carry over. Verify `/agent/token` and `/agent/claim` return 404 and an old writer token returns 401. Before rolling back to any version that accepts writer tokens, stop traffic and retire the legacy writer store so rollback cannot reactivate credentials. Never roll back authorization databases from a board backup.
 
 ### Choose browser sign-in
 
@@ -104,13 +109,13 @@ For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID` and guest grants. F
 
 Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` checks configuration, persistence and issuer readiness, not whether upstream sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotating `APP_SESSION_SECRET` also changes the lookup and encryption keys for `oauth.sqlite`. Existing clients must authorize again; do not rotate it merely to sign out one browser.
 
-On a board, choose **Share → Copy invite link** to invite one viewer for that board. On Home, **Share** applies to **All boards**, including future boards. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). Under **People & access** in the account menu, the owner can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. If they open their used link again, it takes them back while they still have access; it never restores access you removed. Removing a board role leaves any covering All boards role in place. The owner can also [make someone an admin](self-hosting.md#add-admins-and-replace-the-owner) to manage access.
+On a board, choose **Share → Copy invite link** to invite one viewer for that board. On Home, **Share** applies to **All boards**, including future boards. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). Under **People & access** in the account menu, the owner or an admin can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. If they open their used link again, it takes them back while they still have access; it never restores access you removed. Removing a board role leaves any covering All boards role in place. The owner can also [make someone an admin](self-hosting.md#add-admins-and-replace-the-owner) to manage access.
 
 Invitations created with both providers enabled work once with either account. Only the account that accepts gets access. Older single-provider links still require the original provider. If you return to one provider, keep the owner's provider, restore its single callback and reissue unused dual-login links.
 
-Agent access is off for a new invitee unless the owner checks **Allow agents** under **Link options**. It applies to the person across their boards. Another invite does not change an existing collaborator's agent setting. Under **People**, disabling agents invalidates that person's tokens; enabling agents again requires a new connection. Existing grants from before this feature keep agent access.
+Agent access is off for a new invitee unless the owner or an admin checks **Allow agents** under **Link options**. It applies to the person across their boards. Another invite does not change an existing collaborator's agent setting. Under **People**, disabling agents invalidates that person's tokens; enabling agents again requires a new connection. Existing grants from before this feature keep agent access.
 
-From an accessible board, choose **Share → Request access** to request a higher board role, agent access, or both. The owner can deny the request or approve some or all of it in **Requests**. The requester sees the decision under **Request access**. Approval never grants access to a different board.
+From an accessible board, choose **Share → Request access** to request a higher board role, agent access, or both. The owner or an admin can deny the request or approve some or all of it in **Requests**. The requester sees the decision under **Request access**. Approval never grants access to a different board.
 
 For the OAuth Box, check invitations and client consent in separate owner and collaborator browser profiles. The owner should see both accounts’ clients; the collaborator should see only their own. After disconnecting one client, verify that its MCP call is denied and another authorized client still works. Do not log invite links, codes or tokens.
 

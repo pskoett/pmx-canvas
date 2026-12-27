@@ -202,6 +202,8 @@ HTTP/MCP manage tours and retain their existing screenshot/automation surfaces.
 
 ## messages
 
+The `messages` commands are on the main branch. They aren’t in the npm release `0.14.1`.
+
 Run `messages start` once in each agent’s own shell. Keep `PMX_CANVAS_MESSAGE_SESSION` private. If you start on a background board, pass the same `--board` on each message command.
 
 ```bash
@@ -670,7 +672,8 @@ released guidance.
 
 ## WebView automation
 
-Drive a headless Bun.WebView (Chromium or WebKit) pointed at the workbench:
+Drive a headless Bun.WebView pointed at the workbench. The `webkit` backend requires macOS.
+For `chrome`, install Chrome or Chromium on the machine running Canvas.
 
 ```bash
 pmx-canvas webview status

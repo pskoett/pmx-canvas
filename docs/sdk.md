@@ -14,6 +14,8 @@ that board without opening it. Existing write behavior is unchanged.
 
 ## Agent messages
 
+These methods are on the main branch. They aren’t in the npm release `0.14.1`.
+
 Use `const { session } = await canvas.startMessageSession({ label: 'Browser' })` once per agent. Keep the session private. Pass it to `await canvas.messages(session, { action: 'peers' })` or the other [message actions](mcp.md#agent-messages). If you supplied `targetBoardId` at registration, include it in every message action.
 
 Calls refresh the lease (60 seconds by default). Use `await canvas.renewMessageSession(session)` to renew without claiming anything and `await canvas.endMessageSession(session)` when done. Separate processes should connect to the same server over HTTP rather than opening independent in-memory inboxes.
@@ -169,8 +171,8 @@ canvas.createGroup({ title: 'Build Pipeline', childIds: [n1.id, n3.id] });
 // Self-contained HTML in a sandboxed iframe
 canvas.addHtmlNode({
   title: 'Cost projection',
-  summary: 'Cost projection chart for the Q2 plan.',
-  html: '<canvas id="c"></canvas><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script>/* ... */</script>',
+  summary: 'The Q2 plan uses 60% of the budget.',
+  html: '<p>Q2 budget: £6,000 of £10,000</p><meter value="6000" max="10000">60%</meter>',
 });
 
 // Generated HTML communication primitive, stored as a sandboxed html node
@@ -225,7 +227,7 @@ console.log(canvas.validate());
 console.log(canvas.getLayout());
 
 // AX context for host adapters
-canvas.setAxFocus([n1], { source: 'sdk' });
+canvas.setAxFocus([n1.id], { source: 'sdk' });
 console.log(canvas.getAxState());
 console.log(canvas.getAxContext());
 
@@ -252,37 +254,16 @@ await canvas.openBoard(null); // Home
 
 // Read another board without opening it; unknown board IDs throw.
 console.log(canvas.getLayout({ board: board.id }));
-console.log(canvas.getNode('node-id', { board: board.id }));
+console.log(canvas.getNode(intro.id, { board: board.id }));
+await canvas.openBoard(board.id);
 // With a source board open, connect a local card to a remote card by qualified identity.
 // canvas.addEdge({ from: intro.id, to: remoteCardId, toBoardId: remoteBoardId, type: 'references' });
-
-// Agent-assisted document import. attachDocument requires the target board open
-// and accepts at most 20 MiB. Human request/cancel/commit also require the
-// workbench token; no SDK call launches an agent or bundles conversion.
-const attached = canvas.attachDocument({
-  boardId: board.id,
-  name: 'report.pdf',
-  mime: 'application/pdf',
-  bytes: await Bun.file('report.pdf').bytes(),
-});
-await canvas.requestImport(attached.import.id, true, trustedHumanToken);
-const source = canvas.readImport(attached.import.id); // bytes only when <=2 MiB
-// An agent/tool reads source.bytes or the HTTP download path, then drafts:
-await canvas.submitImport(
-  attached.import.id,
-  [{ title: 'Summary', markdown: '...', reference: 'page 1' }],
-  'Extracted with the connected host PDF reader',
-  ['Chart on page 2 was not readable'],
-);
-// Drafting may occur with another board open; commit requires this original board.
-await canvas.openBoard(board.id);
-await canvas.commitImport(attached.import.id, trustedHumanToken);
 
 // Export — one self-contained HTML file of a board, readable with no install
 const { path } = await canvas.exportBoard({ board: board.id });
 
 // Backup — every board in one file; restore keeps canvas.db.before-restore
-await canvas.backup({ to: '/Users/me/Backups/pmx', keep: 14 });
+await canvas.backup({ to: './backups', keep: 14 });
 await canvas.setBackupSchedule({ every: '24h' });
 console.log(await canvas.getBackupStatus());
 
@@ -293,10 +274,10 @@ canvas.addEvidence({ kind: 'test-output', title: 'unit pass' }, { source: 'sdk' 
 console.log(canvas.getAxTimeline({ limit: 50 }));
 console.log(canvas.getContextReads(50)); // context read log + per-consumer delivery summary
 console.log(canvas.getNodeReadStatus()); // per node: last agent read, by whom, at which content revision
-console.log(canvas.getBoardLastRead(boardId)); // a board's last agent read (a pinned board's map counts), or null
+console.log(canvas.getBoardLastRead(board.id)); // a board's last agent read (a pinned board's map counts), or null
 
 // Canvas-bound (rides snapshots + restore, cleared by canvas.clear())
-const work = canvas.addWorkItem({ title: 'Wire up auth', status: 'in-progress', nodeIds: [n1] }, { source: 'sdk' });
+const work = canvas.addWorkItem({ title: 'Wire up auth', status: 'in-progress', nodeIds: [intro.id] }, { source: 'sdk' });
 canvas.updateWorkItem(work.id, { status: 'done' });
 const gate = canvas.requestApproval({ title: 'Deploy to prod', action: 'deploy.prod' }, { source: 'sdk' });
 canvas.resolveApproval(gate.id, 'approved', { source: 'sdk' });
@@ -310,7 +291,7 @@ console.log(canvas.getHostCapability());
 
 // Node interactions — one capability-gated envelope; the server re-validates and
 // clamps sandboxed surfaces (html-node/mcp-app/json-render) to their own node.
-canvas.submitAxInteraction({ type: 'ax.work.create', sourceNodeId: n1, payload: { title: 'Wire auth' } });
+canvas.submitAxInteraction({ type: 'ax.work.create', sourceNodeId: intro.id, payload: { title: 'Wire auth' } });
 
 // Delivery — claim pending steering for a consumer (loop-safe), then acknowledge
 const pending = canvas.getPendingSteering({ consumer: 'copilot', limit: 20 });
@@ -328,6 +309,31 @@ canvas.invokeCommand('pmx.plan', { note: 'draft a plan' }, { source: 'sdk' });
 canvas.setPolicy({ tools: { excluded: ['shell'] }, prompt: { mode: 'concise' } }, { source: 'sdk' });
 console.log(canvas.getPolicy());
 ```
+
+## Agent-assisted document import
+
+With the `canvas` and `board` above, attach a local PDF of up to 20 MiB. The target board must be open.
+
+```ts
+await canvas.openBoard(board.id);
+const attached = canvas.attachDocument({
+  boardId: board.id,
+  name: 'report.pdf',
+  mime: 'application/pdf',
+  bytes: await Bun.file('report.pdf').bytes(),
+});
+console.log(attached.import.id);
+```
+
+In the workbench, ask for the import. Only after the job is `requested` can the connected
+agent submit a draft. `canvas.readImport(id)` includes `bytes` for sources up to 2 MiB and
+a `downloadPath` for larger files. After reading the source, the agent calls
+`canvas.submitImport(id, sections, agentDescription, warnings)` with the extracted Markdown,
+page references and any limitations. The SDK doesn’t launch an agent or convert files.
+
+Review the draft on the original board before committing it. `requestImport`, `cancelImport`
+and `commitImport` require the workbench’s trusted human token. See the
+[import workflow](http-api.md#agent-assisted-document-imports) for the request and review steps.
 
 ## WebView automation
 

@@ -1,12 +1,31 @@
 # Amp plugin, context and steering
 
-The Wave 5 Amp plugin opens the workspace Canvas and binds each Amp thread to an existing board.
-Bound MCP calls read and edit that board while the human views another board or Home. Bound
-threads receive context at turn start and addressed steering can wake an idle thread.
-People can set a self-reported cursor name in Canvas. Optional Jev context ranking and on-demand
-format/review advice are off by default, with separate human consent.
+Open PMX Canvas beside your Amp browser thread. The plugin lets you choose which board the
+thread works on. You can browse other boards while Amp adds its findings to the one you chose.
+
+## Start in an orb
+
+1. Start a browser thread in [Amp](https://ampcode.com/). Canvas runs in the thread’s
+   [orb](https://ampcode.com/docs/orbs), the online workspace for your project.
+2. Ask Amp to check for the PMX Canvas plugin and Bun 1.4.4 or newer in the orb. If the plugin
+   is missing, have Amp copy the whole `dist/amp-plugin/pmx-canvas` folder from the
+   [pmx-canvas npm package](https://www.npmjs.com/package/pmx-canvas) to `.amp/plugins/pmx-canvas`
+   in your project. Review the changes before approving installation. Keep any existing edits.
+3. Run **Reload Configuration** in Amp. Ask Amp to load the `pmx-canvas:pmx-canvas` skill.
+   Review and approve its MCP connection when prompted.
+4. Run **PMX Canvas: Open** to open the Canvas portal beside your thread. Open a board or
+   create one from Home.
+5. Run **PMX Canvas: Bind** and select that board. Pin two cards, then ask in the thread:
+   “Read my pins. What do they have in common? Add a note beside them.”
+
+**PMX Canvas: Status** shows which board the thread uses. Opening another board in the portal
+doesn’t change that choice. To switch, run **PMX Canvas: Bind** again. Export any work you
+want to keep before the orb expires.
 
 ## Start an Amp agent from the board
+
+**Source builds only.** The npm release `pmx-canvas@0.14.1` doesn’t include the **Start agent**
+control. In an orb with that release, use **PMX Canvas: Bind** and send your request in the thread.
 
 Select cards and choose **Start agent** in the selection bar or command palette. Choose **Amp**
 and describe the task. The agent runs on the account of the person who starts it:

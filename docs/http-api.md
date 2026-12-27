@@ -328,8 +328,9 @@ retained by subsequent GETs so an overtaking response cannot hide a restore.
 Home renders nested, collapsible folders and searches board names and paths.
 Paths support up to eight levels, each with 1–60 characters; surrounding spaces
 are trimmed. Empty segments and `.`/`..` are rejected. `null` or `""` unfiles a
-board. Folders are derived from boards, so empty folders do not persist. Moving
-a board changes its path, not its ID or content.
+board. The Library includes folders derived from board paths and folders created
+with `create-folder`. Explicit folders persist when empty. Moving a board changes
+its path, not its ID or content.
 
 Home offers Folders and Map. Folders are neutral organization, independent
 of links. `PATCH /api/canvas/boards/<board-id>` accepts
@@ -1779,11 +1780,11 @@ curl -X POST http://localhost:4313/api/canvas/batch \
 
 Supported operations:
 
-- `node.add`, `node.update`
+- `node.add`, `node.update`, `node.remove`
 - `graph.add`
-- `edge.add`
+- `edge.add`, `edge.remove`
 - `group.create`, `group.add`, `group.remove`
-- `annotation.add`, `annotation.remove`
+- `annotation.add`, `annotation.update`, `annotation.remove`
 - `pin.set`, `pin.add`, `pin.remove`
 - `snapshot.save`
 - `arrange`

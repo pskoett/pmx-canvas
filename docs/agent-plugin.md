@@ -1,38 +1,62 @@
-# PMX Canvas agent plugin
+# PMX Canvas plugin
 
-PMX Canvas is a collaborative canvas where you and your AI agent collect evidence, analyze findings,
-and develop ideas together. Pin material as context for your agent, then ask it to add findings,
-comparisons, or diagrams to the board for you to review, present, and build on.
+The plugin connects your assistant to a local board. You can pin a file, ask your assistant
+to read it and see the result on the same canvas. In the [GitHub Copilot app](#github-copilot),
+you can also open the board in a side panel.
 
-`plugins/pmx-canvas/` is a self-contained [Agent Plugins 1.0](https://agent-plugins.org/)
-package. It contains only PMX Canvas: the portable MCP server configuration and a native
-canvas extension for the GitHub Copilot app. It does not include frame integrations,
-general-purpose skills, or custom agents.
-
-## Client support
-
-| Client | Experience |
-| --- | --- |
-| GitHub Copilot app | PMX MCP tools and the native PMX Canvas side panel |
-| Other Agent Plugins-compatible clients | PMX MCP tools; open the workbench in a browser or the client's browser surface |
-| Clients without Agent Plugins support | Configure the MCP launcher manually using the client's MCP settings |
-
-The native Copilot canvas is **not** a portable capability. Other clients ignore the
-`com.github.copilot/` namespace. Supporting the package format also does not guarantee a
-client has an embedded browser, canvas panel, or host-specific steering adapter.
+The [plugins/pmx-canvas](https://github.com/pskoett/pmx-canvas/tree/main/plugins/pmx-canvas)
+package works with clients that support [Agent Plugins 1.0](https://agent-plugins.org/) and
+local MCP servers over standard input and output (stdio). Install [Bun](https://bun.sh/docs/installation)
+1.4.4 or newer where your assistant runs. The plugin includes the MCP connection and downloads
+its own version of Canvas the first time you connect.
 
 ## Install
 
-The local package can be loaded without changing the user's installed plugins:
+Use your client's plugin installer and select the `plugins/pmx-canvas` directory from the
+package. Each client has its own install steps. In [Amp](amp-plugin.md#start-in-an-orb),
+use the separate Amp plugin. If your client only supports MCP, [configure MCP directly](../Readme.md#mcp-setup).
+Choose one connection per assistant.
+
+Open your project in a new session and ask your assistant to connect PMX Canvas to that
+folder and return the board link. Check the folder before adding files. Open the link in
+your browser, pin a note and ask the assistant to read it back.
+
+## GitHub Copilot
+
+For a local board, install [Bun](https://bun.sh/docs/installation) 1.4.4 or newer where Copilot runs.
+If someone invited you to a board on an Amp Box, [connect to that board](personal-box.md#connect-from-a-shared-board-link) instead.
+
+For the **Copilot app** or **VS Code**, open [PMX Canvas on the Awesome Copilot marketplace](https://awesome-copilot.github.com/plugin/pmx-canvas/)
+and choose **Install** or **Install in VS Code**.
+
+In the **Copilot CLI**, choose one command. Install from **Awesome Copilot**:
 
 ```bash
-copilot --plugin-dir /absolute/path/to/pmx-canvas/plugins/pmx-canvas
+copilot plugin install pmx-canvas@awesome-copilot
 ```
 
-Once the plugin directory is published in the GitHub repository, install it with:
+Or install **directly from GitHub**:
 
 ```bash
 copilot plugin install pskoett/pmx-canvas:plugins/pmx-canvas
+```
+
+Copilot CLI may [warn about direct installs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing#install-plugins)
+even after a successful install. Run `copilot plugin list` to check for `pmx-canvas` before trying again.
+
+Enable the plugin and start a new project session. Ask Copilot to connect PMX Canvas to
+the project. In the **Copilot app**, open **PMX Canvas** in the side panel. In VS Code or
+the CLI, ask Copilot for the board link and open it in your browser.
+
+If the CLI doesn't recognise `awesome-copilot`, run `copilot plugin marketplace add github/awesome-copilot`
+once and retry the install. If your organisation only allows certain marketplaces, use one it approves.
+
+### Local testing and troubleshooting
+
+To try a local copy without changing your installed plugins, run:
+
+```bash
+copilot --plugin-dir /absolute/path/to/pmx-canvas/plugins/pmx-canvas
 ```
 
 If Copilot lists the new version after an update but starts an older runtime, check `version`
@@ -41,17 +65,11 @@ in the installed plugin's `plugin.json`, `runtime.json` (MCP), and
 the intended release. To compare without changing the install, start a fresh Copilot process
 with `--plugin-dir` pointing to `plugins/pmx-canvas` inside the matching npm package.
 
-In the Copilot app, enable the plugin and start a new project session. Open the **PMX Canvas**
-canvas. Ask the agent to connect PMX to the active project; it calls `canvas_connect_workspace`
-with the project's absolute directory before using board tools. Do not separately install its
-project adapter or configure a second PMX MCP server.
+The agent calls `canvas_connect_workspace` with the project's absolute directory before using
+board tools. Do not separately install its project adapter or configure a second PMX MCP server.
 An existing project adapter can coexist with the plugin canvas. If both declare `pmx-canvas`,
 select the provider explicitly when opening: `plugin:pmx-canvas:pmx-canvas` for this plugin,
 or `project:pmx-canvas` for the project extension. An unqualified open can be ambiguous.
-
-Other clients should install the same plugin directory using their Agent Plugins support.
-For a manual MCP setup, invoke `bun /absolute/path/to/plugin/start-mcp.mjs` from the intended
-project directory. The launcher returns MCP JSON-RPC on stdout; diagnostics go to stderr.
 
 ## Connect the workspace
 
@@ -152,5 +170,5 @@ plugin build. It is a 512 × 512 export of the PMX Focus Field brand mark, not a
 The marketplace requires that image path; the manifest's `extensions.com.github.copilot.logo`
 points to it. The editable source and regeneration command are in [the design guide](https://github.com/pskoett/pmx-canvas/blob/main/docs/design.md#plugin-logo).
 
-Publishing a repository package does not register it in a curated marketplace or make it
-Featured in the Copilot app. Those are separate submission and review steps.
+The Awesome Copilot listing pins a specific release. Publishing a new npm version does not
+update the [marketplace catalog](https://github.com/github/awesome-copilot/blob/main/.github/plugin/marketplace.json).
