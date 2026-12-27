@@ -33,7 +33,15 @@ Use `node.add` for Markdown, Mermaid or HTML. HTML cards run inline scripts and 
 {"operation":"graph.add","args":{"graphType":"bar","data":[{"day":"Mon","count":3},{"day":"Tue","count":5}],"xKey":"day","yKey":"count","height":220,"nodeHeight":340,"width":480}}
 ```
 
-Use `markdown` for editable notes, `mermaid` for diagrams, `board` for portals and `group` for containment. Choose `context`, `trace`, `ledger`, `diff` or `status` for evidence and progress. Hosted `node.add` also accepts `prompt` and `response` for conversation cards; local `canvas_node` does not. For `mcp-app` supply a self-contained viewer in `content`. Use an `image` URL or upload an original. Add a `webpage` separately from a batch. For interactive HTML supply `html` and keep state inside the card; do not promise shared persistence or local AX controls.
+Use `markdown` for editable notes, `mermaid` for diagrams, `board` for portals and `group` for containment. Choose `context`, `trace`, `ledger`, `diff` or `status` for evidence and progress. Hosted `node.add` also accepts `prompt` and `response` for conversation cards; local `canvas_node` does not. For `mcp-app` supply a self-contained viewer in `content`. Use an `image` URL or upload an original. Add a `webpage` separately from a batch.
+
+Hosted boards can't load a local **Web App** (`web-artifact`) from a workspace path. For an interactive HTML card, put the document itself in `html`. Example `operation` and `args` for a counter that resets on reload:
+
+```json
+{"operation":"node.add","args":{"type":"html","title":"Counter","html":"<button onclick='this.textContent++'>0</button>"}}
+```
+
+Canvas doesn't provide a backend or local AX controls for hosted HTML. For shared state, use a separate HTTPS API reachable from viewers' browsers. Check CORS and the host's content security policy in the embedded card. Keep secrets on the server and never trust `Origin: null` as authentication.
 
 For layout use `group.create`, `group.add`, `group.remove` and `arrange`. For selected links check `edge.connect-selection`; use `edge.update` to revise. For cleanup confirm scope before `node.remove`, `edge.remove`, `annotation.remove`, `canvas.undo` or `canvas.redo`. Use `snapshot.save` before major changes. Confirm `snapshot.restore` and `snapshot.delete` first. `board.update` is subject to field and owner restrictions. For one atomic change, `batch` takes 1–100 `{operation,args}` entries in `args.operations` with one outer board revision. Check the nested allowlist: add webpages separately and keep `node.update` outside the batch. Cross-board links require edit rights and current `expectedTargetRevisions` for every affected target.
 

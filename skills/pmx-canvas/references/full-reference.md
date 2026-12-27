@@ -219,6 +219,20 @@ On current source, a person can drop GLB, video or audio as an attachment with a
 
 The browser can offer to split pasted lists. MCP does not trigger that UI: add one positioned Markdown card per item and verify all items before considering removal of the source. Keep the original unless removal is authorized. Use structural edges for dependencies and annotations for emphasis. Shared voting, likes and access management belong to people on a hosted board, not local AX approvals.
 
+### Web App
+
+For a local **Web App**, bundle the frontend into one HTML file outside Canvas. With the target board open in the same Bun SDK process, use the top-level export:
+
+```ts
+import { openWebArtifactInCanvas } from 'pmx-canvas';
+
+openWebArtifactInCanvas({ title: 'Platform poll', filePath: '.pmx-canvas/artifacts/poll.html' });
+```
+
+Keep the file with the workspace. The card stores its path as an `mcp-app` with `data.viewerType: 'web-artifact'`. Use `web-artifact` to filter `node list`, never as a `node.add` type. Current source has no CLI or MCP builder. If you only have MCP, offer an HTML card that stores the document instead. Hosted boards can't serve the workspace file.
+
+Either card can call a separately operated API. For a shared poll, store votes in that service and keep credentials there. Check browser reachability, CORS and content security policy in the target view. A sandboxed `Origin: null` doesn't authenticate a user.
+
 ### Known limitations & host differences
 
 - **Hosted MCP-app / Excalidraw nodes are not "open as site" targets.** A hosted ext-app is a
@@ -329,7 +343,7 @@ pmx-canvas spatial
 - `code-graph`, `spatial` — analysis commands
 
 Current caveat:
-- `mcp-app` grouping is not fully uniform yet. Web artifact app nodes have grouped reliably, but
+- `mcp-app` grouping is not fully uniform yet. Web App cards have grouped reliably, but
   Excalidraw app nodes have shown inconsistent `group add` behavior and weaker rediscoverability
   through search later in the session. When you plan to curate an app-heavy comparison area,
   capture node IDs immediately after creation and verify membership with `node get --summary`,
@@ -710,6 +724,7 @@ MCP node-type routing — which tool creates which node category:
 | `graph` | `canvas_render { action: "add-graph" }` |
 | `html` | `canvas_node { action: "add", type: "html", html }` |
 | `html-primitive` | `canvas_node { action: "add", type: "html", primitive: "<kind>", data }` |
+| [Web App](#web-app) (`web-artifact`) | Local SDK only: `openWebArtifactInCanvas` |
 | `external-app` / tool-backed `mcp-app` | `canvas_app { action: "open-mcp-app" }` (Excalidraw preset: `canvas_app { action: "diagram" }`) |
 | `group` | `canvas_group { action: "create" }` |
 
@@ -915,8 +930,8 @@ Use groups as named comparison areas, not just visual boxes.
   `pmx-canvas group create`, then add charts, artifacts, and diagrams into that area deliberately.
 - Prefer graph nodes for fast capability demos and side-by-side comparisons. They are lightweight,
   validate quickly, and are easier to regenerate.
-- Use Excalidraw for sketching and flow diagrams, but treat it as less reliable than web-artifact
-  app nodes for grouping and rediscovery until `mcp-app` grouping parity is fixed.
+- Use Excalidraw for sketching and flow diagrams, but treat it as less reliable than Web App
+  cards for grouping and rediscovery until `mcp-app` grouping parity is fixed.
 - Native node types are still the most agent-friendly. Graph nodes are the strongest comparison
   primitive today, and Excalidraw / other `mcp-app` nodes are
   useful but still the weakest operationally for create, rediscover, group, and reconnect flows.
@@ -927,7 +942,7 @@ Use groups as named comparison areas, not just visual boxes.
   I’m already building.”
 
 Current product caveats for grouped comparison boards:
-- `mcp-app` grouping parity is inconsistent. Web artifacts have grouped cleanly; Excalidraw has
+- `mcp-app` grouping parity is inconsistent. Web Apps have grouped cleanly; Excalidraw has
   not always behaved the same way.
 - Search/discoverability for external app nodes can degrade over time in-session, so node IDs are
   safer than title-based rediscovery for follow-up grouping or focus operations.
@@ -1155,7 +1170,8 @@ When the output is more than markdown, pick the lightest tier that fits:
 | Declarative UI | `canvas_render` (`add-json-render` / `add-graph`) | None | Schema-driven dashboards, forms, charts; agent-friendly to read back via `canvas_node { action: "get" }` |
 | Generated HTML primitive | `canvas_node { action:"add", type:"html", primitive }` | None | Reusable communication artifacts such as choices, plans, reviews, maps, reports, presentations/decks, and lightweight editors |
 | Sandboxed HTML+JS | `canvas_node { action:"add", type:"html", html }` | None | Self-contained HTML with inline JS or CDN scripts; one-off visualizations or report views |
-| Hosted MCP app | `canvas_app { action:"open-mcp-app" }` / `canvas_app { action:"diagram" }` | None | Interactive editors backed by an external MCP server (e.g. Excalidraw) |
+| [Web App](#web-app) | Local SDK `openWebArtifactInCanvas` | External build | Load a single HTML file from the workspace |
+| External MCP app | `canvas_app { action:"open-mcp-app" }` / `canvas_app { action:"diagram" }` | None | Interactive editors backed by an external MCP server (e.g. Excalidraw) |
 
 ### Native Structured UI
 
@@ -1755,7 +1771,7 @@ When the human wants to explore a different approach without losing current work
     returned node ID or pin the node right away. Search/title rediscovery is less reliable there
     than for markdown, graph, or file nodes.
 
-15. **Pair app nodes with explainers.** If you create or pin a web artifact or Excalidraw node,
+15. **Pair app nodes with explainers.** If you create or pin a Web App or Excalidraw node,
     add a nearby markdown, graph, or file node that explains what the app is for. This makes
     pinned context far more useful to later agents.
 
@@ -1765,9 +1781,7 @@ Canvas state auto-saves to `.pmx-canvas/canvas.db` on every mutation (debounced 
 loads automatically on server start. The SQLite DB is git-committable — spatial knowledge
 persists across sessions.
 
-Snapshots, context pins, and large node blobs are stored in the same DB. Web artifacts land in
-`.pmx-canvas/artifacts/`. Legacy JSON state, snapshot, and blob files are auto-imported into
-SQLite and renamed to `.bak` on first boot.
+Snapshots, context pins, and large node blobs are stored in the same DB. Keep Web App files separately in `.pmx-canvas/artifacts/` and copy them at the same relative paths when moving the board.
 
 Stop the server or flush/close the SDK before committing `canvas.db`; shutdown checkpoints SQLite
 WAL data into the DB file.

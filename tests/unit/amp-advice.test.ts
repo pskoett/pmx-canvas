@@ -24,6 +24,7 @@ test('representation honors explicit formats without inference and otherwise cho
     expect(request.model).toBe('typesafe/jev');
     expect(request.threadID).toBe(thread);
     expect(request.state).toEqual({ task: representation.task, summary: representation.summary });
+    expect(request.questions.format).toMatchObject({ criteria: { html: expect.stringMatching(/inline HTML/i) } });
     return {
       model: 'fixture',
       answers: { format: { type: 'choice', choice: 'mermaid', confidence: 1, probabilities: {} } },

@@ -2,7 +2,7 @@
 name: pmx-canvas
 description: >
   Sets up and uses PMX Canvas offline via CLI or local MCP. Use for a first board, pinned context,
-  investigations, diagrams, interactive HTML, media, charts and spatial layouts. For hosted URLs
+  investigations, diagrams, interactive HTML, local Web Apps, media, charts and spatial layouts. For hosted URLs
   and private handoffs use working-on-canvas instead.
 ---
 
@@ -181,8 +181,13 @@ Do not apply one unwrap rule to every tool; retain partial-write and error infor
 Use Markdown for narrative, status/context for compact state, ledger/trace for streams, `file`
 for local source/CSV/TSV/PDF, `diff` for unified diffs, `mermaid` for agent-authored diagrams,
 `image` for images, and `webpage` for cached URLs. CSV belongs in a file node, not a Markdown fence.
-Use `graph` for charts, `json-render` for structured UI, an HTML primitive for communication, and
-an HTML card for custom JavaScript. Hosted interactive apps use `canvas_app`.
+Use `graph` for charts, `json-render` for structured UI and an HTML primitive for communication.
+For custom JavaScript, choose by where the frontend lives:
+
+- **HTML** stores the document on the board. Pass its contents to `canvas_node` with `action: "add", type: "html"`.
+- **Web App** (`web-artifact`) loads a workspace file. Use the local SDK's `openWebArtifactInCanvas` with a [single-file build](references/full-reference.md#web-app). Either card can call a separate API.
+- Use `canvas_app` for an external MCP app or Excalidraw on a local board.
+
 Choose by what the human needs to do:
 
 - Explain or compare: `explainer` or `choice-grid`. Present slides with `presentation`; walk through existing cards with a tour.
@@ -211,7 +216,7 @@ Only presentation-marked HTML exposes Present. Raw HTML is not implicitly a deck
 - Auto-placement is board-relative, not camera-relative. Place near the pinned/focused neighborhood
   on a spread-out board. After creating output, focus one node or fit explicit `nodeIds`; do not
   fit the whole board with distant outliers. Use `noPan` only when the camera must not move.
-- Prefer readable per-type default sizes. Hosted apps opened via `canvas_app`, including diagram,
+- Prefer readable per-type default sizes. External MCP apps opened via `canvas_app`, including diagram,
   use the standard landscape request `width: 720, height: 500`. After mounting, read projected
   geometry only: use bound `canvas_query { action: "layout" }` without `full`, or unbound `pmx-canvas node get <id> --fields id,type,position,size`.
   Do not fall back to a raw hosted-app payload or full layout to recover dimensions.

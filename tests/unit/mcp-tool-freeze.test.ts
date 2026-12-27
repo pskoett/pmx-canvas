@@ -153,6 +153,21 @@ describe('MCP public surface freeze', () => {
     }
   }, 30000);
 
+  test('local skill routes Web App files to the SDK, not a removed MCP or CLI builder', async () => {
+    for (const path of ['SKILL.md', 'references/full-reference.md', 'references/workbench-workflows.md']) {
+      const { contents } = await client.readResource({ uri: `skill://pmx-canvas/${path}` });
+      const resource = contents[0]!;
+      if (!('text' in resource)) throw new Error(`Expected Markdown for ${path}`);
+      const text = resource.text;
+      expect(text, path).toContain('Web App');
+      expect(text, path).toContain('openWebArtifactInCanvas');
+      expect(text, path).not.toMatch(/web-artifact build|node add --type web-artifact|action:\s*['"]build-artifact/);
+    }
+    const { tools } = await client.listTools();
+    const app = tools.find((tool) => tool.name === 'canvas_app')!;
+    expect(app.inputSchema.properties?.action).toMatchObject({ enum: expect.not.arrayContaining(['build-artifact']) });
+  });
+
   test('the fixed resource URI list matches the frozen 15-resource list exactly', async () => {
     const resources = await client.listResources();
     const uris = resources.resources.map((resource) => resource.uri);

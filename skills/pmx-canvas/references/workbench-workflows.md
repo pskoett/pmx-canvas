@@ -259,8 +259,9 @@ or a guarantee of unchanged history.
 | Give the agent tasks + watch progress + loop (0.4.7+) | `ax-board` HTML primitive — a live AX control surface, created AX-enabled |
 | The same, drawn as a task flow, and materializable to real nodes+edges (0.4.7+) | `ax-flow` HTML primitive — **Materialize to board** lays the steps out as nodes joined by `flow` edges with a loop-back edge, each linked to a work item |
 | Drive a flow WITHOUT the panel (0.4.7+) | Materialized step nodes carry native Start/Done/Blocked controls, and the anchor adds Run loop/Stop + steer. The native loop runs server-side, so it survives a browser reload and keeps advancing while the tab is closed. |
-| Self-contained HTML/JS | `html` via `canvas_node` |
-| Hosted interactive MCP app | `canvas_app { action: "open-mcp-app" }` |
+| HTML and JavaScript stored on the board | `html` via `canvas_node` |
+| [Web App](full-reference.md#web-app) loaded from a local workspace file | `openWebArtifactInCanvas({ title, filePath })` in the local SDK |
+| External MCP app | `canvas_app { action: "open-mcp-app" }` |
 | Excalidraw diagram (interactive/human drawing) | `canvas_app { action: "diagram" }` — prefer `mermaid` for agent-authored diagrams |
 
 Use the lightest tier that communicates the result.
@@ -827,7 +828,7 @@ changes do not advance content revisions, while semantic edits and undo do.
   retain qualified target IDs as external-connection evidence, not misleading local lines.
 
 - Hosted MCP-app/ext-app nodes such as Excalidraw require the in-canvas host bridge and are not
-  standalone **Open as site** targets. URL-backed viewers and bundled web artifacts remain
+  standalone **Open as site** targets. URL-backed viewers and local Web Apps remain
   openable.
 - A standalone html surface (`/api/canvas/surface/:id` opened as a site) is a VISUAL view: it
   renders the same content and theme, but `window.PMX_AX` is not injected without the canvas

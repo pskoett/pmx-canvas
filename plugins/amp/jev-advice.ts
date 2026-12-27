@@ -75,7 +75,7 @@ const formats = {
   mermaid: 'A flow, architecture, sequence, state machine or relationship diagram.',
   graph: 'A numerical comparison, distribution or trend shown as a chart.',
   'json-render': 'A structured interactive form, table or dashboard using existing components.',
-  html: 'A bespoke interactive web artifact that cannot use existing structured components.',
+  html: 'Inline HTML and JavaScript stored on the board for interactions beyond the structured components.',
   image: 'A non-interactive illustration or visual asset.',
   diff: 'A before/after source-code change.',
 };

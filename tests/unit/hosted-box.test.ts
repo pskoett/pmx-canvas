@@ -1186,16 +1186,20 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     }
     for (const operation of operations) expect(guide).toContain(`\`${operation}\``);
     for (const type of node.argsSchema.properties.type.enum) expect(guide).toContain(`\`${type}\``);
-    const example = JSON.parse(guide.match(/```json\r?\n([\s\S]*?)\r?\n```/)![1]!);
-    expect(example.operation).toBe(chart.operation);
-    expect(example.args).toEqual(chart.exampleArgs);
+    const examples = [...guide.matchAll(/```json\r?\n([\s\S]*?)\r?\n```/g)].map((match) => JSON.parse(match[1]!));
+    const example = examples.find((entry) => entry.operation === chart.operation);
+    expect(example?.args).toEqual(chart.exampleArgs);
+    expect(node.argsSchema.properties.type.enum).not.toContain('web-artifact');
+    expect(guide).toContain('web-artifact');
+    const html = examples.find((entry) => entry.operation === 'node.add' && entry.args.type === 'html');
+    expect(html?.args.html).toMatch(/<\w+/);
     for (const key of ['primitive', 'axCapabilities']) expect(node.argsSchema.properties).not.toHaveProperty(key);
     for (const key of ['workState', 'workItemId'])
       expect(node.argsSchema.properties.data.properties).not.toHaveProperty(key);
     let revision = JSON.parse(layouts[0]!).revision;
     const atomic = await help('batch');
     atomic.exampleArgs.operations.push({ operation: chart.operation, args: chart.exampleArgs });
-    for (const info of [node, note, chart, atomic]) {
+    for (const info of [node, note, chart, atomic, { operation: html.operation, exampleArgs: html.args }]) {
       const result = await call(pinned, 'canvas_edit_board', {
         operation: info.operation,
         args: info.exampleArgs,
@@ -1208,6 +1212,9 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     }
     const edited = JSON.parse(mcpText((await call(pinned, 'canvas_get_layout')).content));
     expect(edited.revision).toBe(revision);
+    expect(edited.layout.nodes).toContainEqual(
+      expect.objectContaining({ type: 'html', data: expect.objectContaining({ html: html.args.html }) }),
+    );
     expect(edited.layout.annotations).toContainEqual(expect.objectContaining({ type: 'text', width: 32 }));
     expect(edited.layout.nodes).toContainEqual(
       expect.objectContaining({ type: 'graph', size: { width: 480, height: 340 } }),

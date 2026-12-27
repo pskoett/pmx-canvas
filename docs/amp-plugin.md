@@ -184,8 +184,9 @@ Every request requires `requestId` (1–100 characters), `task` (1–2,000), and
 
 - `representation`: requires `summary` (up to 12,000 characters); optional `explicitFormat`
   (1–80) preserves the user's exact choice without inference, even when advice is off or the
-  format is unsupported. Otherwise Jev suggests Markdown, Mermaid, graph, json-render, HTML,
-  image or diff. The deterministic fallback is Markdown.
+  format is unsupported. Otherwise Jev suggests Markdown, Mermaid, graph, json-render, inline HTML,
+  image or diff. The deterministic fallback is Markdown. A file-backed Web App requires the
+  local SDK and isn't an inferred format.
 - `review`: requires 1–20 `changes`, each with a unique `id` (1–160), `title` (up to 160)
   and `summary` (up to 600). Scores order changes by review urgency with stable ties. Every ID
   is retained; the fallback preserves input order. A single change needs no inference.

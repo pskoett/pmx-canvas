@@ -14,6 +14,8 @@ On Home or a shared board, choose **Connect agent**, then **Connect in Amp**. Se
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
+For interactive content, add an HTML card with the document contents. Hosted boards can't load a [Web App](node-types.md#web-app) from your local workspace. If viewers need shared state, run a separate API and check that the embedded card can reach it.
+
 Choose **More actions → Open in new tab**, or **Open in tab** in focus mode, to view a graph, JSON Render, HTML, Mermaid, MCP app or webpage card on its own. The link identifies the board and card; it grants no access. It also works for a signed-in reader of that board.
 
 In a browser with WebMCP, `find_cards` searches the open hosted board for up to five titles and saved passages without moving your view. Markdown links contribute their visible text. `inspect_selection` reads selected cards and `show_connections` highlights their links. When you ask to see a source, `show_card` can focus a match in your tab even if nothing was selected. Changing selection or opening an editor invalidates the search for navigation. None of these tools edit cards, read drafts, inspect embedded apps or search other boards. Local boards, the Library and separate card tabs do not offer them.

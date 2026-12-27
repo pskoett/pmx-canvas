@@ -915,11 +915,15 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 - `json-render` → `canvas_render { action: "add-json-render" }`
 - `graph` → `canvas_render { action: "add-graph" }`
 - `html-primitive` → `canvas_node { action: "add", type: "html", primitive: "<kind>" }`
-- `html` → `canvas_node { action: "add", type: "html" }`
-- `mcp-app` → `canvas_app { action: "open-mcp-app" }`
+- `html` → `canvas_node { action: "add", type: "html", html }` with the document contents
+- External `mcp-app` → `canvas_app { action: "open-mcp-app" }`
 - `group` → `canvas_group { action: "create" }`
 - Basic nodes (`markdown`, `status`, `file`, `image`, `webpage`) →
   `canvas_node { action: "add" }`
+
+A local [Web App](node-types.md#web-app) also appears as `mcp-app`, with
+`data.viewerType: "web-artifact"`. Create it with the [SDK](sdk.md#opening-a-saved-app).
+The current MCP server has no action for building or opening a workspace bundle.
 
 ## CLI/MCP alignment
 

@@ -309,6 +309,11 @@ pmx-canvas node update <node-id> --width 840 --height 620
 pmx-canvas node update <node-id> --title "Renamed" --full
 ```
 
+`pmx-canvas node add --type html --title "Platform poll" --content ./poll.html`
+copies the document into the board. To load the file from disk instead, create a
+[Web App with the local SDK](sdk.md#opening-a-saved-app). The CLI can find these
+cards with `pmx-canvas node list --type web-artifact --summary` but can't build them.
+
 Mermaid `node add` and `node update` accept `--fit contain|none`, stored as
 `data.fit`. Contain is the default and shrinks only overflowing diagrams;
 none keeps 100% with scrolling. [Sizing and readability](node-types.md#mermaid-nodes).
