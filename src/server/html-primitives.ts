@@ -78,15 +78,15 @@ const DESCRIPTORS: HtmlPrimitiveDescriptor[] = [
   {
     kind: 'verification',
     title: 'Verification',
-    description: 'Change diagram, decisions and visual evidence for one returned result.',
-    useWhen: 'Connect this read-only card to the result it supports or contradicts.',
-    defaultSize: { width: 920, height: 720 },
+    description: 'One evidence card in a returned result’s verification group.',
+    useWhen: 'Create one card per part, group the four cards and link each directly to the result.',
+    defaultSize: { width: 500, height: 340 },
     dataShape:
-      '{ revision, outcome, diagram: { src, caption }, decisions: [{ title, rationale, commit }], video: { src, caption }, screenshots: [{ src, caption }] }',
+      '{ revision, outcome, part: "change" | "decisions" | "video" | "screenshots", steps: [{ title, detail }], decisions: [{ title, rationale, commit }], video: { src, caption }, screenshots: [{ src, caption }] } (supply only the chosen part’s content)',
     example: {
       kind: 'verification',
-      title: 'Install check',
-      data: { outcome: 'Waiting for an installation recording.' },
+      title: 'Video proof',
+      data: { part: 'video', outcome: 'Waiting for an installation recording.' },
     },
   },
   {
@@ -2194,34 +2194,62 @@ applyAxState();`,
 
 const RENDERERS: Record<HtmlPrimitiveKind, PrimitiveRenderer> = {
   verification: ({ title, data }) => {
-    const media = (item: unknown, video = false) => {
+    const media = (item: unknown, video = false, index = 0) => {
       if (!isRecord(item)) return '';
       const src = text(item.src);
       const allowed = video ? /^data:video\/(webm|mp4);base64,/i : /^data:image\/(png|jpeg|webp|gif);base64,/i;
       if (!allowed.test(src) && !/^https:\/\//i.test(src)) return '';
       const caption = escapeHtml(text(item.caption, video ? 'Verification recording' : 'Verification image'));
-      const attrs = `src="${escapeHtml(src)}" style="display:block;width:100%;max-height:360px;object-fit:contain"`;
-      return `<figure style="margin:0"><figcaption>${caption}</figcaption>${video ? `<video controls preload="metadata" aria-label="${caption}" ${attrs}></video>` : `<img alt="${caption}" ${attrs}>`}</figure>`;
+      const attrs = `src="${escapeHtml(src)}"`;
+      return `<figure${index ? ' hidden' : ''}><figcaption>${caption}</figcaption>${video ? `<video controls preload="metadata" aria-label="${caption}" ${attrs}></video>` : `<img alt="${caption}" ${attrs}>`}</figure>`;
     };
-    const section = (heading: string, body: string) =>
-      `<section class="panel"><h2>${heading}</h2>${body || '<p>Not supplied.</p>'}</section>`;
-    const decisions = records(data.decisions)
-      .map(
-        (d) =>
-          `<h3>${escapeHtml(text(d.title))}</h3><p>${escapeHtml(text(d.rationale))} <code>${escapeHtml(text(d.commit))}</code></p>`,
-      )
-      .join('');
+    let body = '';
+    switch (data.part) {
+      case 'change':
+        body = records(data.steps)
+          .map(
+            (s, i) =>
+              `<li>${i ? '<span aria-hidden="true">↓</span>' : ''}<strong>${escapeHtml(text(s.title))}</strong> ${escapeHtml(text(s.detail))}</li>`,
+          )
+          .join('');
+        if (body) body = `<ol>${body}</ol>`;
+        break;
+      case 'decisions':
+        body = records(data.decisions)
+          .map(
+            (d) =>
+              `<article><strong>${escapeHtml(text(d.title))}</strong> <code>${escapeHtml(text(d.commit))}</code><p>${escapeHtml(text(d.rationale))}</p></article>`,
+          )
+          .join('');
+        break;
+      case 'video':
+        body = media(data.video, true);
+        break;
+      case 'screenshots': {
+        const shots = records(data.screenshots).filter((s) => media(s));
+        const picker =
+          shots.length > 1
+            ? `<select aria-label="Choose screenshot">${shots.map((s, i) => `<option value="${i}">${i + 1} / ${shots.length} · ${escapeHtml(text(s.caption, 'Screenshot'))}</option>`).join('')}</select>`
+            : '';
+        body = picker + shots.map((s, i) => media(s, false, i)).join('');
+        break;
+      }
+    }
     return page({
       title,
       kind: 'verification',
       data,
       summary: [text(data.revision), text(data.outcome)].filter(Boolean).join(' · '),
-      body: `<div class="two">${section('What changed', media(data.diagram))}${section('Decisions', decisions)}${section('Video proof', media(data.video, true))}${section(
-        'Screenshots',
-        records(data.screenshots)
-          .map((s) => media(s))
-          .join(''),
-      )}</div>`,
+      body: `<style>
+        body { padding:16px; background:var(--color-bg,#0b0f14) } .kicker { display:none }
+        h1 { font-size:22px; line-height:1.2 } header.hero { margin-bottom:10px } header p,figcaption,code { font-size:13px }
+        ol { list-style:none; padding:0; margin:0 } li { border-left:3px solid var(--color-border,#263241); padding:6px 12px; margin-bottom:4px; background:var(--color-panel,#111821) }
+        li span,li strong { margin-right:8px } article { padding:7px 0; border-top:1px solid var(--color-border,#263241) } article p { margin:3px 0 }
+        body:has(figure) .shell { height:calc(100dvh - 32px); display:flex; flex-direction:column }
+        figure:not([hidden]) { display:flex; flex-direction:column; flex:1; min-height:0; margin:0 } figcaption { margin-bottom:4px }
+        select { align-self:flex-start; max-width:100%; margin-bottom:6px } figure img,figure video { flex:1; min-height:0; width:100%; height:0; object-fit:contain; object-position:top left }
+      </style>${body || '<p>Not supplied.</p>'}`,
+      script: `document.querySelector('select')?.addEventListener('change', e => { document.querySelectorAll('figure').forEach((f, i) => { f.hidden = i !== e.target.selectedIndex; }); });`,
     });
   },
   'choice-grid': renderChoiceGrid,

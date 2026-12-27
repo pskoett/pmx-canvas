@@ -356,6 +356,10 @@ const jsonRenderStreamOperation = defineOperation<z.infer<typeof jsonRenderStrea
 // ── render.workboard ──────────────────────────────────────────
 
 const workboardRenderShape = {
+  card: z
+    .enum(['board', 'overview'])
+    .optional()
+    .describe('Create or reuse the status board (default) or a separate planning and activity overview.'),
   intentId: z
     .string()
     .optional()
@@ -391,6 +395,7 @@ const workboardRenderOperation = defineOperation<
     const x = pickFiniteNumber(body, 'x');
     const y = pickFiniteNumber(body, 'y');
     return renderWorkboard(canvasState, createCanvasJsonRenderNode, {
+      card: input.card,
       ...(x !== undefined ? { x } : {}),
       ...(y !== undefined ? { y } : {}),
     });

@@ -3,12 +3,42 @@ import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../../shar
 export declare const sessionPanelOpened: import("@preact/signals-core").Signal<boolean>;
 export declare const peerMessagesRevision: import("@preact/signals-core").Signal<number>;
 /** A reviewed plan opens the existing composer. Only its Send action writes. */
-export declare const handoffPlan: import("@preact/signals-core").Signal<{
+interface HandoffDraft {
     id: string;
     board: string;
     revision: number;
     text: string;
-} | null>;
+    edited?: boolean;
+    target?: string;
+    status?: string;
+}
+export declare const handoffPlan: import("@preact/signals-core").Signal<HandoffDraft | null>;
+/** Only unsent edits, scoped to the current board session. Never a delivery record. */
+export declare const pausedHandoffs: import("@preact/signals-core").Signal<Map<string, HandoffDraft>>;
+export declare function createOverviewDraft(): {
+    plan: import("@preact/signals-core").Signal<{
+        title: string;
+        detail: string;
+    } | null>;
+    answers: import("@preact/signals-core").Signal<Map<string, {
+        open: boolean;
+        fields: Record<string, string>;
+    }>>;
+    busy: import("@preact/signals-core").Signal<boolean>;
+    error: import("@preact/signals-core").Signal<string>;
+};
+export declare const overviewDrafts: Map<string, {
+    plan: import("@preact/signals-core").Signal<{
+        title: string;
+        detail: string;
+    } | null>;
+    answers: import("@preact/signals-core").Signal<Map<string, {
+        open: boolean;
+        fields: Record<string, string>;
+    }>>;
+    busy: import("@preact/signals-core").Signal<boolean>;
+    error: import("@preact/signals-core").Signal<string>;
+}>;
 export type WorkItemStatus = AxWorkItemStatus;
 export interface WorkItemView {
     id: string;
@@ -82,8 +112,15 @@ export declare const pendingQuestions: import("@preact/signals-core").ReadonlySi
     id: string;
     prompt: string;
     fields: string[];
+    choices?: string[];
     status: string;
-}[]>;
+    requestedBy?: {
+        actor: string;
+        source: string;
+        agentId?: string;
+        displayName?: string;
+    };
+}[] | undefined>;
 export declare const sessionGates: import("@preact/signals-core").ReadonlySignal<ApprovalGateView[]>;
 export declare const pendingGates: import("@preact/signals-core").ReadonlySignal<ApprovalGateView[]>;
 /** The scope fence the human granted the session (null = unscoped). */
@@ -267,3 +304,4 @@ export declare function undoSessionEdits(snapshotId: string, edits: ReceiptNode[
 }>;
 export declare function dismissSessionReceipt(): void;
 export declare function resetSessionStore(): void;
+export {};

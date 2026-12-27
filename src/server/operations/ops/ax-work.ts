@@ -46,6 +46,7 @@
  */
 import { z } from 'zod';
 import { canvasState } from '../../canvas-state.js';
+import { elicitationInput } from '../../ax-state.js';
 import type {
   PmxAxMode,
   PmxAxReviewAnchorType,
@@ -515,6 +516,7 @@ const axApprovalResolveOperation = defineOperation<z.infer<typeof axApprovalReso
 // ── ax.elicitation.request (canvas_request_elicitation) ───────
 
 const axElicitationRequestShape = {
+  choices: elicitationInput.shape.choices,
   prompt: z.unknown().optional().describe('The question or instruction for the human.'),
   fields: z.unknown().optional().describe('Optional field names to request (a simple structured form).'),
   nodeIds: z.unknown().optional(),
@@ -542,6 +544,7 @@ const axElicitationRequestOperation = defineOperation<
     extraShape: {
       prompt: z.string().describe('The question or instruction for the human.'),
       fields: z.array(z.string()).optional().describe('Optional field names to request (a simple structured form).'),
+      choices: elicitationInput.shape.choices,
       nodeIds: z.array(z.string()).optional(),
       source: z.enum(AX_SOURCES).optional(),
     },
@@ -555,6 +558,7 @@ const axElicitationRequestOperation = defineOperation<
     const elicitation = canvasState.requestElicitation(
       {
         prompt: input.prompt,
+        choices: input.choices,
         ...(Array.isArray(input.fields)
           ? { fields: input.fields.filter((f): f is string => typeof f === 'string') }
           : {}),

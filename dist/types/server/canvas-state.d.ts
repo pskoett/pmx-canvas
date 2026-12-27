@@ -21,7 +21,7 @@ import { type WikiBoard } from './wiki-links.js';
 import { type WikiLink } from '../shared/memory-graph.js';
 import { type CanvasBoard, type ContextPinMeta, type PersistedCanvasState, type CanvasTheme, type AxTimelineQuery } from './canvas-db.js';
 import { type DocumentImport } from './document-import.js';
-import { type PmxAxActivityKind, type PmxAxElicitation, type PmxAxModeRequest, type PmxAxMode, type PmxAxCommandDescriptor, type PmxAxPolicy, type PmxAxFocusState, type PmxAxSource, type PmxAxState, type PmxAxWorkItem, type PmxAxWorkItemStatus, type PmxAxApprovalGate, type PmxAxReviewAnnotation, type PmxAxReviewKind, type PmxAxReviewSeverity, type PmxAxReviewStatus, type PmxAxReviewAnchorType, type PmxAxReviewRegion, type PmxAxEvent, type PmxAxEventKind, type PmxAxEvidence, type PmxAxEvidenceKind, type PmxAxSteeringMessage, type PmxAxHostCapability, type PmxAxTimelineSummary } from './ax-state.js';
+import { type PmxAxActivityKind, type PmxAxElicitation, type PmxAxElicitationInput, type PmxAxModeRequest, type PmxAxMode, type PmxAxCommandDescriptor, type PmxAxPolicy, type PmxAxFocusState, type PmxAxSource, type PmxAxState, type PmxAxWorkItem, type PmxAxWorkItemStatus, type PmxAxApprovalGate, type PmxAxReviewAnnotation, type PmxAxReviewKind, type PmxAxReviewSeverity, type PmxAxReviewStatus, type PmxAxReviewAnchorType, type PmxAxReviewRegion, type PmxAxEvent, type PmxAxEventKind, type PmxAxEvidence, type PmxAxEvidenceKind, type PmxAxSteeringMessage, type PmxAxHostCapability, type PmxAxTimelineSummary } from './ax-state.js';
 import { type ContextRead, type ContextReadConsumerSummary, type ContextReadInput, type NodeReadStatus } from './context-reads.js';
 import { type PersistedBlobRef, type CanvasSnapshot, type CanvasSnapshotListOptions, type CanvasSnapshotGcOptions, type CanvasSnapshotGcResult, type CanvasNodeState, type CanvasNodeGeometry, type BoardContentRevision, type BoardContentDelta, type ViewportState, type CanvasEdge, type CanvasAnnotation, type CanvasLayout, type CanvasNodeUpdate, type CanvasChangeType, type MutationRecordInfo } from './canvas-types.js';
 export * from './canvas-types.js';
@@ -487,11 +487,7 @@ declare class CanvasStateManager {
     }): PmxAxReviewAnnotation | null;
     getHostCapability(): PmxAxHostCapability | null;
     getElicitations(): PmxAxElicitation[];
-    requestElicitation(input: {
-        prompt: string;
-        fields?: string[];
-        nodeIds?: string[];
-    }, options?: {
+    requestElicitation(input: PmxAxElicitationInput, options?: {
         source?: PmxAxSource;
     }): PmxAxElicitation;
     respondElicitation(id: string, response: Record<string, unknown>, options?: {

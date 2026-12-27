@@ -13,7 +13,29 @@ import { agentSessionsEnabled } from './workspace-settings';
 export const sessionPanelOpened = signal(false);
 export const peerMessagesRevision = signal(0);
 /** A reviewed plan opens the existing composer. Only its Send action writes. */
-export const handoffPlan = signal<{ id: string; board: string; revision: number; text: string } | null>(null);
+interface HandoffDraft {
+  id: string;
+  board: string;
+  revision: number;
+  text: string;
+  edited?: boolean;
+  target?: string;
+  status?: string;
+}
+export const handoffPlan = signal<HandoffDraft | null>(null);
+/** Only unsent edits, scoped to the current board session. Never a delivery record. */
+export const pausedHandoffs = signal(new Map<string, HandoffDraft>());
+
+// The card and its focus overlay mount separately. Keep edits only for this board visit.
+export function createOverviewDraft() {
+  return {
+    plan: signal<{ title: string; detail: string } | null>(null),
+    answers: signal(new Map<string, { open: boolean; fields: Record<string, string> }>()),
+    busy: signal(false),
+    error: signal(''),
+  };
+}
+export const overviewDrafts = new Map<string, ReturnType<typeof createOverviewDraft>>();
 
 // Structural views of the AX wire shapes (the client never imports server
 // modules; the status/kind unions come from shared/). Only the fields the
@@ -87,7 +109,14 @@ export interface ScopeFenceView {
 
 interface SurfaceView {
   workItems?: WorkItemView[];
-  elicitations?: { id: string; prompt: string; fields: string[]; status: string }[];
+  elicitations?: {
+    id: string;
+    prompt: string;
+    fields: string[];
+    choices?: string[];
+    status: string;
+    requestedBy?: { actor: string; source: string; agentId?: string; displayName?: string };
+  }[];
   approvalGates?: ApprovalGateView[];
   policy?: { scope?: ScopeFenceView | null };
 }
@@ -98,8 +127,8 @@ function surface(): SurfaceView {
 }
 
 export const sessionWorkItems = computed<WorkItemView[]>(() => surface().workItems ?? []);
-export const pendingQuestions = computed(
-  () => surface().elicitations?.filter((question) => question.status === 'pending') ?? [],
+export const pendingQuestions = computed(() =>
+  surface().elicitations?.filter((question) => question.status === 'pending'),
 );
 export const sessionGates = computed<ApprovalGateView[]>(() => surface().approvalGates ?? []);
 export const pendingGates = computed(() => sessionGates.value.filter((gate) => gate.status === 'pending'));
@@ -684,7 +713,9 @@ export function dismissSessionReceipt(): void {
 }
 
 export function resetSessionStore(): void {
+  overviewDrafts.clear();
   handoffPlan.value = null;
+  pausedHandoffs.value = new Map();
   historyTop.value = null;
   undoReceipts.value = new Map();
   sessionPanelOpened.value = false;

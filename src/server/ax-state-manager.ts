@@ -59,6 +59,7 @@ import {
   mapAxActivityKindToEventKind,
   type PmxAxActivityKind,
   type PmxAxElicitation,
+  type PmxAxElicitationInput,
   type PmxAxModeRequest,
   type PmxAxMode,
   type PmxAxCommandDescriptor,
@@ -83,6 +84,7 @@ import {
   type PmxAxHostCapability,
   type PmxAxTimelineSummary,
 } from './ax-state.js';
+import { OperationError } from './operations/types.js';
 import type { CanvasChangeType, MutationRecordInfo } from './canvas-state.js';
 import { currentActor, type ActorAttribution } from './attribution.js';
 
@@ -569,10 +571,7 @@ export class AxStateManager {
     return this.getAxState().elicitations;
   }
 
-  requestElicitation(
-    input: { prompt: string; fields?: string[]; nodeIds?: string[] },
-    options: { source?: PmxAxSource } = {},
-  ): PmxAxElicitation {
+  requestElicitation(input: PmxAxElicitationInput, options: { source?: PmxAxSource } = {}): PmxAxElicitation {
     const oldAxState = this.getAxState();
     const elicitation = createAxElicitation(
       input,
@@ -596,6 +595,18 @@ export class AxStateManager {
     const oldAxState = this.getAxState();
     const existing = oldAxState.elicitations.find((e) => e.id === id);
     if (!existing || existing.status !== 'pending') return null;
+    if (existing.choices) {
+      const field = existing.fields[0] ?? 'Answer';
+      const answer = response[field];
+      if (
+        Object.keys(response).length !== 1 ||
+        !Object.hasOwn(response, field) ||
+        typeof answer !== 'string' ||
+        !existing.choices.includes(answer)
+      ) {
+        throw new OperationError(`Select one of the offered choices for ${field}.`);
+      }
+    }
     const resolvedBy = resolutionActor(options.source);
     const merged: PmxAxElicitation = {
       ...existing,

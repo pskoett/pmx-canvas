@@ -1487,7 +1487,9 @@
   background: var(--c-panel);
   box-shadow: var(--e-2);
 }
-.command-bar-handoff .command-bar-chips { justify-content: space-between; font: var(--fs-ui) var(--font-ui); }
+.command-bar-handoff .command-bar-chips { justify-content: space-between; font: var(--fs-body)/1.4 var(--font-ui); }
+.command-bar-handoff .command-bar-chips > span { flex: 1 1 280px; }
+.command-bar-handoff .command-bar-chips > button { cursor: pointer; color: var(--c-text); background: var(--c-input-bg); border: 1px solid var(--c-line); padding: 5px 9px; border-radius: var(--r-control); font: inherit; }
 .command-bar-handoff textarea { resize: vertical; line-height: 1.4; }
 .command-bar-handoff .command-bar-send:disabled { background: var(--c-panel-soft); color: var(--c-muted); opacity: 1; }
 .command-bar-composer {

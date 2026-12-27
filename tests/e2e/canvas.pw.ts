@@ -3274,71 +3274,145 @@ test('workboard return keeps plans and decisions inert and never resends a hando
     return response.json();
   };
   const { board } = await post('boards', { name: 'Return to guide planning' });
+  // Steering history belongs to the workspace and can include earlier runs.
+  const timeline = async (): Promise<{ id: string; message: string; target: string | null }[]> =>
+    (await (await request.get('/api/canvas/ax/timeline')).json()).steering;
+  const previous = new Set((await timeline()).map((s) => s.id));
+  const deliveries = async () => (await timeline()).filter((s) => !previous.has(s.id));
   await setWorkspaceFeatures(request, { agentSessions: true });
   await post('boards/open', { id: board.id });
-  await post('workboard', { x: 20, y: 35 });
+  const overview = await post('workboard', { card: 'overview', x: 20, y: 35 });
+  const queue = await post('workboard', { x: 1080, y: 35 });
+  expect(queue.id).not.toBe(overview.id);
+  expect(await post('workboard', { card: 'overview' })).toMatchObject({ id: overview.id, created: false });
   const { id: result } = await post('node', {
     type: 'status',
     title: 'Install checked',
     data: { workState: 'done' },
     x: 1500,
   });
-  const { id: evidence } = await post('node', {
-    type: 'html',
-    primitive: 'verification',
-    title: 'Checked change',
-    x: 2000,
-    data: {
-      revision: 'fixture revision',
-      outcome: 'Linux passed. Windows not run.',
-      decisions: [{ title: 'Test the published package', rationale: 'Source builds skip packaging.' }],
-    },
-  });
-  await post('edge', { from: evidence, to: result, kind: 'supports', type: 'relation' });
+  const parts = { change: 'What changed', decisions: 'Decisions', video: 'Video proof', screenshots: 'Screenshots' };
+  const childIds: string[] = [];
+  for (const [part, title] of Object.entries(parts)) {
+    const { id } = await post('node', {
+      type: 'html',
+      primitive: 'verification',
+      title,
+      x: 2000 + 550 * childIds.length,
+      data: {
+        part,
+        revision: 'fixture revision',
+        ...(part === 'decisions' && {
+          decisions: [{ title: 'Test the published package', rationale: 'Source builds skip packaging.' }],
+        }),
+      },
+    });
+    childIds.push(id);
+    await post('edge', { from: id, to: result, kind: 'supports', type: 'relation' });
+  }
+  await post('group', { title: 'Install evidence', childIds });
   await post('ax/work', { title: 'Returned transcript', status: 'done', agentId: 'Scribe', nodeIds: [result] });
   await post('ax/work', { title: 'Windows check failed', status: 'blocked', agentId: 'Tester' });
-  await post('ax/elicitation', { prompt: 'Which install path?', fields: ['Path'] });
+  await post('ax/elicitation', {
+    prompt: 'Which install path?',
+    fields: ['Path'],
+    choices: ['Package install', 'Source checkout'],
+  });
+  await post('ax/elicitation', { prompt: 'Who owns this?', fields: ['Owner'] });
   await post('ax/presence', { source: 'guide', agentId: 'guide', label: 'Guide tester', attached: true });
+  await post('ax/presence', { source: 'other', agentId: 'other', label: 'Other tester', attached: true });
   await post('viewport', { x: 0, y: 0, scale: 1 });
   await page.goto('/workbench');
   const view = page.locator('.workboard-return');
-  await page.getByRole('button', { name: 'Return view', exact: true }).click();
+  const columns = page.locator(`.canvas-node[data-node-id="${queue.id}"]`).frameLocator('iframe:not([inert])');
+  await expect(columns.getByText('Returned transcript')).toBeVisible();
+  await expect(view.getByText(/Which install path/)).toBeVisible();
+  await expect(view.getByRole('button', { name: '+ New plan' })).toBeVisible();
+  await page.getByRole('button', { name: 'Help', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'How to use Overview' })).toContainText('only saves the card');
+  await page.getByRole('button', { name: 'Close help' }).click();
   await expect(view.getByText('Windows check failed')).toBeVisible();
-  await view.getByText(/Evidence · Checked change/).click();
-  await view.getByRole('button', { name: 'Open card' }).click();
-  const report = page.getByRole('dialog', { name: 'Checked change' });
-  const doc = report.frameLocator('iframe');
-  await expect(doc.getByText('Source builds skip packaging.')).toBeVisible();
-  for (const name of ['What changed', 'Decisions', 'Video proof', 'Screenshots'])
-    await expect(doc.getByRole('heading', { name, exact: true })).toBeVisible();
-  await report.getByRole('button', { name: 'Close', exact: true }).click();
+  await view.getByRole('button', { name: 'Plan a fix' }).click();
+  await expect(view.getByLabel('Plan title')).toHaveValue('Resolve: Windows check failed');
+  await view.getByLabel('Plan title').fill('Check quoted paths');
+  const expand = page.locator(`[data-node-id="${overview.id}"]`).getByLabel('Expand (focus mode)');
+  const close = page.getByRole('dialog', { name: 'Overview' }).getByRole('button', { name: 'Close', exact: true });
+  await expand.click();
+  await expect(page.getByRole('dialog', { name: 'Overview' }).getByLabel('Plan title')).toHaveValue(
+    'Check quoted paths',
+  );
+  await close.click();
+  await post('workboard', {});
+  await expect(view.getByLabel('Plan title')).toHaveValue('Check quoted paths');
+  await view.getByRole('button', { name: 'Cancel', exact: true }).click();
+  for (const name of Object.values(parts)) {
+    await view.getByRole('button', { name: `↗ ${name}`, exact: true }).click();
+    const report = page.getByRole('dialog', { name, exact: true });
+    await expect(report.frameLocator('iframe').getByRole('heading', { name, exact: true })).toBeVisible();
+    if (name === 'Decisions')
+      await expect(report.frameLocator('iframe').getByText('Source builds skip packaging.')).toBeVisible();
+    await report.getByRole('button', { name: 'Close', exact: true }).click();
+  }
   await view.getByText(/Which install path/).click();
-  await view.getByLabel('Path', { exact: true }).fill('Package install');
+  const record = view.getByRole('button', { name: 'Record answer' });
+  await expect(record).toBeDisabled();
+  await expect(view.locator('input:checked')).toHaveCount(0);
+  await view.getByRole('radio', { name: 'Package install' }).check();
+  await view.getByRole('radio', { name: 'Source checkout' }).check();
+  await expand.click();
+  await expect(
+    page.getByRole('dialog', { name: 'Overview' }).getByRole('radio', { name: 'Source checkout' }),
+  ).toBeChecked();
+  await close.click();
+  await expect(view.getByRole('radio', { name: 'Package install' })).not.toBeChecked();
+  await record.click();
+  await expect(view.getByText(/Which install path/)).toHaveCount(0);
+  expect((await (await request.get('/api/canvas/ax/elicitation')).json()).elicitations).toContainEqual(
+    expect.objectContaining({ response: { Path: 'Source checkout' } }),
+  );
+  await post('undo', {});
+  await view.getByText(/Which install path/).click();
+  await expect(record).toBeDisabled();
+  await post('redo', {});
+  await expect(view.getByText(/Which install path/)).toHaveCount(0);
+  await view.getByText(/Who owns this/).click();
+  await view.getByLabel('Owner', { exact: true }).fill('Scribe');
+  await page.route('**/api/canvas/ax/surface-snapshot*', (route) => route.abort(), { times: 1 });
+  await post('ax/focus', { nodeIds: [result] });
+  await expect(view.getByText(/Task records unavailable/)).toBeVisible();
+  await post('ax/focus', { nodeIds: [] });
+  await expect(view.getByLabel('Owner', { exact: true })).toHaveValue('Scribe');
   await view.getByRole('button', { name: 'Record answer' }).click();
   await expect(view.getByText('No pending questions.')).toBeVisible();
-  await view.getByText('+ Work card').click();
+  await view.getByText('+ New plan').click();
   await view.getByLabel('Plan title').fill('Verify offline install');
   await view.getByLabel('Requested result').fill('One command transcript');
   await view.getByRole('button', { name: 'Save plan' }).click();
-  await view.getByText(/○ Verify offline install/).click();
-  await view.getByRole('button', { name: 'Prepare handoff' }).click();
-  const draft = await page.getByRole('textbox', { name: 'Steer the agent' }).inputValue();
-  expect(draft).toContain('Verify offline install');
-  const deliveries = async () =>
-    (await (await request.get('/api/canvas/ax/timeline')).json()).steering.filter(
-      (s: { message: string }) => s.message === draft,
-    );
+  const picker = page.getByRole('button', { name: 'Steer which agent' });
+  await picker.click();
+  await page.getByRole('menuitemradio', { name: /Other tester/ }).click();
+  await page.getByRole('textbox', { name: 'Steer the agent' }).fill('Private draft');
+  await view.getByRole('button', { name: 'Review handoff' }).click();
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+  const message = page.getByRole('textbox', { name: 'Steer the agent' });
+  await expect(message).toHaveValue('Verify offline install: One command transcript');
+  const draft = 'Verify offline install: Include the exit code.';
+  await message.fill(draft);
+  await page.getByRole('button', { name: 'Keep draft in tab' }).click();
+  await expect(message).toHaveValue('Private draft');
+  await expect(picker).toContainText('Other tester');
+  await view.getByRole('button', { name: 'Resume draft' }).click();
+  await expect(message).toHaveValue(draft);
   expect(await deliveries()).toHaveLength(0);
   expect((await (await request.get('/api/canvas/ax/work')).json()).workItems).toHaveLength(2);
   await page.getByRole('button', { name: 'Steer which agent' }).click();
   await page.getByRole('menuitemradio', { name: /Guide tester/ }).click();
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Send to Guide tester', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Host pickup unconfirmed' })).toBeVisible();
   await page.reload();
-  await expect(view.getByText(/○ Verify offline install/)).toBeVisible();
-  expect(await deliveries()).toHaveLength(1);
-  await page.getByRole('button', { name: 'Status columns' }).click();
-  await expect(page.locator('.workboard-view').frameLocator('iframe').getByText('Returned transcript')).toBeVisible();
+  await expect(view.getByText('Verify offline install', { exact: true })).toBeVisible();
+  expect(await deliveries()).toEqual([expect.objectContaining({ message: draft, target: 'guide' })]);
+  await expect(columns.getByText('Returned transcript')).toBeVisible();
 });
 
 for (const counts of [

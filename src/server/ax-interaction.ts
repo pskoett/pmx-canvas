@@ -16,6 +16,7 @@
  */
 
 import { z } from 'zod';
+import { elicitationInput, type PmxAxElicitationInput } from './ax-state.js';
 import { clampAxFlowMaxRuns, type AxFlowStamp, type AxFlowStepStamp } from '../shared/ax-flow.js';
 import { findOpenCanvasPosition, overlapsAny, type CanvasPlacementRect } from '../shared/placement.js';
 import type { CanvasEdge, CanvasLayout, CanvasNodeState } from './canvas-state.js';
@@ -335,11 +336,7 @@ const PAYLOAD_SCHEMAS: Record<string, z.ZodType> = {
     author: z.string().optional(),
   }),
   'ax.focus.set': z.object({ nodeIds: z.array(z.string()).optional() }),
-  'ax.elicitation.request': z.object({
-    prompt: z.string().min(1),
-    fields: z.array(z.string()).optional(),
-    nodeIds: z.array(z.string()).optional(),
-  }),
+  'ax.elicitation.request': elicitationInput,
   'ax.mode.request': z.object({
     mode: z.enum(['plan', 'execute', 'autonomous']),
     reason: z.string().nullish(),
@@ -442,10 +439,7 @@ export interface AxInteractionManager {
     options?: { source?: PmxAxSource },
   ): PmxAxReviewAnnotation | null;
   setAxFocus(nodeIds: string[], options?: { source?: PmxAxSource }): PmxAxFocusState;
-  requestElicitation(
-    input: { prompt: string; fields?: string[]; nodeIds?: string[] },
-    options?: { source?: PmxAxSource },
-  ): PmxAxElicitation;
+  requestElicitation(input: PmxAxElicitationInput, options?: { source?: PmxAxSource }): PmxAxElicitation;
   requestMode(
     input: { mode: PmxAxMode; reason?: string | null; nodeIds?: string[] },
     options?: { source?: PmxAxSource },
@@ -989,11 +983,8 @@ export function applyAxInteraction(
       return accept(type, sourceNodeId, focus, 'ax-state-changed', { focus });
     }
     case 'ax.elicitation.request': {
-      const p = payloadParsed.data as { prompt: string; fields?: string[]; nodeIds?: string[] };
-      const elicitation = manager.requestElicitation(
-        { prompt: p.prompt, ...(p.fields ? { fields: p.fields } : {}), nodeIds: scopedNodeIds(p.nodeIds) },
-        opts,
-      );
+      const p = payloadParsed.data as PmxAxElicitationInput;
+      const elicitation = manager.requestElicitation({ ...p, nodeIds: scopedNodeIds(p.nodeIds) }, opts);
       return accept(type, sourceNodeId, elicitation, 'ax-state-changed', { elicitation });
     }
     case 'ax.mode.request': {

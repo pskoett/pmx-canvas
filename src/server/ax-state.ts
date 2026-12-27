@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { OperationError } from './operations/types.js';
 import type { CanvasLayout, CanvasNodeState } from './canvas-state.js';
 import { clampGateTtlMs, DEFAULT_GATE_TTL_MS } from '../shared/approval-gates.js';
 import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../shared/ax-kinds.js';
@@ -552,10 +554,29 @@ export function createEmptyAxFocusState(): PmxAxFocusState {
 export type PmxAxElicitationStatus = 'pending' | 'answered' | 'cancelled';
 const AX_ELICITATION_STATUSES = new Set<PmxAxElicitationStatus>(['pending', 'answered', 'cancelled']);
 
+export const elicitationInput = z
+  .object({
+    prompt: z.string().min(1),
+    fields: z.array(z.string()).optional(),
+    choices: z
+      .array(z.string().trim().min(1))
+      .min(2)
+      .refine((labels) => new Set(labels).size === labels.length, 'Choices must be distinct.')
+      .optional()
+      .describe('Offer a single choice from two or more distinct labels. Use at most one field, default Answer.'),
+    nodeIds: z.array(z.string()).optional(),
+  })
+  .refine(
+    (q) => !q.choices || !q.fields?.length || (q.fields.length === 1 && !!q.fields[0]?.trim()),
+    'Choices require a single field name or no fields.',
+  );
+export type PmxAxElicitationInput = z.infer<typeof elicitationInput>;
+
 export interface PmxAxElicitation {
   id: string;
   prompt: string;
   fields: string[];
+  choices?: string[];
   status: PmxAxElicitationStatus;
   response: Record<string, unknown> | null;
   nodeIds: string[];
@@ -569,9 +590,12 @@ export interface PmxAxElicitation {
 
 export function normalizeAxElicitation(input: unknown, validNodeIds?: Set<string>): PmxAxElicitation | null {
   if (!isRecord(input) || typeof input.id !== 'string') return null;
+  const decision = input.choices === undefined ? null : elicitationInput.safeParse(input);
+  if (decision && !decision.success) return null;
   return {
     id: input.id,
     prompt: typeof input.prompt === 'string' ? input.prompt : '(input requested)',
+    ...(decision && { choices: decision.data.choices }),
     fields: Array.isArray(input.fields) ? input.fields.filter((f): f is string => typeof f === 'string') : [],
     status: AX_ELICITATION_STATUSES.has(input.status as PmxAxElicitationStatus)
       ? (input.status as PmxAxElicitationStatus)
@@ -588,14 +612,17 @@ export function normalizeAxElicitation(input: unknown, validNodeIds?: Set<string
 }
 
 export function createAxElicitation(
-  input: { prompt: string; fields?: string[]; nodeIds?: string[] },
+  input: PmxAxElicitationInput,
   source: PmxAxSource | null,
   validNodeIds?: Set<string>,
   requestedBy: ActorAttribution = { actor: 'unknown', source: 'unknown' },
 ): PmxAxElicitation {
+  const parsed = elicitationInput.safeParse(input);
+  if (!parsed.success) throw new OperationError(parsed.error.issues[0]!.message);
   return {
     id: axId('elic'),
     prompt: input.prompt,
+    ...(parsed.data.choices && { choices: parsed.data.choices }),
     fields: Array.isArray(input.fields) ? input.fields.filter((f) => typeof f === 'string') : [],
     status: 'pending',
     response: null,

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { CanvasLayout, CanvasNodeState } from './canvas-state.js';
 import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../shared/ax-kinds.js';
 import type { AgentContextNode } from '../shared/agent-context.js';
@@ -257,10 +258,18 @@ export declare function isAxEventKind(value: unknown): value is PmxAxEventKind;
 export declare function isAxEvidenceKind(value: unknown): value is PmxAxEvidenceKind;
 export declare function createEmptyAxFocusState(): PmxAxFocusState;
 export type PmxAxElicitationStatus = 'pending' | 'answered' | 'cancelled';
+export declare const elicitationInput: z.ZodObject<{
+    prompt: z.ZodString;
+    fields: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    choices: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    nodeIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
+}, z.core.$strip>;
+export type PmxAxElicitationInput = z.infer<typeof elicitationInput>;
 export interface PmxAxElicitation {
     id: string;
     prompt: string;
     fields: string[];
+    choices?: string[];
     status: PmxAxElicitationStatus;
     response: Record<string, unknown> | null;
     nodeIds: string[];
@@ -272,11 +281,7 @@ export interface PmxAxElicitation {
     selfAnswer?: boolean;
 }
 export declare function normalizeAxElicitation(input: unknown, validNodeIds?: Set<string>): PmxAxElicitation | null;
-export declare function createAxElicitation(input: {
-    prompt: string;
-    fields?: string[];
-    nodeIds?: string[];
-}, source: PmxAxSource | null, validNodeIds?: Set<string>, requestedBy?: ActorAttribution): PmxAxElicitation;
+export declare function createAxElicitation(input: PmxAxElicitationInput, source: PmxAxSource | null, validNodeIds?: Set<string>, requestedBy?: ActorAttribution): PmxAxElicitation;
 export type PmxAxMode = 'plan' | 'execute' | 'autonomous';
 export type PmxAxModeRequestStatus = 'pending' | 'approved' | 'rejected';
 export interface PmxAxModeRequest {

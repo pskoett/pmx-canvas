@@ -569,9 +569,13 @@ the only primitives created with AX enabled:
 Use the workbench composer for human steering. Sandboxed panels cannot send instructions.
 Both panels stop their loop on reload; the work items are the durable record.
 
-The workboard opens in **Status columns**. Choose **Return view** to see authored work cards, pending questions, reported task activity and results. Saving a plan or answering a question does not dispatch work. **Prepare handoff** copies the card into the workbench composer. Review it, choose an agent with an inbox, then **Send**. A local inbox write does not confirm that a host picked up the message.
+**Overview** and **Work Board** are separate cards. Place, resize or close either independently. Both read the same tasks. Use `canvas_render { action: "workboard", card: "overview" }` for planning and `card: "board"` for status columns. Repeat requests reuse the corresponding card.
 
-Use the read-only HTML primitive **`verification`** for a result's change diagram, decision rationales, video and screenshots. Supply a revision and outcome; missing media stays visibly missing. Media accepts HTTPS sources or inline raster images and WebM/MP4 video. Link the verification node **to** the result with a `supports` or `contradicts` edge. The return view follows that edge rather than storing another copy of the report.
+In the local workbench, Overview shows pending questions, blocked work first under **Agent activity**, and evidence beside each result. Choose one of the agent’s options or type an answer for an open question. Nothing is selected in advance. **Record answer** saves the answer for waiting agents without sending a handoff.
+
+**New plan** saves a work card without starting an agent. **Review handoff** copies the card into the workbench composer. Choose a receiving agent and select **Send to** that agent. A local inbox write does not confirm host pickup. **Keep draft in tab** sets an edited handoff aside; **Resume draft** reopens it beside the original plan. Reloading or leaving the board clears these drafts. If the plan changed, copy any edits and prepare a fresh handoff before sending.
+
+For a verified result, create four `html` nodes with `primitive: "verification"`. Title them **What changed**, **Decisions**, **Video proof**, and **Screenshots**. Set `data.part` to `change`, `decisions`, `video`, or `screenshots` respectively. Supply the same revision and only that part’s evidence: `steps: [{title, detail}]` for the changed flow, `decisions: [{title, rationale, commit}]`, `video: {src, caption}`, or `screenshots: [{src, caption}]`. Media accepts HTTPS or inline raster images and WebM/MP4 video. Missing proof is labeled. Frame the four nodes with a single group named for the result, then link **each child to the result** with `supports` or `contradicts`. Overview opens the original cards from these edges.
 
 ### The flow on ordinary nodes
 

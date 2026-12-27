@@ -15,6 +15,7 @@
  * import cycle (canvas-state → canvas-provenance must not pull this in).
  */
 import { z } from 'zod';
+import { type PmxAxElicitationInput } from './ax-state.js';
 import type { CanvasEdge, CanvasLayout, CanvasNodeState } from './canvas-state.js';
 import type { CanvasNodeType } from './canvas-provenance.js';
 import type { PmxAxApprovalGate, PmxAxElicitation, PmxAxEvent, PmxAxEventKind, PmxAxEvidence, PmxAxEvidenceKind, PmxAxFocusState, PmxAxMode, PmxAxModeRequest, PmxAxReviewAnchorType, PmxAxReviewAnnotation, PmxAxReviewKind, PmxAxReviewRegion, PmxAxReviewSeverity, PmxAxSource, PmxAxSteeringMessage, PmxAxWorkItem, PmxAxWorkItemStatus } from './ax-state.js';
@@ -172,11 +173,7 @@ export interface AxInteractionManager {
     setAxFocus(nodeIds: string[], options?: {
         source?: PmxAxSource;
     }): PmxAxFocusState;
-    requestElicitation(input: {
-        prompt: string;
-        fields?: string[];
-        nodeIds?: string[];
-    }, options?: {
+    requestElicitation(input: PmxAxElicitationInput, options?: {
         source?: PmxAxSource;
     }): PmxAxElicitation;
     requestMode(input: {

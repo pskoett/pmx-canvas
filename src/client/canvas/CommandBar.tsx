@@ -3,8 +3,8 @@ import { BarHint } from './BarHint';
 import { IconSteer, IconClose } from '../icons';
 import { nodes, toggleContextPin } from '../state/canvas-store';
 import { activeContextPinnedNodeIds } from '../state/knowledge-store';
-import { steerableAgents } from '../state/presence-store';
-import { handoffPlan, sendSteering } from '../state/session-store';
+import { activeSession, steerableAgents } from '../state/presence-store';
+import { handoffPlan, pausedHandoffs, sendSteering } from '../state/session-store';
 import { activeBoardId } from '../state/boards-store';
 import { requestJson } from '../state/intent-bridge';
 import { modChord } from '../utils/platform';
@@ -33,7 +33,7 @@ export function CommandBar() {
   const [ordinaryDraft, setOrdinaryDraft] = useState('');
   const draft = handoff?.text ?? ordinaryDraft;
   const setDraft = (text: string) => {
-    if (handoff) handoffPlan.value = { ...handoff, text };
+    if (handoff) handoffPlan.value = { ...handoff, text, edited: true, status: undefined };
     else setOrdinaryDraft(text);
   };
   const stale =
@@ -42,14 +42,17 @@ export function CommandBar() {
       !nodeMap.has(handoff.id) ||
       (nodeMap.get(handoff.id)?.contentRevision ?? 0) !== handoff.revision);
   const [sending, setSending] = useState(false);
-  const [status, setStatus] = useState('');
+  const [ordinaryStatus, setOrdinaryStatus] = useState('');
+  const status = handoff ? handoff.status : ordinaryStatus;
   const attempt = useRef<{ target: string; message: string; requestId: string }>();
   // Addressed steering: the picker lists the CONNECTED agents (live presences,
   // sessions first) and shows only when there is a real choice. A picked agent
   // that detaches or expires falls back to "All agents" — presence is the
   // source of truth for who can still claim a delivery.
   const agents = box ? myBoxAgents.value : steerableAgents.value;
-  const [target, setTarget] = useState<string | null>(null);
+  const disconnected = !!handoff && !agents.some((a) => a.steerable);
+  const [ordinaryTarget, setOrdinaryTarget] = useState<string | null>(null);
+  const target = handoff ? handoff.target : ordinaryTarget;
   // The picker only earns its place when the roster offers a real choice or
   // real information: two or more rows. A LONE steerable agent needs no
   // dropdown — steers auto-address it (the placeholder names it), which also
@@ -65,11 +68,16 @@ export function CommandBar() {
     : soloTarget;
   const effectiveTarget = effective?.value ?? null;
 
+  const closeHandoff = () => {
+    handoffPlan.value = null;
+  };
+
   const submit = async () => {
     const message = draft.trim();
     if (!enabled || !message || sending || stale || ((box || handoff) && !effectiveTarget)) return;
     setSending(true);
     let ok: boolean;
+    let receipt = '';
     if (effectiveTarget && box && document.documentElement.hasAttribute('data-task-sessions')) {
       if (attempt.current?.target !== effectiveTarget || attempt.current.message !== message)
         attempt.current = { target: effectiveTarget, message, requestId: crypto.randomUUID() };
@@ -84,22 +92,24 @@ export function CommandBar() {
         },
       );
       ok = result?.state === 'queued' || result?.state === 'received';
-      if (result?.state === 'queued') setStatus(result.idle ? 'Queued for next turn.' : 'Added to the agent’s queue.');
-      else if (result?.state === 'received') setStatus('Received by the agent.');
-      else setStatus('Not confirmed. Check your connection and try again.');
+      if (result?.state === 'queued') receipt = result.idle ? 'Queued for next turn.' : 'Added to the agent’s queue.';
+      else if (result?.state === 'received') receipt = 'Received by the agent.';
+      else receipt = 'Not confirmed. Check your connection and try again.';
       if (ok) attempt.current = undefined;
     } else {
       ok = await sendSteering(message, effectiveTarget, handoff?.board);
       if (handoff)
-        setStatus(
-          ok
-            ? 'Saved to the Canvas inbox. Host pickup unconfirmed.'
-            : 'Delivery unconfirmed. Check the inbox before sending again.',
-        );
+        receipt = ok
+          ? 'Saved to the Canvas inbox. Host pickup unconfirmed.'
+          : 'Delivery unconfirmed. Check the inbox before sending again.';
     }
     setSending(false);
-    if (ok && !handoff) setDraft('');
-    if (ok && handoff && handoffPlan.peek() === handoff) handoffPlan.value = { ...handoff, text: '' };
+    if (!handoff) {
+      setOrdinaryStatus(receipt);
+      if (ok) setDraft('');
+    } else if (handoffPlan.peek() === handoff) {
+      handoffPlan.value = { ...handoff, status: receipt, ...(ok && { text: '', edited: false }) };
+    }
   };
 
   return (
@@ -137,32 +147,50 @@ export function CommandBar() {
       )}
       {handoff && (
         <div class="command-bar-chips">
-          {stale
-            ? 'Plan changed. Close and prepare a fresh draft.'
-            : !agents.some((a) => a.steerable)
-              ? 'No receiving agent connected. Your plan stays on the board.'
-              : 'Plan handoff · choose the receiving agent, review, then Send.'}
-          <button
-            type="button"
-            disabled={sending}
-            onClick={() => {
-              handoffPlan.value = null;
-              setStatus('');
-            }}
-          >
-            Close handoff
+          <span>
+            {handoff.edited && <strong>Edited draft · </strong>}
+            {stale
+              ? 'Plan changed. Copy any edits before discarding this draft.'
+              : disconnected
+                ? !box && !activeSession.value
+                  ? 'No agent connected. Use Start agent session above, then connect an agent.'
+                  : 'No agent can receive this yet. Connect an agent with an inbox.'
+                : 'Choose an agent and review the message before sending.'}
+          </span>
+          {handoff.edited && !stale && (
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                pausedHandoffs.value = new Map(pausedHandoffs.peek()).set(handoff.id, {
+                  ...handoff,
+                  target: undefined,
+                  status: undefined,
+                });
+                closeHandoff();
+              }}
+            >
+              Keep draft in tab
+            </button>
+          )}
+          <button type="button" disabled={sending} onClick={closeHandoff}>
+            {stale || handoff.edited ? 'Discard draft' : 'Close handoff'}
           </button>
         </div>
       )}
       <div class="command-bar-composer">
         <IconSteer size={15} class="command-bar-icon" />
-        {showPicker && (
+        {showPicker && !disconnected && (
           <ChoiceMenu
             className="command-bar-target"
             label="Steer which agent"
             value={effectiveTarget ?? ''}
             above
-            onChange={(value) => setTarget(value || null)}
+            onChange={(value) => {
+              if (sending) return;
+              if (handoff) handoffPlan.value = { ...handoff, target: value, status: undefined };
+              else setOrdinaryTarget(value || null);
+            }}
             options={[
               ...(handoff
                 ? [{ value: '', label: 'Choose agent', disabled: true }]
@@ -208,7 +236,7 @@ export function CommandBar() {
             aria-label="Steer the agent"
             disabled={sending || stale}
             onInput={(e) => {
-              if (box && !draft) setTarget(effectiveTarget);
+              if (box && !draft) setOrdinaryTarget(effectiveTarget);
               setDraft((e.target as HTMLInputElement).value);
             }}
             onKeyDown={(e) => {
@@ -225,7 +253,7 @@ export function CommandBar() {
           disabled={sending || stale || !draft.trim() || ((box || !!handoff) && !effectiveTarget)}
           onClick={() => void submit()}
         >
-          {sending ? 'Sending…' : 'Send'}
+          {sending ? 'Sending…' : handoff && effective ? `Send to ${effective.label}` : 'Send'}
         </button>
       </div>
       {status && (

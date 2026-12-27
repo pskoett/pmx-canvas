@@ -116,13 +116,13 @@ function applyWorkboardSpec(canvasState: WorkboardState, node: CanvasNodeState, 
 }
 
 /**
- * Operation core for `render.workboard`: rebuild the existing workboard node
- * in place, or create one (tagged `data.workboard: true`) when none exists.
+ * Each card has its own position and identity. Only the status board needs
+ * spec updates; Overview reads the workbench signals directly.
  */
 export function renderWorkboard(
   canvasState: WorkboardState,
   createNode: typeof createCanvasJsonRenderNode,
-  input: { x?: number; y?: number },
+  input: { card?: 'board' | 'overview'; x?: number; y?: number },
 ): {
   ok: true;
   id: string;
@@ -130,24 +130,31 @@ export function renderWorkboard(
   itemCount: number;
 } {
   const workItems = canvasState.getWorkItems();
-  const spec = buildWorkboardSpec(workItems);
-  const existing = findWorkboardNodes(canvasState)[0];
+  const overview = input.card === 'overview';
+  const existing = overview
+    ? canvasState.getLayout().nodes.find((node) => node.type === 'json-render' && node.data.workOverview === true)
+    : findWorkboardNodes(canvasState)[0];
   if (existing) {
-    applyWorkboardSpec(canvasState, existing, spec);
+    if (!overview) applyWorkboardSpec(canvasState, existing, buildWorkboardSpec(workItems));
     return { ok: true, id: existing.id, created: false, itemCount: workItems.length };
   }
   const created = createNode({
-    title: WORKBOARD_NODE_TITLE,
-    spec,
-    width: WORKBOARD_NODE_SIZE.width,
-    height: WORKBOARD_NODE_SIZE.height,
+    title: overview ? 'Overview' : WORKBOARD_NODE_TITLE,
+    spec: overview
+      ? {
+          root: 'info',
+          elements: {
+            info: {
+              type: 'Text',
+              props: { text: 'Open Overview in the local Canvas workbench to see plans and agent activity.' },
+            },
+          },
+        }
+      : buildWorkboardSpec(workItems),
+    ...(overview ? { width: 1020, height: 634 } : WORKBOARD_NODE_SIZE),
+    workCard: overview ? 'overview' : 'board',
     ...(input.x !== undefined ? { x: input.x } : {}),
     ...(input.y !== undefined ? { y: input.y } : {}),
-  });
-  // Tag the node as THE workboard. Suppressed: the tag is part of the single
-  // logical "create workboard" mutation, not a second undo step.
-  canvasState.withSuppressedRecording(() => {
-    canvasState.updateNode(created.id, { data: { ...created.node.data, workboard: true } });
   });
   return { ok: true, id: created.id, created: true, itemCount: workItems.length };
 }

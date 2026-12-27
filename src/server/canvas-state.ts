@@ -76,6 +76,7 @@ import {
   createEmptyAxState,
   type PmxAxActivityKind,
   type PmxAxElicitation,
+  type PmxAxElicitationInput,
   type PmxAxModeRequest,
   type PmxAxMode,
   type PmxAxCommandDescriptor,
@@ -3640,10 +3641,7 @@ class CanvasStateManager {
     return this.ax.getElicitations();
   }
 
-  requestElicitation(
-    input: { prompt: string; fields?: string[]; nodeIds?: string[] },
-    options: { source?: PmxAxSource } = {},
-  ): PmxAxElicitation {
+  requestElicitation(input: PmxAxElicitationInput, options: { source?: PmxAxSource } = {}): PmxAxElicitation {
     return this.ax.requestElicitation(input, options);
   }
 

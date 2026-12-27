@@ -29,10 +29,11 @@ export declare const WORKBOARD_NODE_SIZE: {
  */
 export declare function buildWorkboardSpec(workItems: PmxAxWorkItem[]): JsonRenderSpec;
 /**
- * Operation core for `render.workboard`: rebuild the existing workboard node
- * in place, or create one (tagged `data.workboard: true`) when none exists.
+ * Each card has its own position and identity. Only the status board needs
+ * spec updates; Overview reads the workbench signals directly.
  */
 export declare function renderWorkboard(canvasState: WorkboardState, createNode: typeof createCanvasJsonRenderNode, input: {
+    card?: 'board' | 'overview';
     x?: number;
     y?: number;
 }): {

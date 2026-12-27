@@ -17,13 +17,13 @@ export declare const AX_SOURCE_SHAPE: z.ZodOptional<z.ZodEnum<{
     agent: "agent";
     system: "system";
     sdk: "sdk";
+    mcp: "mcp";
     amp: "amp";
     api: "api";
     browser: "browser";
     cli: "cli";
     codex: "codex";
     copilot: "copilot";
-    mcp: "mcp";
 }>>;
 /** Zod schema for the optional `agentId` field shared by AX MCP tool shapes. */
 export declare const AX_AGENT_ID_SHAPE: z.ZodOptional<z.ZodString>;

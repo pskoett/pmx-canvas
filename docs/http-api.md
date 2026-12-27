@@ -1426,6 +1426,9 @@ curl -X POST http://localhost:4313/api/canvas/ax/policy \
   -H "Content-Type: application/json" \
   -d '{"agentScopes":{"run1:impl":{"nodeIds":["node-a"],"padding":80}}}'
 
+# For single selection, include choices (at least two distinct nonblank strings).
+# Use zero or one field. Respond with just that field (default Answer) and one offered label.
+# Invalid selections return 400 and leave the question pending.
 # Elicitation — request structured human input, then respond
 curl -X POST http://localhost:4313/api/canvas/ax/elicitation \
   -H "Content-Type: application/json" \
@@ -1525,6 +1528,8 @@ curl -X POST http://localhost:4313/api/canvas/workboard \
   -H 'Content-Type: application/json' -d '{}'
 ```
 
+Pass `{"card":"overview"}` to create or reuse the separate Overview card in the local workbench.
+Omit `card` or set it to `"board"` for the status columns. Both accept `x` and `y` at creation.
 The board is a `json-render` node tagged `data.workboard: true`. Repeat calls
 are idempotent (`created: false`) and the board refreshes itself whenever a
 work item changes — no polling needed.

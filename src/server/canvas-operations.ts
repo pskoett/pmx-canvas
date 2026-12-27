@@ -1897,7 +1897,7 @@ export function clearCanvas(): { ok: boolean } {
   return { ok: true };
 }
 
-export function createCanvasJsonRenderNode(input: JsonRenderNodeInput): {
+export function createCanvasJsonRenderNode(input: JsonRenderNodeInput & { workCard?: 'board' | 'overview' }): {
   id: string;
   url: string;
   spec: JsonRenderSpec;
@@ -1931,6 +1931,8 @@ export function createCanvasJsonRenderNode(input: JsonRenderNodeInput): {
     }),
   };
 
+  if (input.workCard === 'overview') node.data.workOverview = true;
+  if (input.workCard === 'board') node.data.workboard = true;
   canvasState.addJsonRenderNode(node);
   const sizeAdjustment = describeCreateSize(
     input.width,

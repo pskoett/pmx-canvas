@@ -610,6 +610,9 @@ live. Best practice — narrate your next move: `signal` → mutate with the ret
 `intent.id` as `intentId`. A human veto rejects the linked mutation; quiet expiry lets it proceed unlinked. A successful linked mutation settles the ghost automatically. Also reachable over HTTP:
 `POST/PATCH/DELETE /api/canvas/ax/intent[/:id]`.
 
+`canvas_render { action: "workboard", card: "overview" }` creates or reuses Overview. Use `card: "board"` for the separate status board.
+For a single choice, use `canvas_ax_gate { kind: "elicitation", action: "request", prompt: "Which path?", choices: ["Package install", "Source checkout"] }`. Resolve with `response: { Answer: "Package install" }`. If you supply one field name, use it instead of `Answer`.
+
 Field names match the underlying operation (e.g. `canvas_view { action: "focus", id }`,
 `canvas_group { action: "create", childIds }`). `canvas_ax_gate` has two discriminators:
 `{ kind, action }` — e.g. `{ kind: "approval", action: "request", title }`,

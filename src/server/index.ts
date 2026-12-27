@@ -32,6 +32,7 @@ import type {
   PmxAxCommandDescriptor,
   PmxAxContext,
   PmxAxElicitation,
+  PmxAxElicitationInput,
   PmxAxEvent,
   PmxAxEvidence,
   PmxAxEvidenceKind,
@@ -1256,10 +1257,7 @@ export class PmxCanvas extends EventEmitter {
     return canvasState.getElicitations();
   }
 
-  requestElicitation(
-    input: { prompt: string; fields?: string[]; nodeIds?: string[] },
-    options?: { source?: PmxAxSource },
-  ): PmxAxElicitation {
+  requestElicitation(input: PmxAxElicitationInput, options?: { source?: PmxAxSource }): PmxAxElicitation {
     const elicitation = canvasState.requestElicitation(input, { source: options?.source ?? 'sdk' });
     emitPrimaryWorkbenchEvent('ax-state-changed', { elicitation });
     return elicitation;
@@ -1933,6 +1931,7 @@ export type {
   PmxAxContext,
   PmxAxEvent,
   PmxAxElicitation,
+  PmxAxElicitationInput,
   PmxAxElicitationStatus,
   PmxAxEventKind,
   PmxAxEvidence,

@@ -87,6 +87,9 @@ import {
   activityLens,
   applySessionReceipt,
   dismissSessionReceipt,
+  handoffPlan,
+  overviewDrafts,
+  pausedHandoffs,
   peerMessagesRevision,
   refreshTimeline,
 } from './session-store';
@@ -566,6 +569,9 @@ function resyncForBoardSwitch(initial: boolean): void {
   const generation = ++boardResyncGeneration;
   recoveryEdits = null;
   savedLayout = null;
+  overviewDrafts.clear();
+  handoffPlan.value = null;
+  pausedHandoffs.value = new Map();
   hasInitialServerLayout.value = false;
   resetIntents();
   resetCanvasInteractionState();

@@ -797,6 +797,36 @@ describe('canvas server HTTP API: AX', () => {
     expect(ax.state.elicitations.find((e) => e.id === req.elicitation.id)?.status).toBe('answered');
   });
 
+  test('a decision accepts exactly one advertised choice and leaves invalid attempts pending', async () => {
+    const post = (body: object, path = '') =>
+      fetch(`${baseUrl}/api/canvas/ax/elicitation${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const prompt = 'Which region?';
+    const choices = ['East, US', 'West'];
+    for (const invalid of [
+      { choices: ['East'] },
+      { choices: ['West', ' West '] },
+      { choices: [' ', 'East'] },
+      { choices, fields: ['a', 'b'] },
+    ]) {
+      expect((await post({ prompt, ...invalid })).status).toBe(400);
+    }
+    const { elicitation } = (await (await post({ prompt, choices })).json()) as {
+      elicitation: { id: string; choices: string[] };
+    };
+    expect(elicitation.choices).toEqual(choices);
+    const path = `/${elicitation.id}/respond`;
+    for (const response of [{}, { Answer: 'Other' }, { Answer: ['West'] }, { Answer: 'West', note: 'x' }]) {
+      expect((await post({ response }, path)).status).toBe(400);
+    }
+    expect(await (await post({ response: { Answer: 'East, US' } }, path)).json()).toMatchObject({
+      elicitation: { status: 'answered', response: { Answer: 'East, US' }, choices },
+    });
+  });
+
   test('ax mode: request and resolve lifecycle', async () => {
     const req = (await (
       await fetch(`${baseUrl}/api/canvas/ax/mode`, {

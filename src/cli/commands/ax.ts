@@ -160,9 +160,11 @@ cmd(
     if (flags.help || flags.h) return showCommandHelp('ax elicitation request');
     const prompt = requireFlag(flags, 'prompt', 'pmx-canvas ax elicitation request --prompt <text>');
     const fields = getStringFlag(flags, 'fields');
+    const choices = getStringFlag(flags, 'choices');
     output(
       await invokeOperation('ax.elicitation.request', {
         prompt,
+        ...(choices !== undefined && { choices: JSON.parse(choices) }),
         ...(fields
           ? {
               fields: fields

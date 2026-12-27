@@ -595,6 +595,7 @@ pmx-canvas ax delivery mark <steering-id>
 
 # Elicitation — request structured human input, then answer
 pmx-canvas ax elicitation request --prompt "Who owns this migration?" --fields owner
+pmx-canvas ax elicitation request --prompt "Which install path?" --fields path --choices '["Package install","Source checkout"]'
 pmx-canvas ax elicitation respond <id> --response '{"owner":"alice"}'
 pmx-canvas ax elicitation list
 

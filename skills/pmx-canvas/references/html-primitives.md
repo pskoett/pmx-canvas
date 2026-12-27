@@ -24,7 +24,7 @@ Do not copy upstream demo HTML verbatim; use the PMX primitive catalog and data 
 | `choice-grid` | Side-by-side options with pros, cons, tradeoffs, and evidence |
 | `plan-timeline` | Sequenced implementation plans with risks, flow, and checkpoints |
 | `review-sheet` | PR or code review findings with severity, file, line, and diff context |
-| `verification` | A returned result's change diagram, decision rationales, video and screenshots. Link it to the result with `supports` or `contradicts`. |
+| `verification` | Create four separate cards: What changed (`part: "change"`, labeled `steps`), Decisions (`decisions`), Video proof (`video`), Screenshots (`screenshots`). Give each its own evidence and the same revision. Group the four IDs, and link each card to the result with `supports` or `contradicts` so Return view can open it directly. |
 | `pr-writeup` | Reviewer-ready PR narrative with motivation, file tour, tests, and rollout |
 | `system-map` | Architecture/module maps with entry points and relationships |
 | `code-walkthrough` | Guided source-path explanations with ordered steps and snippets |

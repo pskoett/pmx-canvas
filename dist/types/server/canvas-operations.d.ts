@@ -294,7 +294,9 @@ export declare function ungroupCanvasNodes(groupId: string): {
 export declare function clearCanvas(): {
     ok: boolean;
 };
-export declare function createCanvasJsonRenderNode(input: JsonRenderNodeInput): {
+export declare function createCanvasJsonRenderNode(input: JsonRenderNodeInput & {
+    workCard?: 'board' | 'overview';
+}): {
     id: string;
     url: string;
     spec: JsonRenderSpec;

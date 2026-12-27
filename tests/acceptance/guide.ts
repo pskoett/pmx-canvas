@@ -1263,8 +1263,10 @@ export const GUIDE: GuideRow[] = [
       'A sandboxed panel cannot send steering, even when a person clicks inside it. Human steering remains available in native controls.',
       'Step controls drive the work item; step cards keep one compact footer at common widths and zooms.',
       'The live workboard fills its width with equal columns in dark and light.',
-      'Return view projects authored plans, AX questions and tasks, and explicit evidence links. Recording an answer or preparing a handoff sends nothing. Reload never repeats Send.',
-      'The returned result opens its verification card with a change diagram, decisions, video and screenshots; absent proof never becomes sample evidence.',
+      'Overview and Work Board coexist as independent cards. Recording an answer or preparing a handoff sends nothing. Explicit send names its recipient; reload never repeats it.',
+      'Choices start unselected and require a single selection before recording. Free text remains available for open questions. An edited handoff can be set aside and resumed.',
+      'Focus mode preserves drafts, failed refreshes keep answers, undo clears recorded choices, and handoffs never reuse or change an ordinary draft’s recipient.',
+      'Help explains planning and explicit sending. Overview opens each of four separate grouped evidence cards directly from the result; absent proof never becomes sample evidence.',
     ],
     touches: [
       'src/client/nodes/AxStepControls.tsx',
