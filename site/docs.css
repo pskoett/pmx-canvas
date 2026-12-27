@@ -1,0 +1,51 @@
+/* Keep the guide text on paper. The same links work without JavaScript. */
+html { scroll-behavior: auto; }
+.manual { display: grid; grid-template-columns: 206px minmax(0, 1fr) 196px; gap: 5%; padding-block: 46px 70px; }
+.manual nav { position: sticky; top: 24px; max-height: calc(100vh - 48px); align-self: start; overflow: auto; }
+.manual nav strong, .crumb { display: block; padding: 4px 10px 8px; font: 500 12px/1.45 var(--font-code); color: var(--c-muted); text-transform: uppercase; letter-spacing: .06em; text-decoration: none; }
+.manual nav a + strong { margin-top: 19px; }
+.manual nav a, details a { display: block; padding: 5px 10px; color: var(--c-text-soft); border-radius: var(--r-control); text-decoration: none; line-height: 1.42; }
+.manual nav a:hover, details a:hover { background: var(--c-bg); }
+.manual nav a:focus-visible { outline-offset: -2px; }
+.manual nav [aria-current] { color: var(--c-text); background: var(--c-bg); font-weight: 600; }
+.manual main { min-width: 0; color: var(--c-text-soft); font-size: 17px; line-height: 1.62; overflow-wrap: anywhere; }
+.crumb { display: inline-block; padding-inline: 0; }
+.crumb:hover { color: var(--c-accent); }
+h1, h2, h3, h4, strong { color: var(--c-text); font-weight: 600; scroll-margin-top: 26px; }
+h1 { font-size: clamp(34px, 4vw, 46px); letter-spacing: -.045em; margin: 4px 0 20px; }
+h2 { font-size: 29px; letter-spacing: -.035em; margin: 36px 0 14px; }
+h3, h4 { margin: 28px 0 12px; }
+p, ul, ol, pre, blockquote, table, hr { margin-bottom: 18px; }
+hr { border: 0; border-top: 1px solid var(--c-line); }
+ol, ul { padding-left: 24px; }
+li + li, li > ul, li > ol { margin-top: 10px; }
+code { font: .88em/1.55 var(--font-code); }
+:not(pre) > code { background: var(--c-bg); padding: 1px 4px; border-radius: 4px; }
+pre { background: var(--c-bg); color: var(--c-text); border: 1px solid var(--c-line); border-radius: var(--r-node); padding: 16px; overflow-x: auto; }
+blockquote { border-left: 3px solid var(--c-agent); padding: 4px 0 4px 18px; color: var(--c-text); }
+blockquote > :last-child { margin-bottom: 0; }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 15px; }
+th, td { min-width: 120px; text-align: left; vertical-align: top; padding: 8px 12px; border: 1px solid var(--c-line); }
+th { background: var(--c-bg); }
+.back { display: inline-block; margin-top: 24px; }
+.browse, details { display: none; }
+@media (max-width: 1100px) {
+  .manual { grid-template-columns: 196px minmax(0, 1fr); }
+  .outline { display: none; }
+  details { display: block; font-size: 15px; }
+  summary { cursor: pointer; padding-block: 8px; }
+  details[open] { margin-bottom: 16px; }
+}
+@media (max-width: 860px) {
+  .manual { grid-template-columns: 100%; max-width: 680px; gap: 30px; padding-block: 18px 36px; }
+  .manual main { font-size: 16px; }
+  .manual nav { position: static; max-height: none; order: 1; padding-top: 24px; border-top: 1px solid var(--c-line); }
+  .manual nav a, details a { padding-block: 11px; }
+  .browse { display: inline-flex; }
+  .crumb, summary { display: inline-block; margin-bottom: 10px; }
+  details { float: right; }
+  details summary { display: list-item; margin: 0; padding-block: 0 12px; }
+  details[open] { float: none; }
+  h1 { clear: both; }
+  h2 { font-size: 25px; }
+}

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="daylight" data-board-role="read">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PMX Canvas · A shared canvas for you and your AI assistants</title>
+    <meta name="description" content="Keep your sources, ideas and decisions together on PMX Canvas. Pin what matters, ask your AI assistant in chat and review the results beside the evidence.">
+    <link rel="icon" href="./mark.svg" type="image/svg+xml">
+    <link rel="preload" href="./fonts/ibm-plex-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="./fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="./fonts/ibm-plex-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="modulepreload" href="./demo.js">
+    <link rel="preload" href="./story.webp" as="image" media="(min-width: 900px) and (prefers-reduced-motion: no-preference)">
+    <link rel="preload" href="./plot.webp" as="image">
+    <link rel="preload" href="./cabin.webp" as="image">
+    <link rel="stylesheet" href="./global.css">
+    <link rel="stylesheet" href="./site.css">
+  </head>
+  <body id="top">
+    <header>
+      <nav class="wrap project" aria-label="Main">
+        <a class="brand" href="#top"><img width="32" height="32" src="./mark.svg" alt="">PMX Canvas</a>
+        <span class="tagline">A shared canvas for you and your AI assistants.</span>
+        <a class="nav-link" href="#how">How it works</a>
+        <a class="nav-link" href="#examples">Examples</a>
+        <a href="./docs/">Docs</a>
+        <a class="github" href="https://github.com/pskoett/pmx-canvas" aria-label="PMX Canvas on GitHub"><img width="18" height="18" src="./github.svg" alt=""><span>GitHub</span></a>
+        <a class="start" href="#start">Get started <span aria-hidden="true">→</span></a>
+      </nav>
+    </header>
+    <main>
+      <div id="cabin"></div>
+      <div id="app">
+        <noscript>
+          <section class="wrap offline">
+            <img width="1080" height="720" src="./pine.webp" alt="A sketch of a lakeside cabin beside an old pine tree, based on a pinned photo.">
+            <div>
+              <h2>Meet PMX Canvas</h2>
+              <p>Pin the notes, files and photos you want your AI assistant to use. Ask in chat for a result you can review beside the sources. You can both edit the board in real time.</p>
+              <p>For example, a family pins <a href="./plot.webp">a photo of their land</a> and a wish list. They ask for a sketch and see <a href="./cabin.webp">a cabin where the old pine stands</a>. They pin a note about the tree and ask for <a href="./pine.webp">a second sketch</a> that keeps it.</p>
+              <p>Enable JavaScript to explore the canvas, or <a href="./docs/">follow the guide</a>.</p>
+            </div>
+          </section>
+        </noscript>
+      </div>
+      <section id="how" class="wrap split">
+        <div>
+          <p class="kicker">How it works</p>
+          <h1>Pick up where the last chat left off</h1>
+          <p>It takes one line to ask “What would this cost?” It can take half a page to explain what “this” means.</p>
+          <p>Your boards give you and your AI assistants a shared memory. Keep the plans, the numbers and the reasons for each decision together. Organise boards in folders, link related projects and search across cards.</p>
+          <a href="./docs/#find-your-boards-and-continue-in-a-new-chat">Use a saved board in a new chat <span aria-hidden="true">→</span></a>
+        </div>
+        <ol>
+          <li>
+            <h3>Keep the evidence beside the work</h3>
+            <p>Drop in a spreadsheet, a document or a photo. Each gets its own card. You and your assistant can both add and edit cards on the same canvas in real time.</p>
+          </li>
+          <li>
+            <h3>Pin the cards, then ask in chat</h3>
+            <p>Pin the sketch and the budget. In your assistant’s app, ask “Read my pins. Can we afford cedar? Put the estimate on the board.” The cards show which sources it read.</p>
+          </li>
+          <li>
+            <h3>Keep the reasoning with the decision</h3>
+            <p>Write a note: “We chose the slope to keep the pine. With larch, that’s £49,000 of our £50,000 budget.” Link it to the sketch. Six months later, pin both and ask in a new chat, “Read my pins. What if the foundations cost £2,000 more?”</p>
+          </li>
+        </ol>
+      </section>
+      <section id="examples">
+        <div class="wrap">
+          <h2>What would you keep on your canvas?</h2>
+          <p>Change a plan, open another board and come back. This demo keeps your choices while the page is open.</p>
+          <div id="try"><noscript>Plan a release from customer requests, forecast the cost of a new hire, prototype a design from interviews or plan a day trip with friends. <a href="#start">Make your first board.</a></noscript></div>
+        </div>
+      </section>
+      <section class="wrap split" id="start">
+        <div>
+          <p class="kicker">Get started</p>
+          <h2>Make your first board</h2>
+          <p>PMX Canvas is free and open source. Your boards stay in your project folder by default. You can also <a href="./docs/self-hosting.html">host a board</a> for your team.</p>
+          <p><strong>No assistant yet?</strong> <a href="./docs/#use-canvas-on-your-own">Start a local board</a> on your computer. You can add notes and files offline without an account, then connect an assistant later.</p>
+          <p>Canvas works with <strong>any AI assistant that supports MCP</strong>, the standard for connecting assistants to tools. For a local board, your assistant needs access to that computer.</p>
+          <a href="./docs/#pick-an-assistant">Find your assistant or connect manually <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="setup">
+          <h3>Ask your assistant to set up Canvas</h3>
+          <p>Already use an assistant that can install tools? Open your project in that assistant and paste this into the chat.</p>
+          <div class="copy-line"><p>Set up a private PMX Canvas board in this workspace. Follow https://github.com/pskoett/pmx-canvas/tree/main/skills/pmx-canvas. Ask before installing anything. Check the connection and give me the board link. If you’re running in the cloud, use a private preview link.</p></div>
+          <p>Open the link your assistant gives you. If you’re working in a temporary online project, export your board before the project expires. Your assistant may require a paid plan.</p>
+          <a href="./docs/#give-your-assistant-two-notes">Try the cabin exercise <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="#top"><img width="24" height="24" src="./mark.svg" alt="">PMX Canvas</a>
+        <a href="./docs/">Documentation</a>
+        <a href="https://github.com/pskoett/pmx-canvas">GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+    </footer>
+    <script type="module" src="./demo.js"></script>
+  </body>
+</html>

@@ -2,6 +2,13 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Pages.dc.html": {
+      "h": 2060,
+      "title": "Project page, examples and docs: Daylight on desktop and laptop",
+      "w": 2840,
+      "x": 18100,
+      "y": 2600
+    },
     "Phone390.dc.html": {
       "h": 1040,
       "title": "Phones and tablets: touch gestures, bottom tools, selected card, menu sheet",
