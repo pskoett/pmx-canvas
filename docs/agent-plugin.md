@@ -98,8 +98,9 @@ Neither `process.cwd()` nor an inherited `PWD` is used to guess the project.
 
 ## Runtime and workspace ownership
 
-[Bun](https://bun.sh/) must be installed and available on the host's `PATH`. No globally
-installed `pmx-canvas` executable is required. The first workspace connection downloads the exact package
+The host must be able to launch [Bun](https://bun.sh/). The MCP launcher reuses that executable
+even if the host removes `PATH` from the plugin environment. Native hosts running Node still
+need Bun on `PATH`. No global `pmx-canvas` install is required. The first workspace connection downloads the exact package
 version in `runtime.json` using `bun x --bun pmx-canvas@<version>`; it therefore needs npm
 access unless that version is already cached.
 

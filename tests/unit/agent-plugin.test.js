@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -7,6 +8,16 @@ const adapterRoot = resolve('.github/extensions/pmx-canvas');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
 describe('portable PMX Canvas plugin', () => {
+  // Unmodified schemas from https://github.com/agentplugins/agent-plugins-spec/tree/v1.0.0/schemas/1.0.0
+  for (const name of ['plugin', 'mcp']) {
+    test(`${name}.json conforms to Agent Plugins 1.0.0`, () => {
+      const schema = readJson(`tests/fixtures/agent-plugins/1.0.0/${name}.schema.json`);
+      const validate = new AjvJsonSchemaValidator().getValidator(schema);
+      const result = validate(readJson(resolve(pluginRoot, `${name}.json`)));
+      expect(result.valid, result.errorMessage).toBe(true);
+    });
+  }
+
   test('packages MCP portably and the native panel only in the Copilot namespace', () => {
     const plugin = readJson(resolve(pluginRoot, 'plugin.json'));
     const mcp = readJson(resolve(pluginRoot, 'mcp.json'));
@@ -16,9 +27,6 @@ describe('portable PMX Canvas plugin', () => {
       name: 'pmx-canvas',
       version,
     });
-    expect(plugin.skills).toBeUndefined();
-    expect(plugin.agents).toBeUndefined();
-    expect(plugin.mcpServers).toBeUndefined();
     expect(mcp).toEqual({
       $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
       mcpServers: {

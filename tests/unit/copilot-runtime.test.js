@@ -40,7 +40,11 @@ afterEach(() => {
 describe('shared plugin runtime', () => {
   test('uses one exact published package pin and never needs a global pmx executable', () => {
     expect(runtimeVersion).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
-    expect(runtimeCommand()).toEqual({ command: 'bun', args: ['x', '--bun', `pmx-canvas@${runtimeVersion}`] });
+    const { command, args } = runtimeCommand();
+    expect(args).toEqual(['x', '--bun', `pmx-canvas@${runtimeVersion}`]);
+    expect(execFileSync(command, ['--version'], { env: { PATH: workspace() }, encoding: 'utf8' }).trim()).toBe(
+      Bun.version,
+    );
   });
 
   test('finds the matching workspace daemon on an arbitrary port, not a foreign preferred server', async () => {

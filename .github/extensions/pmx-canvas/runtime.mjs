@@ -16,7 +16,9 @@ export function canonicalWorkspace(path) {
 }
 
 export function runtimeCommand() {
-    return { command: "bun", args: ["x", "--bun", `pmx-canvas@${runtimeVersion}`] };
+    // MCP hosts can strip PATH after resolving Bun. The native Copilot extension can run under Node.
+    const command = process.versions.bun ? process.execPath : "bun";
+    return { command, args: ["x", "--bun", `pmx-canvas@${runtimeVersion}`] };
 }
 
 export function preferredPort(input = {}) {
