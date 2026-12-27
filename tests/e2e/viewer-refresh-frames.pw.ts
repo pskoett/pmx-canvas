@@ -465,4 +465,99 @@ for (const mode of ['src', 'srcdoc']) {
     await expect(node.locator('iframe')).toHaveCount(1);
     await page.screenshot({ path: info.outputPath(`viewer-recovered-${mode}.png`) });
   });
+
+  test(`a late ready signal keeps newer live state and theme (${mode})`, async ({ page, request }) => {
+    // Hold only the paint reply at the host, and record what each viewer receives.
+    await page.addInitScript(() => {
+      const state = window as typeof window & { held: MessageEvent[]; release: () => void; received: unknown[] };
+      state.held = [];
+      state.received = [];
+      let hold = true;
+      state.release = () => {
+        hold = false;
+        for (const { data, source, origin } of state.held)
+          window.dispatchEvent(new MessageEvent('message', { data, source, origin }));
+      };
+      window.addEventListener(
+        'message',
+        (event) => {
+          if (window !== window.parent) {
+            if (event.data?.type === 'ax-update') state.received.push(event.data.state.workItems[0]?.title);
+            if (event.data?.type === 'theme-update') state.received.push(event.data.theme);
+          } else if (hold && event.data?.type === 'ready') {
+            state.held.push(event);
+            event.stopImmediatePropagation();
+          }
+        },
+        true,
+      );
+    });
+    const { theme: originalTheme } = await (await request.get('/api/canvas/theme')).json();
+    const setTheme = (theme: string) => request.post('/api/canvas/theme', { data: { theme } });
+    try {
+      expect((await setTheme('harbor')).ok()).toBe(true);
+      const { workItem } = await (
+        await request.post('/api/canvas/ax/work', { data: { title: 'June 28,000', status: 'todo' } })
+      ).json();
+      await request.post('/api/canvas/viewport', { data: { x: 0, y: 0, scale: 1 } });
+      const snapshot = page.waitForResponse('**/api/canvas/ax/surface-snapshot');
+      await page.goto(`/workbench?iframe-mode=${mode}`);
+      expect((await (await snapshot).json()).workItems[0].title).toBe('June 28,000');
+      const structured = await request.post('/api/canvas/json-render', {
+        data: {
+          title: 'Structured forecast',
+          x: 100,
+          y: 100,
+          spec: {
+            root: 'value',
+            elements: { value: { type: 'Text', props: { text: { $state: '/ax/workItems/0/title' } } } },
+          },
+        },
+      });
+      const html = await request.post('/api/canvas/node', {
+        data: {
+          type: 'html',
+          title: 'HTML forecast',
+          x: 700,
+          y: 100,
+          data: { axCapabilities: { enabled: true, allowed: ['ax.work.create'] } },
+          html: `<p id="value"></p><script>
+            const show = (state) => { document.getElementById('value').textContent = state.workItems[0].title; };
+            show(window.PMX_AX.state);
+            addEventListener('pmx-ax-update', (event) => show(event.detail));
+          </script>`,
+        },
+      });
+      const viewers = [];
+      for (const response of [structured, html]) {
+        expect(response.ok()).toBe(true);
+        const { id } = await response.json();
+        viewers.push(page.locator(`.canvas-node[data-node-id="${id}"]`).frameLocator('iframe').locator('body'));
+      }
+      await expect.poll(() => page.evaluate(() => (window as unknown as { held: unknown[] }).held.length)).toBe(2);
+
+      const change = await request.patch(`/api/canvas/ax/work/${workItem.id}`, { data: { title: 'June 30,500' } });
+      expect(change.ok()).toBe(true);
+      expect((await setTheme('daylight')).ok()).toBe(true);
+      const received = (viewer: (typeof viewers)[number]) =>
+        viewer.evaluate(() => (window as unknown as { received: unknown[] }).received);
+      for (const viewer of viewers) {
+        await expect(viewer).toContainText('June 30,500');
+        await expect.poll(() => received(viewer)).toContain('daylight');
+        await viewer.evaluate(() => {
+          (window as unknown as { received: unknown[] }).received = [];
+        });
+      }
+
+      await page.evaluate(() => (window as unknown as { release: () => void }).release());
+      for (const viewer of viewers) {
+        await expect.poll(async () => (await received(viewer)).length).toBe(2);
+        expect((await received(viewer)).sort()).toEqual(['June 30,500', 'daylight']);
+        await expect(viewer).toContainText('June 30,500');
+        expect(await viewer.evaluate(() => document.documentElement.dataset.theme)).toBe('daylight');
+      }
+    } finally {
+      await setTheme(originalTheme);
+    }
+  });
 }

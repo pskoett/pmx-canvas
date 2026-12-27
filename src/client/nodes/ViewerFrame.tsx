@@ -109,6 +109,10 @@ export function RefreshingViewerFrame({
   const readiness = useRef(new Map<AbortController, Entry>());
   const currentEntries = useRef({ painted, pending });
   currentEntries.current = { painted, pending };
+  // Readiness can arrive several renders after load. Run the current callback,
+  // or it resends the live state and theme captured when loading began.
+  const currentOnLoad = useRef(onLoad);
+  currentOnLoad.current = onLoad;
   const networkTimer = useRef<{ entry: Entry; timer: ReturnType<typeof setTimeout> }>();
   const loadedEntries = useRef(new WeakSet<Entry>());
 
@@ -199,7 +203,7 @@ export function RefreshingViewerFrame({
           setFailure((failed) => (failed === entry ? null : failed));
           if (!isPending) {
             setReady(true);
-            onLoad();
+            currentOnLoad.current();
             return;
           }
           requestAnimationFrame(() =>
@@ -209,7 +213,7 @@ export function RefreshingViewerFrame({
               setPainted(entry);
               setPending(null);
               setReady(true);
-              onLoad();
+              currentOnLoad.current();
             }),
           );
         }}

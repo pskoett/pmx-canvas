@@ -632,6 +632,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'No blank flashes or false timeouts on update, on or offscreen.',
       'A failed replacement retries once and keeps the last view; runtime drafts are not the server spec.',
+      'A card that finishes loading late keeps the newest live board data and theme.',
       'Nested graph and JSON-render specs refresh the viewer. Invalid roots, unknown graph types and empty datasets leave nodes unchanged.',
       'Streamed JSON move and copy patches reject unsafe source pointers without touching prototypes; valid sources still apply.',
       'Pinned JSON summaries follow visible saved rows and exclude hidden fields and viewer drafts.',
@@ -648,6 +649,7 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'workboard refresh paints no blank or white frame',
       'a late initial JSON load cannot overwrite',
+      'a late ready signal keeps newer live state and theme',
       'graph data and spec patches refresh the painted viewer',
       'failed HTML refresh keeps painted content',
       'healthy offscreen viewers keep their replacement',
