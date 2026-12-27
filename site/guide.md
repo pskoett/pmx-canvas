@@ -1,15 +1,29 @@
 # Your first board
 
-You and your AI assistant can add and edit cards on the same canvas in real time. Pin the files, notes or photos you want it to use next. Ask it to put the result beside the evidence so you can check the answer and build on it in a new chat.
+A board is a canvas where you arrange notes, files and photos side by side. Each item is a card you can move and connect to other cards. You can work on your own or edit the same board with an AI assistant in real time.
 
 ## Open a board
 
-- [Meet PMX Canvas](../#top) without an account or an assistant. Pin **Your budget**. The pin turns blue and says **not read**. In the example chat, choose **Send prompt**. Watch the assistant read your cards and add an estimate. Try **Larch** to see what changes.
-- [Open the full project](../#cabin). Watch two assistants turn a photo and a wish list into a plan, or choose **Skip build**. Pin **Anna’s note**, then choose **Send prompt** to ask for a second design that keeps the tree. Compare the sketches and the cost. **Reset** replays the demo.
-- [Join a shared board](../Readme.md#join-a-hosted-board) if someone invited you. Open the invitation, sign in and bookmark the board.
-- Start your own board [with an assistant](#pick-an-assistant) or [on your own](#use-canvas-on-your-own). The board lives in the workspace where you start Canvas.
+- [Start with an assistant](#pick-an-assistant). Connect Canvas to your AI assistant, then ask it to create a board for your project and give you the link.
+- [Start on your own](#use-canvas-on-your-own). Run Canvas on your computer. From **Home**, choose **New board**, enter a name and choose **Create**.
+- [Join a shared board](../Readme.md#join-a-hosted-board). Open your invitation link in a browser, sign in and bookmark the board. You don’t need to install Canvas.
+- Reopen a saved board. From **Home**, select your board and choose **Open board**. If you’re on another board, click the PMX Canvas logo to return to Home.
 
-The demos show a separate assistant app with prepared replies. No message leaves the page. On your own canvas, pinning chooses what you want the assistant to use. To start the work, ask in your connected assistant’s chat.
+Want to try a demo first? [Estimate the cost of a cabin](../#top) or [compare two cabin designs](../#cabin). You don’t need an account or an assistant. Each visitor gets a separate demo with prepared replies. No message leaves the page.
+
+## Add your first cards
+
+You’re planning a team dinner for 20 people. Which venue fits your £1,000 budget?
+
+1. On an empty board, choose **Start a note**. Type “Team dinner: 20 people, £1,000 budget.” Press `Esc` to return to the board.
+2. Right-click an empty spot and choose **New note**. Type “Venue A: £45 per person plus £150 for the room.” Press `Esc`.
+3. Make one more note: “Venue B: £50 per person including the room.” Press `Esc`, then drag the cards by their title bars to put them side by side.
+
+Venue A looks cheaper per person, but the room fee brings the total to £1,050. Venue B costs exactly £1,000.
+
+If you’ve connected an assistant, click the pin icon (**Add to context**) on each card. The blue pins mark what you want it to read. Pinning doesn’t send a request. In your assistant’s chat, ask:
+
+> Read my three pinned cards. Add a table beside the quotes showing each venue’s total cost, including room fees. Which venue fits my budget?
 
 ## Pick an assistant
 
@@ -58,7 +72,7 @@ Run `pmx-canvas` in the same folder to return. Local boards work offline without
 
 ## Give your assistant two notes
 
-Try the cabin project on your own board. Save [the sample photo of the land](plot.webp) and drag it onto your canvas. Add two notes:
+For this exercise, you and Anna are planning a lakeside cabin. Save [this photo of the land](plot.webp) and drag it onto a new board. Add two notes:
 
 1. **Our wish list.** A cabin for four, a deck facing the lake and a budget of £50,000. There’s an old pine on the flat ground. The land slopes up to the right.
 2. **Anna’s note.** Can we keep the old pine? Grandpa planted it.
@@ -71,7 +85,7 @@ Now pin Anna’s note too. Ask your assistant to read the pins again and put a s
 
 ## Test one idea
 
-Give your assistant the fictional prices from the demo:
+Ask your assistant to compare the sites using these fictional prices:
 
 > Add a calculator to the canvas. The cabin and deck cost £39,000. Preparing the ground costs £2,000 on the flat or £6,000 on the slope. The outside boards cost £7,000 in cedar or £4,000 in local larch. Let me change the site and wood. Show how much we’re over or under £50,000.
 
@@ -104,6 +118,14 @@ The new total should be **£51,000**, or **£1,000 over budget**. Check the answ
 
 ## Share a board
 
-Choose **Export** to save an offline copy that opens in a browser. Check it before sharing. Version 0.14.1 can show full paths to linked files, including your computer’s username.
+**A local board link works only on your computer.** Local Canvas has no sign-in, so keep it off the public internet.
 
-For live collaboration, [host a board](../docs/self-hosting.md) and invite your team. Use the guide’s source build. The local npm package doesn’t require sign-in, so keep it private. Each person on a shared board can choose different pins for their own assistant.
+**Send a copy.** Choose **Export**, review the contents, then choose **Export → Download**. Anyone can open or forward the HTML file. It won’t show later edits. Check for private details before sending it. Version 0.14.1 can include full file paths with your username.
+
+**Work together live.** Use a hosted board with sign-in. You can host Canvas from source on [your own server](../docs/self-hosting.md) or [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Neither option uploads your local boards.
+
+1. If you’re the owner or an admin, open the board and choose **Share**. From **Home**, the default is **All boards**, including future ones.
+2. Choose **Can view**, **Can comment** or **Can edit**, then **Copy invite link**. The regular board link doesn’t grant access.
+3. Send the invite privately. The first person to accept it sees the whole board, including attachments and future edits. Each person chooses their own pins.
+
+In an Amp orb, [sharing the portal](../docs/amp-plugin.md#collaboration-and-names) gives access to every board in that Canvas workspace.
