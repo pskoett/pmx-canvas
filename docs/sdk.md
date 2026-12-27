@@ -20,10 +20,23 @@ Calls refresh the lease (60 seconds by default). Use `await canvas.renewMessageS
 
 ## Opening a saved app
 
-Build a self-contained HTML file outside Canvas and put it in `.pmx-canvas/artifacts/`.
-With the target board open, call `openWebArtifactInCanvas({ title, filePath })` from
-`pmx-canvas`. Pass the path to the saved file and keep it with the board. The SDK no
-longer compiles TSX. For inline HTML and JavaScript use `canvas.addHtmlNode`.
+To create a local [Web App](node-types.md#web-app), bundle the frontend into one
+HTML file outside Canvas. The SDK doesn't compile TSX. Save the file under the
+workspace root and run this in the SDK process that has the target board open:
+
+```ts
+import { openWebArtifactInCanvas } from 'pmx-canvas';
+
+openWebArtifactInCanvas({
+  title: 'Platform poll',
+  filePath: '.pmx-canvas/artifacts/poll.html',
+});
+```
+
+Keep the file in place. The SDK creates an `mcp-app` node with
+`data.viewerType: 'web-artifact'`. You can't pass `web-artifact` as the type to
+`node.add` or `pmx-canvas node add`. To store the document on the board instead,
+pass its contents to `canvas.addHtmlNode({ title, html })`.
 
 ## Listener migration from 0.14.1
 

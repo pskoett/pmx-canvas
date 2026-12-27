@@ -33,8 +33,8 @@ see [MCP tools](mcp.md), [HTTP API](http-api.md), and [SDK](sdk.md).
 | `mcp-app` | Tool-backed hosted MCP App iframes (Excalidraw, etc.) |
 | `json-render` | Structured UI from JSON specs (cards, tables, forms) |
 | `graph` | Charts (line, bar, pie, area, scatter, radar, stacked-bar, composed, plus Tufte primitives: sparkline, dot-plot, bullet, slopegraph) |
-| `html` | Self-contained HTML/JS in a sandboxed iframe |
-| `web-artifact` | Saved single-file app |
+| `html` | [HTML](#html-nodes): the board stores the HTML and JavaScript |
+| `web-artifact` | [Web App](#web-app): a local card that loads a single HTML file from the workspace |
 | `group` | Spatial container/frame around other nodes |
 | `board` | Lightweight thumbnail link to another board, with its README summary and navigation |
 
@@ -113,12 +113,13 @@ caller-supplied author fields are ignored.
 
 ## Choosing the right visual tier
 
-Use a spec for structured UI or HTML for custom JavaScript.
+Use a spec for structured UI. For custom JavaScript, choose based on where the app lives:
 
 | Tier | Type | Use when | Bundle weight |
 |------|------|----------|---------------|
 | 1 | `json-render` | You can describe the UI as a spec (forms, tables, dashboards from a component catalog) | None — runtime already loaded |
-| 2 | `html` | You have/can write self-contained HTML+JS (Chart.js, D3, custom widgets, interactive demos) | None — sandboxed iframe |
+| 2 | `html` | You want an interactive document that travels with the board, locally or hosted | None — sandboxed iframe |
+| 2 | Web App (`web-artifact`) | You build the frontend separately and want a local card to load the output file | One HTML file with bundled CSS and JavaScript |
 
 ## Markdown tasks
 
@@ -448,7 +449,7 @@ Use `canvas_render { action: "describe-schema" }` / `canvas_render { action:
 
 ### Automatic sizing of authored iframe cards
 
-HTML (except presentation decks), Mermaid, JSON-render, graph, and web-artifact
+HTML (except presentation decks), Mermaid, JSON-render, graph, and Web App
 cards can grow as their rendered content changes. This changes node geometry;
 **Fit view** only changes the camera. Height measurements include title-bar and
 body padding, grow only up to 1400px, and never change the width. Content beyond
@@ -611,11 +612,23 @@ Arrow/Space/Page Up/Page Down slide navigation. Presentation data supports
 `bg`, `panel`, `surface`, `border`, `text`, `textSecondary`, `textMuted`,
 `accent`, and `colorScheme`.
 
-## Saved web artifacts
+## Web App
 
-Canvas still opens self-contained HTML apps saved in `.pmx-canvas/artifacts/`.
-Keep those files with the board. To open an externally built bundle, use the SDK's
-`openWebArtifactInCanvas`. For new interactive cards, use HTML or JSON Render.
+Use a **Web App** when a local build produces a single HTML file. Save it in
+`.pmx-canvas/artifacts/` and [open it with the SDK](sdk.md#opening-a-saved-app).
+The card stores a path. If you move the board, copy the file to the same relative
+path in the new workspace or the app won't load.
+
+Hosted Canvas can't serve workspace files. To share an interactive poll there,
+use an [HTML card](#html-nodes). With `canvas_edit_board`, use `operation: "node.add"`
+and `args: { type: "html", title: "Platform poll", html: "..." }`. Replace `...`
+with the document contents, not a file path.
+
+Both cards can call an API. For example, the poll can send votes to a separate
+service that stores the results. Canvas runs neither the API nor its database.
+For hosted boards, use an HTTPS endpoint reachable from the viewer's browser.
+Check CORS and the host's content security policy. Sandboxed requests can send
+`Origin: null`, which doesn't identify the caller. Keep secrets on the server.
 
 ## Groups
 
