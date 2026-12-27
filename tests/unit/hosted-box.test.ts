@@ -587,6 +587,30 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       content: '',
     });
     expect(JSON.stringify(publicBoard)).not.toContain('Private task detail');
+    canvasState.withBoard(boardId, () => {
+      canvasState.addNode({
+        ...note,
+        type: 'status',
+        id: 'step-probe',
+        data: { workState: 'todo', axStep: { workItemId: 'step' } },
+      });
+      canvasState.addNode({
+        ...note,
+        type: 'status',
+        id: 'task-probe',
+        data: { workState: 'todo', workItemId: 'task', workItemBoardId: boardId },
+      });
+    });
+    const projected = sharedBoard('verified-guest', config.owner, grants, boardId).snapshot().board.nodes;
+    expect(projected.find((n) => n.id === 'step-probe')?.display).not.toHaveProperty('workState');
+    expect(projected.find((n) => n.id === 'task-probe')?.display).toMatchObject({
+      workItemId: 'task',
+      workItemBoardId: boardId,
+    });
+    canvasState.withBoard(boardId, () => {
+      canvasState.removeNode('step-probe');
+      canvasState.removeNode('task-probe');
+    });
     expect(await (await asGuest(shared('snapshot'))).text()).toContain('First revision');
     expect(await (await asGuest(`${shared('bytes')}&id=${attachment.id}`)).text()).toBe('original upload');
     expect(await (await asGuest(shared('brief'))).text()).not.toContain(nodeId);
@@ -923,6 +947,17 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         });
       expect(await (await asGuest('/api/canvas/history')).json()).toMatchObject({ entries: [], canUndo: false });
       expect((await historyWrite('undo', await revision())).status).toBe(409);
+      const linked = canvasState.withBoard(boardId, () => {
+        const task = canvasState.addWorkItem({ title: 'Linked filters', status: 'todo' });
+        canvasState.addNode({
+          ...note,
+          type: 'status',
+          id: 'live-filter',
+          data: { workItemId: task.id, workItemBoardId: boardId },
+        });
+        return task.id;
+      });
+      canvasState.flushToDisk();
       const staleRevision = await revision();
       const checkpoint = await editorClient.callTool({
         name: 'canvas_edit_board',
@@ -969,6 +1004,46 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         });
       expect((await restore()).status).toBe(200);
       expect(await (await asGuest(shared('snapshot'))).text()).not.toContain('In-window history probe');
+      const planEdit = async (path: string, body: object, method = 'POST') =>
+        request(`/api/canvas/${path}`, {
+          method,
+          body: JSON.stringify(body),
+          headers: {
+            cookie: guestCookie,
+            'idempotency-key': crypto.randomUUID(),
+            'x-pmx-board-revision': String(await revision()),
+          },
+        });
+      expect((await planEdit('workboard', { card: 'overview' })).status).toBe(200);
+      expect((await restore()).status).toBe(200);
+      expect((await planEdit('workboard', {})).status).toBe(200);
+      expect((await planEdit(`ax/work/${linked}`, { status: 'blocked' }, 'PATCH')).status).toBe(200);
+      canvasState.flushToDisk();
+      expect((await historyWrite('undo', await revision())).status).toBe(200);
+      expect(canvasState.withBoard(boardId, () => canvasState.getNode('live-filter')?.data.workState)).toBe('todo');
+      expect((await historyWrite('redo', await revision())).status).toBe(200);
+      expect(canvasState.withBoard(boardId, () => canvasState.getNode('live-filter')?.data.workState)).toBe('blocked');
+      expect((await planEdit('ax/work', { title: 'Check the filters' })).status).toBe(200);
+      expect(
+        (await planEdit('ax/elicitation', { prompt: 'Which filter?', fields: ['Filter', ' Filter'] })).status,
+      ).toBe(400);
+      const question = await (
+        await planEdit('ax/elicitation', { prompt: 'Which filter?', fields: ['Filter', 'Why'] })
+      ).json();
+      const answer = `ax/elicitation/${question.id}/respond`;
+      expect((await planEdit(answer, { response: { Filter: 'Active', Why: '  ' } })).status).toBe(400);
+      expect((await planEdit(answer, { response: { Filter: 'Active', Why: 'Relevant' } })).status).toBe(200);
+      expect((await historyWrite('undo', await revision())).status).toBe(200);
+      expect((await (await asGuest(shared('snapshot'))).json()).board.work.elicitations[0].status).toBe('pending');
+      expect((await historyWrite('redo', await revision())).status).toBe(200);
+      expect((await (await asGuest(shared('snapshot'))).json()).board.work.elicitations[0].response.Why).toBe(
+        'Relevant',
+      );
+      expect((await restore()).status).toBe(200);
+      expect((await (await asGuest(shared('snapshot'))).json()).board.work).toMatchObject({
+        workItems: [{ id: linked, status: 'todo' }],
+        elicitations: [],
+      });
       // A move and Undo can cancel out on the server while the guest still shows its optimistic drag.
       const beforeDrag = await guestPoll();
       const proposal = guestLayout(beforeDrag).nodes.find((n: { type: string }) => n.type === 'markdown');
@@ -1270,6 +1345,30 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(denied.content).toEqual((await call(guest, 'canvas_get_layout', { boardId: 'nonexistent' })).content);
     const view = sharedBoard('guest', config.owner, grants, a);
     const snapshot = () => view.snapshot().board;
+    const ask = {
+      operation: 'ax.elicitation.request',
+      requestId: crypto.randomUUID(),
+      expectedBoardId: a,
+      expectedBoardRevision: snapshot().revision,
+      args: { prompt: 'Pick a format', choices: ['CSV', 'PDF'] },
+    };
+    const asked = await call(guest, 'canvas_edit_board', ask);
+    expect(asked.isError, mcpText(asked.content)).not.toBe(true);
+    expect((await call(guest, 'canvas_edit_board', ask)).content).toEqual(asked.content);
+    const question = JSON.parse(mcpText(asked.content));
+    expect(snapshot().work?.elicitations).toMatchObject([{ id: question.id, status: 'pending' }]);
+    expect(mcpText((await call(owner, 'canvas_get_layout', { boardId: b })).content)).not.toContain('Pick a format');
+    expect(
+      (
+        await call(guest, 'canvas_edit_board', {
+          ...ask,
+          operation: 'ax.elicitation.respond',
+          requestId: crypto.randomUUID(),
+          expectedBoardRevision: snapshot().revision,
+          args: { id: question.id, response: { Answer: 'CSV' } },
+        })
+      ).isError,
+    ).toBe(true);
     const before = snapshot();
     const [first, second] = before.nodes.filter((n) => n.type === 'markdown');
     const edge = { operation: 'edge.add', args: { from: first!.id, to: second!.id, type: 'flow' } };

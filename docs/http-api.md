@@ -1528,11 +1528,13 @@ curl -X POST http://localhost:4313/api/canvas/workboard \
   -H 'Content-Type: application/json' -d '{}'
 ```
 
-Pass `{"card":"overview"}` to create or reuse the separate Overview card in the local workbench.
+Pass `{"card":"overview"}` to create or reuse the separate Overview card.
 Omit `card` or set it to `"board"` for the status columns. Both accept `x` and `y` at creation.
 The board is a `json-render` node tagged `data.workboard: true`. Repeat calls
 are idempotent (`created: false`) and the board refreshes itself whenever a
 work item changes — no polling needed.
+
+Hosted board editors can create either card, report tasks and ask questions. Send the board ID (`X-PMX-Board`), current revision (`X-PMX-Board-Revision`) and a fresh UUID (`Idempotency-Key`) from the same-origin workbench. Reuse the same request and key on retry. Only human editors can record an answer. The first valid answer wins, even if unrelated cards changed. Readers and commenters cannot see saved answers. Neither saving a plan nor answering a question sends work to an agent.
 
 ## Diagrams (Excalidraw preset)
 

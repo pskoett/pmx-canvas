@@ -373,7 +373,7 @@ const workboardRenderShape = {
 
 const workboardRenderSchema = z.looseObject(workboardRenderShape);
 
-const workboardRenderOperation = defineOperation<
+const workboardRenderOperation = defineBoardOperation<
   z.infer<typeof workboardRenderSchema>,
   ReturnType<typeof renderWorkboard>
 >({

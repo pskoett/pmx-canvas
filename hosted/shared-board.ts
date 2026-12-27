@@ -66,7 +66,7 @@ const displayFields = {
   html: ['html', 'content'],
   mermaid: ['content', 'fit'],
   graph: ['spec'],
-  'json-render': ['spec'],
+  'json-render': ['spec', 'workOverview', 'workboard'],
   'mcp-app': ['content'],
   webpage: [
     'description',
@@ -189,6 +189,13 @@ export function sharedBoard(
               ? redact(data[k])
               : JSON.parse(JSON.stringify(data[k], (_key, v: unknown) => (typeof v === 'string' ? redact(v) : v)));
         }
+    if (node.type === 'status' && (data.axStep || data.workItemId)) {
+      // Generated steps and task mirrors are not authored plans. Only local links anchor evidence.
+      if (data.workItemBoardId === id && typeof data.workItemId === 'string') {
+        display.workItemId = data.workItemId;
+        display.workItemBoardId = id;
+      } else delete display.workState;
+    }
     if (node.type === 'image' && /^(?:data:image\/|https?:\/\/)/i.test(text(data.src))) display.src = data.src;
     if (node.type === 'group' && Array.isArray(data.children))
       display.children = data.children.filter((v) => typeof v === 'string');
@@ -279,6 +286,32 @@ export function sharedBoard(
     return {
       ...current,
       revision: state.storageVersion ?? 0,
+      // Only board work belongs in the shared layout. Never forward the owner's
+      // full AX snapshot (policy, approvals, focus or private session state).
+      ...(id === board && state.ax && (state.ax.workItems.length || state.ax.elicitations.length)
+        ? {
+            work: {
+              workItems: state.ax.workItems,
+              elicitations: state.ax.elicitations.map(
+                ({ id, prompt, fields, choices, status, response, requestedBy }) => ({
+                  id,
+                  prompt,
+                  fields,
+                  choices,
+                  status,
+                  ...(requestedBy && {
+                    requestedBy: {
+                      actor: requestedBy.actor,
+                      source: requestedBy.source,
+                      displayName: edgeAuthorName(namedEdgeActor(requestedBy)),
+                    },
+                  }),
+                  ...(mayEdit(board) && { response }),
+                }),
+              ),
+            },
+          }
+        : {}),
       viewport: layout.viewport,
       nodes,
       edges,

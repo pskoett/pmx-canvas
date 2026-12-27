@@ -1,6 +1,83 @@
 import { expect, test } from '@playwright/test';
 import { withBox } from './with-box.js';
 
+test('hosted editors plan and answer on Overview while Work Board stays independent', async ({ page, browser }) => {
+  test.info().annotations.push({ type: 'proof', description: 'hosted-editor' });
+  await page.setViewportSize({ width: 1536, height: 960 });
+  await withBox(async ({ origin, boards: [board, other] }) => {
+    const sent: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/ax/steer')) sent.push(r.url());
+    });
+    await page.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    await page.goto(`${origin}/?board=${board}&name=Amp%20preview%20check`);
+    await expect(page.getByText('Reading Research')).toBeVisible();
+    const write = (path: string, body: object, tab = page) =>
+      tab.evaluate(
+        async ({ path, board, body, key }) => {
+          const headers = { 'x-pmx-board': board };
+          const state = await (await fetch('/api/canvas/state', { headers })).json();
+          const res = await fetch(`/api/canvas/${path}`, {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'content-type': 'application/json',
+              'idempotency-key': key,
+              'x-pmx-board-revision': String(state.boardRevision),
+            },
+            body: JSON.stringify(body),
+          });
+          return { status: res.status, data: await res.json() };
+        },
+        { path, board, body, key: crypto.randomUUID() },
+      );
+    const overview = await write('workboard', { card: 'overview', x: 420, y: 20 });
+    expect(overview.status).toBe(200);
+    const queue = await write('workboard', { card: 'board', x: 420, y: 690 });
+    expect(queue.status).toBe(200);
+    expect(queue.data.id).not.toBe(overview.data.id);
+    expect((await write('workboard', { card: 'overview' })).data.id).toBe(overview.data.id);
+    await page.getByRole('button', { name: 'New plan' }).click();
+    await page.getByLabel('Plan title').fill('Audit filters');
+    await page.getByRole('button', { name: 'Save plan' }).click();
+    const panel = page.locator('.workboard-return');
+    await expect(panel).toContainText('Audit filters');
+    const task = await write('ax/work', { title: 'Verify the export', status: 'blocked' });
+    expect(task.status).toBe(200);
+    await expect(panel).toContainText('Verify the export');
+    const columns = page.locator('.canvas-node').filter({ hasText: 'Work Board' }).frameLocator('iframe:not([inert])');
+    await expect(columns.getByText('Verify the export')).toBeVisible();
+    const question = await write('ax/elicitation', { prompt: 'Which format?', choices: ['CSV', 'PDF'] });
+    expect(question.status).toBe(200);
+    const answer = `ax/elicitation/${question.data.id}/respond`;
+    expect((await write(answer, { response: { Answer: 'HTML' } })).status).toBe(400);
+    expect((await write(answer, { expectedBoardId: other, response: { Answer: 'CSV' } })).status).toBe(409);
+    const reader = await browser.newPage();
+    await reader.context().addCookies([{ name: 'fixture-subject', value: 'Robin', url: origin }]);
+    await reader.goto(`${origin}/?board=${board}`);
+    await expect(reader.locator('.workboard-return')).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'New plan' })).toHaveCount(0);
+    for (const path of ['workboard', 'ax/elicitation', answer])
+      expect((await write(path, { response: { Answer: 'PDF' } }, reader)).status).toBe(403);
+    await panel.getByText('Which format?').click();
+    await panel.getByRole('radio', { name: 'CSV' }).check();
+    await test.info().attach('Editor choice', { body: await page.screenshot(), contentType: 'image/png' });
+    await panel.getByRole('button', { name: 'Record answer' }).click();
+    await expect(panel).not.toContainText('Which format?');
+    expect((await write(answer, { response: { Answer: 'PDF' } })).status).toBe(404);
+    const work = (tab: typeof page) =>
+      tab.evaluate(async (board) => (await (await fetch(`/shared/snapshot?board=${board}`)).json()).board.work, board);
+    expect((await work(page)).elicitations[0].response).toEqual({ Answer: 'CSV' });
+    expect((await work(reader)).elicitations[0]).not.toHaveProperty('response');
+    await reader.close();
+    await page.reload();
+    await expect(panel).toContainText('Audit filters');
+    await expect(panel).toContainText('Verify the export');
+    await expect(panel).not.toContainText('Which format?');
+    expect(sent).toEqual([]);
+  });
+});
+
 test('the first hosted note saves before the layout poll catches up', async ({ page }) => {
   await withBox(async ({ origin }) => {
     await page.goto(origin);

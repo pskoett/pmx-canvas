@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { namedEdgeActor } from '../src/server/attribution.js';
+import { edgeAuthorName } from '../src/shared/relations.js';
 import { humanPresence } from '../src/server/human-presence.js';
 import { boardCatalogEpoch, canvasState } from '../src/server/canvas-state.js';
 import { canvasBundleStamp, serverPackageVersion } from '../src/server/canvas-assets.js';
@@ -64,6 +66,11 @@ const nodeCreate = z.strictObject({
   ...geometry,
   url: z.string().optional(),
 });
+const planCreate = z.strictObject({
+  type: z.literal('status'),
+  title: z.string().trim().min(1),
+  data: z.strictObject({ workState: z.literal('todo'), detail: z.string() }),
+});
 const nodePatch = z.strictObject({
   ...fields,
   id: z.string(),
@@ -115,7 +122,13 @@ export const editorOps = [
   'board.update',
   'jsonrender.add',
   'graph.add',
+  'render.workboard',
+  'ax.work.create',
+  'ax.work.update',
+  'ax.elicitation.request',
 ] as const;
+// Agents can ask a question, but only a person in the workbench can answer it.
+const browserOps = [...editorOps, 'ax.elicitation.respond'] as const;
 let catalogRevision = 0;
 function catalog(data: SharedSnapshot) {
   return {
@@ -191,7 +204,7 @@ function guestUpdate(current: ReturnType<typeof layout>, tag: string, since: str
   return { event: 'canvas-layout-update', layout: current };
 }
 
-type EditorOp = (typeof editorOps)[number];
+type EditorOp = (typeof browserOps)[number];
 export const batchOps = [
   'node.add',
   'node.remove',
@@ -277,6 +290,7 @@ export async function editOperation(
   webpage?: Record<string, unknown>,
 ) {
   if (view.requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);
+  if (agent && name === 'ax.elicitation.respond') throw new OperationError('Human answer required.', 403);
   const {
     requestId,
     expectedBoardRevision,
@@ -287,6 +301,34 @@ export async function editOperation(
   } = raw;
   if (expectedBoardId !== undefined && expectedBoardId !== board) throw new OperationError('Board changed.', 409);
   function prepare(name: EditorOp, input: Record<string, unknown>) {
+    if (name === 'ax.elicitation.request' && input.fields !== undefined) {
+      const fields = z.array(z.string().trim().min(1)).safeParse(input.fields);
+      if (!fields.success || fields.data.includes('__proto__') || new Set(fields.data).size !== fields.data.length)
+        throw new OperationError('Use distinct, nonempty field names.');
+      input = { ...input, fields: fields.data };
+    }
+    if (name === 'ax.elicitation.respond' && typeof input.id === 'string') {
+      const question = canvasState.getElicitation(input.id);
+      if (question?.status === 'pending' && !question.choices) {
+        const fields = question.fields.length ? question.fields : ['Answer'];
+        const answer = z.record(z.string(), z.string().trim().min(1)).safeParse(input.response);
+        if (
+          !answer.success ||
+          Object.keys(answer.data).length !== fields.length ||
+          fields.some((k) => !Object.hasOwn(answer.data, k))
+        )
+          throw new OperationError('Answer every field.');
+      }
+    }
+    if (name.startsWith('ax.')) {
+      // Work item badges are public. Never materialize an OAuth connection ID.
+      const actor = agent && namedEdgeActor({ actor: 'agent', agentId: agent, source: 'mcp' }, subject);
+      return {
+        ...input,
+        source: agent ? 'mcp' : 'browser',
+        agentId: actor ? (edgeAuthorName(actor) ?? 'Agent') : undefined,
+      };
+    }
     if (name === 'node.add' && input.type === 'webpage') {
       const url = normalizeWebpageUrl(String(input.url ?? input.content ?? ''));
       if (agent && !webpage) throw new WebpageSnapshotRequired(url);
@@ -373,7 +415,8 @@ export async function editOperation(
     // Only the workbench supplies a confirmed Arrange plan. Keep agent edits on the strict update schema.
     const arrange = !agent && name === 'canvas.apply-updates' && body.arrange === true;
     if (arrange) delete body.arrange;
-    const data = parseEdit(name, body);
+    const plan = !agent && name === 'node.add' ? planCreate.safeParse(body) : undefined;
+    const data = plan?.success ? plan.data : parseEdit(name, body);
     if (name === 'board.update' && ('folder' in data || 'mapPosition' in data) && !view.mayManageLibrary)
       throw new OperationError('Library management requires the owner’s direct connection.', 403);
     return executeOperation(
@@ -410,6 +453,10 @@ function editReceipt(name: EditorOp, result: unknown) {
     record.id = record.annotation.id;
   }
   if (name === 'snapshot.save') return record;
+  if (name.startsWith('ax.')) {
+    const item = z.object({ id: z.string() }).parse(record.elicitation ?? record.workItem);
+    record.id = item.id;
+  }
   return Object.fromEntries(
     Object.entries(record).filter(
       ([key, value]) =>
@@ -422,6 +469,8 @@ function editReceipt(name: EditorOp, result: unknown) {
           'contentRevision',
           'beforeRevision',
           'afterRevision',
+          'created',
+          'itemCount',
           'arranged',
           'applied',
           'skipped',
@@ -490,6 +539,8 @@ export async function editorHttp(
           },
           { event: 'context-pins-changed', payload: { boardId: board, ...data.pins } },
         );
+        if (data.board.nodes.some((n) => n.display.workOverview))
+          events.push({ event: 'ax-state-changed', payload: { boardId: board } });
       }
       const role = view.requireBoard();
       const snapshot = peers && role === 'edit' ? presence() : null;
@@ -506,6 +557,8 @@ export async function editorHttp(
       return response;
     }
     if (path === '/api/canvas/boards') return json({ ok: true, ...catalog(view.snapshot()) });
+    if (path === '/api/canvas/ax/surface-snapshot')
+      return json(view.snapshot().board.work ?? { workItems: [], elicitations: [] });
     if (editable && path === '/api/canvas/snapshots')
       return json(
         canvasState.withBoard(board, () =>
@@ -602,7 +655,7 @@ export async function editorHttp(
     const body = await req.json();
     return json({ html: renderWikiMarkdown(typeof body.markdown === 'string' ? body.markdown : '', [], () => false) });
   }
-  for (const name of editorOps) {
+  for (const name of browserOps) {
     const route = getOperation(name).http;
     if (!route || route.method !== req.method) continue;
     const params = matchOperationPath(route.path, path);

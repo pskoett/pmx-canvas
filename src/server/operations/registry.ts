@@ -724,6 +724,8 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
           !(name === 'node.add' && input.type !== 'group') &&
           // A person's new mark appends to the current board. The add operation rejects ID collisions.
           !(name === 'annotation.add' && !writer.agent) &&
+          // A question is immutable. Its pending status guards the first answer even if other cards changed.
+          !(name === 'ax.elicitation.respond' && !writer.agent) &&
           // A human pin delta merges into the current set without replacing another tab's pins.
           !(name === 'pin.set' && !writer.agent && (input.mode === 'add' || input.mode === 'remove')) &&
           input.expectedBoardRevision !== canvasState.boardStorageRevision
@@ -762,6 +764,8 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
       z.record(z.string(), z.number().int().nonnegative()).parse(input.expectedTargetRevisions ?? {}),
     );
     for (const [event, payload] of events) emitOperationEvent(event, payload);
+    if (changed && ['canvas.undo', 'canvas.redo', 'snapshot.restore'].includes(name))
+      emitOperationEvent('ax-state-changed', {});
     if (changed && (op.mutates || batch)) emitLayout();
     return result;
   }

@@ -56,7 +56,7 @@ import type {
   PmxAxReviewStatus,
   PmxAxWorkItemStatus,
 } from '../../ax-state.js';
-import { defineOperation, OperationError, type Operation } from '../types.js';
+import { defineBoardOperation, defineOperation, OperationError, type Operation } from '../types.js';
 import { isRecord } from './nodes.js';
 import {
   AX_AGENT_ID_SHAPE,
@@ -111,7 +111,7 @@ const axWorkCreateShape = {
 
 const axWorkCreateSchema = z.looseObject(axWorkCreateShape);
 
-const axWorkCreateOperation = defineOperation<z.infer<typeof axWorkCreateSchema>, Record<string, unknown>>({
+const axWorkCreateOperation = defineBoardOperation<z.infer<typeof axWorkCreateSchema>, Record<string, unknown>>({
   name: 'ax.work.create',
   mutates: false,
   input: axWorkCreateSchema,
@@ -186,7 +186,7 @@ const axWorkUpdateShape = {
 
 const axWorkUpdateSchema = z.looseObject(axWorkUpdateShape);
 
-const axWorkUpdateOperation = defineOperation<z.infer<typeof axWorkUpdateSchema>, Record<string, unknown>>({
+const axWorkUpdateOperation = defineBoardOperation<z.infer<typeof axWorkUpdateSchema>, Record<string, unknown>>({
   name: 'ax.work.update',
   mutates: false,
   input: axWorkUpdateSchema,
@@ -525,7 +525,7 @@ const axElicitationRequestShape = {
 
 const axElicitationRequestSchema = z.looseObject(axElicitationRequestShape);
 
-const axElicitationRequestOperation = defineOperation<
+const axElicitationRequestOperation = defineBoardOperation<
   z.infer<typeof axElicitationRequestSchema>,
   Record<string, unknown>
 >({
@@ -581,7 +581,7 @@ const axElicitationRespondShape = {
 
 const axElicitationRespondSchema = z.looseObject(axElicitationRespondShape);
 
-const axElicitationRespondOperation = defineOperation<
+const axElicitationRespondOperation = defineBoardOperation<
   z.infer<typeof axElicitationRespondSchema>,
   Record<string, unknown>
 >({

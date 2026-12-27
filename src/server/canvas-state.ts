@@ -176,6 +176,8 @@ interface BoardInverse {
   nodes: Array<[string, CanvasNodeState | null]>;
   edges: Array<[string, CanvasEdge | null]>;
   annotations: Array<[string, CanvasAnnotation | null]>;
+  workItems?: Array<[string, PmxAxWorkItem | null]>;
+  elicitations?: Array<[string, PmxAxElicitation | null]>;
 }
 
 // Re-export for backward compat — canonical definition is now in canvas-db.ts
@@ -2597,7 +2599,7 @@ class CanvasStateManager {
 
   restoreJournalBookmark(seq: number) {
     if (!this.pendingCommit) throw new Error('Restore requires a checked write.');
-    const patch: BoardInverse = { nodes: [], edges: [], annotations: [] };
+    const patch: Required<BoardInverse> = { nodes: [], edges: [], annotations: [], workItems: [], elicitations: [] };
     let revision = this.boardStorageRevision;
     for (const row of this._db!.query<
       { before_revision: number; after_revision: number; inverse: string | null },
@@ -2613,11 +2615,15 @@ class CanvasStateManager {
       for (const item of inverse.nodes) patch.nodes.push(item);
       for (const item of inverse.edges) patch.edges.push(item);
       for (const item of inverse.annotations) patch.annotations.push(item);
+      for (const item of inverse.workItems ?? []) patch.workItems.push(item);
+      for (const item of inverse.elicitations ?? []) patch.elicitations.push(item);
     }
     return this.applyJournalInverse(patch);
   }
 
   private applyJournalInverse(patch: BoardInverse) {
+    if (this.boardWriter?.agent && patch.elicitations?.length)
+      throw new OperationError('Only a person can restore decision history.', 403);
     const before = this.persistedState(false);
     const apply = <T extends { id: string }>(map: Map<string, T>, entries: Array<[string, T | null]>) => {
       for (const [id, value] of entries) {
@@ -2631,6 +2637,17 @@ class CanvasStateManager {
     );
     apply(this.edges, patch.edges);
     apply(this.annotations, patch.annotations);
+    if (patch.workItems?.length || patch.elicitations?.length) {
+      const ax = this.getAxState();
+      const workItems = new Map(ax.workItems.map((item) => [item.id, item]));
+      const elicitations = new Map(ax.elicitations.map((item) => [item.id, item]));
+      apply(workItems, patch.workItems ?? []);
+      apply(elicitations, patch.elicitations ?? []);
+      this.ax.applyPersistedAx(
+        { ...ax, workItems: [...workItems.values()], elicitations: [...elicitations.values()] },
+        false,
+      );
+    }
     this.restampRestoredContent(before.nodes, before.edges, this._contentRevision);
     this.scheduleSave();
     this.notifyChange('nodes');
@@ -2668,7 +2685,7 @@ class CanvasStateManager {
         if (this.boardState.save.dirty) saveStateToDB(db, board, this.persistedState());
         const state = loadStateFromDB(db, board)!;
         const undoable =
-          /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|batch|undo|redo)$|jsonrender\.add$|graph\.add$|snapshot\.restore$)/.test(
+          /^(?:node\.|edge\.|card\.|group\.|annotation\.|arrange$|canvas\.(apply-updates|batch|undo|redo)$|jsonrender\.add$|graph\.add$|render\.workboard$|ax\.(work\.(create|update)|elicitation\.(request|respond))$|snapshot\.restore$)/.test(
             operation,
           );
         const before = undoable
@@ -2676,6 +2693,8 @@ class CanvasStateManager {
               nodes: captureInverse(state.nodes),
               edges: captureInverse(state.edges),
               annotations: captureInverse(state.annotations ?? []),
+              workItems: captureInverse(state.ax?.workItems ?? []),
+              elicitations: captureInverse(state.ax?.elicitations ?? []),
             }
           : null;
         const draft = this.createBoardState();
@@ -2685,6 +2704,8 @@ class CanvasStateManager {
           try {
             this.applyPersistedState(state, false, false);
             const receipt = edit();
+            // Save live mirrors with their task so a later cache write cannot split the undo history.
+            if (operation.startsWith('ax.work.')) this.refreshCurrentLiveWorkCards();
             const next = this.persistedState();
             let patch: BoardInverse | undefined;
             if (before) {
@@ -2693,7 +2714,11 @@ class CanvasStateManager {
                 edges: before.edges(next.edges),
                 annotations: before.annotations(next.annotations ?? []),
               };
-              if (patch.nodes.length || patch.edges.length || patch.annotations.length) inverse = JSON.stringify(patch);
+              const workItems = before.workItems(next.ax?.workItems ?? []);
+              const elicitations = before.elicitations(next.ax?.elicitations ?? []);
+              if (workItems.length) patch.workItems = workItems;
+              if (elicitations.length) patch.elicitations = elicitations;
+              if (Object.values(patch).some((rows) => rows.length)) inverse = JSON.stringify(patch);
             }
             // Undo compared the draft to the rows loaded inside this same write transaction.
             saveStateToDB(db, board, next, patch);

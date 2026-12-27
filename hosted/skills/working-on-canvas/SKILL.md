@@ -27,6 +27,10 @@ People manage access in the account menu under **People & access**. Only the own
 
 For edits, call `canvas_help({})`, then `canvas_help({op: operation})`. Use `canvas_edit_board` with the returned `argsSchema`. Put `requestId`, revision checks and the target (`sessionId` for OAuth sessions, `expectedBoardId` for writers) outside `args`. The Markdown shortcuts `canvas_add_node` and `canvas_update_node` are owner tools. Shared editors use `node.add` and `node.update`.
 
+Use `render.workboard` with `card: "overview"` for plans, decisions and results or `card: "board"` for status columns. Each reuses its own card. Report progress with `ax.work.create` and `ax.work.update` using the returned `id`. Ask a human with `ax.elicitation.request`, for example `{"prompt":"Which format?","choices":["CSV","PDF"]}`. Match the question ID in `canvas_get_layout` under `work.elicitations` (`board.work` for shared writers). Only human editors record answers. Plans and answers never dispatch work.
+
+Only a human editor can undo, redo or restore changes to questions, including changes to their card links.
+
 Use `node.add` for Markdown, Mermaid or HTML. HTML cards run inline scripts and can import libraries from a CDN, such as three.js for a 3D model. Resize a full-card canvas in a `resize` handler so the card keeps its height. Local file watchers, generated HTML `primitive`, `axCapabilities` and status `data.workState` / `data.workItemId` are not hosted creation fields. Use `jsonrender.add` for panels and `graph.add` for charts. Example `operation` and `args` for a chart, with separate chart and card heights:
 
 ```json

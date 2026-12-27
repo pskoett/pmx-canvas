@@ -140,7 +140,12 @@ export async function hostedMcp(
       text(
         await onBoard({ boardId }, 'read', async (view, id) =>
           owner
-            ? { boardId: id, revision: canvasState.boardStorageRevision, layout: await invoke('layout.get') }
+            ? {
+                boardId: id,
+                revision: canvasState.boardStorageRevision,
+                work: view.snapshot().board.work,
+                layout: await invoke('layout.get'),
+              }
             : view.snapshot(),
         ),
       ),
