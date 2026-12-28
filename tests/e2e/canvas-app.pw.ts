@@ -112,6 +112,8 @@ for (const transport of ['hosted', 'sse']) {
       // This exercises two full MCP App boots. The parent load event precedes
       // the iframe handshake and first layout poll, including on reload.
       if (transport === 'hosted') test.slow();
+      // A moved card pulses once its update arrives, which shifts its measured box by up to 2 px.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const ready = async () => {
         if (transport === 'hosted')
           await expect(page.frameLocator('iframe').locator('.top-bar-meta').filter({ hasText: '2 cards' })).toHaveCount(
