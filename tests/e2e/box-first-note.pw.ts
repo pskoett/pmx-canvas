@@ -37,13 +37,27 @@ test('hosted editors plan and answer on Overview while Work Board stays independ
     expect(queue.status).toBe(200);
     expect(queue.data.id).not.toBe(overview.data.id);
     expect((await write('workboard', { card: 'overview' })).data.id).toBe(overview.data.id);
-    await page.getByRole('button', { name: 'New plan' }).click();
+    // A task arrives while clicking New plan raises Overview. Only the stacking write is stale.
+    const newPlan = page.getByRole('button', { name: 'New plan' });
+    await expect(newPlan).toBeVisible();
+    const conflict = page.waitForResponse((r) => r.url().endsWith('/api/canvas/update') && r.status() === 409);
+    await page.route(
+      '**/api/canvas/update',
+      async (route) => {
+        expect(route.request().postDataJSON().updates).toEqual([{ id: overview.data.id, zIndex: expect.any(Number) }]);
+        expect((await write('ax/work', { title: 'Verify the export', status: 'blocked' })).status).toBe(200);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await newPlan.click();
+    await conflict;
+    const panel = page.locator('.workboard-return');
+    await expect(panel).toContainText('Verify the export');
+    expect(await page.getByText('Change refused').isVisible()).toBe(false);
     await page.getByLabel('Plan title').fill('Audit filters');
     await page.getByRole('button', { name: 'Save plan' }).click();
-    const panel = page.locator('.workboard-return');
     await expect(panel).toContainText('Audit filters');
-    const task = await write('ax/work', { title: 'Verify the export', status: 'blocked' });
-    expect(task.status).toBe(200);
     await expect(panel).toContainText('Verify the export');
     const columns = page.locator('.canvas-node').filter({ hasText: 'Work Board' }).frameLocator('iframe:not([inert])');
     await expect(columns.getByText('Verify the export')).toBeVisible();

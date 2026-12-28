@@ -56,12 +56,15 @@ function withWorkbenchMarker(init?: RequestInit): RequestInit {
  * A write the server refused (fence, edit lock, validation) must not fail
  * silently: the human sees the server's reason. Reads stay quiet.
  */
-function reportRefusedWrite(res: Response, init: RequestInit | undefined, body: unknown): void {
+function reportRefusedWrite(res: Response, init: RequestInit | undefined, body: unknown, incidental = false): void {
   if (res.ok || (init?.method ?? 'GET').toUpperCase() === 'GET') return;
   const error =
     body !== null && typeof body === 'object' && 'error' in body && typeof body.error === 'string' ? body.error : '';
+  if (res.status === 409 && isBoxWorkbench()) {
+    window.dispatchEvent(new Event('pmx-box-refresh'));
+    if (incidental && error === 'Board changed. Refresh before retrying.') return;
+  }
   showToast('remove', 'Change refused', error || `The server answered ${res.status}.`);
-  if (res.status === 409 && isBoxWorkbench()) window.dispatchEvent(new Event('pmx-box-refresh'));
 }
 
 async function readJsonBody(res: Response): Promise<unknown> {
@@ -134,10 +137,15 @@ export async function requestOk(action: string, url: string, init?: RequestInit)
   }
 }
 
-export async function requestBestEffort(action: string, url: string, init?: RequestInit): Promise<void> {
+export async function requestBestEffort(
+  action: string,
+  url: string,
+  init?: RequestInit,
+  incidental = false,
+): Promise<void> {
   try {
     const res = await workbenchFetch(url, withWorkbenchMarker(init));
-    if (!res.ok) reportRefusedWrite(res, init, await readJsonBody(res));
+    if (!res.ok) reportRefusedWrite(res, init, await readJsonBody(res), incidental);
   } catch (error) {
     logRequestError(action, error);
   }
@@ -308,23 +316,30 @@ export async function pushCanvasUpdate(
   }>,
   options: { recordHistory?: boolean; expectedBoardRevision?: number; fullLayout?: boolean; arrange?: boolean } = {},
 ): Promise<void> {
-  await requestBestEffort('pushCanvasUpdate', '/api/canvas/update', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.expectedBoardRevision !== undefined
-        ? { 'x-pmx-board-revision': String(options.expectedBoardRevision) }
-        : {}),
+  // A click raises the card and content can auto-fit it. Neither is the person's edit.
+  const incidental = options.recordHistory === false && updates.every((u) => !u.position && u.collapsed === undefined);
+  await requestBestEffort(
+    'pushCanvasUpdate',
+    '/api/canvas/update',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.expectedBoardRevision !== undefined
+          ? { 'x-pmx-board-revision': String(options.expectedBoardRevision) }
+          : {}),
+      },
+      body: JSON.stringify({
+        updates,
+        ...(options.arrange && { arrange: true }),
+        // A full snapshot can contain stale geometry even from this tab's own earlier gesture.
+        ...(options.fullLayout ? { expectedBoardRevision: options.expectedBoardRevision ?? boxLayoutRevision() } : {}),
+        ...(boardsLoaded.value ? { expectedBoardId: activeBoardId.value } : {}),
+        ...(options.recordHistory === false ? { recordHistory: false } : {}),
+      }),
     },
-    body: JSON.stringify({
-      updates,
-      ...(options.arrange && { arrange: true }),
-      // A full snapshot can contain stale geometry even from this tab's own earlier gesture.
-      ...(options.fullLayout ? { expectedBoardRevision: options.expectedBoardRevision ?? boxLayoutRevision() } : {}),
-      ...(boardsLoaded.value ? { expectedBoardId: activeBoardId.value } : {}),
-      ...(options.recordHistory === false ? { recordHistory: false } : {}),
-    }),
-  });
+    incidental,
+  );
 }
 
 /** Render the server-confirmed edge immediately, without waiting for SSE/polling. */
