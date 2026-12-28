@@ -144,17 +144,17 @@ header a, footer a { display: inline-flex; gap: 8px; align-items: center; color:
 #examples .wrap { padding-block: clamp(32px, 5vh, 76px); }
 #examples .wrap > p { margin-top: 8px; color: var(--c-text-soft); font-size: 16px; line-height: 1.4; text-wrap: balance; }
 #try { margin-top: 20px; }
-.example-library { display: grid; gap: 16px; text-align: left; }
+.example-library { display: grid; gap: 12px; text-align: left; }
 .example-library > div { display: grid; grid-template-columns: subgrid; row-gap: 8px; }
 @media (min-width: 900px) {
   /* Keep the boards still even when the forecast switches from May to September. */
-  .example-library { grid-template-columns: minmax(192px, 1fr) minmax(220px, 1fr) repeat(3, 1fr); }
+  .example-library { grid-template-columns: minmax(192px, 1fr) minmax(220px, 1fr) repeat(4, 1fr); }
   .example-library > div { grid-column: span 2; }
-  .example-library > div:first-child { grid-column: span 3; }
+  .example-library > div:first-child { grid-column: span 4; }
 }
 .folder-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; color: var(--c-text-soft); font-weight: 500; }
 .folder-label::after { content: ''; flex: 1; height: 1px; background: var(--c-line); }
-.example-library .home-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 9px; padding: 11px 14px; text-align: left; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.example-library .home-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 8px; padding: 11px 10px; text-align: left; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .home-card strong { font-size: 16px; font-weight: 600; }
 .home-card span { grid-column: 2; color: var(--c-text-soft); }
 .home-card[aria-pressed=true] { color: var(--c-accent); border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
@@ -198,6 +198,19 @@ header a, footer a { display: inline-flex; gap: 8px; align-items: center; color:
 .posters img { display: block; width: 100%; height: auto; }
 .platform { aspect-ratio: 800 / 384; background: url(./platform.webp) center / cover; border-radius: var(--r-control); }
 .platform img { display: block; width: 25%; margin: 5% auto 0; box-shadow: 0 0 0 2px var(--c-text), 1px 3px 4px #0006; }
+.agent-work { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.agent-work :is(iframe, .workboard-return) { border-radius: 0 0 var(--r-node) var(--r-node); }
+.agent-work iframe { border: 0; width: 100%; height: 248px; }
+.agent-work .workboard-return { padding: 10px; font-size: 15px; line-height: 1.3; overflow: visible; }
+.agent-work .workboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: 10px; }
+.agent-work .workboard-stack p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.print-plan { display: flex; gap: 10px; align-items: center; }
+.print-plan small { display: block; margin-top: 4px; }
+.printer-choice { display: flex; flex-direction: column; align-self: stretch; }
+.printer-choice button { margin-top: auto; }
+.printer-choice > small { margin-bottom: 8px; }
+.printer-choice button:enabled { background: var(--c-text); color: var(--c-panel); }
+.printer-choice button:enabled:hover { background: var(--c-text-soft); color: var(--c-panel); }
 .choice strong, .tree .outcome { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-node); box-shadow: var(--e-1); font-size: 16px; }
 .release-plan label:has(:checked), .tree .route:is(strong, .outcome) { border-color: var(--c-rel-supports); background: color-mix(in srgb, var(--c-rel-supports) 6%, white); }
 .tree { --question: 48%; }
@@ -279,23 +292,32 @@ footer .brand { font-size: 16px; }
   .demo-bar, .locations { gap: 10px; padding-inline: 1.5%; }
   .guide-action { font-size: 14px; gap: 8px; }
   .switcher button { padding-inline: 12px; }
-  .example-library { gap: 12px; }
 }
-@media (max-width: 1050px) {
-  .map [aria-live], .demo-hint span { display: none; }
-  .demo-bar .switcher button, .guide-action .pin-note { padding-inline: 8px; font-size: 14px; }
+@media (min-width: 900px) and (max-width: 1240px) {
+  .example-library { grid-template-columns: minmax(176px, 1fr) minmax(182px, 1fr) repeat(4, 1fr); }
+  .home-card span { grid-column: 1 / -1; }
+}
+@media (max-width: 1240px) {
   .example-library { gap: 10px; }
   .example-library .home-card { padding-inline: 8px; column-gap: 6px; }
   .home-card strong { font-size: 15px; }
   .home-card span { font-size: 13px; }
+}
+@media (max-width: 1050px) {
+  .map [aria-live], .demo-hint span { display: none; }
+  .demo-bar .switcher button, .guide-action .pin-note { padding-inline: 8px; font-size: 14px; }
   .chain .node-titlebar { padding-inline: 12px; gap: 6px; }
   .legend span { font-size: 14px; gap: 3px; }
   .legend span::before { width: 14px; }
 }
 @media (min-width: 900px) and (max-width: 1050px) {
-  .example-library { grid-template-columns: minmax(168px, 1fr) minmax(192px, 1fr) repeat(3, 1fr); gap: 8px; }
+  .example-library { grid-template-columns: minmax(140px, 1fr) minmax(168px, 1fr) repeat(4, 1fr); gap: 8px; }
+  .example-library .home-card { grid-template-columns: 1fr; }
+  .home-card svg { display: none; }
   .chain .paper { padding: 13px; gap: 10px; font-size: 15px; }
   .chain .paper > strong { font-size: 18px; }
+  .agent-work .workboard-return { font-size: 14px; }
+  .agent-work .workboard-grid section { padding: 8px; }
 }
 @media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
   nav.project { height: 52px; }
@@ -378,6 +400,7 @@ footer .brand { font-size: 16px; }
   .home-card span { grid-column: auto; text-align: right; }
   .chain .canvas-node { min-height: 0; }
   .chain .canvas-node + .canvas-node::before { top: -18px; left: calc(50% - 12px); width: 24px; transform: rotate(90deg); }
+  .agent-work .workboard-grid { grid-template-columns: 100%; }
   .split li { padding-left: 44px; }
   .split p, .example p { font-size: 16px; }
 }

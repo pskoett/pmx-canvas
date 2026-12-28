@@ -7,6 +7,7 @@ import {
   IconMinimap,
   IconNodeGraph,
   IconNodeImage,
+  IconNodeStatus,
   IconPen,
   IconPin,
 } from '../src/client/icons.js';
@@ -88,6 +89,10 @@ const posters = [
     feedback: 'I’d print this one. The name and date both stand out.',
   },
 ];
+const quotes = [
+  { name: 'Quay Press', price: 90, delivery: 'Saturday' },
+  { name: 'Metro Print', price: 120, delivery: 'Thursday' },
+];
 
 function Examples() {
   const [view, select] = useState(0);
@@ -105,6 +110,8 @@ function Examples() {
   const y = (balance: number) => 130 - balance / 800;
 
   const [poster, choosePoster] = useState(posters[0]);
+  const [printer, choosePrinter] = useState<(typeof quotes)[number] | null>(null);
+  const [recorded, record] = useState(false);
   const [sofa, resizeSofa] = useState(240);
   const gap = 300 - sofa;
   const spare = gap - 80;
@@ -131,7 +138,7 @@ function Examples() {
     {
       name: 'Product planning',
       folder: 'Work',
-      summary: days ? `${teams} teams in ${days} days` : 'No requests selected',
+      summary: days ? `${teams} teams in ${days} days` : '5 days free',
       Icon: IconArrange,
       question: 'What should we ship in five days?',
       instruction: 'Each team named one priority. How many teams can you help this week?',
@@ -336,6 +343,101 @@ function Examples() {
       ),
     },
     {
+      name: 'Agent work',
+      folder: 'Work',
+      summary: recorded && printer ? printer.name : '1 decision',
+      Icon: IconNodeStatus,
+      question: 'What do your agents need from you?',
+      instruction: 'Would you pay £30 more to get the Harbour Jazz posters two days sooner?',
+      board: (
+        <div class="chain agent-work">
+          <div class="canvas-node">
+            <CardTitle type="json-render" title="Work Board" />
+            <iframe title="Harbour Jazz agent tasks" src="./workboard.html" sandbox="allow-scripts" />
+          </div>
+          <div class="canvas-node">
+            <CardTitle type="json-render" title="Overview" />
+            <div class="workboard-view">
+              <div class="workboard-return">
+                <div class="workboard-grid">
+                  <div class="workboard-stack">
+                    <section>
+                      <h3>What came back</h3>
+                      <small class="workboard-agent">✧ Buyer · Print quotes</small>
+                      {quotes.map((quote) => (
+                        <p key={quote.name}>
+                          <strong>{quote.name}</strong>
+                          <span>
+                            £{quote.price} · {quote.delivery}
+                          </span>
+                        </p>
+                      ))}
+                    </section>
+                    <section>
+                      <h3>Planned work</h3>
+                      <div class="print-plan">
+                        <img src={poster.image} width="44" height="55" alt={`${poster.name} poster for print`} />
+                        <div>
+                          Prepare “{poster.name}” for print
+                          <small>Plan saved. Not sent.</small>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                  <section class="printer-choice">
+                    <h3 class={recorded ? '' : 'workboard-attention'}>
+                      {recorded ? '✓ Answer recorded' : '◇ Needs your decision'}
+                    </h3>
+                    <div role="status">
+                      {recorded && printer ? (
+                        <p>
+                          You chose {printer.name} for delivery on {printer.delivery}. No order was placed.
+                        </p>
+                      ) : (
+                        <fieldset>
+                          <legend>Who should print the posters?</legend>
+                          {quotes.map((quote) => (
+                            <label key={quote.name}>
+                              <input
+                                type="radio"
+                                name="printer"
+                                checked={printer === quote}
+                                onChange={() => choosePrinter(quote)}
+                              />
+                              {quote.name}
+                            </label>
+                          ))}
+                        </fieldset>
+                      )}
+                    </div>
+                    <small>
+                      {recorded
+                        ? 'On your own board, your agents can read the answer.'
+                        : 'Save the answer for your agents. This demo won’t place an order.'}
+                    </small>
+                    <button
+                      type="button"
+                      disabled={!printer}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && e.repeat) e.preventDefault();
+                      }}
+                      onClick={(e) => {
+                        if (e.detail > 1) return;
+                        if (recorded) choosePrinter(null);
+                        record(!recorded);
+                      }}
+                    >
+                      {recorded ? 'Try again' : 'Record answer'}
+                    </button>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
       name: 'Day trip',
       folder: 'Personal',
       summary: `${trip.place} · £${trip.fare + trip.lunch}`,
@@ -496,41 +598,43 @@ function Examples() {
       <div class="example">
         <h3>{example.question}</h3>
         <p>{example.instruction}</p>
-        <div class="chain">
-          <div class="canvas-node context-pinned">
-            <div class="node-content">
-              <CardTitle type="markdown" title={example.source}>
-                <span class="pinned">
-                  <IconPin size={15} /> Pinned
-                </span>
-              </CardTitle>
-              <div class="paper">{example.note}</div>
-            </div>
-          </div>
-          {example.controls}
-          <div class="canvas-node answer">
-            <div class="node-content">
-              <CardTitle type="response" title="AI assistant" />
-              <div class="paper" aria-live="polite" aria-atomic="true" key={example.name}>
-                {example.answer}
-              </div>
-              <div class="receipt">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  aria-hidden="true"
-                >
-                  <path d={GLYPHS.eye} />
-                </svg>
-                Read: {example.source}
+        {example.board ?? (
+          <div class="chain">
+            <div class="canvas-node context-pinned">
+              <div class="node-content">
+                <CardTitle type="markdown" title={example.source}>
+                  <span class="pinned">
+                    <IconPin size={15} /> Pinned
+                  </span>
+                </CardTitle>
+                <div class="paper">{example.note}</div>
               </div>
             </div>
+            {example.controls}
+            <div class="canvas-node answer">
+              <div class="node-content">
+                <CardTitle type="response" title="AI assistant" />
+                <div class="paper" aria-live="polite" aria-atomic="true" key={example.name}>
+                  {example.answer}
+                </div>
+                <div class="receipt">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    aria-hidden="true"
+                  >
+                    <path d={GLYPHS.eye} />
+                  </svg>
+                  Read: {example.source}
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
         <a href="#start">Make your first board →</a>
       </div>
     </>

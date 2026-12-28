@@ -463,8 +463,14 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   const personal = examples.getByRole('group', { name: 'Personal' });
   const pdf = page.getByRole('checkbox', { name: /PDF export/ });
   await expect(page.getByText('This helps 28 teams.')).toBeInViewport();
+  await page.setViewportSize({ width: 900, height: 650 });
   await pdf.uncheck();
   await expect(page.getByText('Five days to fill.')).toBeInViewport();
+  // Even an empty plan must keep Work and Personal on the same row.
+  const agents = work.getByRole('button', { name: 'Agent work' });
+  const trip = personal.getByRole('button', { name: 'Day trip' });
+  expect((await agents.boundingBox())!.y).toBeCloseTo((await trip.boundingBox())!.y, 0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: /Try autosave and invites/ }).click();
   await expect(page.getByText('This helps 34 teams.')).toBeInViewport();
   await expect(work.getByRole('button', { name: 'Product planning' })).toContainText('34 teams in 5 days');
@@ -497,7 +503,27 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   await expect(platform).toHaveAttribute('src', second!);
   await expect(design).toContainText('Night sky');
 
-  await examples.getByText('Day trip').click();
+  await expect(agents).toContainText('1 decision');
+  await agents.click();
+  const tasks = page.frameLocator('iframe[title="Harbour Jazz agent tasks"]');
+  await expect(tasks.getByText('In Progress (1)')).toBeInViewport();
+  await expect(tasks.getByText('Scout')).toBeInViewport();
+  await expect(tasks.getByText('Done (1)')).toBeInViewport();
+  await expect(tasks.getByText('Buyer')).toBeInViewport();
+  await expect(page.getByText('Overview', { exact: true })).toBeInViewport();
+  await expect(page.getByRole('img', { name: 'Night sky poster for print' })).toHaveAttribute('src', second!);
+  await expect(page.getByText('Plan saved. Not sent.')).toBeInViewport();
+  await expect(page.getByText('£90 · Saturday')).toBeInViewport();
+  await expect(page.getByText('£120 · Thursday')).toBeInViewport();
+  const record = page.getByRole('button', { name: 'Record answer' });
+  await expect(record).toBeDisabled();
+  await page.getByRole('radio', { name: 'Quay Press' }).check();
+  await expect(agents).toContainText('1 decision');
+  await record.dblclick();
+  await expect(agents).toContainText('Quay Press');
+  await expect(page.getByText(/Quay Press.*Saturday.*No order/)).toBeInViewport();
+
+  await trip.click();
   await expect(page.getByText('Box Hill · £28 each')).toBeInViewport();
   const hike = page.getByRole('group', { name: 'Up for a hike?' }).getByRole('button', { name: 'No', exact: true });
   await hike.click();
@@ -505,7 +531,7 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   await page.getByRole('group', { name: 'Fancy the sea?' }).getByText('Yes').click();
   await expect(page.getByText('Brighton · £50 each')).toBeInViewport();
   await expect(hike).toBeDisabled();
-  await expect(personal.getByRole('button', { name: 'Day trip' })).toContainText('Brighton');
+  await expect(trip).toContainText('Brighton');
 
   const room = personal.getByRole('button', { name: 'Living room' });
   await room.click();
@@ -526,6 +552,16 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   await design.click();
   await expect(platform).toHaveAttribute('src', second!);
   await expect(page.getByText('Read: Client brief')).toBeInViewport();
+  await agents.click();
+  await expect(page.getByText(/Quay Press.*Saturday.*No order/)).toBeInViewport();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(record).toBeDisabled();
+  await page.getByRole('radio', { name: 'Metro Print' }).check();
+  await record.focus();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(page.getByText(/Metro Print.*Thursday.*No order/)).toBeInViewport();
   await room.click();
   await expect(sofa).toHaveValue('210');
   await expect(page.getByText('Read: Room notes')).toBeInViewport();
