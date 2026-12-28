@@ -666,6 +666,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: [
       'tests/client/viewer-refresh.test.tsx',
+      'tests/client/viewer-host.test.tsx',
       'tests/client/viewer-runtime-state.test.ts',
       'tests/unit/json-render.test.ts',
       'tests/unit/server-api-surfaces.test.ts',

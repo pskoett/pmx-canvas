@@ -18,8 +18,9 @@ export function ViewerHost({ node, children }: { node: CanvasNodeState; children
   useEffect(() => {
     if (!anchor.current || mounted || deferred) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry!.isIntersecting && (preview || node.type === 'webpage' || !deferViewerMounts.peek())) {
+      (entries) => {
+        // One callback can carry several changes for this card. Only the last is current.
+        if (entries.at(-1)!.isIntersecting && (preview || node.type === 'webpage' || !deferViewerMounts.peek())) {
           setMounted(true);
           observer.disconnect();
         }
