@@ -3,6 +3,7 @@ import { IconArrowLeft, IconChevronRight, IconClose, IconNodeResponse } from '..
 import { estimate, pounds } from './boards.js';
 
 // Keep the same installation instructions with and without JavaScript.
+const setupNotice = document.querySelector('.setup-notice')!.textContent!;
 export const setupMessage = document.querySelector('.setup .copy-line p')!.textContent!;
 
 export function CopyMessage({ text }: { text: string }) {
@@ -46,7 +47,6 @@ export function SetupGuide({ onClose }: { onClose: () => void }) {
   const step = steps.at(-1);
   const { site, wood, roof, total } = estimate.value;
   const ground = site === 'Slope' ? 'the slope' : 'flat ground';
-  const materials = `${wood.toLowerCase()} cladding and a ${roof.toLowerCase()} roof`;
   const project = step === 'project';
   const target = project
     ? setupMessage
@@ -86,7 +86,7 @@ export function SetupGuide({ onClose }: { onClose: () => void }) {
               ? 'Connect a hosted board'
               : step === 'ask'
                 ? 'Change the budget on your board'
-                : 'Ask your AI to make two cards'}
+                : 'Ask your AI for two cards'}
         </h3>
         {!step ? (
           <>
@@ -144,12 +144,12 @@ export function SetupGuide({ onClose }: { onClose: () => void }) {
           <>
             <p>
               {project
-                ? 'Send this in your project chat. Review any install requests.'
+                ? setupNotice
                 : 'Open an empty board you can edit. Send its name and full project folder path for a local board, or its address for a hosted board. Never send invitation or sign-in links.'}
             </p>
             <div class="copy-line">
               <CopyMessage
-                text={`${target}\n\nAdd two editable, unpinned notes side by side:\nBudget: £50,000\nEstimate: ${pounds(total)} for a cabin on ${ground} with ${materials}.`}
+                text={`${target}\nAdd two editable, unpinned cabin notes side by side:\nBudget: £50,000\nEstimate: ${pounds(total)} on ${ground} (${wood.toLowerCase()}, ${roof.toLowerCase()} roof).`}
               />
             </div>
             <p>

@@ -1,12 +1,22 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 // Serve only the static build under a GitHub project path, without a Canvas server or live agent.
 const site = 'https://pages.test/pmx-canvas/';
 const card = (page: Page, id: string) => page.locator(`.canvas-node[data-node-id="${id}"]`);
 const chat = (page: Page) => page.getByRole('dialog', { name: /Agent via MCP/ });
 const send = (page: Page) => chat(page).getByRole('button', { name: 'Send prompt' });
+
+async function expectSetupNotice(container: Locator) {
+  const notice = container.getByText(/install PMX Canvas.*Bun/i);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toContainText('approval');
+  await expect(notice).toContainText('without a plugin');
+  const box = (await notice.boundingBox())!;
+  const copy = container.getByRole('button', { name: 'Copy', exact: true });
+  expect(box.y + box.height).toBeLessThanOrEqual((await copy.boundingBox())!.y);
+}
 
 async function expectRestingCursors(page: Page, board: 'meet' | 'cabin') {
   const cursors = page.locator('.agent-cursor, .human-cursor');
@@ -584,7 +594,7 @@ test('project page guided setup takes the chosen estimate to the visitor’s own
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
-  await page.setViewportSize({ width: 1280, height: 650 });
+  await page.setViewportSize({ width: 1280, height: 633 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(site);
   const start = page.getByRole('button', { name: 'Try with your AI' });
@@ -599,6 +609,8 @@ test('project page guided setup takes the chosen estimate to the visitor’s own
   const guide = page.getByRole('dialog', { name: 'Try with your AI' });
   await expect(guide).toContainText('£45,000');
   await guide.getByRole('button', { name: /In a project/ }).click();
+  await expectSetupNotice(guide);
+  await expect(guide.getByRole('link', { name: /Setup help/ })).toHaveAttribute('href', './docs/#pick-an-assistant');
   const copy = guide.getByRole('button', { name: 'Copy', exact: true });
   async function copyPrompt() {
     await copy.click();
@@ -608,6 +620,7 @@ test('project page guided setup takes the chosen estimate to the visitor’s own
   const next = guide.getByRole('button', { name: /I see both cards/ });
   await expect(next).toBeInViewport({ ratio: 1 });
   const first = await copyPrompt();
+  expect(first).toContain('Skip plugin setup.');
   expect(first).toContain('Ask before installing anything.');
   expect(first).toContain('private preview link');
   expect.soft(first).toMatch(/verify.*workspace.*new private board.*unique name.*\bID\b.*binding.*stop and ask me/i);
@@ -685,6 +698,7 @@ test('project page copies the setup message and keeps the answer visible at narr
   await page.goto(site);
   await page.getByRole('link', { name: 'Get started' }).click();
   await expect(page.getByText('any AI assistant that supports MCP')).toBeInViewport();
+  await expectSetupNotice(page.locator('#start'));
   const copy = page.getByRole('button', { name: 'Copy', exact: true });
   await expect(copy).toBeInViewport({ ratio: 1 });
   await copy.click();
@@ -809,10 +823,17 @@ test.describe('static fallback', () => {
       await expect(options.getByRole('link', { name, exact: true })).toHaveAttribute('href', /^https:\/\//);
     }
     const amp = options.getByRole('row', { name: /^Amp / });
+    await expect(amp).toContainText('setup message');
     await expect(amp).toContainText('browser thread');
     await expect(amp).toContainText('orb');
+    await expect(amp).toContainText(/optional Amp plugin/i);
+    await page.getByRole('link', { name: 'copy the setup message' }).click();
+    await expect(page.getByText(/install PMX Canvas.*Bun/i)).toBeInViewport();
+    await expect(page.getByText(/Ask before installing anything/)).toBeInViewport();
+    await page.goBack();
     await amp.getByRole('link', { name: /Amp plugin/ }).click();
     await expect(page.getByRole('heading', { name: 'Start in an orb' })).toBeInViewport();
+    await expect(page.getByText(/The Amp plugin is optional/)).toBeInViewport();
     const steps = page.getByRole('main').getByRole('list').first();
     await expect(steps).toContainText('.amp/plugins/pmx-canvas');
     await expect(steps).toContainText('PMX Canvas: Open');

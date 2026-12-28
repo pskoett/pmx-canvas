@@ -31,22 +31,22 @@ If you’ve connected an assistant, click the pin icon (**Add to context**) on e
 
 ## Pick an assistant
 
-Start with the assistant you already use. PMX Canvas works with **any AI assistant that supports MCP**. MCP (Model Context Protocol) is a standard for connecting an assistant to tools. The assistants below have quick setup paths. If yours isn’t listed, you can still connect it.
+PMX Canvas works with **any AI assistant that supports MCP** (Model Context Protocol), a standard for connecting assistants to tools.
 
-### In a new workspace
+### In a project
 
-Choose one setup path. The [PMX Canvas skill](../Readme.md#with-your-agent-recommended) can guide your assistant through installation. A plugin connects it to the board directly.
+To keep your estimate, send the message from **Try with your AI**. For a blank board, [copy the setup message](../#start). Both link to the [PMX Canvas skill](https://github.com/pskoett/pmx-canvas/tree/main/skills/pmx-canvas): instructions your assistant can follow without a plugin.
 
 | Assistant | Where to start |
 | --- | --- |
-| [Amp](https://ampcode.com/) | Start a browser thread in an [orb](https://ampcode.com/docs/orbs). Use the [Amp plugin](../docs/amp-plugin.md#start-in-an-orb) to open the Canvas portal and bind the thread to a board. |
-| [Claude Code](https://code.claude.com/docs/en/quickstart) | Start `claude` in your project folder and [send the setup message](../#start). |
-| [Codex](../docs/codex.md) | In the [ChatGPT desktop app](https://learn.chatgpt.com/docs/app), add Canvas under **Settings → MCP servers**. Ask Codex to open your board beside the chat. |
-| [GitHub Copilot](../docs/agent-plugin.md#github-copilot) | Install from [Awesome Copilot](https://awesome-copilot.github.com/plugin/pmx-canvas/) or [directly from GitHub using the CLI](../docs/agent-plugin.md#github-copilot). Open the board in the Copilot app’s side panel or, for VS Code and the CLI, in your browser. |
+| [Amp](https://ampcode.com/) | Send the setup message in a browser thread. Canvas runs in your [orb](https://ampcode.com/docs/orbs). The optional [Amp plugin](../docs/amp-plugin.md#start-in-an-orb) adds commands to open Canvas and bind the thread to a board. |
+| [Claude Code](https://code.claude.com/docs/en/quickstart) | Start `claude` in your project folder and send the setup message. |
+| [Codex](../docs/codex.md) | Send the setup message in your project, or add Canvas under **Settings → MCP servers** in the [ChatGPT desktop app](https://learn.chatgpt.com/docs/app). |
+| [GitHub Copilot](../docs/agent-plugin.md#github-copilot) | Send the setup message or install the plugin from [Awesome Copilot](https://awesome-copilot.github.com/plugin/pmx-canvas/) or [directly from GitHub using the CLI](../docs/agent-plugin.md#github-copilot). The plugin adds a side panel in the Copilot app. In VS Code or the CLI, open the board in your browser. |
 
-**Using another assistant?** The [PMX Canvas plugin](../docs/agent-plugin.md) works with clients that support Agent Plugins 1.0 and local MCP servers. Both this plugin and the Amp plugin need [Bun](https://bun.sh/docs/installation) where Canvas runs. They include the MCP connection.
+With your approval, your assistant can install PMX Canvas and, if needed, [Bun](https://bun.sh/docs/installation) 1.4.4 or newer to run it. If it can’t open the GitHub link in the message, [install the Canvas skill](../Readme.md#quick-start-local-canvas) first.
 
-**Without a plugin**, [copy the setup message](../#start) and paste it into your assistant’s chat. Review what it wants to install before you approve it. Open the board link it gives you. If your assistant can’t open the link in the message, [install the Canvas skill](../Readme.md#quick-start-local-canvas) first.
+**Prefer a plugin?** The [PMX Canvas plugin](../docs/agent-plugin.md) works with clients that support Agent Plugins 1.0 and local MCP servers. Both this plugin and the Amp plugin need Bun and include the MCP connection. If your assistant can already edit a board, choose **Already connected** in the demo and skip setup.
 
 You can also [add Canvas in your assistant’s MCP settings](../Readme.md#mcp-setup). For a local board, the assistant needs access to the computer running Canvas. For a hosted board, ask the owner for the MCP server URL and check that your assistant supports the host’s sign-in method.
 

@@ -49,7 +49,7 @@ for (const [source, file] of pages) {
     // Keep the install commands in the plugin guides.
     markdown = `# Setup and sharing\n\n${markdown.slice(setup, plugins)}### Plugins
 
-Use the [PMX Canvas plugin](docs/agent-plugin.md) in clients that support Agent Plugins 1.0 and local MCP servers. For GitHub Copilot, [install from Awesome Copilot or directly from GitHub](docs/agent-plugin.md#github-copilot). For Amp, [start in an orb](docs/amp-plugin.md#start-in-an-orb).
+Plugins are optional and include the MCP connection. The [PMX Canvas plugin](docs/agent-plugin.md) works with clients that support Agent Plugins 1.0 and local MCP servers. For GitHub Copilot, [install from Awesome Copilot or directly from GitHub](docs/agent-plugin.md#github-copilot). For Amp, [start in an orb](docs/amp-plugin.md#start-in-an-orb).
 
 ${markdown.slice(mcp, end)}`;
   }

@@ -1,6 +1,6 @@
 # PMX Canvas plugin
 
-The plugin connects your assistant to a local board. You can pin a file, ask your assistant
+This optional plugin connects your assistant to a local board. You can pin a file, ask your assistant
 to read it and see the result on the same canvas. In the [GitHub Copilot app](#github-copilot),
 you can also open the board in a side panel.
 
@@ -12,10 +12,12 @@ its own version of Canvas the first time you connect.
 
 ## Install
 
+If your assistant already connected to Canvas using the skill, you can skip plugin setup.
+Use one connection per assistant.
+
 Use your client's plugin installer and select the `plugins/pmx-canvas` directory from the
 package. Each client has its own install steps. In [Amp](amp-plugin.md#start-in-an-orb),
 use the separate Amp plugin. If your client only supports MCP, [configure MCP directly](../Readme.md#mcp-setup).
-Choose one connection per assistant.
 
 Open your project in a new session and ask your assistant to connect PMX Canvas to that
 folder and return the board link. Check the folder before adding files. Open the link in

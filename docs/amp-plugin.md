@@ -5,6 +5,12 @@ thread works on. You can browse other boards while Amp adds its findings to the 
 
 ## Start in an orb
 
+**The Amp plugin is optional.** If you copied the message from **Try with your AI** or
+**Get started**, paste it in your browser thread. Amp can follow the linked skill to set up
+Canvas in the orb without a plugin. You can skip the steps below.
+
+For the **Open** and **Bind** commands, use the plugin instead. It includes the MCP connection.
+
 1. Start a browser thread in [Amp](https://ampcode.com/). Canvas runs in the thread’s
    [orb](https://ampcode.com/docs/orbs), the online workspace for your project.
 2. Ask Amp to check for the PMX Canvas plugin and Bun 1.4.4 or newer in the orb. If the plugin
