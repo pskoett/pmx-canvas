@@ -1,0 +1,1 @@
+import{e}from"./index-qj4gxg3f.js";import"./index-jgew04qs.js";import"./index-f4tk5gnp.js";import{Cr,Ii,tt,kr}from"./index-fcrqrrfq.js";import"./index-nt4qjnsm.js";import"./index-75zf41mv.js";var k={parser:Cr,get db(){return new tt(2)},renderer:Ii,styles:kr,init:e((t)=>{if(!t.state)t.state={};t.state.arrowMarkerAbsolute=t.arrowMarkerAbsolute},"init")};export{k as diagram};
