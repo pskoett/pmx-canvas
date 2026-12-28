@@ -13,6 +13,7 @@ import {
 } from '../src/client/icons.js';
 import { pounds, startDemo } from './boards.js';
 import { CanvasDemo } from './canvas.js';
+import { CopyMessage, setupMessage } from './setup.js';
 
 function CardTitle({ type, title, children }: { type: string; title: string; children?: ComponentChildren }) {
   const Icon = getNodeIcon(type);
@@ -644,23 +645,4 @@ function Examples() {
 startDemo();
 render(<CanvasDemo />, document.getElementById('app')!);
 render(<Examples />, document.getElementById('try')!);
-
-const line = document.querySelector('.copy-line')!;
-const text = line.firstElementChild!;
-const button = document.createElement('button');
-button.type = 'button';
-button.textContent = 'Copy';
-button.setAttribute('aria-live', 'polite');
-button.onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(text.textContent!);
-    button.textContent = 'Copied';
-  } catch {
-    window.getSelection()?.selectAllChildren(text);
-    button.textContent = 'Copy manually';
-  }
-  setTimeout(() => {
-    button.textContent = 'Copy';
-  }, 2500);
-};
-line.append(button);
+render(<CopyMessage text={setupMessage} />, document.querySelector('.setup .copy-line')!);

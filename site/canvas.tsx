@@ -45,6 +45,7 @@ import {
   sendPrompt,
 } from './boards.js';
 import { building, draft, finishTurn, narrow, onAssistantArrival, onStoryImage, opening, reduced } from './playback.js';
+import { SetupGuide } from './setup.js';
 
 function interrupt(event: Event) {
   // Leave Skip build in place until its own click, including a keyboard click.
@@ -57,6 +58,7 @@ export function CanvasDemo() {
   const chat = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; x: number; y: number } | null>(null);
   const [area, setArea] = useState(0);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [size, resize] = useState({ width: 0, height: 0 });
   const { width, height } = size;
   const { total, balance, csv } = estimate.value;
@@ -221,10 +223,15 @@ export function CanvasDemo() {
       </button>
     </>
   );
+  const tryAI = (
+    <button key="guide" type="button" class="try-ai" aria-haspopup="dialog" onClick={() => setGuideOpen(true)}>
+      <IconNodeResponse size={17} /> Try with your AI
+    </button>
+  );
   // Finishing on pointerdown must not turn the same click into a board switch.
   const introduction = revealed ? (
     <>
-      Compare cedar and larch.{' '}
+      {tryAI}
       <button key="project" type="button" onClick={() => choose('cabin')}>
         Open the full project →
       </button>
@@ -244,11 +251,7 @@ export function CanvasDemo() {
       <>Your AI is revising the plan…</>
     ) : scenario.value ? (
       <>
-        {onSlope
-          ? estimate.value.wood === 'Cedar'
-            ? 'Try larch to save £3,000.'
-            : 'The pine stays.'
-          : 'Flat ground costs £4,000 less.'}
+        {tryAI}
         <button type="button" onClick={() => (scenario.value = onSlope ? 'flat' : 'slope')}>
           {onSlope ? 'Try flat ground' : 'Try the slope'} →
         </button>
@@ -454,6 +457,7 @@ export function CanvasDemo() {
         </div>
       </div>
       <ExpandedNodeOverlay />
+      {guideOpen && <SetupGuide onClose={() => setGuideOpen(false)} />}
       {ready && (
         <div
           id="agent-chat"

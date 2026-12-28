@@ -36,6 +36,20 @@
   <iframe title="Agent work" width="1280" height="650" src="../../dist/pages/index.html#examples" onload="this.contentDocument.querySelector('[aria-label=&quot;Agent work&quot;]').click()"></iframe>
 </figure>
 <figure>
+  <figcaption><strong>After the estimate → Try with your AI · 1280 × 650</strong>
+    Keep the project switch. Centre 560px of Daylight paper with an ink bar. Pair the chosen sketch and total with three routes. Show one message at a time. Edit the budget on the real board before asking again. Close returns to the estimate.</figcaption>
+  <iframe title="Try with your AI" width="1280" height="650" src="../../dist/pages/index.html" onload="openGuide(this)"></iframe>
+</figure>
+<script>
+  async function openGuide(frame) {
+    const doc = frame.contentDocument;
+    for (const selector of ['.pin-note', '#agent-chat .start', '.try-ai']) {
+      while (!doc.querySelector(selector)) await new Promise(requestAnimationFrame);
+      doc.querySelector(selector).click();
+    }
+  }
+</script>
+<figure>
   <figcaption><strong>Phone · 390 × 725 and 667 × 375</strong>
     Show the photo and sketch side by side. Keep the next action on paper at the foot of the screen until the visitor scrolls past the demo. Give pins and controls 44 px targets. In the cabin, keep all six areas above the cards. Drag the model directly. Use two columns in landscape. Fit all four budget columns and the six months of the forecast without sideways scrolling.</figcaption>
   <div style="display:flex;gap:48px">

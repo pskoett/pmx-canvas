@@ -579,6 +579,104 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   await expect(page.getByRole('heading', { name: 'Give your assistant two notes' })).toBeInViewport();
 });
 
+test('project page guided setup takes the chosen estimate to the visitor’s own assistant', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
+  await page.setViewportSize({ width: 1280, height: 650 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(site);
+  const start = page.getByRole('button', { name: 'Try with your AI' });
+  await page.getByRole('button', { name: 'Pin budget' }).click();
+  await expect(start).toHaveCount(0);
+  await send(page).click();
+  const estimate = card(page, 'quick-cost').frameLocator('iframe');
+  await estimate.getByRole('button', { name: /Larch/ }).press('Enter');
+  await expect(estimate.getByText('£45,000')).toBeVisible();
+  await expect(start).toBeInViewport();
+  await start.click();
+  const guide = page.getByRole('dialog', { name: 'Try with your AI' });
+  await expect(guide).toContainText('£45,000');
+  await guide.getByRole('button', { name: /In a project/ }).click();
+  const copy = guide.getByRole('button', { name: 'Copy', exact: true });
+  async function copyPrompt() {
+    await copy.click();
+    await expect(guide.getByText('Copied', { exact: true })).toBeVisible();
+    return page.evaluate(() => navigator.clipboard.readText());
+  }
+  const next = guide.getByRole('button', { name: /I see both cards/ });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  const first = await copyPrompt();
+  expect(first).toContain('Ask before installing anything.');
+  expect(first).toContain('private preview link');
+  expect.soft(first).toMatch(/verify.*workspace.*new private board.*unique name.*\bID\b.*binding.*stop and ask me/i);
+  expect.soft(first).toMatch(/exact name and link/i);
+  await expect(guide).toContainText(/board name in the top bar.*Home/s);
+  expect(first).toContain('£50,000');
+  expect(first).toMatch(/£45,000.*flat ground.*larch.*steel/i);
+  await next.click();
+  await expect(guide).toContainText('Add to context');
+  const followUp = await copyPrompt();
+  expect(followUp).toContain('Read my pins');
+  expect.soft(followUp).toMatch(/same board.*\bID\b.*Budget and Estimate are both pinned.*stop and ask me/i);
+  expect(followUp).toContain('£3,000');
+  expect(followUp).not.toMatch(/£(45|50),000/);
+  await page.keyboard.press('Escape');
+  await expect(start).toBeFocused();
+  await expect(estimate.getByText('£45,000')).toBeInViewport();
+
+  await page.getByRole('button', { name: 'Open the full project' }).click();
+  await page.getByRole('button', { name: 'Pin Anna’s note' }).click();
+  await send(page).click();
+  await page.getByRole('button', { name: 'Materials' }).click();
+  await card(page, 'choices').frameLocator('iframe').getByRole('button', { name: /Zinc/ }).press('Enter');
+  await expect(card(page, 'materials')).toContainText('Zinc roof');
+  await page.getByRole('button', { name: 'Cabin', exact: true }).click();
+  await start.click();
+  await guide.getByRole('button', { name: /In a chat app/ }).click();
+  await expect(guide.getByRole('link')).toHaveAttribute('href', './docs/#on-a-shared-board');
+  await expect.soft(guide).toContainText(/personal Amp Box.*Connect agent.*New task.*Sessions & setup/s);
+  await expect(copy).toHaveCount(0);
+  await guide.getByRole('button', { name: /I’m connected/ }).click();
+  const connected = await copyPrompt();
+  expect(connected).not.toMatch(/install|https:/i);
+  expect.soft(connected).toMatch(/verify.*folder.*hosted.*exactly one board.*empty.*binding.*stop and ask me/i);
+  expect.soft(connected).toMatch(/write only to that ID.*exact name/i);
+  await expect(guide).toContainText(/board name in the top bar.*Home/s);
+  expect(connected).toMatch(/£51,500.*slope.*larch.*zinc/i);
+  await guide.getByRole('button', { name: 'Back' }).click();
+  await expect(guide.getByRole('button', { name: /I’m connected/ })).toBeVisible();
+  await guide.getByRole('button', { name: 'Back' }).click();
+  await guide.getByRole('button', { name: /Already connected/ }).click();
+  await expect(guide).toContainText(connected);
+  await next.click();
+  await context.clearPermissions();
+  await context.grantPermissions([], { origin: site });
+  await copy.click();
+  await expect(guide.getByText('Copy manually')).toBeVisible();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(followUp);
+  await guide.getByRole('button', { name: 'Return to demo' }).click();
+  await expect(start).toBeFocused();
+  await expect(card(page, 'estimate').frameLocator('iframe').getByText('£51,500')).toBeInViewport();
+  await page.getByRole('button', { name: 'Try flat ground' }).click();
+  await expect(card(page, 'estimate').frameLocator('iframe').getByText('£47,500')).toBeInViewport();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await start.click();
+  await guide.getByRole('button', { name: /In a project/ }).click();
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await expect(guide).toContainText('£47,500 on flat ground');
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  await guide.getByRole('link', { name: /Setup help/ }).focus();
+  await next.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await page.keyboard.press('Shift+Tab');
+  await expect(copy).toBeFocused();
+  const bar = (await guide.locator('.chat-bar').boundingBox())!;
+  expect((await copy.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+});
+
 test('project page copies the setup message and keeps the answer visible at narrow widths', async ({
   page,
   context,
@@ -594,6 +692,8 @@ test('project page copies the setup message and keeps the answer visible at narr
   const message = await page.evaluate(() => navigator.clipboard.readText());
   expect(message).toContain('https://github.com/pskoett/pmx-canvas/tree/main/skills/pmx-canvas');
   expect(message).toContain('Ask before installing anything.');
+  expect(message).toMatch(/unique name.*exact name and link/i);
+  await expect(page.getByText(/board name in the top bar.*Home/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 760 });
   await page.goto(site);
   await page.getByRole('button', { name: 'Pin budget' }).click();

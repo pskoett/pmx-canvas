@@ -233,12 +233,34 @@ header a, footer a { display: inline-flex; gap: 8px; align-items: center; color:
 .copy-line button { width: 85px; }
 footer .brand { font-size: 16px; }
 
+/* The handoff belongs to this example. Keep the visitor's own chat outside the site. */
+.guide-action .try-ai { padding: 7px 12px; color: var(--c-text); border-radius: var(--r-control); border: 1px solid var(--c-line); background: var(--c-panel); box-shadow: var(--e-1); }
+html:has(.setup-guide[open]) { overflow: hidden; }
+.setup-guide { margin: auto; width: min(560px, 100% - 24px); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: var(--r-overlay); background: var(--c-panel); box-shadow: var(--e-2); color: var(--c-text); font-size: 15px; line-height: 1.4; overscroll-behavior: contain; scroll-padding-block-start: 60px; }
+.setup-guide::backdrop { background: color-mix(in srgb, var(--c-text) 32%, transparent); }
+.setup-guide .chat-bar { position: sticky; top: 0; z-index: 1; }
+.setup-guide .chat-body > p + p, .setup-guide .copy-line + p { margin-top: 12px; }
+.setup-guide .copy-line p { white-space: pre-line; }
+.guide-estimate, .guide-controls, .guide-controls button, .setup-routes button { display: flex; align-items: center; gap: 12px; }
+.guide-estimate { margin-bottom: 20px; }
+.guide-estimate img { border-radius: var(--r-control); object-fit: cover; }
+.guide-estimate p, .setup-routes button { font-size: 14px; color: var(--c-text-soft); }
+.guide-estimate strong { font-size: 18px; letter-spacing: -.02em; }
+.setup-routes { display: grid; margin-top: 16px; gap: 8px; }
+.setup-routes button { justify-content: space-between; padding: 12px 14px; border: 1px solid var(--c-line); border-radius: var(--r-node); text-align: left; }
+.setup-routes strong { display: block; font-size: 16px; color: var(--c-text); margin-bottom: 2px; }
+.guide-controls { margin-top: 18px; justify-content: space-between; }
+.guide-controls button { min-height: 38px; font-weight: 500; gap: 6px; }
+
 @media (pointer: coarse) {
   ::-webkit-scrollbar { width: auto; height: auto; }
+  .setup-guide button { min-height: 44px; }
 }
 @media (hover: hover) and (pointer: fine) {
   header a:hover, footer a:hover { color: var(--c-accent); }
   .guide-action button:hover, .compare-plan:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .setup-routes button:hover, .guide-action .try-ai:hover { border-color: var(--c-text); background: var(--c-panel-soft); text-decoration: none; }
+  .guide-controls button:first-child:hover { color: var(--c-accent); }
   .chat-bar button:hover { background: var(--c-text-soft); }
   .start:hover { background: var(--c-text-soft); color: var(--c-panel); }
   .guide-action .pin-note:hover { text-decoration: none; background: color-mix(in srgb, var(--c-pin) 80%, black); color: white; }
@@ -246,9 +268,9 @@ footer .brand { font-size: 16px; }
   .release-plan label:hover, .copy-line button:hover, .posters button:hover { border-color: var(--c-text); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .start, :is(.demo-bar, .locations, #try, .copy-line) button { transition: transform 140ms cubic-bezier(.23, 1, .32, 1); }
+  .start, :is(.demo-bar, .locations, #try, .copy-line, .setup-guide) button { transition: transform 140ms cubic-bezier(.23, 1, .32, 1); }
   :is(.start, button:enabled):active:not(:focus-visible) { transform: scale(.97); transition-duration: 80ms; }
-  #agent-chat:popover-open { animation: reply-in 180ms cubic-bezier(.23, 1, .32, 1); }
+  #agent-chat:popover-open, .setup-guide[open] { animation: reply-in 180ms cubic-bezier(.23, 1, .32, 1); }
   /* Lay out the full message before revealing it so the Send button stays put. */
   #demo-prompt span { animation: type-letter 32ms step-end backwards; }
   @keyframes type-letter {
@@ -413,6 +435,10 @@ footer .brand { font-size: 16px; }
   .example h3 { font-size: 22px; }
   footer .wrap { font-size: 13px; flex-wrap: wrap; height: auto; padding-block: 18px; }
 }
+@media (max-width: 480px), (max-height: 710px) {
+  .guide-estimate { margin-bottom: 12px; }
+  .guide-controls { margin-top: 10px; }
+}
 @media (max-width: 480px) {
   nav.wrap, footer .wrap { gap: 10px; }
   .chat-body { padding: 16px; }
@@ -421,9 +447,16 @@ footer .brand { font-size: 16px; }
   .switcher button { padding-inline: 4px; }
   .locations .switcher button { font-size: 13px; padding-inline: 2px; flex-basis: 30%; }
   .copy-line { flex-direction: column; }
+  .setup-routes button { padding: 8px 10px; }
+  .setup-guide .copy-line { flex-direction: column-reverse; margin-top: 12px; padding: 10px; gap: 8px; }
+  .setup-guide .copy-line button { width: 100%; }
+  .setup-guide .copy-line p { font-size: 14px; }
 }
 @media (max-width: 375px) {
   .start span, .manual .github { display: none; }
   .switcher button { font-size: 13px; }
   .paper { padding-inline: 13px; }
+  .guide-action .try-ai { padding-inline: 7px; }
+  .try-ai svg { display: none; }
+  .guide-estimate img { width: 66px; height: 48px; }
 }

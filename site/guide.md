@@ -4,12 +4,16 @@ A board is a canvas where you arrange notes, files and photos side by side. Each
 
 ## Open a board
 
-- [Start with an assistant](#pick-an-assistant). Connect Canvas to your AI assistant, then ask it to create a board for your project and give you the link.
+- [Start with an assistant](#pick-an-assistant). Connect Canvas to your AI assistant, then ask it to create a board for your project and give you its name and link.
 - [Start on your own](#use-canvas-on-your-own). Run Canvas on your computer. From **Home**, choose **New board**, enter a name and choose **Create**.
 - [Join a shared board](../Readme.md#join-a-hosted-board). Open your invitation link in a browser, sign in and bookmark the board. You don’t need to install Canvas.
 - Reopen a saved board. From **Home**, select your board and choose **Open board**. If you’re on another board, click the PMX Canvas logo to return to Home.
 
+An assistant’s link can open the last board you viewed. Before you edit, check the board name in the top bar against the assistant’s reply. If the names differ, click the name in the top bar, choose **All boards (Home)** and open the board your assistant named.
+
 Want to try a demo first? [Estimate the cost of a cabin](../#top) or [compare two cabin designs](../#cabin). You don’t need an account or an assistant. Each visitor gets a separate demo with prepared replies. No message leaves the page.
+
+Choose **Pin budget** in the first demo or **Pin Anna’s note** in the full project, then **Send prompt**. After the reply, choose **Try with your AI**. The guide turns your estimate into a message for your own assistant. You’ll make two cards on a separate board, change the budget there and ask your assistant to check the numbers. Nothing connects automatically.
 
 ## Add your first cards
 
@@ -48,7 +52,11 @@ You can also [add Canvas in your assistant’s MCP settings](../Readme.md#mcp-se
 
 ### On a shared board
 
-If you’ve been invited to a board on a personal Amp Box, open the board and choose **Connect agent**. The owner or an admin needs to allow agent access for your account. You don’t need to install Canvas locally. Hosting uses a source build, separate from the local npm release.
+These steps are for a **personal Amp Box**. Ask for an invitation or [set up your own Box](../docs/personal-box.md#set-up-the-deployment). You don’t need to install Canvas locally. If your host runs [Bun or Docker](../docs/self-hosting.md#check-sign-in-separately-from-mcp), ask them about connecting with a writer token instead.
+
+For the cabin exercise, ask the owner to open an empty board and share **that board** with **Can edit**. For a new guest, the owner can turn on **Allow agents** under **Link options**. If you need either permission, choose **Share → Request access** on the board.
+
+Sign in to the board and choose **Connect agent**. To add another app, open **New task** or **Resume draft**, then choose **Sessions & setup**.
 
 | Assistant | How to connect |
 | --- | --- |
@@ -58,7 +66,7 @@ If you’ve been invited to a board on a personal Amp Box, open the board and ch
 | Claude Code | Choose **Copy setup command** and run it in your project’s terminal. |
 | GitHub Copilot | Add the MCP URL in the Copilot app, or choose the VS Code or CLI instructions. |
 
-Check the account and permissions before you approve the connection. [See the steps and requirements for each app](../docs/personal-box.md#connect-from-a-shared-board-link).
+Check the account before you approve. The connection covers every board you can access on that Box, with your permissions on each. To tell your assistant which board to use, send the address of the open board. Keep invitation links private. [See the steps and requirements for each app](../docs/personal-box.md#connect-from-a-shared-board-link).
 
 ## Use Canvas on your own
 
