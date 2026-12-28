@@ -201,7 +201,7 @@ export function boardLayout() {
     card(0, 'answer', 'Your AI assistant', [0, 142, 422, 192], 'response', {
       status: draft.value === 'answer' ? 'streaming' : 'Example reply',
       content:
-        'It’s a canvas we can both edit in real time. Your files and my findings stay together, even when you start a new chat.' +
+        'Connect your own AI assistant and edit the same canvas in real time. Your files and my answers stay here, even in a new chat.' +
         (draft.value === 'answer'
           ? ''
           : '\n\n**Pin what I should use, then ask in chat.** I’ll put the answer beside the sources.'),

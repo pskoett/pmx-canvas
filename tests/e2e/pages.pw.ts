@@ -77,6 +77,7 @@ test('project page opens on the illustration near the controls, then moves in to
 test('project page fits the opening board and waits for a prompt after either budget pin', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 650 });
   await page.goto(site);
+  await expect(page.getByRole('navigation').getByText(/AI assistant you already use/)).toBeInViewport();
   await expect(page.getByRole('heading', { name: 'What is PMX Canvas?' })).toBeInViewport();
   await expect(card(page, 'answer')).toContainText('new chat');
   await expect(page.getByText(/prepared replies/)).toBeInViewport();
@@ -573,7 +574,7 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   await expect(page.getByText('£4,000 above reserve.')).toBeInViewport();
   await expect(page.getByText('Read: Cash budget')).toBeInViewport();
   await page.getByRole('link', { name: /Make your first board/ }).click();
-  await expect(page.getByRole('link', { name: 'Start a local board' })).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'Install Canvas on this computer' })).toBeInViewport();
   await page.getByRole('link', { name: /Try the cabin exercise/ }).click();
   await expect(page.getByRole('heading', { name: 'Give your assistant two notes' })).toBeInViewport();
 });
@@ -637,6 +638,7 @@ test.describe('phone', () => {
 
   test('project page touch controls stay with the result and a first swipe turns the cabin', async ({ page }) => {
     await page.goto(site);
+    await expect(card(page, 'answer').getByText(/connect your own AI assistant/i)).toBeInViewport();
     await expect(card(page, 'answer')).toContainText('Pin what');
     for (const id of ['source', 'drawing']) await expect(card(page, id).locator('img')).toBeInViewport({ ratio: 0.99 });
     const pin = card(page, 'budget').getByRole('button', { name: 'Add to context' });
@@ -692,6 +694,10 @@ test.describe('static fallback', () => {
     await page.getByRole('link', { name: /Use a saved board in a new chat/ }).click();
     await expect(page.getByRole('heading', { name: /Find your boards/ })).toBeInViewport();
     await expect(page.getByText(/Read my pins on the cabin board/)).toBeInViewport();
+    await page.goBack();
+    await page.getByRole('link', { name: 'Install Canvas on this computer' }).click();
+    await expect(page.getByRole('heading', { name: 'Use Canvas on your own' })).toBeInViewport();
+    await expect(page.getByText('bun add -g pmx-canvas', { exact: true })).toBeInViewport();
     await page.goBack();
     await page.getByRole('link', { name: 'Docs', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your first board' })).toBeVisible();

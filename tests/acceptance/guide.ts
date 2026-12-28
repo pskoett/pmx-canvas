@@ -1636,6 +1636,7 @@ export const GUIDE: GuideRow[] = [
     id: '36',
     title: 'GitHub project page',
     pass: [
+      'The opening explains that you can connect the AI assistant you already use, including on phones. Get started labels the local option as an installation and links directly to the install steps, even without JavaScript.',
       'Meet opens near the controls even on a tall screen. A named assistant enters beside the large illustration, then the view moves closer to the separate photo and sketch. Reset replays this opening. Input can skip it.',
       'The assistants explain why pins carry over and point to the budget pin, its read receipt and Anna’s note pin. The arrow follows a moved card, gives way to a hint around Larch after the reply and never blocks the controls.',
       'The cabin starts with two pins. The photo shows that Anna’s AI read it. Give visitors time to read how the pins informed the sketch and see the first estimate. The camera adds one area at a time, keeps all six headings and link labels in view even on an ultrawide screen or after a pause and returns to Anna’s note. Skip build, direct navigation and reduced motion leave all cards available. Reset replays the build.',
