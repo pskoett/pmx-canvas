@@ -1,7 +1,7 @@
 # Environment variables
 
 These settings are optional for a local workspace. For a hosted board, follow the
-[Bun or Docker setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
+[server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
 Hosting requires a source build, persistent storage and sign-in settings. Keep a
 local npm install private.
 

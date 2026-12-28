@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline upgrade for the dedicated Linux installations in docs/self-hosting.md."""
+"""Offline upgrade for the dedicated Linux installations in docs/hosting-reference.md."""
 import argparse
 import hashlib
 import http.client

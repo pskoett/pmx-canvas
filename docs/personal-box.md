@@ -68,7 +68,7 @@ If you use a shared board, open its link and sign in. After a deployment, choose
 
 For an existing deployment, compare its deployed commit with reviewed `main`. Pause writes, back up the **live deployment's content** and verify the encrypted off-Box copy using steps 2 and 3 of the recovery drill below. Run the revocation and restore exercise separately on disposable deployments. Content backups exclude access and issuer records.
 
-From the correct project, run `amp boxes deploy --on <namespace>/<box> --name <deployment> --branch main` only after verifying the target and branch tip. Confirm the deployed commit, both services, health, sign-in, a saved board and an existing agent connection. Keep the same deployment, storage and secrets. The [standalone Bun and Docker rollback](self-hosting.md#upgrade-and-roll-back) does not cover the Box issuer.
+From the correct project, run `amp boxes deploy --on <namespace>/<box> --name <deployment> --branch main` only after verifying the target and branch tip. Confirm the deployed commit, both services, health, sign-in, a saved board and an existing agent connection. Keep the same deployment, storage and secrets. The [standalone Bun and Docker rollback](hosting-reference.md#upgrade-and-roll-back) does not cover the Box issuer.
 
 A personal Box has one owner and one SQLite workspace. Bun serves the board and a private Node service issues OAuth credentials. The Box starts empty. It doesn’t mount your checkout or sync local boards.
 
@@ -84,7 +84,7 @@ The Box build packages Node 24.24.0 LTS from the build orb for the private issue
 
 Set credentials on this deployment only. The Box supplies the HTTPS origin in `AMP_DEPLOYMENT_URL`. Use that origin for each callback, including a custom domain if configured. Set one `PMX_OWNER_ID` and an `APP_SESSION_SECRET` of at least 32 random characters. Keep credentials out of Git. Local Canvas needs none of these settings.
 
-Copy the [Amp](self-hosting.md#amp-preset), [GitHub](self-hosting.md#github-preset), [dual login](self-hosting.md#offer-both-amp-and-github) or [custom OIDC](self-hosting.md#custom-oidc) example. Omit `PMX_CANVAS_PUBLIC_URL` on a Box. After redeploying, [check sign-in separately from MCP consent](self-hosting.md#check-sign-in-separately-from-mcp).
+Copy the [Amp](hosting-reference.md#amp-preset), [GitHub](hosting-reference.md#github-preset), [dual login](hosting-reference.md#offer-both-amp-and-github) or [custom OIDC](hosting-reference.md#custom-oidc) example. Omit `PMX_CANVAS_PUBLIC_URL` on a Box. After redeploying, [check sign-in separately from MCP consent](hosting-reference.md#check-sign-in-separately-from-mcp).
 
 | Mode | Client settings | Callback paths |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Copy the [Amp](self-hosting.md#amp-preset), [GitHub](self-hosting.md#github-pres
 | Amp and GitHub | Both pairs above and `PMX_DUAL_LOGIN=true` | Amp: `/auth/callback`, GitHub: `/auth/callback/github` |
 | Custom OIDC only | `PMX_OIDC_ISSUER`, `PMX_OIDC_CLIENT_ID`, `PMX_OIDC_CLIENT_SECRET` | `/auth/callback` |
 
-Leave unused settings unset. For Amp use the stable Amp subject as owner. For [GitHub](self-hosting.md#github-preset), register a dedicated OAuth App with the Box origin as homepage, use the callback for your mode and set the owner to `github:<numeric ID>`. GitHub sign-in requests no repository access. With both enabled, either identity can be the one owner. Matching emails never merge accounts, roles or MCP connections.
+Leave unused settings unset. For Amp use the stable Amp subject as owner. For [GitHub](hosting-reference.md#github-preset), register a dedicated OAuth App with the Box origin as homepage, use the callback for your mode and set the owner to `github:<numeric ID>`. GitHub sign-in requests no repository access. With both enabled, either identity can be the one owner. Matching emails never merge accounts, roles or MCP connections.
 
 To add GitHub to an existing Amp Box, keep the Amp client, owner, session secret and data directory. For example, on `https://canvas--pskoett.onamp.dev` register `https://canvas--pskoett.onamp.dev/auth/callback/github` with GitHub. Add the GitHub pair and dual-login flag together, then redeploy. If starting from GitHub only, update the existing GitHub callback and add the Amp pair instead. Verify both choices in separate browser profiles. Existing clients stay with their original account.
 
@@ -115,7 +115,7 @@ For OIDC, use `oidc:<exact issuer>#<sub>` for `PMX_OWNER_ID` and guest grants. F
 
 Redeploy after changing settings. Any `PMX_OIDC_` setting selects OIDC; incomplete configuration does not fall back to Amp. `/health` checks configuration, persistence and issuer readiness, not whether upstream sign-in succeeded. The eight-hour browser session stores no provider tokens. A same-origin `POST /auth/logout` clears the browser cookies, not the provider session. Rotating `APP_SESSION_SECRET` also changes the lookup and encryption keys for `oauth.sqlite`. Existing clients must authorize again; do not rotate it merely to sign out one browser.
 
-On a board, choose **Share → Copy invite link** to invite one viewer for that board. On Home, **Share** applies to **All boards**, including future boards. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). Under **People & access** in the account menu, the owner or an admin can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. If they open their used link again, it takes them back while they still have access; it never restores access you removed. Removing a board role leaves any covering All boards role in place. The owner can also [make someone an admin](self-hosting.md#add-admins-and-replace-the-owner) to manage access.
+On a board, choose **Share → Copy invite link** to invite one viewer for that board. On Home, **Share** applies to **All boards**, including future boards. Send the link privately: the first other person to sign in with it gets that role. Each link works once and expires in 7 days by default (1 and 30 days are also available). Under **People & access** in the account menu, the owner or an admin can see who joined, revoke an unused link, change a role or remove it. Expiring or revoking a link does not remove someone who already joined. If they open their used link again, it takes them back while they still have access; it never restores access you removed. Removing a board role leaves any covering All boards role in place. The owner can also [make someone an admin](hosting-reference.md#add-admins-and-replace-the-owner) to manage access.
 
 Invitations created with both providers enabled work once with either account. Only the account that accepts gets access. Older single-provider links still require the original provider. If you return to one provider, keep the owner's provider, restore its single callback and reissue unused dual-login links.
 

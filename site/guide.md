@@ -52,7 +52,7 @@ You can also [add Canvas in your assistant’s MCP settings](../Readme.md#mcp-se
 
 ### On a shared board
 
-These steps are for a **personal Amp Box**. Ask for an invitation or [set up your own Box](../docs/personal-box.md#set-up-the-deployment). You don’t need to install Canvas locally. If your host runs [Bun or Docker](../docs/self-hosting.md#check-sign-in-separately-from-mcp), ask them about connecting with a writer token instead.
+These steps are for a **personal Amp Box**. Ask for an invitation or [set up your own Box](../docs/personal-box.md#set-up-the-deployment). You don’t need to install Canvas locally. If your host runs their own server, ask them about connecting with a [writer token](../docs/hosting-reference.md#check-sign-in-separately-from-mcp) instead.
 
 For the cabin exercise, ask the owner to open an empty board and share **that board** with **Can edit**. For a new guest, the owner can turn on **Allow agents** under **Link options**. If you need either permission, choose **Share → Request access** on the board.
 
@@ -130,7 +130,7 @@ The new total should be **£51,000**, or **£1,000 over budget**. Check the answ
 
 **Send a copy.** Choose **Export**, review the contents, then choose **Export → Download**. Anyone can open or forward the HTML file. It won’t show later edits. Check for private details before sending it. Version 0.14.1 can include full file paths with your username.
 
-**Work together live.** Use a hosted board with sign-in. You can host Canvas from source on [your own server](../docs/self-hosting.md) or [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Neither option uploads your local boards.
+**Work together live.** Use a hosted board with sign-in. On your own server, start with [Docker Compose](../docs/self-hosting.md) or [run Bun directly](../docs/self-hosting.md#plain-bun-host). You can also use [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Hosting starts with an empty workspace and leaves your local boards on your computer.
 
 1. If you’re the owner or an admin, open the board and choose **Share**. From **Home**, the default is **All boards**, including future ones.
 2. Choose **Can view**, **Can comment** or **Can edit**, then **Copy invite link**. The regular board link doesn’t grant access.

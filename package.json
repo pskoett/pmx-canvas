@@ -30,6 +30,7 @@
     "docs/cli.md",
     "docs/codex.md",
     "docs/environment.md",
+    "docs/hosting-reference.md",
     "docs/http-api.md",
     "docs/mcp.md",
     "docs/node-types.md",

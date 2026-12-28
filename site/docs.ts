@@ -15,7 +15,8 @@ const groups = {
     'skills/pmx-canvas/references/installing-pmx-canvas.md': 'Advanced installation',
   },
   Hosting: {
-    'docs/self-hosting.md': 'Bun or Docker',
+    'docs/self-hosting.md': 'Host on your server',
+    'docs/hosting-reference.md': 'Manage your server',
     'docs/personal-box.md': 'Personal Amp Box',
   },
   'Technical reference': {

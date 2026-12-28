@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Work offline in a project | Install [Bun](https://bun.sh) 1.4.4 or newer and run `bun add -g pmx-canvas` online once. Run `pmx-canvas` from the project folder. | Open **Settings → Version & updates → Check npm for updates**. Follow the local steps below. |
 | Open a shared board | Open the invitation or bookmarked URL and sign in. No package needed. | Choose **Settings → Version & updates → Check server build**. After a deployment, choose **Reload in a new tab**. |
-| Run a server for others | Follow [self-hosting](self-hosting.md) for Bun or Compose, or [personal Box setup](personal-box.md#set-up-the-deployment). | Use the [operator upgrade command](self-hosting.md#one-operator-command) on dedicated Linux hosts, or the [Box deployment procedure](personal-box.md#set-up-the-deployment). Browser reloads never install software. |
+| Run a server for others | Start with [Docker Compose](self-hosting.md), [run Bun directly](self-hosting.md#plain-bun-host) or [set up a personal Box](personal-box.md#set-up-the-deployment). | Use the [operator upgrade command](hosting-reference.md#one-operator-command) on dedicated Linux hosts, or the [Box deployment procedure](personal-box.md#set-up-the-deployment). Browser reloads never install software. |
 
 Local and hosted boards live in separate workspaces. Opening a shared link does not upload your local boards.
 
