@@ -270,7 +270,7 @@ export function canvasSpaHtml(url: URL, personalBox = false): string {
 
 /**
  * Identity of the SERVED client bundle, read once per process: a tab whose
- * boot stamp differs from the live server's reloads itself on (re)connect.
+ * boot stamp differs from the live server's offers a reload on (re)connect.
  */
 let _bundleStamp: string | null = null;
 export function canvasBundleStamp(): string {

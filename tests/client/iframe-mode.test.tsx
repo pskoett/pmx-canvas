@@ -14,6 +14,7 @@ import { IFRAME_PROBE_MESSAGE_SOURCE } from '../../src/shared/iframe-probe.ts';
 import { useIframeDocument } from '../../src/client/nodes/iframe-document-url.ts';
 import { useSurfaceFrame } from '../../src/client/nodes/use-surface-frame.ts';
 import { canvasTheme, workbenchConnectionEpoch } from '../../src/client/state/canvas-store.ts';
+import { reloadAvailable } from '../../src/client/state/version.ts';
 import { McpAppNode } from '../../src/client/nodes/McpAppNode.tsx';
 import { WebpageNode } from '../../src/client/nodes/WebpageNode.tsx';
 import type { CanvasNodeState } from '../../src/client/types.ts';
@@ -326,6 +327,19 @@ describe('useIframeDocument (srcdoc mode)', () => {
     await flush();
     expect(src()).toBe('/api/canvas/frame-documents/mint-2');
     expect(mintCounter).toBe(2);
+    // An upgrade must keep a loaded document alive for the user to save drafts.
+    reloadAvailable.value = true;
+    try {
+      workbenchConnectionEpoch.value += 1;
+      await flush();
+      expect(src()).toBe('/api/canvas/frame-documents/mint-2');
+    } finally {
+      reloadAvailable.value = false;
+    }
+    // Rolling back to the initial build clears the warning, not the draft.
+    workbenchConnectionEpoch.value += 1;
+    await flush();
+    expect(src()).toBe('/api/canvas/frame-documents/mint-2');
   });
 });
 

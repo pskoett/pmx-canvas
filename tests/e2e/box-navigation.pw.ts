@@ -109,6 +109,34 @@ test('connector tooltips resolve past writers without live viewers', async ({ pa
   }, 'edge-authors');
 });
 
+test('Hosted version checks use the signed-in server and open a changed build separately', async ({ page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const path = `${origin}/workbench/version`;
+    expect((await page.request.get(path)).status()).toBe(401);
+    await page.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    await page.goto(`${origin}/?board=${board}`);
+    const opened = await page.evaluate(() => performance.timeOrigin);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Version & updates' }).click();
+    const menu = page.getByRole('menu', { name: 'Version & updates' });
+    await expect(menu).not.toContainText('npm');
+    const check = menu.getByText('Check server build');
+    const response = page.waitForResponse(path);
+    await check.click();
+    await expect(menu).toContainText('matches the server');
+    const live = await (await response).json();
+    await page.route(path, (route) => route.fulfill({ json: { ...live, bundleStamp: 'another-build' } }));
+    await check.click();
+    await expect(menu).toContainText('Save or copy drafts');
+    const popup = page.waitForEvent('popup');
+    await menu.getByText('Reload in a new tab').click();
+    const fresh = await popup;
+    await expect(fresh).toHaveURL(page.url());
+    await expect(fresh.locator('.canvas-node').first()).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+  }, 'writer');
+});
+
 test('Box owner sees MCP card edits live and keeps an unsaved draft', async ({ page }) => {
   await withBox(async ({ origin, boards: [board], writer }) => {
     await page.goto(`${origin}/?board=${board}`);

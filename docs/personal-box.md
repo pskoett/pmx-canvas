@@ -64,6 +64,12 @@ Under **People & access → People**, the owner or an admin can change **Allow a
 
 ## Set up the deployment
 
+If you use a shared board, open its link and sign in. After a deployment, choose **Settings → Version & updates → Check server build**. **Reload in a new tab** leaves the original tab open for you to save or copy drafts. This checks the running Box, not npm.
+
+For an existing deployment, compare its deployed commit with reviewed `main`. Pause writes, back up the **live deployment's content** and verify the encrypted off-Box copy using steps 2 and 3 of the recovery drill below. Run the revocation and restore exercise separately on disposable deployments. Content backups exclude access and issuer records.
+
+From the correct project, run `amp boxes deploy --on <namespace>/<box> --name <deployment> --branch main` only after verifying the target and branch tip. Confirm the deployed commit, both services, health, sign-in, a saved board and an existing agent connection. Keep the same deployment, storage and secrets. The [standalone Bun and Docker rollback](self-hosting.md#upgrade-and-roll-back) does not cover the Box issuer.
+
 A personal Box has one owner and one SQLite workspace. Bun serves the board and a private Node service issues OAuth credentials. The Box starts empty. It doesn’t mount your checkout or sync local boards.
 
 Deploy only to a **personal Box**. Check the owner namespace with `amp boxes show <namespace>/<box>` before deploying. On a workspace Box, members can run live threads against the machine and read operator data directly; the workbench login does not protect that access.

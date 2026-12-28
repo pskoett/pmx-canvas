@@ -1,5 +1,21 @@
 # CLI reference
 
+## Choose, start and update Canvas
+
+| What you need | Start | Update |
+| --- | --- | --- |
+| Work offline in a project | Install [Bun](https://bun.sh) 1.4.4 or newer and run `bun add -g pmx-canvas` online once. Run `pmx-canvas` from the project folder. | Open **Settings → Version & updates → Check npm for updates**. Follow the local steps below. |
+| Open a shared board | Open the invitation or bookmarked URL and sign in. No package needed. | Choose **Settings → Version & updates → Check server build**. After a deployment, choose **Reload in a new tab**. |
+| Run a server for others | Follow [self-hosting](self-hosting.md) for Bun or Compose, or [personal Box setup](personal-box.md#set-up-the-deployment). | Use the [operator upgrade command](self-hosting.md#one-operator-command) on dedicated Linux hosts, or the [Box deployment procedure](personal-box.md#set-up-the-deployment). Browser reloads never install software. |
+
+Local and hosted boards live in separate workspaces. Opening a shared link does not upload your local boards.
+
+**Local upgrade.** The check compares this tab's package version with the public npm `latest` release. It contacts npm only on request, without credentials, a referrer or board data. If offline, keep working. If your version predates this menu, compare `pmx-canvas --version` with `npm view pmx-canvas version` online.
+
+1. Save drafts, stop connected agents and stop Canvas with Ctrl+C (or `pmx-canvas serve stop` for a daemon). Back up the stopped project's `.pmx-canvas/` directory and any separate database you configured.
+2. For the global Bun install, run the versioned command shown in Settings, or `bun add -g pmx-canvas@latest` for the latest stable release. For a project dependency use `bun add pmx-canvas@latest` in that project. For `bunx`, specify `bunx pmx-canvas@latest`; update any separately pinned agent configuration deliberately. A source checkout needs a reviewed Git revision and a rebuild instead.
+3. Start the same way in the same folder. Check the version, open a saved board and reconnect agents. If the old tab reports a changed build, open the fresh tab before closing the old one. Save or copy drafts first. Earlier clients may reload automatically on reconnect.
+
 ## Knowledge lifecycle data
 
 `pmx-canvas board knowledge list` reads workspace categories/folders and shared relation presets.

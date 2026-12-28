@@ -1,5 +1,6 @@
 import { findOpenCanvasPosition } from '../utils/placement.js';
 import { refreshKnowledge } from './knowledge-store';
+import { observeBuild } from './version';
 import { applyWorkspaceSettings } from './workspace-settings';
 import { cameraSchema, tourStopSchema } from '../../shared/tour.js';
 import { restoreImages, WorkbenchImages } from '../../shared/workbench-images.js';
@@ -491,42 +492,6 @@ function parseCanvasAnnotation(raw: Record<string, unknown>): CanvasAnnotation |
 
 // ── SSE event handlers ───────────────────────────────────────
 
-/**
- * Stale-SPA guard (0.4.5 report Finding W): a long-lived host panel keeps its
- * in-memory bundle across a daemon upgrade — SSE reconnects silently and the
- * old client renders none of the new release's behavior. The boot HTML stamps
- * the server version at page-serve time; when a `connected` frame reports a
- * DIFFERENT version, the server was upgraded under this page — reload once to
- * pick up the new bundle. Guarded per version so a broken stamp can't loop.
- */
-const VERSION_RELOAD_KEY = 'pmx-canvas-version-reload';
-function reloadIfServerUpgraded(serverVersion: unknown, bundleStamp: unknown): void {
-  if (typeof window === 'undefined') return;
-  const boot = window as Window & { __PMX_BOOT_SERVER_VERSION?: unknown; __PMX_BOOT_BUNDLE_STAMP?: unknown };
-  const changed = (live: unknown, booted: unknown): boolean =>
-    typeof live === 'string' &&
-    live !== '' &&
-    live !== 'unknown' &&
-    typeof booted === 'string' &&
-    booted !== '' &&
-    booted !== 'unknown' &&
-    live !== booted;
-  // Version catches a package upgrade; the bundle stamp catches a dev
-  // rebuild+restart, which never bumps the version — without it a long-lived
-  // tab keeps stale JS through every roll and "reproduces" fixed bugs.
-  if (!changed(serverVersion, boot.__PMX_BOOT_SERVER_VERSION) && !changed(bundleStamp, boot.__PMX_BOOT_BUNDLE_STAMP)) {
-    return;
-  }
-  const marker = `${String(serverVersion)}::${String(bundleStamp)}`;
-  try {
-    if (window.sessionStorage.getItem(VERSION_RELOAD_KEY) === marker) return;
-    window.sessionStorage.setItem(VERSION_RELOAD_KEY, marker);
-  } catch {
-    return; // No sessionStorage loop guard available — never risk a reload loop.
-  }
-  window.location.reload();
-}
-
 function handleAgentPresence(data: Record<string, unknown>): void {
   const previousTopWrite = agentActivity.value[0]?.id;
   applyPresenceSnapshot(data as Partial<AgentPresenceSnapshot>);
@@ -616,10 +581,10 @@ function handleConnected(data: Record<string, unknown>): void {
   // Hosted writes capture the active board. Load its identity before reporting
   // the viewport, rather than sending a spurious Home precondition on boot.
   void loadBoards().then(reportClientViewportSize);
+  if (!isHostedWorkbench()) observeBuild(data.version, data.bundleStamp);
   // Reconnect marker for holders of server-minted URLs (Finding S).
   workbenchConnectionEpoch.value += 1;
   peerMessagesRevision.value++;
-  reloadIfServerUpgraded(data.version, data.bundleStamp);
   // Both transports send an ordered `agent-presence` connect snapshot, then
   // live frames. A separate HTTP read can arrive late and overwrite newer state.
   void refreshContextStatus();

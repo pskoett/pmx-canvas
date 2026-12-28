@@ -148,7 +148,7 @@ describe('canvas server HTTP API', () => {
   test('the connect snapshot and boot HTML both carry the server version (stale-SPA guard)', async () => {
     // Finding W (0.4.5): long-lived panels keep an old in-memory bundle across
     // upgrades. The client compares the boot-stamped version against the
-    // connected frame's version and reloads once on drift.
+    // connected frame's version and offers a reload on drift.
     const poll = (await fetch(`${baseUrl}/api/workbench/poll`).then((r) => r.json())) as {
       events: Array<{ event: string; payload: Record<string, unknown> }>;
     };

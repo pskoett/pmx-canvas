@@ -168,7 +168,7 @@ test('Box account menu opens Access at the top right, and Settings keeps what ea
       await expect(alex.getByText(/^Theme: /)).toHaveCount(0);
       await role('read');
       await btn(alex, 'Settings').click();
-      await expect(settings(alex)).toHaveText(['Minimap', 'Keyboard shortcuts', 'Send feedback']);
+      await expect(settings(alex)).toHaveText(['Version & updates', 'Minimap', 'Keyboard shortcuts', 'Send feedback']);
       await shot(alex, 'reader-settings');
       await alex.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
       const shortcuts = alex.locator('.shortcut-overlay');

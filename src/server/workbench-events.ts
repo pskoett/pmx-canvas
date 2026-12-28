@@ -415,10 +415,7 @@ export function createWorkbenchRuntime(
         workspaceSettings: canvasState.getWorkspaceSettings(),
         workbenchToken,
         catalogEpoch: boardCatalogEpoch,
-        // Lets a long-lived client detect that the server was upgraded under it
-        // (stale in-memory SPA — 0.4.5 report Finding W) and reload once. The
-        // bundle stamp catches DEV rolls too: a rebuild+restart never bumps the
-        // package version, so tabs silently kept month-old JS (rule 3's trap).
+        // Offer a fresh tab even when a rebuild keeps the same package version.
         version: serverPackageVersion(),
         bundleStamp: canvasBundleStamp(),
         timestamp: new Date().toISOString(),

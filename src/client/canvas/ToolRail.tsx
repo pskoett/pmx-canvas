@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { BarPortal } from './BarHint';
+import { observeBuild, packageStatus, reloadAvailable } from '../state/version';
 import { agentSessionsEnabled, knowledgeLifecycleEnabled, workspaceSettings } from '../state/workspace-settings';
 import type { WorkspaceSettings } from '../../shared/workspace-settings.js';
 import { attachedSessions } from '../state/presence-store';
@@ -25,7 +26,16 @@ import {
   IconTextAnnotation,
   IconUpload,
 } from '../icons';
-import { autoArrange, canvasTheme, canvasTool, edges, nodes, traceEnabled, viewport } from '../state/canvas-store';
+import {
+  autoArrange,
+  canvasTheme,
+  canvasTool,
+  edges,
+  nodes,
+  traceEnabled,
+  viewport,
+  workbenchConnectionEpoch,
+} from '../state/canvas-store';
 import { importFiles } from './import-files';
 import { canvasArea } from './canvas-area';
 import { requestJson, saveCanvasTheme } from '../state/intent-bridge';
@@ -112,6 +122,94 @@ function RailButton({
 
 function railButton(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('[data-rail-hint]') : null;
+}
+
+function VersionMenu({ hosted, back }: { hosted: boolean; back: () => void }) {
+  const [result, setResult] = useState<{ message: string; update?: string }>();
+  const [checking, setChecking] = useState(false);
+  const lifetime = useRef(new AbortController());
+  useLayoutEffect(() => () => lifetime.current.abort(), []);
+  const version = window.__PMX_BOOT_SERVER_VERSION;
+  const check = async () => {
+    if (checking) return;
+    const epoch = workbenchConnectionEpoch.peek();
+    setChecking(true);
+    setResult(undefined);
+    try {
+      const response = await workbenchFetch(
+        hosted ? '/workbench/version' : 'https://registry.npmjs.org/pmx-canvas/latest',
+        {
+          cache: 'no-store',
+          credentials: hosted ? 'same-origin' : 'omit',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+          signal: AbortSignal.any([lifetime.current.signal, AbortSignal.timeout(6000)]),
+        },
+      );
+      if (!response.ok) throw new Error('Check unavailable');
+      const data = await response.json();
+      if (hosted) {
+        // A reconnect supersedes an in-flight response from the previous server.
+        if (lifetime.current.signal.aborted || epoch !== workbenchConnectionEpoch.peek()) return;
+        if (!observeBuild(data.version, data.bundleStamp)) throw new Error('Missing build');
+        if (!reloadAvailable.value) setResult({ message: 'This tab matches the server.' });
+      } else setResult(packageStatus(version, data.version));
+    } catch {
+      setResult({
+        message: hosted
+          ? 'Cannot reach the signed-in server. Check your connection and sign-in.'
+          : 'Cannot reach npm. Keep working offline and try again later.',
+      });
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" role="menuitem" class="toolbar-menu-item" onClick={back}>
+        ‹ Settings
+      </button>
+      <p class="settings-caption">
+        {hosted ? 'Hosted' : 'Local'} · This tab: {version ?? 'unknown'}
+      </p>
+      <p class="settings-caption">
+        {hosted
+          ? 'Open a shared link and sign in. Only the operator upgrades the server.'
+          : 'For offline work, run pmx-canvas in your project folder. For shared boards, open an invitation and sign in.'}
+      </p>
+      {!reloadAvailable.value && (
+        <button type="button" role="menuitem" class="toolbar-menu-item" aria-disabled={checking} onClick={check}>
+          {checking ? 'Checking…' : hosted ? 'Check server build' : 'Check npm for updates'}
+        </button>
+      )}
+      <div role="status" class="settings-caption">
+        {reloadAvailable.value ? 'Server build changed. Save or copy drafts before closing this tab.' : result?.message}
+      </div>
+      {reloadAvailable.value && (
+        <a class="toolbar-menu-item" role="menuitem" href={location.href} target="_blank" rel="noopener noreferrer">
+          Reload in a new tab ↗
+        </a>
+      )}
+      {!reloadAvailable.value && result?.update && (
+        <p class="settings-caption">
+          Global Bun install: save work, stop Canvas, then run
+          <br />
+          <code>bun add -g pmx-canvas@{result.update}</code>
+          <br />
+          Restart in the same folder.
+        </p>
+      )}
+      <a
+        class="toolbar-menu-item"
+        role="menuitem"
+        target="_blank"
+        rel="noopener noreferrer"
+        href={`https://github.com/pskoett/pmx-canvas/blob/main/docs/${hosted ? 'self-hosting.md#upgrade-and-roll-back' : 'cli.md#choose-start-and-update-canvas'}`}
+      >
+        {hosted ? 'Operator upgrade guide ↗' : 'Install and update guide ↗'}
+      </a>
+    </>
+  );
 }
 
 /** Menu descriptions escape its scrolling container and also work with keyboard focus. */
@@ -266,7 +364,8 @@ export function ToolRail({
     }
   };
   // The Settings menu (docs/design/Chrome.dc.html §7) and the view it shows.
-  const [openMenu, setOpenMenu] = useState<null | 'settings' | 'theme'>(null);
+  const [openMenu, setOpenMenu] = useState<null | 'settings' | 'theme' | 'version'>(null);
+  const signedIn = document.documentElement.hasAttribute('data-board-role');
   const [menuAnchor, setMenuAnchor] = useState<{ bottom: number; right: number } | null>(null);
   const settingsAnchor = useRef<HTMLSpanElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -556,6 +655,14 @@ export function ToolRail({
           </RailButton>
           {openMenu === 'settings' && (
             <div class="toolbar-menu rail-settings-menu" style={sideMenuStyle} role="menu" aria-label="Settings">
+              {!isHostedWorkbench() && (
+                <SettingsItem
+                  label="Version & updates"
+                  description="Check npm for local releases or check the signed-in server for a changed build."
+                  hint={reloadAvailable.value ? 'Reload ›' : signedIn ? 'Hosted ›' : 'Local ›'}
+                  onClick={() => setOpenMenu('version')}
+                />
+              )}
               {ownsWorkspace && (
                 <SettingsItem
                   label="Theme"
@@ -652,6 +759,16 @@ export function ToolRail({
                 description="Report a problem or suggestion. Review the feedback before sending."
                 onClick={choose(() => setFeedbackOpen(true))}
               />
+            </div>
+          )}
+          {openMenu === 'version' && (
+            <div
+              class="toolbar-menu rail-settings-menu"
+              style={sideMenuStyle}
+              role="menu"
+              aria-label="Version & updates"
+            >
+              <VersionMenu hosted={signedIn} back={() => setOpenMenu('settings')} />
             </div>
           )}
           {openMenu === 'theme' && (

@@ -271,6 +271,7 @@ class Component extends DCLogic {
     function setting(label, hint, tip) { return Object.assign(m(label, hint), { tip: tip, toggle: false }); }
     function optIn(label, tip, active, beta = true) { return { btn: false, sep: false, toggle: true, beta: beta, label: label, tip: tip, bg: active ? '#1b2c44' : 'transparent' }; }
     var settings = [
+      setting('Version & updates', 'Local ›', 'Check npm for local releases or check the signed-in server for a changed build.'),
       setting('Theme', 'Harbor ›', 'Choose the workspace appearance.'),
       setting('Snapshots', '', 'Save or restore this board; workspace opt-ins are not included.'),
       setting('Minimap', 'On', 'Show or hide the board overview.'),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { workbenchConnectionEpoch } from '../state/canvas-store';
 import { iframeMode } from '../state/iframe-mode';
+import { reloadAvailable } from '../state/version';
 import { isBoxWorkbench, workbenchFetch } from '../state/workbench-transport';
 import { VIEWER_LOAD_DEADLINE_MS, type ViewerSource } from './ViewerFrame';
 
@@ -48,6 +49,7 @@ export function useIframeDocument(html: string, sandbox: string): ViewerSource {
   const [error, setError] = useState(false);
   const [remintNonce, setRemintNonce] = useState(0);
   const mintEpochRef = useRef(0);
+  const preservedSrc = useRef<string | null>(null);
 
   useEffect(() => {
     setError(false);
@@ -79,7 +81,11 @@ export function useIframeDocument(html: string, sandbox: string): ViewerSource {
   // minted URL and re-mints a fresh document when the server no longer has it —
   // no full workbench reload required.
   const epoch = workbenchConnectionEpoch.value;
+  const changed = reloadAvailable.value;
   useEffect(() => {
+    // The loaded document may hold drafts even after a rollback clears the warning.
+    if (src && changed) preservedSrc.current = src;
+    if (src && preservedSrc.current === src) return;
     if (mode !== 'src' || epoch === mintEpochRef.current) return;
     if (!src) {
       // A previous mint failed outright (e.g. the daemon flapped down between
@@ -97,7 +103,7 @@ export function useIframeDocument(html: string, sandbox: string): ViewerSource {
           mintEpochRef.current = epoch;
           return;
         }
-        setRemintNonce((n) => n + 1);
+        if (!reloadAvailable.peek()) setRemintNonce((n) => n + 1);
       })
       .catch(() => {
         // Transient network failure — the next reconnect epoch retries.
@@ -105,7 +111,7 @@ export function useIframeDocument(html: string, sandbox: string): ViewerSource {
     return () => {
       cancelled = true;
     };
-  }, [epoch, src, mode]);
+  }, [epoch, src, mode, changed]);
 
   if (!html || mode === null) return {};
   // The host always supplies the sandbox, including on inline documents.

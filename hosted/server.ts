@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { z } from 'zod';
 import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
 import { canvasState } from '../src/server/canvas-state.js';
+import { canvasBundleStamp, serverPackageVersion } from '../src/server/canvas-assets.js';
 import { edgeAuthorDirectory } from '../src/server/attribution.js';
 import { edgeAuthorName } from '../src/shared/relations.js';
 import { boardsPayload } from '../src/server/operations/ops/boards.js';
@@ -356,6 +357,12 @@ export function boxGate(
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
+    if (req.method === 'GET' && path === '/workbench/version') {
+      return Response.json(
+        { version: serverPackageVersion(), bundleStamp: canvasBundleStamp() },
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
     if (req.method === 'POST' && path === '/api/canvas/human-presence') {
       const stale = refuseStaleWorkbenchWrite(req);
       if (stale) return stale;

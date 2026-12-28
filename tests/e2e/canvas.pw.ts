@@ -7226,6 +7226,27 @@ test('?theme=auto follows the host color scheme live', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'harbor');
 });
 
+test('Local version checks contact npm only on request and recover offline', async ({ page }) => {
+  let checks = 0;
+  await page.route('https://registry.npmjs.org/pmx-canvas/latest', async (route) => {
+    expect(route.request().headers().referer).toBeUndefined();
+    if (++checks === 1) return route.abort();
+    return route.fulfill({ json: { version: '100.0.1' } });
+  });
+  await page.goto('/workbench');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Version & updates' }).click();
+  const menu = page.getByRole('menu', { name: 'Version & updates' });
+  await expect(menu).toContainText('Local');
+  expect(checks).toBe(0);
+  const check = menu.getByText('Check npm for updates');
+  await check.click();
+  await expect(menu).toContainText('Keep working offline');
+  await check.click();
+  await expect(menu).toContainText('bun add -g pmx-canvas@100.0.1');
+  expect(checks).toBe(2);
+});
+
 test('the Settings menu opens anchored to its button, not the toolbar edge (Finding T)', async ({ page }) => {
   await page.goto('/workbench');
   const button = page.getByRole('button', { name: 'Settings', exact: true });

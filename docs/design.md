@@ -277,6 +277,8 @@ selection with the pointer. The cards keep their spacing and stay selected after
 release. One Undo restores the whole move. Dragging an unselected card still moves
 only that card.
 
+**Version & updates.** Chrome §7 starts with the edition (Local or Hosted) on Home and boards. Use the Theme submenu layout with Settings captions, a status line and an explicit check. A changed build gets a toast and a persistent “Reload” hint. Open the current URL in a new tab so even drafts in embedded viewers survive. Embedded MCP apps have their own host lifecycle and omit this row.
+
 **Workspace UI opt-ins (owner decision, 2026-10-16).** Main rail **Settings** contains
 **Agent sessions (Beta)** and **Knowledge lifecycle (Beta)**, each with a small switch,
 both **OFF by default**. These preferences persist workspace-wide across reloads and

@@ -1,13 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
 import { connectSSE, EVENT_HANDLERS } from '../../src/client/state/sse-bridge.ts';
 import { stopHumanPresence } from '../../src/client/state/human-store.ts';
+import { packageStatus, reloadAvailable } from '../../src/client/state/version.ts';
 
-// Stale-SPA guard (0.4.5 report Finding W): a long-lived panel keeps its
-// in-memory bundle across a daemon upgrade. The boot HTML stamps the server
-// version at page-serve time; a `connected` frame reporting a different
-// version means the server was upgraded under this page → reload once.
-
-const RELOAD_KEY = 'pmx-canvas-version-reload';
 let reload: ReturnType<typeof mock>;
 const originalEventSource = globalThis.EventSource;
 
@@ -32,7 +27,6 @@ beforeEach(() => {
   );
   reload = mock(() => {});
   Object.defineProperty(window.location, 'reload', { configurable: true, value: reload });
-  window.sessionStorage.removeItem(RELOAD_KEY);
 });
 
 afterEach(() => {
@@ -42,27 +36,40 @@ afterEach(() => {
   (window as unknown as { happyDOM: { setURL(next: string): void } }).happyDOM.setURL(
     'http://localhost:3000/workbench',
   );
-  delete (window as Window & { __PMX_BOOT_SERVER_VERSION?: string }).__PMX_BOOT_SERVER_VERSION;
-  window.sessionStorage.removeItem(RELOAD_KEY);
+  delete window.__PMX_BOOT_SERVER_VERSION;
+  delete window.__PMX_BOOT_BUNDLE_STAMP;
+  reloadAvailable.value = false;
+});
+
+test('only newer stable versions give an install target', () => {
+  expect(packageStatus('0.9.11', '0.10.0').update).toBe('0.10.0');
+  for (const latest of ['0.9.11', '0.9.9', '1.0.0-beta', 'unknown', '1.0.0; echo', null]) {
+    expect(packageStatus('0.9.11', latest).update).toBeUndefined();
+  }
 });
 
 describe('stale-SPA reload guard', () => {
-  test('reloads once when the connected frame reports a newer server version', () => {
-    (window as Window & { __PMX_BOOT_SERVER_VERSION?: string }).__PMX_BOOT_SERVER_VERSION = '0.4.5';
+  test('keeps the tab open across repeated upgrade frames', () => {
+    window.__PMX_BOOT_SERVER_VERSION = '0.4.5';
     connected('0.4.6');
-    expect(reload).toHaveBeenCalledTimes(1);
-    // The per-version guard stops a reload loop if the stamp never catches up.
     connected('0.4.6');
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reloadAvailable.value).toBe(true);
+    window.__PMX_BOOT_BUNDLE_STAMP = 'original';
+    EVENT_HANDLERS.connected({ version: '0.4.5', bundleStamp: 'original' });
+    expect(reloadAvailable.value).toBe(false);
+    EVENT_HANDLERS.connected({ version: '0.4.5', bundleStamp: 'rebuilt' });
+    expect(reloadAvailable.value).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   test('does not reload when versions match or context is incomplete', () => {
-    (window as Window & { __PMX_BOOT_SERVER_VERSION?: string }).__PMX_BOOT_SERVER_VERSION = '0.4.5';
+    window.__PMX_BOOT_SERVER_VERSION = '0.4.5';
     connected('0.4.5');
     connected('unknown');
     connected();
-    delete (window as Window & { __PMX_BOOT_SERVER_VERSION?: string }).__PMX_BOOT_SERVER_VERSION;
+    delete window.__PMX_BOOT_SERVER_VERSION;
     connected('0.4.6'); // no boot stamp (pre-upgrade HTML) → never guess
+    expect(reloadAvailable.value).toBe(false);
     expect(reload).toHaveBeenCalledTimes(0);
   });
 });

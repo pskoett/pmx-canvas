@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { ToolRail } from '../../src/client/canvas/ToolRail.tsx';
-import { axSurfaceState } from '../../src/client/state/canvas-store.ts';
+import { axSurfaceState, workbenchConnectionEpoch } from '../../src/client/state/canvas-store.ts';
+import { observeBuild, reloadAvailable } from '../../src/client/state/version.ts';
 import { resetPresence } from '../../src/client/state/presence-store.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
 import { activeBoardId, browsingMemory } from '../../src/client/state/boards-store.ts';
@@ -111,6 +112,34 @@ describe('tool rail tooltips', () => {
     expect(queryByTestId('rail-tooltip')).toBeNull();
   });
 
+  test('a delayed server check cannot clear a newer reconnect warning', async () => {
+    const pending = Promise.withResolvers<Response>();
+    const request = spyOn(globalThis, 'fetch').mockReturnValueOnce(pending.promise);
+    document.documentElement.dataset.boardRole = 'editor';
+    window.__PMX_BOOT_SERVER_VERSION = '1.0.0';
+    window.__PMX_BOOT_BUNDLE_STAMP = 'old';
+    try {
+      const { getByRole, getByText } = renderRail();
+      fireEvent.click(getByRole('button', { name: 'Settings', exact: true }));
+      fireEvent.click(getByText('Version & updates'));
+      fireEvent.click(getByText('Check server build'));
+      expect(getByText('Checking…')).toBeTruthy();
+      await act(async () => {
+        observeBuild('1.0.0', 'new');
+        workbenchConnectionEpoch.value++;
+        pending.resolve(Response.json({ version: '1.0.0', bundleStamp: 'old' }));
+        await Bun.sleep(0);
+      });
+      expect(getByText(/Reload in a new tab/)).toBeTruthy();
+    } finally {
+      request.mockRestore();
+      delete document.documentElement.dataset.boardRole;
+      delete window.__PMX_BOOT_SERVER_VERSION;
+      delete window.__PMX_BOOT_BUNDLE_STAMP;
+      reloadAvailable.value = false;
+    }
+  });
+
   // docs/design/Chrome.dc.html §7: twelve tools (plus the eraser), then one
   // Settings menu, so a 690 px window never cuts the rail off.
   test('rarely used tools live in one Settings menu', async () => {
@@ -135,6 +164,7 @@ describe('tool rail tooltips', () => {
     fireEvent.click(settings);
     const menu = getByRole('menu', { name: 'Settings' });
     expect([...menu.querySelectorAll('[role^=menuitem]')].map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Version & updates',
       'Theme',
       'Snapshots',
       'Minimap',

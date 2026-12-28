@@ -4,6 +4,8 @@
 
 Follow this guide only if you want to share boards on your own domain. Run one Bun process and one SQLite workspace per data directory. Hosted mode requires sign-in and disables local-only operations.
 
+**Invited to a board?** Open the link and sign in. In **Settings → Version & updates**, **Check server build** compares your tab with this server, including rebuilds with the same package version. **Reload in a new tab** opens the same URL and leaves the original open. Unsaved edits stay in the original tab. Save or copy them before closing it. If the menu is missing, save first and reopen your bookmark. See [which version to use](cli.md#choose-start-and-update-canvas) for local installation and updates.
+
 ## Share your first board with GitHub and Bun
 
 You need a server with Git, Bun 1.4.4 or newer, OpenSSL and Caddy, a domain you control and a GitHub account. You don't need Amp. Use the same hostname throughout. Replace `canvas.example.org` below. Keep the reverse proxy disabled until the private checks pass.
@@ -231,6 +233,8 @@ Before enabling the proxy, [check the signed-out routes](#3-start-privately-and-
 
 ## Upgrade and roll back
 
+Only the operator changes the server. Use the Git revision of the deployed checkout, not the npm version or browser build stamp. An empty `HEAD..origin/main` log means there are no new commits on that branch relative to this checkout. Verify that this checkout actually matches the running deployment first. For an Amp Box, use the [Box deployment and recovery instructions](personal-box.md#set-up-the-deployment) instead of these single-process commands.
+
 No published release supports hosting yet. **Do not host npm `pmx-canvas@0.14.1`:** it ignores hosted settings and starts without sign-in. Upgrade your source checkout to a commit on `main` that you have reviewed.
 
 **Take a full snapshot first.** The [built-in backup](#back-up-and-recover-content) leaves out access grants, invitations, writer tokens and secrets. After restoring only that, guests can't sign in and agents get 401. The snapshot below keeps the whole data directory and `canvas.env`. It contains secrets, so also store a copy in encrypted storage off the machine.
@@ -247,6 +251,57 @@ revision=$(git rev-parse origin/main)
 ```
 
 Set `revision` to an earlier commit if you reviewed one. Check that its [Test workflow](https://github.com/pskoett/pmx-canvas/actions/workflows/test.yml) passed. Keep the public URL, owner ID, client credentials and `APP_SESSION_SECRET` unchanged. Canvas updates its databases when it starts; there is no migration command.
+
+### One operator command
+
+Use this on a **dedicated Linux host** with one checkout, one writer process and one dedicated systemd proxy service as the only ingress. The command stops that entire proxy, including existing connections. **Do not name a shared Caddy service.** Pause local jobs and other supervisors, and prohibit direct connections, manual restarts, configuration edits and reboots during the operation. If you cannot isolate the site, use the manual steps below with an equivalent maintenance window.
+
+Run as the non-root deployment user from the installation's Git root. Use Python 3.12+, Git, GNU tar, a private `canvas.env` (`chmod 600`), a single sign-in provider and noninteractive `sudo systemctl stop/start` access to the named units. Use a dedicated writable parent with room for both checkouts, a complete archive and an extracted copy. Reserve another full copy on the data filesystem for recovery. Keep an independent encrypted backup. The script accepts only a locally available, full 40-character commit ID descended from the installed revision. It does not fetch or pick a branch.
+
+**One-time setup by the host administrator.** Add these persistent `[Unit]` conditions with `systemctl edit`, then run `sudo systemctl daemon-reload`. For a checkout at `/srv/pmx-canvas`, the lock lives at `/srv/.pmx-canvas-upgrade` on the same persistent filesystem. Adjust both paths for your checkout. The command checks the loaded conditions with `busctl` and refuses to proceed without them. Never give the browser, an agent token or the web server sudo privileges.
+
+```ini
+# Dedicated reverse proxy unit, for either installation
+[Unit]
+ConditionPathExists=!/srv/.pmx-canvas-upgrade/offline
+```
+
+```ini
+# Canvas application unit, only for Bun
+[Unit]
+ConditionPathExists=!/srv/.pmx-canvas-upgrade/hold
+```
+
+Choose **one** command after [reviewing the revision](#choose-a-revision). Replace `canvas-proxy.service` with your dedicated proxy. If the current checkout predates the script, review it at the target revision and run a copy from outside the deployment checkout.
+
+```sh
+# Bun: systemd pmx-canvas.service, same deployment user and working directory.
+python3 scripts/upgrade-host.py bun "$revision" --proxy canvas-proxy.service
+
+# Docker Compose: local Docker access, stock project, port and named volume.
+python3 scripts/upgrade-host.py compose "$revision" --proxy canvas-proxy.service
+```
+
+For Bun, the unit must run the [exact start command](#3-start-privately-and-verify-sign-in) directly, with an absolute data path ending in `live`. Override the defaults with `--service name.service --data-dir /srv/pmx/live --port 4313`. For Compose, use the checked-in `docker-compose.yml` without overrides, `/data/live`, the default local Docker context and a Compose version that supports `config --format json`. Use the manual path if the Compose file changes. Do not use socket activation, linked worktrees, external storage links, extra environment files or custom mounts.
+
+The command builds separately, checks the current host and stops ingress and Canvas. It archives the whole `live` directory, compares it against the stopped installation, extracts a test copy and runs SQLite `quick_check` on all three databases. It keeps `canvas.env`, checksums, the original revision and the previous checkout in a private sibling directory printed at startup. Compose also retains the original image. **The checkout directory changes identity.** Afterward, open a new shell at the original absolute path. Do not run subsequent Git commands from the old working directory.
+
+- **Upgraded and verified** (exit 0): the new process passed storage health, sign-in redirect, provider/client/callback comparison and anonymous board denial. The proxy is back. Complete the [authenticated checks](#check-the-upgrade) before resuming work. The script does not hold user credentials or test a full OAuth exchange.
+- **Rolled back and verified** (nonzero): the candidate failed. With traffic still stopped, the command verified the recovery material, restored a separate copy, retained the failed data, reinstated the previous checkout and image, repeated the probes and restarted the proxy. Investigate before retrying.
+- **Stopped or interrupted**: do not assume rollback succeeded. Keep ingress off, check both services and the active revision, and inspect `.<checkout-name>-upgrade/offline` beside the checkout for the snapshot path. Check `sha256sum -c SHA256SUMS` inside it before using the archive. If verification fails, use a known-good independent backup. Never run old code on partially upgraded data. The lock directory blocks a second upgrade; remove it only after confirming the original process is gone and completing [manual recovery](#roll-back). A build failure before maintenance leaves the running site alone.
+
+**After an interruption:** check whether traffic resumed before considering any restore, regardless of the marker state. `offline` prevents proxy startup even after a reboot. `hold` prevents Bun startup while code or data is being replaced. Compose stops the old container and disables automatic restart of each trial container until verification. If `previous` is absent and the original checkout and data are untouched, correct the backup failure before restarting them. If the switch began, stop the application, retain the failed directories and restore the verified archive and matching checkout, including `canvas.env`. For Compose the saved image tag is `pmx-upgrade:<snapshot-directory-name>-previous`. Remove `hold` only when code and data match. Start privately, repeat the checks and remove `offline` only once it is safe to start the proxy.
+
+Keep recovery directories private: they contain credentials, invitations and access records. Copy the verified backup to encrypted off-host storage. After traffic resumes, an automatic restore would lose new writes, so subsequent problems require an operator decision.
+
+#### Operator drill on disposable hosts
+
+Run separately on Bun and Compose with a test identity provider, isolated storage and no production routes or secrets. Use a disposable Git remote with three successive commits: a baseline, a normal update and a test-only fault. Have the fault write a sentinel inside the data directory at startup and return 503 from `/health`. Never add that fault to a release.
+
+1. Start the baseline. Save two boards and an attachment, grant a guest access to only one board, create and revoke a writer token, and retain a working session and token. Record the upload hash and permissions.
+2. Upgrade to the normal commit. Verify exit 0 and the target revision. Run `sha256sum -c SHA256SUMS` in the snapshot. Repeat sign-in, compare the upload and permissions, and test both tokens.
+3. Upgrade to the faulty commit. Expect nonzero exit with **Rolled back and verified**. Check the previous revision, snapshot hashes, sign-in, both tokens and guest access again. Make a new edit. The sentinel must exist only in the retained failed data.
+4. On a fresh copy repeat step 3, this time appending a byte to the test archive **after** backup verification, before rollback. Expect refusal to restore, an inactive proxy and application, and a retained lock. Attempt a second upgrade and proxy start during maintenance. Neither may admit writes. Discard the test installation.
 
 ### Upgrade Docker Compose
 
