@@ -1,12 +1,12 @@
 # MCP reference
 
-The local MCP server in `pmx-canvas@0.14.1` exposes **25 tools**. The main branch adds
-`canvas_messages` for a total of **26 tools**: 19 composites plus 7 standalones.
+The local MCP server in `pmx-canvas@0.15.0` exposes **26 tools**: 19 composites plus 7 standalones.
+Version 0.14.1 has 25, without `canvas_messages`.
 Each [composite](#composite-tools-recommended) groups related operations under an `action` field.
 
 Check `tools/list` on your connection. The [portable plugin](agent-plugin.md#connect-the-workspace)
-adds `canvas_connect_workspace` to its pinned release, so a count of 26 alone doesn’t
-tell you whether `canvas_messages` is available. [Hosted boards](personal-box.md#connect-from-a-shared-board-link)
+adds `canvas_connect_workspace` to its pinned release, so look for `canvas_messages`
+by name instead of counting tools. [Hosted boards](personal-box.md#connect-from-a-shared-board-link)
 use a different set of tools.
 
 The stdio server exposes **15 static canvas resources** and two canvas resource templates, plus per-skill resources at
@@ -212,7 +212,7 @@ The canvas auto-starts on first canvas operation, not on `canvas_help`.
 ## Private MCP App preview
 
 `pmx-canvas --mcp-app` runs a **separate, experimental stdio profile** for embedding
-the board inside a compatible host. It ships in npm 0.14.1. It is separate from
+the board inside a compatible host. It ships in npm 0.14.1 and later. It is separate from
 `--mcp` and the [ChatGPT web connection to a hosted board](chatgpt.md#chatgpt-on-the-web).
 To test the version on the main branch, build from this checkout first:
 
@@ -378,7 +378,7 @@ and [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secu
    board instead, explicitly set that project's workspace root.
 
    To test the **npm release** instead, skip the install and build steps above and use
-   `bunx pmx-canvas@0.14.1 --mcp-app` as the MCP command. Keep the same workspace settings.
+   `bunx pmx-canvas@0.15.0 --mcp-app` as the MCP command. Keep the same workspace settings.
 5. Open [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**,
    name it **PMX Canvas** and select your tunnel under **Connection → Tunnel**. Review the
    warning and choose **Create as a plugin**. Confirm discovery of **ten assistant tools**, including

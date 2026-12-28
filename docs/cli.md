@@ -218,7 +218,7 @@ HTTP/MCP manage tours and retain their existing screenshot/automation surfaces.
 
 ## messages
 
-The `messages` commands are on the main branch. They aren’t in the npm release `0.14.1`.
+The `messages` commands need PMX Canvas 0.15.0 or newer.
 
 Run `messages start` once in each agent’s own shell. Keep `PMX_CANVAS_MESSAGE_SESSION` private. If you start on a background board, pass the same `--board` on each message command.
 

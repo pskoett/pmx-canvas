@@ -102,7 +102,7 @@ for the authoritative stop, viewport, persistence, reset, group-order, and captu
 
 ## Runtime prerequisites
 
-PMX Canvas 0.14.1 requires **Bun >=1.4.4**, including when installed through npm.
+PMX Canvas 0.15.0 requires **Bun >=1.4.4**, including when installed through npm.
 Check `bun --version` and ensure Bun is on the MCP host's PATH, not just your shell's;
 use an absolute executable path if needed. Install/configure only when requested.
 For pinned installation, MCP configuration, managed services, and disposable verification,
@@ -476,7 +476,7 @@ The board has three modes, all gated on one fact — whether a session is attach
   extension) attach for you; the human can also start a session from the board's *Start agent
   session* button — your writes (transport or `PMX_CANVAS_AGENT_SOURCE` label alike) are
   attributed to it and it takes your name.
-- **Start agent session** attaches presence; it does not launch a CLI. On current source the separate local launcher can run the selected signed-in Amp, Claude Code or Copilot CLI. Local boards need none of these accounts. Use only the supplied `pmx-canvas-local` connection, consumer and `expectedBoardId`. After a successful first turn, the launcher starts a pump to continue that session. Do not start a second pump.
+- **Start agent session** attaches presence; it does not launch a CLI. Since 0.15.0 the separate local launcher can run the selected signed-in Amp, Claude Code or Copilot CLI. Local boards need none of these accounts. Use only the supplied `pmx-canvas-local` connection, consumer and `expectedBoardId`. After a successful first turn, the launcher starts a pump to continue that session. Do not start a second pump.
 - **No adapter? Use the pump.** Any CLI agent becomes steer-reactive with one command in a
   terminal: `pmx-canvas pump --consumer <your-key> --exec '<command>'`. It long-polls your
   delivery queue, runs the command once per steer (message on stdin plus the

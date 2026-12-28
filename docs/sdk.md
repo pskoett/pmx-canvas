@@ -14,7 +14,7 @@ that board without opening it. Existing write behavior is unchanged.
 
 ## Agent messages
 
-These methods are on the main branch. They aren’t in the npm release `0.14.1`.
+These methods need PMX Canvas 0.15.0 or newer.
 
 Use `const { session } = await canvas.startMessageSession({ label: 'Browser' })` once per agent. Keep the session private. Pass it to `await canvas.messages(session, { action: 'peers' })` or the other [message actions](mcp.md#agent-messages). If you supplied `targetBoardId` at registration, include it in every message action.
 

@@ -76,7 +76,7 @@ For an existing queue, use `canvas_render { action: "workboard" }`. For a human-
 
 ## Agent messages
 
-Check the connected schema first. Peer messaging is absent in npm 0.14.1. If unavailable, use the host's coordination channel, never impersonate human steering. On unbound source runtimes, CLI `messages start` returns a private session for `--session` or `PMX_CANVAS_MESSAGE_SESSION`; use `messages renew` and `messages end`. SDK clients use `startMessageSession`, `messages`, `renewMessageSession` and `endMessageSession`. Keep these leases separate from MCP thread keys.
+Check the connected schema first. Peer messaging is absent in npm 0.14.1. If unavailable, use the host's coordination channel, never impersonate human steering. On unbound runtimes since 0.15.0, CLI `messages start` returns a private session for `--session` or `PMX_CANVAS_MESSAGE_SESSION`; use `messages renew` and `messages end`. SDK clients use `startMessageSession`, `messages`, `renewMessageSession` and `endMessageSession`. Keep these leases separate from MCP thread keys.
 
 For questions or findings between workers, each participating agent generates its own private `threadKey` UUID and calls `canvas_messages` with that key and `action: "peers"`. Reuse the key on every call. Target one returned `id` with `action: "send"`, `target`, `message` and a fresh UUID `requestId`. Reuse the request ID on retry. Never disclose the thread key or substitute a worker name for a route.
 

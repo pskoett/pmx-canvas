@@ -8,11 +8,11 @@ Use only the supplied trusted origin and its remote MCP endpoint, not a local da
 
 - On the OAuth host use the person's approved connection to `/mcp`. Read `skill://working-on-canvas/SKILL.md` if available. For direct work use `canvas_get_layout` with `boardId` and a fresh private `threadKey` UUID, then its `sessionId`. For a private handoff use `canvas_session` join with the supplied `sessionId` and a new private `messageKey` UUID on the first call and retries. Keep scope and session on all board calls. Never fall back to direct work.
 - On a one-process self-hosted server match the device code and permissions before human approval. A writer connection may not serve skills. List boards if available; read `canvas_get_layout` with `boardId` or `{}` for a pinned endpoint. Verify the ID. Use `expectedBoardId` on edits, not an OAuth session. Inspect `canvas_help` and the tool schema. A listed tool does not grant edit rights. Stop on denial or an unexpected board.
-- npm 0.14.1 supplies the local runtime, not the current hosted server. Do not use its hosted flag as a substitute for a configured server. See [self-hosting](https://github.com/pskoett/pmx-canvas/blob/main/docs/self-hosting.md) for operator setup.
+- The npm package supplies the local runtime, not a configured hosted server. Do not use its hosted flag as a substitute for a configured server. See [self-hosting](https://github.com/pskoett/pmx-canvas/blob/main/docs/self-hosting.md) for operator setup.
 
 ## Prerequisites and version
 
-The examples pin **PMX Canvas 0.14.1**, which requires **Bun >=1.4.4** even when
+The examples pin **PMX Canvas 0.15.0**, which requires **Bun >=1.4.4** even when
 installed through npm: the CLI runs through Bun, not Node. Check `bun --version`
 first. If missing or older, follow the [Bun installation instructions](https://bun.sh/docs/installation)
 with the user's authorization. Ensure Bun is on the MCP host's PATH as well as the
@@ -30,11 +30,11 @@ in `SKILL.md`. Do not pair newer checkout guidance with an older runtime unknowi
 ## Install from npm
 
 ```bash
-npm install -g pmx-canvas@0.14.1
+npm install -g pmx-canvas@0.15.0
 pmx-canvas --version
 ```
 
-Without a global install, use `bunx pmx-canvas@0.14.1` in place of `pmx-canvas` in
+Without a global install, use `bunx pmx-canvas@0.15.0` in place of `pmx-canvas` in
 the commands below. Do not use unpinned `bunx pmx-canvas` for a version-specific check.
 
 ## Choose the workspace and target
@@ -104,7 +104,7 @@ discards empty env values, remove `PMX_CANVAS_URL` from its launch environment i
   "mcpServers": {
     "canvas": {
       "command": "bunx",
-      "args": ["pmx-canvas@0.14.1", "--mcp"],
+      "args": ["pmx-canvas@0.15.0", "--mcp"],
       "env": {
         "PMX_CANVAS_WORKSPACE_ROOT": "/absolute/path/to/project",
         "PMX_CANVAS_PORT": "14313",
@@ -197,7 +197,7 @@ laptop. Merge this into that workspace's
   "amp.mcpServers": {
     "canvas": {
       "command": "bunx",
-      "args": ["pmx-canvas@0.14.1", "--mcp"],
+      "args": ["pmx-canvas@0.15.0", "--mcp"],
       "includeTools": ["canvas_*"],
       "env": {
         "PMX_CANVAS_WORKSPACE_ROOT": "/absolute/path/to/project",

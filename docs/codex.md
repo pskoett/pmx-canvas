@@ -9,16 +9,16 @@ You need the ChatGPT desktop app, a project folder on your computer, and [Bun](h
 Run this once in a terminal. It downloads PMX Canvas, so Codex doesn't have to wait for the download when it first connects:
 
 ```bash
-bunx pmx-canvas@0.14.1 --version
+bunx pmx-canvas@0.15.0 --version
 ```
 
-It should print `0.14.1`.
+It should print `0.15.0`.
 
 ## Connect PMX Canvas
 
 1. In the ChatGPT desktop app, open **Settings → MCP servers** and select **Add server**.
 2. Name it `canvas` and choose **STDIO**.
-3. Enter `bunx` as the command, with two arguments: `pmx-canvas@0.14.1` and `--mcp`.
+3. Enter `bunx` as the command, with two arguments: `pmx-canvas@0.15.0` and `--mcp`.
 4. Add these environment variables, using the full path to your own project:
 
    | Name | Value |
@@ -38,7 +38,7 @@ Codex CLI uses the same settings. Add this to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.canvas]
 command = "bunx"
-args = ["pmx-canvas@0.14.1", "--mcp"]
+args = ["pmx-canvas@0.15.0", "--mcp"]
 
 [mcp_servers.canvas.env]
 PMX_CANVAS_WORKSPACE_ROOT = "/absolute/path/to/project"

@@ -214,7 +214,7 @@ when you need deterministic scripted changes or you are acting without a visible
 
 Check `canvas_node` add's type enum on your connected local server. Use `markdown` for editable notes and checklists, `context`, `ledger`, `trace`, `diff` or `status` for evidence and progress, `file` for local sources, `mermaid` for diagrams, `image` for pictures, `board` for portals and `webpage` for a URL. Prefer `canvas_group` for containers, `canvas_render` for graphs and JSON panels, `canvas_app` for external viewers (`mcp-app`), and `html` for inline scripts or registry primitives. A hosted app viewer on a local board is not a remote board connection.
 
-On current source, a person can drop GLB, video or audio as an attachment with an inline preview. These are `file` cards, not `video`, `audio` or `3d` node types. A watched path is not an uploaded attachment. Local MCP has no `canvas_upload_file`; never forge a human browser upload or attachment ID. For portable offline content use embedded assets. Do not promise new previews on npm 0.14.1.
+Since 0.15.0, a person can drop GLB, video or audio as an attachment with an inline preview. These are `file` cards, not `video`, `audio` or `3d` node types. A watched path is not an uploaded attachment. Local MCP has no `canvas_upload_file`; never forge a human browser upload or attachment ID. For portable offline content use embedded assets. Do not promise new previews on npm 0.14.1.
 
 The browser can offer to split pasted lists. MCP does not trigger that UI: add one positioned Markdown card per item and verify all items before considering removal of the source. Keep the original unless removal is authorized. Use structural edges for dependencies and annotations for emphasis. Shared voting, likes and access management belong to people on a hosted board, not local AX approvals.
 
@@ -228,7 +228,7 @@ import { openWebArtifactInCanvas } from 'pmx-canvas';
 openWebArtifactInCanvas({ title: 'Platform poll', filePath: '.pmx-canvas/artifacts/poll.html' });
 ```
 
-Keep the file with the workspace. The card stores its path as an `mcp-app` with `data.viewerType: 'web-artifact'`. Use `web-artifact` to filter `node list`, never as a `node.add` type. Current source has no CLI or MCP builder. If you only have MCP, offer an HTML card that stores the document instead. Hosted boards can't serve the workspace file.
+Keep the file with the workspace. The card stores its path as an `mcp-app` with `data.viewerType: 'web-artifact'`. Use `web-artifact` to filter `node list`, never as a `node.add` type. Since 0.15.0 there is no CLI or MCP builder. If you only have MCP, offer an HTML card that stores the document instead. Hosted boards can't serve the workspace file.
 
 Either card can call a separately operated API. For a shared poll, store votes in that service and keep credentials there. Check browser reachability, CORS and content security policy in the target view. A sandboxed `Origin: null` doesn't authenticate a user.
 
@@ -450,7 +450,7 @@ When you do set a color (group/graph), use this palette consistently to convey m
 
 ## MCP Tools Reference
 
-This table describes the source checkout. Refresh `tools/list` after connecting a plugin; see the entry guide for differences from npm 0.14.1. The composites fold the older
+This table describes 0.15.0. Refresh `tools/list` after connecting a plugin; see the entry guide for differences from npm 0.14.1. The composites fold the older
 single-purpose tools behind an `action` (and, for `canvas_ax_gate`, a `kind`) discriminator —
 **field names are unchanged**; only the tool name + the `action`/`kind` selector differ.
 

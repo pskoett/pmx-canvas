@@ -235,7 +235,7 @@ Before enabling the proxy, [check the signed-out routes](#3-start-privately-and-
 
 Only the operator changes the server. Use the Git revision of the deployed checkout, not the npm version or browser build stamp. An empty `HEAD..origin/main` log means there are no new commits on that branch relative to this checkout. Verify that this checkout actually matches the running deployment first. For an Amp Box, use the [Box deployment and recovery instructions](personal-box.md#set-up-the-deployment) instead of these single-process commands.
 
-No published release supports hosting yet. **Do not host npm `pmx-canvas@0.14.1`:** it ignores hosted settings and starts without sign-in. Upgrade your source checkout to a commit on `main` that you have reviewed.
+Hosting is supported from a source checkout, not from an npm package. **Do not host npm `pmx-canvas@0.14.1`:** it ignores hosted settings and starts without sign-in. Upgrade your source checkout to a commit on `main` that you have reviewed.
 
 **Take a full snapshot first.** The [built-in backup](#back-up-and-recover-content) leaves out access grants, invitations, writer tokens and secrets. After restoring only that, guests can't sign in and agents get 401. The snapshot below keeps the whole data directory and `canvas.env`. It contains secrets, so also store a copy in encrypted storage off the machine.
 

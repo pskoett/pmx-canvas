@@ -3,7 +3,7 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [0.15.0] - Unreleased
 
 ### Added
 
@@ -52,6 +52,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - 3D models, video, audio and other binary files dropped on a local board keep their original, instead of turning into unreadable text.
 - Files dropped on the “Drop files here” panel of an empty board become cards, and Home asks you to open a board first, instead of the browser opening them in tabs.
 - HTML cards that resize with their frame, such as a 3D scene or game, keep their size instead of growing until they push other cards away.
+- Cards no longer stay blank when the browser reports them off screen and on screen at the same moment, for example while the board moves to them.
 - Escape closes a prompt or confirmation, such as Arrange, as soon as it opens.
 - Cards that show live board data keep the newest value and theme when they finish loading late, for example after you pan away and back.
 - Fit all, the next card and other view changes work right after a wheel zoom, instead of jumping back to the zoomed view.

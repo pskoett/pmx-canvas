@@ -21,7 +21,7 @@ Use this guide for standalone boards. A hosted board link is not a target for th
 
 Verify workspace and binding below before any write. After connecting (including `canvas_connect_workspace` where offered), refresh `tools/list`. A plugin's initial catalog and package version do not prove runtime support. Check the action enum and `canvas_help` on that connection. If absent, report the limitation or use an authorized equivalent on the same target. Never bypass a binding.
 
-Release boundary: npm 0.14.1 has 25 local tools. The source catalog adds `canvas_messages`, `canvas_board` actions `library`, `export-preview` and `export`, and `canvas_view` action `update-annotation`. These are unreleased relative to that package. Source removes `send-steering` and `build-artifact`: reserve steering for humans and use HTML or an externally built document instead. Check CLI `--help` and installed SDK types separately.
+Version differences: 0.15.0 has 26 local tools. Compared with 0.14.1 it adds `canvas_messages`, `canvas_board` actions `library`, `export-preview` and `export`, and `canvas_view` action `update-annotation`. They are absent on a 0.14.1 runtime. Version 0.15.0 removes `send-steering` and `build-artifact`: reserve steering for humans and use HTML or an externally built document instead. Check CLI `--help` and installed SDK types separately.
 
 For a new unbound local board, list first, create only if requested, then open the returned `board.id`. For example, substitute that ID for `$board` below. Verify `activeBoardId` before adding cards. Guard writes with `expectedBoardId` when supported; stop on mismatch rather than reopening or redirecting automatically. Verify the saved card and its position on that board.
 
@@ -44,7 +44,7 @@ Use that same Library action to rename, copy, file, pin or place a board on the 
 
 ## Runtime and skill identity
 
-PMX Canvas 0.14.1 requires **Bun >=1.4.4**, including npm installations. Check `bun --version`
+PMX Canvas 0.15.0 requires **Bun >=1.4.4**, including npm installations. Check `bun --version`
 and the MCP host's PATH. Install or configure only when requested. Read
 [Installing PMX Canvas](references/installing-pmx-canvas.md) for pinned setup and managed services.
 In Amp, portal access and native MCP discovery are separate; workspace commands need human trust

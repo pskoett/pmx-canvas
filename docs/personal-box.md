@@ -1,6 +1,6 @@
 # Personal Amp Box
 
-An Amp Box keeps Canvas online so you can share boards and connect your own assistant. If someone invited you, open the invitation, sign in and bookmark the board. You don’t need a local installation. To run your own Box, [deploy from source](#set-up-the-deployment). The local npm release `0.14.1` doesn’t provide this service.
+An Amp Box keeps Canvas online so you can share boards and connect your own assistant. If someone invited you, open the invitation, sign in and bookmark the board. You don’t need a local installation. To run your own Box, [deploy from source](#set-up-the-deployment). The local npm package doesn’t provide this service.
 
 ## Connect from a shared board link
 

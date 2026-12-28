@@ -24,8 +24,8 @@ want to keep before the orb expires.
 
 ## Start an Amp agent from the board
 
-**Source builds only.** The npm release `pmx-canvas@0.14.1` doesn’t include the **Start agent**
-control. In an orb with that release, use **PMX Canvas: Bind** and send your request in the thread.
+**Needs PMX Canvas 0.15.0 or newer.** Version 0.14.1 doesn’t include the **Start agent**
+control. In an orb with that version, use **PMX Canvas: Bind** and send your request in the thread.
 
 Select cards and choose **Start agent** in the selection bar or command palette. Choose **Amp**
 and describe the task. The agent runs on the account of the person who starts it:
