@@ -146,7 +146,7 @@ cmd(
     const id = getStringFlag(flags, 'id') ?? positional[0];
     if (!id) die('Missing steering id', markUsage);
     const consumer = getStringFlag(flags, 'consumer');
-    if (!consumer?.trim()) die('Missing required flag: --consumer', markUsage);
+    if (!consumer?.trim() || consumer.startsWith('--')) die('Missing required flag: --consumer', markUsage);
     output(await invokeOperation('ax.delivery.mark', { id, consumer }));
   },
 );

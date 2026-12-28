@@ -702,7 +702,7 @@ export async function createMcpServer(
     'canvas://ax-pending-steering',
     {
       description:
-        'Adapterless AX delivery surface. `pending`: undelivered steering messages to claim and act on, then mark via canvas_ax_delivery { action: "mark" }. `pendingActivity`: open canvas-bound AX items awaiting the agent (open work items, pending approval gates / elicitations / mode requests) — usually created by the human in the browser; these fire ax-state-changed (resource-subscribers are also pushed canvas://ax-work). Resolve pendingActivity via its own tool, not the delivery mark action. Use canvas_ax_delivery { action: "claim" } for the loop-safe, consumer-scoped view.',
+        'Adapterless AX delivery surface. For a loop-safe view of `pending` steering, use canvas_ax_delivery { action: "claim", consumer }. After acting, call canvas_ax_delivery { action: "mark", id, consumer } with the steering id and the same consumer. Omitting consumer acknowledges a broadcast for everyone. `pendingActivity`: open canvas-bound AX items awaiting the agent (open work items, pending approval gates / elicitations / mode requests) — usually created by the human in the browser; these fire ax-state-changed (resource-subscribers are also pushed canvas://ax-work). Resolve pendingActivity via its own tool, not the delivery mark action.',
       mimeType: 'application/json',
     },
     async () => {

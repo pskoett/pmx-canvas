@@ -365,7 +365,7 @@ export const compositeToolDefinitions: CompositeToolDefinition[] = [
   {
     toolName: 'canvas_ax_delivery',
     description:
-      'Adapterless PMX AX delivery. Action "claim" claims pending undelivered steering for a consumer (loop-safe — never returns steering the consumer originated) plus pendingActivity (open work items / approval gates / elicitations / mode requests awaiting the agent); "mark" marks a steering message delivered by id so it is not handed out again. Resolve pendingActivity via canvas_ax_gate / canvas_ax_work, not mark.',
+      'Adapterless PMX AX delivery. { action: "claim", consumer } returns pending steering except messages the consumer originated, plus pendingActivity (open work items / approval gates / elicitations / mode requests awaiting the agent). After acting, use { action: "mark", id, consumer } with the steering id and the same consumer. Omitting consumer acknowledges a broadcast for everyone. Resolve pendingActivity via canvas_ax_gate / canvas_ax_work, not mark.',
     actionSummary: 'claim | mark',
     actions: {
       claim: 'ax.delivery.pending',

@@ -195,9 +195,9 @@ describe('pmx-canvas pump', () => {
 
   test('ax delivery mark refuses an anonymous acknowledgement', async () => {
     const id = await steer('keep pending');
-    for (const flags of [[], ['--consumer'], ['--consumer', '   ']]) {
+    for (const args of [[id], [id, '--consumer'], [id, '--consumer', '   '], ['--consumer', '--id', id]]) {
       const child = Bun.spawn(
-        ['bun', join(import.meta.dir, '../../src/cli/index.ts'), 'ax', 'delivery', 'mark', id, ...flags],
+        ['bun', join(import.meta.dir, '../../src/cli/index.ts'), 'ax', 'delivery', 'mark', ...args],
         {
           env: { ...process.env, PMX_CANVAS_URL: baseUrl },
           stderr: 'pipe',
@@ -207,7 +207,7 @@ describe('pmx-canvas pump', () => {
       expect(await new Response(child.stderr).text()).toContain('--consumer');
       expect(await pendingFor('worker-c')).toBe(1);
     }
-  });
+  }, 30_000);
 
   test('the {message} placeholder is refused on Windows, where cmd.exe would re-parse it', () => {
     // POSIX: substituted as a variable reference, never spliced in.
