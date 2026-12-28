@@ -35,7 +35,8 @@ async function attach(page: Page, file: Upload) {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach files', exact: true }).click();
   await (await chooser).setFiles(file as string);
-  await expect(page.locator('.canvas-node')).toHaveCount(count + 1);
+  // An earlier model's first WebGL frame can hold the page for more than 5s on a CPU-only runner.
+  await expect(page.locator('.canvas-node')).toHaveCount(count + 1, { timeout: 15_000 });
 }
 
 async function openWith(page: Page, files: Upload[]) {

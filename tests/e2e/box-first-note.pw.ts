@@ -41,15 +41,15 @@ test('hosted editors plan and answer on Overview while Work Board stays independ
     const newPlan = page.getByRole('button', { name: 'New plan' });
     await expect(newPlan).toBeVisible();
     const conflict = page.waitForResponse((r) => r.url().endsWith('/api/canvas/update') && r.status() === 409);
-    await page.route(
-      '**/api/canvas/update',
-      async (route) => {
-        expect(route.request().postDataJSON().updates).toEqual([{ id: overview.data.id, zIndex: expect.any(Number) }]);
-        expect((await write('ax/work', { title: 'Verify the export', status: 'blocked' })).status).toBe(200);
-        await route.continue();
-      },
-      { times: 1 },
-    );
+    // Keep the route installed: removing it mid-flight can drop the Work Board's own refresh request.
+    let raced = false;
+    await page.route('**/api/canvas/update', async (route) => {
+      if (raced) return route.continue();
+      raced = true;
+      expect(route.request().postDataJSON().updates).toEqual([{ id: overview.data.id, zIndex: expect.any(Number) }]);
+      expect((await write('ax/work', { title: 'Verify the export', status: 'blocked' })).status).toBe(200);
+      await route.continue();
+    });
     await newPlan.click();
     await conflict;
     const panel = page.locator('.workboard-return');
