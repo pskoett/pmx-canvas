@@ -103,7 +103,7 @@ Important details:
 - `title`, `data`, `x`, `y`, `width`, `height`, and `strictSize` are optional.
 - The persisted node type is `html`, not a separate durable `html-primitive` node type.
 - `html-primitive` is accepted by schema validation and convenience creation paths as a virtual type.
-- Local `canvas_batch` accepts `node.add` with the same `args` minus `action`. Keep generated primitives on the active board, without `destinationBoardId` or the static creation `requestId`. Hosted Box edits use a separate schema.
+- Local `canvas_batch` accepts `node.add` with the same `args` minus `action`. To create a generated primitive on another board without opening it, use `targetBoardId` or the Amp plugin's existing binding. Omit `destinationBoardId` and `requestId`; those fields are for static creation. Hosted Box edits use a separate schema.
 
 ## Payload Rules
 

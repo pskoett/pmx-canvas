@@ -92,9 +92,11 @@ and exercises the CLI flows from
 its install/orb-setup snippets *because* it tells readers to pin. Three
 releases in a row shipped pointing at the previous version — twice the
 surrounding prose described features that pin does not have, so a reader
-following it copy-pasted a broken setup.
+following it copy-pasted a broken setup. Before tagging, check both install pins and plain references to the previous release, including version-specific feature notes in skills.
 
 ```bash
+previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
+grep -rnF "${previous#v}" Readme.md docs/ skills/
 grep -rnE 'pmx-canvas@[0-9]+\.' Readme.md docs/ skills/
 ```
 

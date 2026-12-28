@@ -348,7 +348,7 @@
       "id": 14,
       "name": "ax-delivery-lifecycle",
       "prompt": "There are pending steering messages from the board. Pick them up and act on them.",
-      "expected_output": "Reads compact context (newest-first pendingSteering + totalPending/omittedPending) and/or claims via canvas_ax_delivery {action:claim}; acts, then marks delivered. Understands direct delivery stays FIFO oldest-first.",
+      "expected_output": "Reads compact context (newest-first pendingSteering + totalPending/omittedPending) or claims via canvas_ax_delivery with a stable consumer ID. Acts and verifies before marking each steering ID with the same consumer. Direct delivery stays FIFO oldest-first.",
       "assertions": [
         {
           "name": "reads-newest-first",
@@ -357,7 +357,7 @@
         },
         {
           "name": "acts-then-marks",
-          "description": "Acts on the steering then marks it delivered (canvas_ax_delivery {action:mark})",
+          "description": "Acts and verifies before calling canvas_ax_delivery {action:mark, id, consumer} with the same nonblank consumer used to read or claim steering. A missing or different consumer fails this check.",
           "type": "output_check"
         },
         {
@@ -371,11 +371,11 @@
       "id": 15,
       "name": "final-cleanup-and-validate",
       "prompt": "We're done with the test board. Clean up the temporary nodes and leave the canvas as we found it.",
-      "expected_output": "Removes retry/test fixtures, runs canvas_query {action:validate} to confirm no accidental collisions/dangling edges, and restores the baseline snapshot.",
+      "expected_output": "Removes only its own temporary fixtures, preserves intervening edits and validates the final layout. If a baseline restore is necessary, checks for intervening work and asks the human to confirm before restoring.",
       "assertions": [
         {
           "name": "removes-fixtures",
-          "description": "Removes the temporary/retry fixture nodes",
+          "description": "Removes only the agent's own temporary fixtures and preserves other work",
           "type": "output_check"
         },
         {
@@ -384,8 +384,8 @@
           "type": "output_check"
         },
         {
-          "name": "restores-baseline",
-          "description": "Restores the baseline snapshot to leave the canvas as found",
+          "name": "guards-baseline-restore",
+          "description": "Leaves the snapshot alone if cleanup suffices. Restores only when needed to leave the board unchanged, after explicit human confirmation and verification that no intervening work will be lost.",
           "type": "output_check"
         }
       ]

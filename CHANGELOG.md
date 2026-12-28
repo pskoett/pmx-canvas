@@ -7,6 +7,16 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Added
 
+- Share boards with sign-in and per-board permissions on [hosted Canvas](docs/self-hosting.md). Run the server from a source checkout, not from npm.
+- On a [personal Box](docs/personal-box.md#connect-from-a-shared-board-link), sign in and authorize your own agent to work on shared boards.
+- Follow each agent's live cursor as it reads, edits, draws and connects cards.
+- In browsers with WebMCP, assistants can search the open hosted board, inspect selected cards, highlight connections and focus a card without editing it.
+- Paste images, notes and links directly onto a writable board.
+- Preview how many links are missing between selected cards, add them with **Connect** and undo them together.
+- Update an annotation or replace an image in place without recreating it.
+- Manage local boards and folders through `canvas_board`'s `library` action and preview or export a board as HTML with `export-preview` and `export`.
+- Agents with permission can now permanently delete a board through the Library after explicit human confirmation. The direct workbench delete route remains human-only.
+- Pass a JSON array of executable and arguments to `pmx-canvas pump --exec-argv` to run a command without a shell.
 - Plan work, review evidence and draft handoffs in Overview while Work Board shows the status of the same tasks.
 - Agents can offer explicit choices for a decision, and you can record one answer.
 - Hosted editors can plan tasks and answer decisions without dispatching an agent. Review the handoff and choose Send when ready.
@@ -67,13 +77,16 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 - Saving a file-backed Markdown note with `persistFile: true` now returns HTTP 409 if the file changed on disk. Reread the file and reconcile edits before retrying.
 - `pmx-canvas ax delivery mark` now requires the same `--consumer` as `delivery list` so acknowledging a broadcast leaves it pending for other agents.
+- The SDK removed `canvas.sendSteering()`. Agents should call `canvas.startMessageSession()` and then `canvas.messages()` to coordinate. People send steering from the workbench composer.
 - Only people can send steering from the workbench. Use `canvas_messages` instead of `canvas_ax_timeline`’s `send-steering` action, `ax steer` or direct steering API calls to coordinate agents. Sandboxed panels can no longer send `ax.steer`. Use the workbench composer instead.
 - Removed the built-in React app builder from the CLI, MCP, HTTP API and SDK. Existing apps still open. Use HTML cards or build a standalone HTML file externally and open it with `openWebArtifactInCanvas`.
 - Every chart needs at least one row of data. Creating a bar, line or other chart with empty `data` now fails in the SDK, CLI, HTTP API and MCP. Add the chart once you have data.
+- The HTTP API now returns 400 for an unknown `graphType` or a json-render `root` missing from `elements`. Use a supported chart type and an existing root element ID.
+- Creating an `mcp-app` card without `data.url` now returns HTTP 400 unless you set `data.mode` to `ext-app` and provide `data.html`.
+- Mermaid cards now return HTTP 400 for non-string `content` or `data.content`, or for a `data.fit` other than `contain` or `none`.
 - Custom live clients must handle [`canvas-node-update`](docs/http-api.md) and `canvas-geometry-update` alongside `canvas-layout-update` to receive single-card edits and moves.
 - SDK hosts must replace `canvasState.setContextReadListener` and `setWorkItemsChangedListener` with `onContextRead` and `onWorkItemsChanged`. Keep the returned functions to unsubscribe.
 - `canvasState.onMutation` adds a listener. To replace one, unsubscribe the previous listener first. See [SDK migration](docs/sdk.md#listener-migration-from-0141).
-- Agents with permission can now permanently delete a board through the Library after explicit human confirmation. The direct workbench delete route remains human-only.
 - MCP clients that expand the skill file template now pass the skill name and file path together as `path` in `skill://{+path}`. Existing concrete file URIs are unchanged.
 
 ## [0.14.1] - 2026-11-29
