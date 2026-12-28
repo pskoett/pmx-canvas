@@ -186,8 +186,7 @@ the served catalog is a startup snapshot. Local mirrors still use `skills sync` 
 8. **Verify context pins.** Pin with `canvas_pin_nodes` or the browser's **Pin as context**, then
    read `canvas://pinned-context`. When you pin, pass a short `reason` — the human sees who pinned a
    node and why.
-9. **Clean up temporary nodes.** Remove retry/test fixtures and restore the baseline snapshot when
-   the task requires leaving the board unchanged.
+9. **Clean up temporary nodes.** Remove only your own fixtures. Restore a baseline only if the task requires an unchanged board, the human confirms restoration and no intervening work will be lost.
 
 ## Workspace Safety
 
@@ -623,7 +622,7 @@ or host actions.
 - HTML nodes must explicitly opt in.
 - Use `window.PMX_AX.emit(type, payload)` and await its result.
 - Listen for `pmx-ax-update` when an HTML control surface reflects live AX state.
-- Steering is queued; claim with `canvas_ax_delivery`, act, then mark delivered.
+- Claim steering with `canvas_ax_delivery`, act, then mark delivered with the same `consumer` to leave broadcasts pending for other agents.
 
 Read [AX HTML control surfaces](ax-html-control-surface.md) before building an
 interactive AX-enabled HTML node.
@@ -780,8 +779,8 @@ To populate a board without interrupting the human, create it with `canvas_board
 then pass its returned ID as `destinationBoardId` to `canvas_node` add,
 `canvas_group` create and `canvas_edge` add. Supported nodes are static Markdown,
 status, context, ledger, trace, diff, Mermaid and plain HTML only. Image/runtime
-creation, generated primitives, intents and updates/removals remain active-board
-operations, not background CRUD. `toBoardId` independently selects an edge's
+creation, generated primitives, intents and updates/removals do not use these creation fields.
+Route board operations such as `canvas_node` update, remove or image add with `targetBoardId` without opening the board. Keep the Amp plugin's bound target when present. `toBoardId` independently selects an edge's
 remote endpoint; it does not select the source board. In `canvas_batch`, put
 destination/retry fields inside each operation's `args`, not on the batch envelope;
 existing named references work for group members and edge endpoints.
@@ -790,8 +789,7 @@ Optional `requestId` on these creates is a nonempty string, not necessarily a UU
 and destination for retries, including after restart; use a new ID for an intentional
 new creation, even with identical content. Replay returns the original receipt,
 preserving later edits/deletions rather than updating or resurrecting objects.
-Changed-input reuse conflicts. `expectedBoardId` still guards the active board,
-not the destination; refresh stale context instead of bypassing the guard. Scope
+Changed-input reuse conflicts. Without a target, `expectedBoardId` guards the active board, not the destination. With a target, both IDs must agree with it if supplied. Refresh stale context instead of bypassing the guard. Scope
 fences and human edit locks still apply. See [Importing context](importing-context.md).
 
 For active-board-only work, call `canvas_board { action: "open", id: "<board-id>" }` (CLI:

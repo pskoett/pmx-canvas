@@ -14,7 +14,13 @@ single source of truth for the release dance — see also
    before bumping the version.
 2. Bump `package.json` `version`.
    Run `bun run build:plugin` to update the Agent Plugins manifest, canonical adapter runtime
-   pin, and generated plugin copies. Publish that exact npm runtime version before advertising
+   pin, and generated plugin copies. The portable catalog refreshes only when the pin changes.
+   Verify that both the catalog and Amp filter include `canvas_messages`:
+   ```bash
+   jq -e 'any(.tools[]; .name == "canvas_messages")' plugins/pmx-canvas/tools.json
+   jq -e '.["pmx-canvas"].includeTools | index("canvas_messages") != null' dist/amp-plugin/pmx-canvas/skills/pmx-canvas/mcp.json
+   ```
+   Publish that exact npm runtime version before advertising
    a GitHub plugin release pinned to it.
 3. Add a `## [X.Y.Z]` block to `CHANGELOG.md`.
 4. Commit, push, wait for `test.yml` green.
@@ -89,8 +95,10 @@ surrounding prose described features that pin does not have, so a reader
 following it copy-pasted a broken setup.
 
 ```bash
-grep -rn "pmx-canvas@0\." Readme.md docs/    # every hit must be the version you are about to ship
+grep -rnE 'pmx-canvas@[0-9]+\.' Readme.md docs/ skills/
 ```
+
+Update install examples in the docs and skill sources before regenerating plugins. Get approval for README changes. Keep historical warnings tied to the version they describe.
 
 **Sweep for tech debt before every release.** Read `git diff <last-tag>..HEAD` for what
 this release leaves behind, not just whether it works, and fix it before tagging rather

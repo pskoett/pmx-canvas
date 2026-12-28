@@ -42,10 +42,12 @@ board before writes, separately from any explicit destination. Create destinatio
 cards before rewriting internal references, use returned IDs rather than guessed titles, and
 preserve external links.
 
+Route board reads, updates, removals and image creation with `targetBoardId` without switching the human's view. In a bound Amp thread, use the bound MCP tools and let the plugin supply the target. If the destination differs, ask the human to bind the intended board before continuing.
+
 Create supported static cards, groups and edges on an inactive board with `destinationBoardId`
 without switching the human's view. Static nodes are Markdown, status, context, ledger, trace,
 diff, Mermaid and plain HTML; images, runtime-backed nodes, generated primitives and intents
-are not supported by this path. Updates/removals still require the active board. In a named
+are not supported by this path. In a named
 `canvas_batch`, each operation's `args` carries its destination and retry fields; group children
 and edge endpoints can use the existing named references. `toBoardId` independently chooses a
 remote edge endpoint, not the board that owns its source.
@@ -57,12 +59,8 @@ edited or deleted. It does not restore deleted objects. Changed-input reuse conf
 intentional creation gets a new ID even when its content is identical. Batch operations commit
 in sequence, not as one all-or-nothing import. Persist the mapping as receipts arrive.
 
-`expectedBoardId` guards the active board even with an explicit destination. A stale guard
-means refresh context, not substitute the destination ID or switch the human's view to retry.
-For active-only work, explicitly open the intended board and verify its returned ID first.
-Scope fences and human edit locks remain enforced. If Home is active, list/open a suitable
-board before reading board context; library discovery and background static creation can
-stay on Home. For retrieval, `canvas_query` search accepts intersecting `boardId` and `folder`
+With a target, any `expectedBoardId`, `board` or `destinationBoardId` must match it. Without a target, `expectedBoardId` guards the active board even with an explicit destination. Refresh stale context rather than switching boards to retry.
+Scope fences and human edit locks remain enforced. From Home, list boards and use a targeted query to read the intended board. For retrieval, `canvas_query` search accepts intersecting `boardId` and `folder`
 filters. Folder includes slash-boundary descendants; `folder: ""` selects unfiled boards.
 Filters default omitted scope to library, while explicit active scope never widens. Search
 never changes the active board.
@@ -94,17 +92,16 @@ Keep private pictures in the authorized workspace; do not upload them to a publi
 One supported approach is a file-backed image card in the document's board:
 
 ```json
-{"action":"add","type":"image","content":"assets/diagram.png","title":"System diagram"}
+{"action":"add","type":"image","targetBoardId":"<document-board-id>","content":"assets/diagram.png","title":"System diagram"}
 ```
 
-Call `canvas_node` with that payload, then use the returned ID in the document:
+Replace the placeholder with the document's board ID, or omit `targetBoardId` when the plugin supplies it. Call `canvas_node`, then use the returned ID in the document:
 `![System diagram](/api/canvas/image/<image-node-id>)`. Keep the original alt text and connect
 the document to its figure card when useful. This route resolves nodes on the active board:
 keep the image card in the same board, and recheck references after copying or moving cards.
 
 Relative image creation paths resolve against the canvas workspace root, not the server's
-launch directory. An absolute path inside that workspace also works. Image creation requires
-opening its destination board; do not send `destinationBoardId` or `requestId` for image nodes.
+launch directory. An absolute path inside that workspace also works. Omit `destinationBoardId` and `requestId` for images. Before retrying, check the target board for an existing image card.
 The database stores the path, not the file bytes: retain the assets alongside it, update paths
 if relocating the workspace, and verify images in exports rather than assuming the live URL
 is portable.

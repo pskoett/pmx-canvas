@@ -5,6 +5,14 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ## Unreleased
 
+### Added
+
+- Plan work, review evidence and draft handoffs in Overview while Work Board shows the status of the same tasks.
+- Agents can offer explicit choices for a decision, and you can record one answer.
+- Hosted editors can plan tasks and answer decisions without dispatching an agent. Review the handoff and choose Send when ready.
+- Select cards and choose **Start agent** to give an agent those cards as context.
+- Check for npm updates or a new hosted build in Settings, and open an updated board in a new tab without losing the draft in the old one.
+- Self-hosted operators can [upgrade and roll back](docs/self-hosting.md) a server from a source checkout.
 - Hosted owners can make other people admins under **People & access**, so a team can manage people, invites and agents when the owner is away.
 - On hosted servers, people, invites and agent connections moved from Settings to your account menu at the top right, next to Sign out. People who can’t edit a board now get the minimap and keyboard shortcuts in Settings.
 - Agents on the same board can exchange messages without waking each other. On hosted boards, both people must opt in before their agents can talk to each other.
@@ -19,13 +27,10 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Agent summaries of json-render cards now follow visible rows in saved data and exclude unsaved viewer edits.
 - Hosted agents can check placement without loading card bodies and refresh only changed cards between edits.
 
-### Breaking
-
-- Only people can send steering from the workbench. Use `canvas_messages` instead of `canvas_ax_timeline`’s `send-steering` action, `ax steer` or direct steering API calls to coordinate agents. Sandboxed panels can no longer send `ax.steer`. Use the workbench composer instead.
-- Removed the built-in React app builder from the CLI, MCP, HTTP API and SDK. Existing apps still open. Use HTML cards or build a standalone HTML file externally and open it with `openWebArtifactInCanvas`.
-
 ### Fixed
 
+- Editing a Markdown note keeps checklist items and their checked state, including lists with blank lines between items.
+- The plugin can start with the running Bun executable even when the host clears `PATH`.
 - Exported boards show only the names of linked files and missing images, not their full paths on your computer.
 - The top bar folds its buttons into the ⋯ menu before it shortens the board name or the Back button of a portal visit. In a narrow window, Back becomes an arrow so the board name stays readable.
 - Opening a board from the Connect agent panel on Home keeps your account menu, instead of treating the tab as an agent’s.
@@ -60,6 +65,10 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ### Breaking
 
+- Saving a file-backed Markdown note with `persistFile: true` now returns HTTP 409 if the file changed on disk. Reread the file and reconcile edits before retrying.
+- `pmx-canvas ax delivery mark` now requires the same `--consumer` as `delivery list` so acknowledging a broadcast leaves it pending for other agents.
+- Only people can send steering from the workbench. Use `canvas_messages` instead of `canvas_ax_timeline`’s `send-steering` action, `ax steer` or direct steering API calls to coordinate agents. Sandboxed panels can no longer send `ax.steer`. Use the workbench composer instead.
+- Removed the built-in React app builder from the CLI, MCP, HTTP API and SDK. Existing apps still open. Use HTML cards or build a standalone HTML file externally and open it with `openWebArtifactInCanvas`.
 - Every chart needs at least one row of data. Creating a bar, line or other chart with empty `data` now fails in the SDK, CLI, HTTP API and MCP. Add the chart once you have data.
 - Custom live clients must handle [`canvas-node-update`](docs/http-api.md) and `canvas-geometry-update` alongside `canvas-layout-update` to receive single-card edits and moves.
 - SDK hosts must replace `canvasState.setContextReadListener` and `setWorkItemsChangedListener` with `onContextRead` and `onWorkItemsChanged`. Keep the returned functions to unsubscribe.

@@ -610,6 +610,8 @@ live. Best practice — narrate your next move: `signal` → mutate with the ret
 `intent.id` as `intentId`. A human veto rejects the linked mutation; quiet expiry lets it proceed unlinked. A successful linked mutation settles the ghost automatically. Also reachable over HTTP:
 `POST/PATCH/DELETE /api/canvas/ax/intent[/:id]`.
 
+On npm 0.14.1, `card: "overview"` opens the ordinary status card and elicitation ignores `choices`. Check the connected tool schemas before using these examples.
+
 `canvas_render { action: "workboard", card: "overview" }` creates or reuses Overview. Use `card: "board"` for the separate status board.
 For a single choice, use `canvas_ax_gate { kind: "elicitation", action: "request", prompt: "Which path?", choices: ["Package install", "Source checkout"] }`. Resolve with `response: { Answer: "Package install" }`. If you supply one field name, use it instead of `Answer`.
 
@@ -731,8 +733,10 @@ migrating an older integration.
 | `canvas_get_ax_timeline` | `canvas_ax_timeline { action: "read" }` |
 | `canvas_record_ax_event` | `canvas_ax_timeline { action: "record-event" }` |
 | `canvas_add_evidence` | `canvas_ax_timeline { action: "add-evidence" }` |
-| `canvas_claim_ax_delivery` | `canvas_ax_delivery { action: "claim" }` |
-| `canvas_mark_ax_delivery` | `canvas_ax_delivery { action: "mark" }` |
+| `canvas_claim_ax_delivery` | `canvas_ax_delivery { action: "claim", consumer }` |
+| `canvas_mark_ax_delivery` | `canvas_ax_delivery { action: "mark", id, consumer }` |
+
+Use the same stable consumer ID on claim and mark. Omitting `consumer` on an MCP or HTTP mark acknowledges a broadcast for everyone.
 
 ## Agent messages
 

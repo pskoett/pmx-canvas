@@ -74,7 +74,7 @@ section below.
    to find existing nodes; avoid duplicates. Use `canvas_query { action: "layout" }` only when
    you need the full board.
 4. **Snapshot before destructive work** — `canvas_snapshot { action: "save", name }` before clear/major
-   reorg; restore if needed.
+   reorg.
 5. **Signal then mutate (default behavior)** — signal with `canvas_intent { action: "signal", … }`
    to telegraph the move before nearly every mutation, then create with the right composite: `canvas_node` (markdown/status/file/webpage/html
    incl. primitives), `canvas_render` (json-render/graph), `canvas_app` (mcp-app/diagram).
@@ -82,8 +82,7 @@ section below.
    `canvas_query { action: "validate" }` to catch collisions / dangling edges before finishing.
 7. **Pin through a verified path** — `canvas_pin_nodes` (or the browser "Pin as context" /
    double-click menu's "Pin as context"), then read `canvas://pinned-context` to confirm.
-8. **Clean up** — remove retry/test fixtures (`canvas_node { action: "remove" }` — works for
-   every type, including `status`), and restore the baseline snapshot.
+8. **Keep the deliverable.** Remove only your temporary fixtures with `canvas_node { action: "remove", id }`. Restore a baseline only when the task requires an unchanged board, the human confirms restoration and you have checked that no intervening work will be lost.
 
 ## Starting the Canvas
 
@@ -1286,10 +1285,10 @@ nodes.
   re-validates capabilities regardless of transport — bridges are convenience,
   not a trust boundary.
 - **Delivery (adapterless):** `canvas://ax-pending-steering` /
-  `canvas_ax_delivery { action: "claim" }` return two things, both loop-safe (a consumer never
+  `canvas_ax_delivery { action: "claim", consumer }` return two things, both loop-safe (a consumer never
   receives items it originated):
   - `pending` — undelivered **steering** (directives). Act, then acknowledge with
-    `canvas_ax_delivery { action: "mark" }`.
+    `canvas_ax_delivery { action: "mark", id, consumer }`. Reuse your claim's consumer ID. Omitting it on an HTTP or MCP mark acknowledges a broadcast for everyone.
   - `pendingActivity` — open canvas-bound items **awaiting the agent** (open work
     items, pending approval gates / elicitations / mode requests), usually created
     by the human in the browser. These are **state, not steering**: don't

@@ -12,16 +12,16 @@ acts (waking a turn, per-turn context injection, forwarding native tool hooks,
 native modals) still need a per-harness adapter; PMX owns everything on its side of
 the line (queues, endpoints, schemas, the canvas-surface fallback).
 
-### Amp uses native MCP, not a bundled lifecycle adapter
+### Amp can use raw MCP or the directory plugin
 
-Amp's portal and agent connection are separate. Configure `amp.mcpServers` in the
+Amp's portal and agent connection are separate. For raw MCP, configure `amp.mcpServers` in the
 executing workspace's `.amp/settings.json`, align its root/port with the portal service,
 and have the human approve a new workspace command before reloading MCP. See the
 [Amp setup guide](../skills/pmx-canvas/references/installing-pmx-canvas.md#amp-connect-the-agent-separately-from-the-portal).
 An active Amp agent can read pinned context, claim addressed steering, edit, verify the
-visible result and acknowledge. PMX ships no Amp lifecycle adapter that automatically
-injects context, forwards tool hooks, or wakes idle threads. The injection/push behavior
-below requires an adapter implementing it; merely configuring MCP does not provide it.
+visible result and acknowledge. Raw MCP alone does not inject context or wake idle threads.
+
+The optional [Amp directory plugin](amp-plugin.md#automatic-delivery) injects bound-board context at `agent.start` and polls for steering addressed to that thread. It can start a turn in an idle thread while the executor is awake. It cannot wake a sleeping orb.
 
 ## The interface
 
@@ -31,7 +31,7 @@ surface each one binds to.
 | Adapter method | PMX surface (owned) | Harness-owned part |
 | --- | --- | --- |
 | `pullContext()` | `GET /api/canvas/ax/context?consumer=<id>` · `canvas://ax-context` — full board **plus** a compact `delivery` lead block | When/where to inject it into the model's turn |
-| `deliverSteer()` | `GET /api/canvas/ax/delivery/pending?consumer=<id>` · `canvas_ax_delivery { action: "claim" }` → act → `POST …/delivery/<id>/mark` · `canvas_ax_delivery { action: "mark" }` | Calling the host's native send/wake |
+| `deliverSteer()` | `GET /api/canvas/ax/delivery/pending?consumer=<id>` · `canvas_ax_delivery { action: "claim", consumer }` → act → `POST …/delivery/<id>/mark` with `{consumer}` · `canvas_ax_delivery { action: "mark", id, consumer }` | Calling the host's native send/wake |
 | `ingestActivity(event)` | `POST /api/canvas/ax/activity` · `canvas_ingest_activity` — board auto-reacts | Forwarding the host's tool/session hooks |
 | `awaitGate(id)` | `GET /api/canvas/ax/{approval\|elicitation\|mode}/<id>?waitMs=` · `canvas_ax_gate { kind: "approval"\|"elicitation"\|"mode", action: "await" }` | Optionally surfacing a native modal; the agent must await PMX |
 | `mirrorLog(event)` *(optional)* | `GET /api/canvas/ax/timeline` · `canvas://ax-timeline` | Writing AX events into the host's own chat/session log |
@@ -65,7 +65,7 @@ When a host cannot wake a turn, queued steering reaches the next turn when:
 2. **A human message fires the turn.** A sandbox button click cannot itself create a
    new agent turn (an app-platform constraint). Any human prompt triggers the injection.
 3. **The agent acts, then acks.** Injected `pendingSteering` / `pendingActivity` is
-   *to-do*, not narration: act on it, then `canvas_ax_delivery { action: "mark" }`
+   *to-do*, not narration: act on it, then `canvas_ax_delivery { action: "mark", id, consumer }`
    the steering (or resolve the work item / gate). Until acked, steering re-injects every gated turn.
 
 The `delivery` lead block (`GET /api/canvas/ax/context?consumer=<id>`) is the

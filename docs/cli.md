@@ -452,8 +452,6 @@ pmx-canvas board pin <board-id> --reason "Q4 rests on it" # join the agent's wor
 pmx-canvas board unpin <board-id>
 pmx-canvas board from <source-id> "Follow-up" --preview
 pmx-canvas board from <source-id> "Follow-up" --nodes id1,id2 --readme --structure
-pmx-canvas board move-selection <source-id> "Follow-up" --nodes id1,id2 --revision 42 --request move-123 --preview
-pmx-canvas board move-selection <source-id> "Follow-up" --nodes id1,id2 --revision 42 --request move-123
 ```
 
 Commands write to the board open in the workbench. `board open` switches the
@@ -467,9 +465,19 @@ cards are retained automatically. `--readme` carries the designated README. The 
 does not inherit pins, AX state, or mutation history. Its `previousBoardId`
 records the source board.
 
-`board move-selection` moves the original cards instead. Read `board get <source-id>`
-for `contentRevision`, pass it as `--revision`, and preview first. Group selections
-include descendants. Keep `--request` and all other inputs unchanged when retrying an
+`board move-selection` moves the originals, including descendants of selected groups.
+Export `PMX_CANVAS_URL` with the running server's base URL. Set `SOURCE_ID` to the source board ID
+and `NODES` to the comma-separated card IDs. Check that `board list` shows `SOURCE_ID` as
+`activeBoardId` and keep it open through the move. Read the board's `contentRevision` over HTTP
+and review the preview before running the last command:
+
+```bash
+REV=$(curl -fsS "$PMX_CANVAS_URL/api/canvas/boards/$SOURCE_ID" | jq -er '.contentRevision')
+pmx-canvas board move-selection "$SOURCE_ID" "Follow-up" --nodes "$NODES" --revision "$REV" --request move-123 --preview
+pmx-canvas board move-selection "$SOURCE_ID" "Follow-up" --nodes "$NODES" --revision "$REV" --request move-123
+```
+
+Use a fresh request ID for each move. Keep `--request`, the original revision and all other inputs unchanged when retrying an
 interrupted commit; a recorded success returns the same destination after restart.
 The operation leaves a portal but does not open the destination. It preserves pins,
 relations and review/read history, and refuses the whole selection if bindings cannot
@@ -537,7 +545,8 @@ pmx-canvas snapshot save --name "before-refactor"
 pmx-canvas snapshot list
 pmx-canvas snapshot restore <snapshot-id>
 pmx-canvas snapshot delete <snapshot-id>
-pmx-canvas snapshot gc --keep 20      # Delete all but the newest N
+pmx-canvas snapshot gc --keep 20 --dry-run  # Preview what would be deleted
+pmx-canvas snapshot gc --keep 20 --yes      # After review, keep the newest 20
 pmx-canvas diff <snapshot-id>         # Compare the canvas against a snapshot
 ```
 
@@ -601,16 +610,21 @@ pmx-canvas ax host status
 
 ### AX interactions, delivery, elicitation, mode, commands & policy
 
+**Update existing scripts:** `ax delivery mark` requires the same nonblank `--consumer` you used for `list`. You can still pass the steering ID with `--id`. A missing or blank consumer exits 1 without changing any queue. The npm 0.14.1 CLI ignores `--consumer` on `mark` and can acknowledge a broadcast for everyone. On that version, use [HTTP](http-api.md) with `consumer` in the request body.
+
+A broadcast stays pending for other agents. Only the addressed consumer can mark a direct message; another consumer gets `delivered: false`.
+
 ```bash
 # Node interaction — one capability-gated envelope (server re-validates + scopes)
 pmx-canvas ax interaction --type ax.work.create --node node-1 --payload '{"title":"Wire auth"}'
 
-# Delivery — claim pending steering for a consumer (loop-safe), then acknowledge
+# Use one stable, unique consumer per agent. Mark only after acting and verifying.
 pmx-canvas ax delivery list --consumer copilot --limit 20
-pmx-canvas ax delivery mark <steering-id>
+pmx-canvas ax delivery mark <steering-id> --consumer copilot
 
 # Elicitation — request structured human input, then answer
 pmx-canvas ax elicitation request --prompt "Who owns this migration?" --fields owner
+# npm 0.14.1 silently ignores --choices. Check request --help before relying on it.
 pmx-canvas ax elicitation request --prompt "Which install path?" --fields path --choices '["Package install","Source checkout"]'
 pmx-canvas ax elicitation respond <id> --response '{"owner":"alice"}'
 pmx-canvas ax elicitation list

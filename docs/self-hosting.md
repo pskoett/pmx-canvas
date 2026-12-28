@@ -126,7 +126,7 @@ The one-process Bun and Docker hosts described here use writer tokens for remote
 
 Copy one configuration: [GitHub](#github-preset), [Amp](#amp-preset), [custom OpenID Connect (OIDC)](#custom-oidc) or [both Amp and GitHub](#offer-both-amp-and-github). Replace the domain, client credentials and owner with your own. For a new installation, generate `APP_SESSION_SECRET` with `openssl rand -hex 32`. Store settings in the Bun service environment or a private Compose `canvas.env`. Keep secrets out of shell history, images and Git.
 
-Remove unused provider settings rather than setting them to empty strings. [Canvas selects the provider](../hosted/oidc.ts#L62-L95) by the variable names it finds. For example, even `PMX_OIDC_USERINFO=false` selects custom OIDC.
+Remove unused provider settings rather than setting them to empty strings. [Canvas selects the provider](https://github.com/pskoett/pmx-canvas/blob/main/hosted/oidc.ts#L62-L95) by the variable names it finds. For example, even `PMX_OIDC_USERINFO=false` selects custom OIDC.
 
 ### Offer both Amp and GitHub
 
@@ -156,7 +156,7 @@ To return to direct sign-in, remove the flag and the unused credentials, keep th
 
 ### GitHub preset
 
-The [GitHub implementation](../hosted/oidc.ts#L111-L150) uses OAuth authorization code with S256 PKCE and reads `GET /user`. It requires an empty scope list. Do not add `repo`, `read:user` or `user:email`.
+The [GitHub implementation](https://github.com/pskoett/pmx-canvas/blob/main/hosted/oidc.ts#L111-L150) uses OAuth authorization code with S256 PKCE and reads `GET /user`. It requires an empty scope list. Do not add `repo`, `read:user` or `user:email`.
 
 [Register the app and verify the owner](#2-register-github-and-set-the-owner). For an existing secret manager, use this template instead of generating `canvas.env`:
 
@@ -174,7 +174,7 @@ Signing in alone grants no board access to guests. Use `github:<numeric ID>` for
 
 ### Amp preset
 
-Register a confidential Sign in with Amp client with callback `https://canvas.example.org/auth/callback`. The [Amp preset](../hosted/oidc.ts#L155-L210) uses `https://auth.ampcode.com`, authorization code with S256 PKCE and `openid profile`. Use the owner's stable Amp `sub` for this client as-is, without an `amp:` prefix or email address.
+Register a confidential Sign in with Amp client with callback `https://canvas.example.org/auth/callback`. The [Amp preset](https://github.com/pskoett/pmx-canvas/blob/main/hosted/oidc.ts#L155-L210) uses `https://auth.ampcode.com`, authorization code with S256 PKCE and `openid profile`. Use the owner's stable Amp `sub` for this client as-is, without an `amp:` prefix or email address.
 
 ```dotenv
 PMX_CANVAS_PUBLIC_URL=https://canvas.example.org
@@ -186,7 +186,7 @@ APP_SESSION_SECRET=replace-with-generated-secret
 
 ### Custom OIDC
 
-Configuration alone works for a single provider that supports [OIDC discovery](../hosted/oidc.ts#L155-L188) and [signed ID tokens](../hosted/oidc.ts#L245-L285). For example, to use the `work` realm:
+Configuration alone works for a single provider that supports [OIDC discovery](https://github.com/pskoett/pmx-canvas/blob/main/hosted/oidc.ts#L155-L188) and [signed ID tokens](https://github.com/pskoett/pmx-canvas/blob/main/hosted/oidc.ts#L245-L285). For example, to use the `work` realm:
 
 1. Fetch `https://login.example/realms/work/.well-known/openid-configuration`. Copy the exact HTTPS `issuer` value, including any trailing slash. Check that discovery lists HTTPS authorization, token and JWKS endpoints.
 2. Register a confidential web client with callback `https://canvas.example.org/auth/callback`, authorization code flow, S256 PKCE and `openid profile`. Use `client_secret_basic` if advertised or if the methods list is absent. Otherwise the provider must advertise `client_secret_post`. Request RS256 or ES256 ID tokens for this client.
@@ -204,7 +204,7 @@ APP_SESSION_SECRET=replace-with-generated-secret
 
 Set `PMX_OIDC_USERINFO=true` only if you need additional profile claims. Canvas then requires a bearer token and a UserInfo endpoint that returns the same `sub` as the ID token. Switching issuers does not transfer grants.
 
-A different OAuth-only service without ID tokens, a provider requiring another client authentication method, or a second provider alongside custom OIDC needs code. Start with [provider selection and identity validation](../hosted/oidc.ts) and [callback routing](../hosted/auth.ts#L132-L205). Give new identities their own namespace and extend the [login tests](../tests/unit/hosted-oidc.test.ts). Never link accounts by email.
+A different OAuth-only service without ID tokens, a provider requiring another client authentication method, or a second provider alongside custom OIDC needs code. Start with [provider selection and identity validation](https://github.com/pskoett/pmx-canvas/blob/main/hosted/oidc.ts) and [callback routing](https://github.com/pskoett/pmx-canvas/blob/main/hosted/auth.ts#L132-L205). Give new identities their own namespace and extend the [login tests](https://github.com/pskoett/pmx-canvas/blob/main/tests/unit/hosted-oidc.test.ts). Never link accounts by email.
 
 ### Check sign-in separately from MCP
 
