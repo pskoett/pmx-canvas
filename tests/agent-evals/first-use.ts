@@ -227,10 +227,10 @@ const path = process.argv[2];
 const input: unknown = path
   ? await Bun.file(path).json()
   : {
-      local: examples(readBundledSkill('pmx-canvas')!)[0],
+      local: examples(readBundledSkill('pmx-canvas')!).find((calls) => calls?.[0]?.name === 'canvas_board'),
       upload: examples(
         await Bun.file(new URL('../../hosted/skills/working-on-canvas/SKILL.md', import.meta.url)).text(),
-      )[1],
+      ).find((call) => call?.name === 'canvas_upload_file'),
       reader: [{ name: 'canvas_get_layout', arguments: { boardId: '$reader' } }],
     };
 for (const [label, run] of [

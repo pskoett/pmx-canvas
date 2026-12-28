@@ -6,7 +6,11 @@ import { resolve } from 'node:path';
 const root = realpathSync('.');
 const port = process.argv[2];
 const origin = `http://127.0.0.1:${port}`;
-const start = () => Bun.spawn([resolve('node_modules/.bin/pmx-canvas'), '--no-open', `--port=${port}`], {
+// Windows bin shims have a different PID from the daemon checked by ready().
+const command = process.platform === 'win32'
+  ? [process.execPath, resolve('node_modules/pmx-canvas/src/cli/index.ts')]
+  : [resolve('node_modules/.bin/pmx-canvas')];
+const start = () => Bun.spawn([...command, '--no-open', `--port=${port}`], {
   env: { PATH: process.env.PATH, HOME: process.env.HOME, PMX_CANVAS_WORKSPACE_ROOT: root },
   stdout: 'ignore', stderr: 'inherit',
 });
@@ -36,7 +40,8 @@ try {
   const saved = await request(path, 'PATCH', { content: 'Acknowledged change', expectedBoardId: board.id });
   server.kill('SIGKILL');
   await server.exited;
-  assert.equal(server.signalCode, 'SIGKILL');
+  if (process.platform === 'win32') assert.notEqual(server.exitCode, 0);
+  else assert.equal(server.signalCode, 'SIGKILL');
   server = start();
   await ready(server);
   await open();

@@ -72,6 +72,9 @@ jobs:
       - name: Box OAuth integration
         run: bun install --cwd hosted/oauth --frozen-lockfile && bun test hosted/oauth/runtime.test.ts
 
+      - name: Replay first-use skill examples
+        run: bun tests/agent-evals/first-use.ts
+
       - name: Unit tests with coverage
         run: bun run test:coverage
 
@@ -118,6 +121,20 @@ jobs:
 
       - name: Typecheck
         run: bun run typecheck
+
+      - name: Clean package install and restart
+        shell: bash
+        run: |
+          root="$PWD"
+          consumer=$(mktemp -d)
+          trap 'rm -rf "$consumer"' EXIT
+          version=$(node -p "require('./package.json').version")
+          bun pm pack --quiet --filename "$consumer/candidate.tgz"
+          cd "$consumer"
+          echo '{"private":true}' > package.json
+          bun add ./candidate.tgz
+          test "$(bun run pmx-canvas --version)" = "$version"
+          bun "$root/scripts/release/restart.mjs" 4553
 
       - name: Unit tests
         if: runner.os != 'Windows'
