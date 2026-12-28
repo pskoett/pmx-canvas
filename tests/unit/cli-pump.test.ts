@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runAgentCli } from '../../src/cli/agent.ts';
 import { renderExecTemplate } from '../../src/cli/commands/pump.ts';
+import { canvasState } from '../../src/server/canvas-state.ts';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
 import { workbenchToken } from '../../src/server/workbench-auth.ts';
 import { createTestWorkspace, removeTestWorkspace, resetCanvasForTests } from './helpers.ts';
@@ -51,14 +52,21 @@ describe('pmx-canvas pump', () => {
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  async function steer(message: string, target: string): Promise<string> {
+  async function steer(message: string, target?: string): Promise<string> {
     const res = await fetch(`${baseUrl}/api/canvas/ax/steer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-pmx-workbench-token': workbenchToken },
       body: JSON.stringify({ message, source: 'browser', target }),
     });
     expect(res.ok).toBe(true);
-    return ((await res.json()) as { steering: { id: string } }).steering.id;
+    const { steering } = (await res.json()) as { steering: { id: string } };
+    // Broadcasts otherwise remain pending for the other pump tests.
+    if (!target) {
+      onTestFinished(() => {
+        canvasState.markSteeringDelivered(steering.id);
+      });
+    }
+    return steering.id;
   }
 
   async function pendingFor(consumer: string): Promise<number> {
@@ -169,6 +177,37 @@ describe('pmx-canvas pump', () => {
       proxy.stop(true);
     }
   }, 30_000);
+
+  test('ax delivery mark acknowledges only the named consumer', async () => {
+    const id = await steer('broadcast');
+    expect(await pendingFor('worker-a')).toBe(1);
+    expect(await pendingFor('worker-b')).toBe(1);
+    await runAgentCli(['ax', 'delivery', 'mark', id, '--consumer', 'worker-a']);
+    expect(await pendingFor('worker-a')).toBe(0);
+    expect(await pendingFor('worker-b')).toBe(1);
+
+    const targeted = await steer('targeted', 'worker-a');
+    await runAgentCli(['ax', 'delivery', 'mark', targeted, '--consumer', 'worker-b']);
+    expect(await pendingFor('worker-a')).toBe(1);
+    await runAgentCli(['ax', 'delivery', 'mark', '--id', targeted, '--consumer', 'worker-a']);
+    expect(await pendingFor('worker-a')).toBe(0);
+  });
+
+  test('ax delivery mark refuses an anonymous acknowledgement', async () => {
+    const id = await steer('keep pending');
+    for (const flags of [[], ['--consumer'], ['--consumer', '   ']]) {
+      const child = Bun.spawn(
+        ['bun', join(import.meta.dir, '../../src/cli/index.ts'), 'ax', 'delivery', 'mark', id, ...flags],
+        {
+          env: { ...process.env, PMX_CANVAS_URL: baseUrl },
+          stderr: 'pipe',
+        },
+      );
+      expect(await child.exited).toBe(1);
+      expect(await new Response(child.stderr).text()).toContain('--consumer');
+      expect(await pendingFor('worker-c')).toBe(1);
+    }
+  });
 
   test('the {message} placeholder is refused on Windows, where cmd.exe would re-parse it', () => {
     // POSIX: substituted as a variable reference, never spliced in.

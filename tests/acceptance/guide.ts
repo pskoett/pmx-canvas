@@ -1263,6 +1263,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Agent work surfaces: flows, steps & workboard',
     pass: [
       'AX board and flow primitives create real work, advance bounded loops and stop on Stop.',
+      'CLI delivery marks require a consumer, preserve broadcasts for other workers and respect targeted steering.',
       'A sandboxed panel cannot send steering, even when a person clicks inside it. Human steering remains available in native controls.',
       'Step controls drive the work item; step cards keep one compact footer at common widths and zooms.',
       'The live workboard fills its width with equal columns in dark and light.',
@@ -1304,6 +1305,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/ax-flow-loop.test.ts',
       'tests/unit/ax-state-manager.test.ts',
       'tests/unit/ax-interaction.test.ts',
+      'tests/unit/cli-pump.test.ts',
       'tests/unit/workboard.test.ts',
       'tests/unit/html-primitives-fallbacks.test.ts',
     ],

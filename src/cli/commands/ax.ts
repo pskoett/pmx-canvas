@@ -135,16 +135,19 @@ cmd(
   },
 );
 
+const markUsage = 'pmx-canvas ax delivery mark <steering-id> --consumer <name>';
 cmd(
   'ax delivery mark',
-  'Mark an AX steering message as delivered',
-  ['pmx-canvas ax delivery mark <steering-id>'],
+  'Mark steering for the same consumer used with delivery list. Other consumers still receive broadcasts.',
+  [markUsage],
   async (args) => {
     const { positional, flags } = parseFlags(args);
     if (flags.help || flags.h) return showCommandHelp('ax delivery mark');
     const id = getStringFlag(flags, 'id') ?? positional[0];
-    if (!id) die('Missing steering id', 'pmx-canvas ax delivery mark <steering-id>');
-    output(await invokeOperation('ax.delivery.mark', { id }));
+    if (!id) die('Missing steering id', markUsage);
+    const consumer = getStringFlag(flags, 'consumer');
+    if (!consumer?.trim()) die('Missing required flag: --consumer', markUsage);
+    output(await invokeOperation('ax.delivery.mark', { id, consumer }));
   },
 );
 
@@ -154,6 +157,7 @@ cmd(
   [
     'pmx-canvas ax elicitation request --prompt "Who owns this migration?"',
     'pmx-canvas ax elicitation request --prompt "Pick a region" --fields region,owner',
+    `pmx-canvas ax elicitation request --prompt "Which install path?" --fields path --choices '["Package install","Source checkout"]'`,
   ],
   async (args) => {
     const { flags } = parseFlags(args);
