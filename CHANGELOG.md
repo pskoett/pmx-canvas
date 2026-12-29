@@ -3,7 +3,7 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.15.0] - Unreleased
+## [0.15.0] - 2026-12-29
 
 ### Added
 
@@ -65,13 +65,13 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Hosted agents see your own pins and can tell which cards you chose for a task.
 - Dragging several cards keeps them together when someone else edits the board.
 - Editing one card now sends only that card to open canvases when the rest of the board stays the same.
-- Agents read context faster across large libraries, and individual edits save and appear faster on heavily linked boards.
+- Agents read context faster across large libraries.
 - Large boards open without rendering distant notes, files and images first.
 - Standalone users and Box owners can follow a board link and return without a page reload.
 - Agents can read one card without loading the contents of every other card on a warm board.
 - The browser reuses large inline images when the text around them changes.
 - Moving a card on a large board now sends and saves only that card instead of the whole board, and dragging or zooming across densely linked boards places relation labels faster.
-- Large boards respond faster when auto-placing new cards, editing plain Markdown notes, reading board summaries or pinned context history, and opening snapshot history.
+- Large boards with many links open faster and feel more responsive when you pan or zoom.
 - Lightweight CLI commands such as `--version`, `--help`, `serve status`, `serve stop`, and `--mcp` launch now start in milliseconds without loading the full server runtime.
 
 ### Breaking
