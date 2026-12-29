@@ -30,11 +30,11 @@ want to keep before the orb expires.
 
 ## Start an Amp agent from the board
 
-**Needs PMX Canvas 0.15.0 or newer.** Version 0.14.1 doesn’t include the **Start agent**
-control. In an orb with that version, use **PMX Canvas: Bind** and send your request in the thread.
+To keep working in your current Amp thread, use **PMX Canvas: Bind** and send your request there.
 
-Select cards and choose **Start agent** in the selection bar or command palette. Choose **Amp**
-and describe the task. The agent runs on the account of the person who starts it:
+To start a new thread in PMX Canvas 0.15.0 or newer, select cards and choose **Start agent**
+in the selection bar or command palette. Choose **Amp** and describe the task. The agent runs
+on the account of the person who starts it:
 
 - **Local canvas:** the canvas runs that person's `amp -x` CLI in the workspace with this
   canvas as the `pmx-canvas-local` MCP server, and opens the new thread. The board shows it as

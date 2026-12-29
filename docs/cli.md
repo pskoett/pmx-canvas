@@ -278,7 +278,7 @@ adapter that uses the app's native follow-up channel.
 
 ## Server lifecycle
 
-For an authenticated workspace on a plain server or in Docker, see [self-hosting](self-hosting.md). Use `serve --data-dir DIR --public-url HTTPS_ORIGIN`; the commands below still start the local workbench.
+**The local workbench has no sign-in.** Keep it private. For a shared board, [host from source](self-hosting.md) with Docker Compose or Bun. In 0.15.0, `serve --data-dir DIR --public-url HTTPS_ORIGIN` starts the hosted server with your configured sign-in provider. [Verify sign-in before sharing](self-hosting.md#3-start-privately-and-verify-sign-in).
 
 ```bash
 pmx-canvas                            # Start canvas, open browser
@@ -538,6 +538,10 @@ The two private-content flags are independent opt-ins. `--include-files` does no
 source-derived document text, and `--include-derived-text` does not include local file contents.
 Unknown export flags are rejected instead of being ignored.
 
+In 0.15.0, the HTML shows only the names of linked files and missing images. Check any
+paths you typed into cards or included in file contents. Older exports from 0.14.1 can
+show full paths even without `--include-files`. Export again before sharing them.
+
 ## Snapshots
 
 ```bash
@@ -610,9 +614,11 @@ pmx-canvas ax host status
 
 ### AX interactions, delivery, elicitation, mode, commands & policy
 
-**Update existing scripts:** `ax delivery mark` requires the same nonblank `--consumer` you used for `list`. You can still pass the steering ID with `--id`. A missing or blank consumer exits 1 without changing any queue. The npm 0.14.1 CLI ignores `--consumer` on `mark` and can acknowledge a broadcast for everyone. On that version, use [HTTP](http-api.md) with `consumer` in the request body.
+In 0.15.0, `ax delivery mark` requires the same nonblank `--consumer` you used for `list`. You can still pass the steering ID with `--id`. A missing or blank consumer exits 1 without changing any queue.
 
 A broadcast stays pending for other agents. Only the addressed consumer can mark a direct message; another consumer gets `delivered: false`.
+
+**Upgrading from 0.14.1?** That CLI ignores `--consumer` on `mark` and can acknowledge a broadcast for everyone. Until you upgrade, use [HTTP](http-api.md#ax-interactions-delivery-elicitation-mode-commands--policy) with `consumer` in the request body. The `--choices` option also requires 0.15.0 or newer.
 
 ```bash
 # Node interaction — one capability-gated envelope (server re-validates + scopes)
@@ -624,9 +630,8 @@ pmx-canvas ax delivery mark <steering-id> --consumer copilot
 
 # Elicitation — request structured human input, then answer
 pmx-canvas ax elicitation request --prompt "Who owns this migration?" --fields owner
-# npm 0.14.1 silently ignores --choices. Check request --help before relying on it.
-pmx-canvas ax elicitation request --prompt "Which install path?" --fields path --choices '["Package install","Source checkout"]'
 pmx-canvas ax elicitation respond <id> --response '{"owner":"alice"}'
+pmx-canvas ax elicitation request --prompt "Which install path?" --fields path --choices '["Package install","Source checkout"]'
 pmx-canvas ax elicitation list
 
 # Mode — request a plan/execute/autonomous transition, then resolve

@@ -1,9 +1,8 @@
 # Environment variables
 
-These settings are optional for a local workspace. For a hosted board, follow the
-[server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
-Hosting requires a source build, persistent storage and sign-in settings. Keep a
-local npm install private.
+These settings are optional for a local workspace. Keep the local workbench private because it has no sign-in.
+To share boards, follow the [server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
+Both use a source checkout, persistent storage and sign-in settings.
 
 ## Ports and workspace targeting
 

@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { Marked, type Tokens } from 'marked';
+import { version } from '../package.json';
 
 // Only the public user guides belong on the site. Keep their links relative to the Pages project.
 const groups = {
@@ -43,16 +44,22 @@ for (const [source, file] of pages) {
     const setup = markdown.indexOf('## Quick start: local Canvas');
     const plugins = markdown.indexOf('### Plugins');
     const mcp = markdown.indexOf('### MCP setup');
+    const hosting = markdown.indexOf('## Self-host Canvas for live sharing');
+    const join = markdown.indexOf('### Join a hosted board');
     const end = markdown.indexOf('## Documentation and development');
-    if (setup < 0 || plugins <= setup || mcp <= plugins || end <= mcp) {
+    if (setup < 0 || plugins <= setup || mcp <= plugins || hosting <= mcp || join <= hosting || end <= join) {
       throw new Error('Could not find the local setup sections in Readme.md');
     }
-    // Keep the install commands in the plugin guides.
+    // Keep installation and version-specific warnings in the plugin and hosting guides.
     markdown = `# Setup and sharing\n\n${markdown.slice(setup, plugins)}### Plugins
 
 Plugins are optional and include the MCP connection. The [PMX Canvas plugin](docs/agent-plugin.md) works with clients that support Agent Plugins 1.0 and local MCP servers. For GitHub Copilot, [install from Awesome Copilot or directly from GitHub](docs/agent-plugin.md#github-copilot). For Amp, [start in an orb](docs/amp-plugin.md#start-in-an-orb).
 
-${markdown.slice(mcp, end)}`;
+${markdown.slice(mcp, hosting)}## Self-host Canvas for live sharing
+
+On your own server, run Canvas from source with [Docker Compose or Bun](docs/self-hosting.md). [Verify sign-in before sharing](docs/self-hosting.md#3-start-privately-and-verify-sign-in). You can also use a [personal Amp Box](docs/personal-box.md#set-up-the-deployment). Both options start with an empty workspace. Your local boards stay on your computer.
+
+${markdown.slice(join, end)}`;
   }
   if (source === 'skills/pmx-canvas/references/installing-pmx-canvas.md') {
     markdown = markdown.replace('codex-app-adapter.md#setup', '../../../docs/codex.md');
@@ -66,20 +73,8 @@ ${markdown.slice(mcp, end)}`;
   if (Object.hasOwn(groups['Technical reference'], source)) {
     markdown = markdown.replace(
       /^# .+$/m,
-      '$&\n\nThis reference covers the main branch. Some features aren’t in the npm release yet.',
+      `$&\n\n[PMX Canvas ${version} release notes](https://github.com/pskoett/pmx-canvas/releases/tag/v${version})`,
     );
-  }
-  // Readers can land directly on these sections after installing the local release.
-  if (source === 'docs/cli.md') {
-    markdown = markdown
-      .replace(
-        '## Server lifecycle',
-        '$&\n\n> **Use a source build for hosting.** The npm package `pmx-canvas@0.14.1` ignores hosting flags and starts a local board without sign-in. Keep it private. [Verify sign-in before sharing](self-hosting.md#3-start-privately-and-verify-sign-in).',
-      )
-      .replace(
-        '## Export',
-        '$&\n\n> Check the exported file before sharing. Version 0.14.1 can show full paths to linked files even when you leave out their contents.',
-      );
   }
 
   const sections: string[] = [];

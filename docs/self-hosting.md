@@ -8,12 +8,13 @@ You'll need a GitHub account, a domain you control and a server with Docker Comp
 
 ### 1. Get the source
 
+Use the source for [PMX Canvas 0.15.0](https://github.com/pskoett/pmx-canvas/releases/tag/v0.15.0). The npm package includes the hosted server, but the Compose file and the scripts to check sign-in and upgrade the server are in the repository.
+
 ```sh
 git clone https://github.com/pskoett/pmx-canvas.git
 cd pmx-canvas
+git switch --detach v0.15.0
 ```
-
-**Host from source.** The local npm release `pmx-canvas@0.14.1` accepts hosting flags but starts without sign-in. Keep it private.
 
 ### 2. Register GitHub and set the owner
 

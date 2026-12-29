@@ -499,8 +499,8 @@ One self-contained, read-only HTML file of one board (pan, zoom, expand) that
 opens with no server or install. Cards render as escaped text; html cards,
 charts, diagrams and built apps run in sandboxed iframes, with viewer bundles
 stored once per file. Live MCP apps become placeholders; local file contents
-are left out unless `includeFiles` is true. File and image cards show only the
-filename, never its folder. Files are written to `exports/`
+are left out unless `includeFiles` is true. In 0.15.0, the HTML shows only the
+names of linked files and missing images. Files are written to `exports/`
 beside the database. Built-app files are only embedded when they are regular,
 bounded-size files inside the board's owned `.pmx-canvas/artifacts/` directory.
 Exports retain saved card positions and sizes, heading display, and the board's
@@ -516,8 +516,15 @@ network destinations in embedded HTML. Imported source-linked Markdown is also
 excluded unless `includeDerivedText=true`, independently of `includeFiles`;
 editing it does not remove that classification. Original attachment bytes are
 never embedded in v1. Embedded scripts can make additional
-network requests that cannot be inventoried in advance. Not exposed over MCP —
-sharing is the human's act.
+network requests that cannot be inventoried in advance.
+
+**Keep the API responses private.** The preview and export manifests can contain
+full local paths. Check the HTML before sharing it: paths in your own text or in
+included file contents remain visible.
+
+With local MCP, call `canvas_board { action: "export-preview", board: "<board-id>" }`
+to review the manifest, then `canvas_board { action: "export", board: "<board-id>" }`
+to write the file. Neither action publishes it.
 
 ```bash
 # What the file would contain (defaults to the open board; ?board=<id> for another)

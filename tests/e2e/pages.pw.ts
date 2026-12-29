@@ -810,6 +810,7 @@ test.describe('static fallback', () => {
   test('project page docs lead to a first board, local setup and linked guides without JavaScript', async ({
     page,
   }) => {
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
     await page.goto(site);
     await expect(page.getByRole('img', { name: /A sketch of a lakeside cabin/ })).toBeVisible();
     await page.getByRole('link', { name: /Use a saved board in a new chat/ }).click();
@@ -894,11 +895,15 @@ test.describe('static fallback', () => {
     await expect(
       page.getByRole('link', { name: 'install from Awesome Copilot or directly from GitHub' }),
     ).toHaveAttribute('href', 'agent-plugin.html#github-copilot');
+    await expect(page.getByRole('link', { name: 'Docker Compose or Bun' })).toHaveAttribute(
+      'href',
+      'self-hosting.html',
+    );
     await page.getByRole('link', { name: 'backup commands' }).click();
     await expect(page.getByRole('heading', { name: 'Backup and restore' })).toBeInViewport();
     await page.getByRole('link', { name: 'Server lifecycle' }).click();
-    await expect(page.getByText('Use a source build for hosting.')).toBeInViewport();
-    await expect(page.getByText(/0\.14\.1.*without sign-in/)).toBeInViewport();
+    await expect(page.getByText(/local workbench has no sign-in/i)).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'host from source' })).toBeInViewport();
     await page.getByRole('link', { name: 'Verify sign-in before sharing' }).click();
     await expect(page.getByRole('heading', { name: '3. Start privately and verify sign-in' })).toBeInViewport();
     await expect(page.getByText(/docker compose up --build/).first()).toBeInViewport();
@@ -918,13 +923,18 @@ test.describe('static fallback', () => {
     await page.getByRole('link', { name: 'Documentation', exact: true }).click();
     await page.getByRole('link', { name: 'All guides' }).click();
     await page.getByRole('link', { name: 'Host on your server' }).click();
-    await expect(page.getByText(/git clone https:\/\/github.com\/pskoett/)).toBeInViewport();
+    const checkout = page.getByText(/git clone https:\/\/github.com\/pskoett/);
+    await expect(checkout).toBeInViewport();
+    await expect(checkout).toContainText(`v${version}`);
     const commands = page.getByRole('main').locator('pre');
     expect(await commands.evaluateAll((blocks) => blocks.every((b) => b.scrollWidth <= b.clientWidth))).toBe(true);
     await page.getByRole('link', { name: 'All guides' }).click();
     await page.getByRole('link', { name: 'HTTP API', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'HTTP API reference', exact: true })).toBeVisible();
-    await expect(page.getByText(/covers the main branch/)).toBeVisible();
+    await expect(page.getByRole('link', { name: `PMX Canvas ${version} release notes` })).toHaveAttribute(
+      'href',
+      `https://github.com/pskoett/pmx-canvas/releases/tag/v${version}`,
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 });

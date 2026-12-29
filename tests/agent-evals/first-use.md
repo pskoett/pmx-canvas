@@ -26,7 +26,7 @@ bun tests/agent-evals/connector.ts "$out/package/plugins/pmx-canvas"
 bun tests/agent-evals/connector.ts "$out/package/dist/amp-plugin/pmx-canvas"
 ```
 
-Repeat the portable probe on the unpacked registry release (`npm pack pmx-canvas@0.14.1 --ignore-scripts` in an empty directory). Compare the digest against that package's `skills/pmx-canvas/SKILL.md`. The probe fails if tool names or action enums change after binding to the pinned runtime with a disposable source HTTP backend. The local npm release lacks `dist/hosted`; do not count that as a failed local install.
+Repeat both probes on the unpacked registry release (`npm pack pmx-canvas@0.15.0 --ignore-scripts` in an empty directory). Compare the digest against that package's `skills/pmx-canvas/SKILL.md`. The probe fails if tool names or action enums change after binding to the pinned runtime with a disposable source HTTP backend. Check that the package includes `dist/hosted/serve.js` and `dist/hosted/skills/working-on-canvas/SKILL.md`.
 
 ## Fresh-agent comparison, only after cost approval
 

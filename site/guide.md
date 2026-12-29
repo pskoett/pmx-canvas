@@ -129,7 +129,9 @@ If you’re building an integration, the [technical card reference](../docs/node
 
 **A local board link works only on your computer.** Local Canvas has no sign-in, so keep it off the public internet.
 
-**Send a copy.** Choose **Export**, review the contents, then choose **Export → Download**. Anyone can open or forward the HTML file. It won’t show later edits. Check for private details before sending it. Version 0.14.1 can include full file paths with your username.
+**Send a copy.** Choose **Export**, review the contents, then choose **Export → Download**. Anyone can open or forward the HTML file. It won’t show later edits.
+
+In PMX Canvas 0.15.0, the preview shows where linked files are on your computer. The copy shows only their names. Check your notes and any file contents you included for private details before sending it.
 
 **Work together live.** Use a hosted board with sign-in. On your own server, start with [Docker Compose](../docs/self-hosting.md) or [run Bun directly](../docs/self-hosting.md#plain-bun-host). You can also use [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Hosting starts with an empty workspace and leaves your local boards on your computer.
 

@@ -1,7 +1,6 @@
 # MCP reference
 
 The local MCP server in `pmx-canvas@0.15.0` exposes **26 tools**: 19 composites plus 7 standalones.
-Version 0.14.1 has 25, without `canvas_messages`.
 Each [composite](#composite-tools-recommended) groups related operations under an `action` field.
 
 Check `tools/list` on your connection. The [portable plugin](agent-plugin.md#connect-the-workspace)
@@ -22,6 +21,8 @@ agent writes retain their existing behavior.
 ## Board-targeted tools
 
 For local Library management, call `canvas_board` with `action: "library"` and a [Library operation](http-api.md#boards). To make a subboard, create the child, then add a `board` card to the parent with the child's ID in `data.boardId`. Hosted personal OAuth uses [the Box tools](personal-box.md) instead.
+
+To save a local HTML copy, use `canvas_board` with `action: "export-preview"` to check the contents, then `action: "export"` to write the file. Pass `board: "<board-id>"` to both. See [what the export includes](http-api.md#static-board-export).
 
 Registry-backed tools and AX interaction/activity tools accept `targetBoardId` and `agentId`.
 Board-bound operations retain that target across awaits and nested batches without changing the
@@ -211,18 +212,18 @@ The canvas auto-starts on first canvas operation, not on `canvas_help`.
 
 ## Private MCP App preview
 
-`pmx-canvas --mcp-app` runs a **separate, experimental stdio profile** for embedding
-the board inside a compatible host. It ships in npm 0.14.1 and later. It is separate from
+`pmx-canvas --mcp-app` runs an **experimental stdio profile** for embedding
+the board inside a compatible host. It is separate from
 `--mcp` and the [ChatGPT web connection to a hosted board](chatgpt.md#chatgpt-on-the-web).
-To test the version on the main branch, build from this checkout first:
+
+In your MCP Apps host, set `PMX_CANVAS_WORKSPACE_ROOT` to the absolute path of your
+project. With Bun installed, use this command to launch the published version:
 
 ```bash
-bun run build
-PMX_CANVAS_WORKSPACE_ROOT=/absolute/project bun run src/cli/index.ts --mcp-app
+bunx pmx-canvas@0.15.0 --mcp-app
 ```
 
-Configure a compatible MCP Apps host to launch that command. Pin the workspace
-root explicitly; `PMX_CANVAS_URL` can attach it to an existing same-workspace
+Set `PMX_CANVAS_URL` to attach the app to an existing same-workspace
 daemon. This profile shares the daemon's **one active board** across all app
 instances and conversations. Choose or create a board in the app toolbar.
 
@@ -610,9 +611,10 @@ live. Best practice — narrate your next move: `signal` → mutate with the ret
 `intent.id` as `intentId`. A human veto rejects the linked mutation; quiet expiry lets it proceed unlinked. A successful linked mutation settles the ghost automatically. Also reachable over HTTP:
 `POST/PATCH/DELETE /api/canvas/ax/intent[/:id]`.
 
-On npm 0.14.1, `card: "overview"` opens the ordinary status card and elicitation ignores `choices`. Check the connected tool schemas before using these examples.
+### Planning and decisions
 
-`canvas_render { action: "workboard", card: "overview" }` creates or reuses Overview. Use `card: "board"` for the separate status board.
+`canvas_render { action: "workboard", card: "overview" }` creates or reuses Overview for planning and decisions. Use `card: "board"` for the separate Work Board showing task status.
+
 For a single choice, use `canvas_ax_gate { kind: "elicitation", action: "request", prompt: "Which path?", choices: ["Package install", "Source checkout"] }`. Resolve with `response: { Answer: "Package install" }`. If you supply one field name, use it instead of `Answer`.
 
 Field names match the underlying operation (e.g. `canvas_view { action: "focus", id }`,
@@ -672,6 +674,8 @@ legacy tools the composites replaced.
 HTML, so rich HTML nodes stay searchable and readable in pinned/spatial context.
 
 ## Migration reference
+
+**Upgrading from 0.14.1.** The local server now includes `canvas_messages` and the `canvas_board` actions `library`, `export-preview` and `export`. Reconnect and check `tools/list`. The older server shows Work Board for `card: "overview"` and ignores `choices`.
 
 The 57 legacy single-purpose tools below were removed in v0.3.0, and v0.4.0
 additionally removed the 6 deprecated snapshot standalones (see the
