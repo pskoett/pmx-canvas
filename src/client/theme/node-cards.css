@@ -378,6 +378,19 @@
   color: var(--c-muted);
 }
 
+.canvas-node .md-short-note {
+  min-height: 100%;
+  align-content: safe center;
+}
+.canvas-node .node-body .md-short-note > p {
+  margin: 0;
+  color: var(--c-text);
+  font-size: var(--fs-heading);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 /* GFM task lists: custom-drawn checkboxes — native inputs are an 11px target
    at typical zoom and render inconsistently (or not at all) in embedding
    apps — and no double marker (• plus box) on task rows. */

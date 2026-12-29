@@ -101,7 +101,8 @@ searches together, keep visible edits ordered and verify the result. For placeme
    `canvas_board { action: "list" }` before board work.
    Home (`activeBoardId: null`) is not an empty library. For unbound active-board work, open
    the intended board and verify `activeBoardId`. Opening changes the shared workbench.
-   Library discovery and supported background creation need no switch.
+   With the unbound CLI, `pmx-canvas board create "Q4 planning"` creates without switching.
+   Use `pmx-canvas board open <board-id>` with the returned ID before writing there.
    Home reads identify it with `boardContext.status: "no-board-open"` and `lastBoard`
    (`{id, name}` or `null`), without reading that board. Context reads and CLI `node list`
    return only `{boardContext}` there, not a brief or array. Explicit board reads are unchanged.
@@ -126,7 +127,7 @@ searches together, keep visible edits ordered and verify the result. For placeme
    Copilot's `copilot` identity is not a new task-named agent. Put task descriptions in `detail`.
    Attach only if needed, and detach only sessions you own when finished.
 8. Create or update in place as each card is ready so the human can follow and steer.
-   Use `canvas_batch` when the changes should appear together. Validate layout and focus the new node or fit exactly the new cluster.
+   Use `canvas_batch` when the changes should appear together. Validate layout and [frame the result](#place-output-where-the-human-can-read-it).
    Inspect rendered content, sizes and relations before reporting success. A stored payload or
    `panned: true` is not evidence of what the human sees.
 9. Read steering as your own consumer, act, verify the visible result, then mark that message
@@ -213,10 +214,11 @@ Only presentation-marked HTML exposes Present. Raw HTML is not implicitly a deck
 
 ## Place output where the human can read it
 
-- Auto-placement is board-relative, not camera-relative. Place near the pinned/focused neighborhood
-  on a spread-out board. After creating output, focus one node or fit explicit `nodeIds`; do not
-  fit the whole board with distant outliers. Use `noPan` only when the camera must not move.
-- Prefer readable per-type default sizes. External MCP apps opened via `canvas_app`, including diagram,
+- On a new project map, line up the summaries above their evidence. On an existing board, place new cards near the relevant pins without moving unrelated work. Auto-placement ignores the camera.
+- For a visual comparison, align equal-sized images in one row (try 360 × 310 for a 3:2 drawing). Reserve the next row for the question and decision side by side. Put calculators and supporting material below so the comparison fits on a laptop. Use `canvas_node` or CLI `batch --json` for captioned images: put the source in `content`, describe it in `data.alt` and explain the difference in `data.caption`.
+- A single Markdown paragraph gets larger type when it fits. Start at 360 × 180 for a short question or 360 × 220 for a decision near 140 characters. Keep full documents intact at document size.
+- Show the first useful comparison with `canvas_view { action: "fit", nodeIds: [...] }` or `pmx-canvas fit <id> <id> …` using just those cards. Include an earlier option when the new one answers it. If text is small, frame fewer cards. Reserve Fit all for an overview. For one result use `focus`; respect requests to leave the camera alone.
+- For other cards prefer the per-type defaults. External MCP apps opened via `canvas_app`, including diagram,
   use the standard landscape request `width: 720, height: 500`. After mounting, read projected
   geometry only: use bound `canvas_query { action: "layout" }` without `full`, or unbound `pmx-canvas node get <id> --fields id,type,position,size`.
   Do not fall back to a raw hosted-app payload or full layout to recover dimensions.

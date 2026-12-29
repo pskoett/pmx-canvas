@@ -235,6 +235,7 @@ the same change.
 | [`Flows.dc.html`](design/Flows.dc.html) | Data lineage with staleness, what a finding rests on, opening a group | 3, 5 |
 | [`Uses.dc.html`](design/Uses.dc.html) | One relation layer for research, dependencies, decisions and agent flows | 3 |
 | [`Types1.dc.html`](design/Types1.dc.html)–[`Types3.dc.html`](design/Types3.dc.html) | Every node type, today vs proposed | 0, 4 |
+| [`Reading.dc.html`](design/Reading.dc.html) | On the canvas, give a single short paragraph (up to 140 characters, including emphasis and link text) 20 px type at 1.35 line height when it fits. Keep document density for structured or file-backed text and the existing 15 px expanded reader. Show the whole image with a 13 px authored caption; keep pixel dimensions in the expanded view. Supersedes the note and image bodies in Types1 and Types2. Frame the comparison on a new board without changing stored card sizes, zoom behaviour or Fit all. | 4 |
 | [`Previews.dc.html`](design/Previews.dc.html) | An attached 3D model, video or audio file shown in its card, with loading, failed and no-preview states (approved 2026-12-25). Documents keep the card that asks the agent to import. Built with two details of our own: likes and votes keep their existing borderless header style, and an import in progress shows in a strip under the preview | 4 |
 | [`Zoom.dc.html`](design/Zoom.dc.html) | Native spatial scaling at every zoom, maintainer override 2026-10-25 | 4 |
 | [`Pane600.dc.html`](design/Pane600.dc.html) | Home and a board at the narrow end, 600 px | all |

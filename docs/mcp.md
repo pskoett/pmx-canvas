@@ -635,6 +635,8 @@ fold completed in v0.4.0: `canvas_snapshot { action: "save" | "list" | "restore"
 
 ### Viewport coordinates
 
+To show a comparison, pass the IDs of the question and both alternatives to `canvas_view { action: "fit", nodeIds: [...] }`. Omit `nodeIds` for a whole-board overview. Fitting changes the view and leaves every card in place.
+
 `canvas_view { action: "focus" | "fit" }` controls the camera without counting
 as a writer operation or refreshing agent presence. Viewport translation uses
 screen-space canvas-area coordinates (`screen = world * scale + viewport`). Fit
@@ -928,6 +930,8 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 - `group` → `canvas_group { action: "create" }`
 - Basic nodes (`markdown`, `status`, `file`, `image`, `webpage`) →
   `canvas_node { action: "add" }`
+
+For [image cards](node-types.md#image-nodes), pass the source in `content`, an accessible description in `data.alt` and the visible caption in `data.caption`.
 
 A local [Web App](node-types.md#web-app) also appears as `mcp-app`, with
 `data.viewerType: "web-artifact"`. Create it with the [SDK](sdk.md#opening-a-saved-app).

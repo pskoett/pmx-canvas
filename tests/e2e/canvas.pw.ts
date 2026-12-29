@@ -4991,6 +4991,73 @@ test('ordinary card checkbox changes only the rendered task, not examples or raw
   await expect.poll(canonical).toBe(markdown);
 });
 
+test('short notes stand out only when they fit and documents keep their reading size', async ({ page, request }) => {
+  const content = 'Can we **keep the pine**? See the [survey](https://example.org/survey).';
+  const { id } = await (
+    await request.post('/api/canvas/node', {
+      data: { type: 'markdown', title: 'Site choice', content, x: 80, y: 80, width: 360, height: 180 },
+    })
+  ).json();
+  await page.goto('/workbench');
+  const card = page.locator(`[data-node-id="${id}"]`);
+  const first = card.locator('.md-card-content p').first();
+  await expect(first).toHaveCSS('font-size', '20px');
+  await expect(first.getByRole('link')).toHaveAttribute('href', 'https://example.org/survey');
+  await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toHaveCSS('font-size', '15px');
+  await page.getByRole('button', { name: 'Source' }).click();
+  await expect(page.locator('.md-editor-split textarea')).toHaveValue(content);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const paragraph = 'Check the slope and measure the roots. '.repeat(4).slice(0, 140);
+  const url = `/api/canvas/node/${id}`;
+  await request.patch(url, { data: { content: paragraph } });
+  await expect(first).toHaveText(paragraph);
+  await expect(first).toHaveCSS('font-size', '12px');
+  await request.patch(url, { data: { size: { width: 360, height: 360 } } });
+  await expect(first).toHaveCSS('font-size', '20px');
+  for (const body of [
+    `${paragraph}.`,
+    'First paragraph.\n\nSecond paragraph.',
+    'See `survey.md`.',
+    '## Survey\n\nNotes',
+  ]) {
+    await request.patch(url, { data: { content: body } });
+    await expect(card).toContainText(body.split('\n').pop()!.replaceAll('`', ''));
+    await expect(first).toHaveCSS('font-size', '12px');
+  }
+  await page.reload();
+  await expect(card.getByRole('heading')).toHaveText('Survey');
+  await expect(first).toHaveCSS('font-size', '12px');
+  await expect(card).toHaveCSS('height', '360px');
+});
+
+test('short notes refit when the body font loads after the card', async ({ page, request }) => {
+  const font = Promise.withResolvers<void>();
+  await page.route('**/ibm-plex-sans-latin-400-normal.woff2', async (route) => {
+    await font.promise;
+    await route.continue();
+  });
+  const content =
+    'Build on the slope to keep Grandpa’s pine. With larch, the cabin costs £49,000 including £6,000 for foundations. Our limit is £50,000.';
+  await request.post('/api/canvas/node', {
+    data: { type: 'markdown', content, x: 80, y: 80, width: 360, height: 216 },
+  });
+  await page.goto('/workbench', { waitUntil: 'domcontentloaded' });
+  const paragraph = page.getByText(content, { exact: true });
+  try {
+    await expect(paragraph).toBeVisible();
+    await page.evaluate(() => document.fonts.load('500 12px "IBM Plex Sans"'));
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+  } finally {
+    font.resolve();
+  }
+  await page.evaluate(() => document.fonts.ready);
+  await expect(paragraph).toHaveCSS('font-size', '20px');
+});
+
 test('markdown edit opens inline WYSIWYG mode, not raw source mode', async ({ page, request }) => {
   await request.post('/api/canvas/node', {
     data: {

@@ -777,6 +777,8 @@ without changing the node. Conditional edits cannot request webpage or file refr
 as query parameters. A stale revision returns `409` without removing the node or its links.
 The private MCP App uses these guards to reject stale board actions and note drafts.
 
+For an image on the standalone server, set `data.alt` to an accessible description and `data.caption` to the text to display beneath the image. Set these on creation or PATCH them without replacing the image.
+
 To replace an image, PATCH `content` with a new image URL, image data URI or local
 file path. Standalone updates also accept `path`, `data.src` or `data.path`, in that
 order after `content`. The open card refreshes without reloading the board. Box

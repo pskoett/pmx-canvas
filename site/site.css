@@ -60,7 +60,7 @@ header a, footer a { display: inline-flex; gap: 8px; align-items: center; color:
 .stage .canvas-viewport:focus-visible { outline: 2px solid var(--c-pin); outline-offset: -2px; }
 .stage .node-titlebar { cursor: grab; }
 .stage .relation-dimmed { opacity: 1; }
-.showcase :is(.node-near-mark, .near-pin-layer, .response-node-inner .thread-turn-role, .image-node-meta > span, .expanded-actions, .work-card footer) { display: none; }
+.showcase :is(.node-near-mark, .near-pin-layer, .response-node-inner .thread-turn-role, .expanded-actions, .work-card footer) { display: none; }
 .stage .work-card { gap: 6px; font-size: 15px; line-height: 1.3; }
 /* The schedule fits itself. A temporary scrollbar changes its height mid-resize. */
 .stage .mermaid-viewer { overflow: hidden; }
@@ -98,8 +98,6 @@ header a, footer a { display: inline-flex; gap: 8px; align-items: center; color:
 .stage [data-node-id=breakdown] p { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .stage [data-node-id=note] .node-body { font-size: 20px; line-height: 1.3; }
 .stage [data-node-id=brief] .node-body h2 { font-size: 25px; }
-.stage [data-node-type=image] .node-body { padding: 0; }
-.showcase .image-node-viewport { background: var(--c-panel); }
 .stage .file-table-shell .file-table-wrap .file-table { font-size: 14px; }
 .stage .file-table-shell .file-table-wrap .file-table :is(td, th) { padding: 8px; }
 .stage .file-table td:last-child { text-align: right; }
@@ -380,7 +378,9 @@ html:has(.setup-guide[open]) { overflow: hidden; }
   .stage .node-controls button { min-width: 44px; min-height: 44px; font-size: 16px; }
   .stage :is(.node-port, .node-port-dot, .node-selection-handle) { display: none; }
   .stage .canvas-node.selected { box-shadow: var(--e-1); }
-  .stage .image-node-footer { margin-top: 0; }
+  /* Stacked cards grow with their text. Keep the demo's type while Canvas measures the preview. */
+  .stage .md-card-content { flex: none; }
+  .stage .md-card-content > div > p:only-child { margin: 0; font: inherit; }
   .stage [data-node-id=question] .node-body h2 { font-size: 24px; }
   .stage :is([data-node-id=answer], [data-node-id=budget]) .node-body { font-size: 16px; }
   .stage [data-node-id=answer] .node-body p:first-child { margin-top: 0; }

@@ -49,12 +49,14 @@ export function ImageNode({ node, expanded = false }: { node: CanvasNodeState; e
     setPan({ x: 0, y: 0 });
   }, [src]);
 
-  const handleWheel = useCallback((e: WheelEvent) => {
+  const handleWheel = (e: WheelEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setZoom((z) => Math.max(0.25, Math.min(10, z * delta)));
-  }, []);
+    const view = expanded ? (e.currentTarget as HTMLElement).getBoundingClientRect() : null;
+    const maxZoom = view ? Math.ceil(Math.max(10, naturalSize.w / view.width, naturalSize.h / view.height)) : 10;
+    setZoom((z) => Math.max(0.25, Math.min(maxZoom, z * delta)));
+  };
 
   const handlePointerDown = useCallback(
     (e: PointerEvent) => {
@@ -93,7 +95,7 @@ export function ImageNode({ node, expanded = false }: { node: CanvasNodeState; e
     );
   }
 
-  const sizeLabel = naturalSize.w > 0 ? `${naturalSize.w}×${naturalSize.h}` : '';
+  const sizeLabel = expanded && loaded ? `${naturalSize.w}×${naturalSize.h}` : '';
   const zoomPct = Math.round(zoom * 100);
 
   return (
@@ -138,18 +140,22 @@ export function ImageNode({ node, expanded = false }: { node: CanvasNodeState; e
             display: failed ? 'none' : 'block',
           }}
         />
+        {zoom !== 1 && (
+          <button
+            type="button"
+            class="image-node-zoom-reset"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={resetView}
+            aria-label="Reset zoom"
+          >
+            {zoomPct}% <IconRefresh size={14} />
+          </button>
+        )}
       </div>
-      {(caption || sizeLabel || zoom !== 1) && (
+      {(caption || sizeLabel) && (
         <div class="image-node-footer">
           {caption && <span class="image-node-caption">{caption}</span>}
-          <span class="image-node-meta">
-            {sizeLabel && <span>{sizeLabel}</span>}
-            {zoom !== 1 && (
-              <button type="button" class="image-node-zoom-reset" onClick={resetView} aria-label="Reset zoom">
-                {zoomPct}% <IconRefresh size={14} />
-              </button>
-            )}
-          </span>
+          {sizeLabel && <span class="image-node-meta">{sizeLabel}</span>}
         </div>
       )}
     </div>

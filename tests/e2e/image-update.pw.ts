@@ -3,6 +3,77 @@ import { join } from 'node:path';
 import { withBox } from './with-box.js';
 import { expect, test } from './workspace-fixture.js';
 
+test('image cards show the full illustration and caption, with dimensions on expand', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await request.post('/api/canvas/clear');
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="100%" height="100%" fill="teal"/></svg>';
+  const caption = 'The path passes north of the pine.';
+  const { id } = await (
+    await request.post('/api/canvas/node', {
+      data: {
+        type: 'image',
+        title: 'Access',
+        content: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,
+        data: { alt: 'Path across the slope', caption },
+        x: 80,
+        y: 80,
+        width: 360,
+        height: 300,
+      },
+    })
+  ).json();
+  await page.goto('/workbench');
+  const card = page.locator(`[data-node-id="${id}"]`);
+  const image = card.getByRole('img', { name: 'Path across the slope' });
+  await expect(image).toHaveJSProperty('naturalWidth', 1200);
+  await expect(card.getByText(caption)).toHaveCSS('font-size', '13px');
+  await expect(card).not.toContainText('1200×600');
+  const { width, height } = (await image.boundingBox())!;
+  expect(width).toBeGreaterThan((await card.boundingBox())!.width * 0.98);
+  expect(width / height).toBeCloseTo(2, 1);
+  await image.hover();
+  await page.mouse.wheel(0, -100);
+  await card.getByRole('button', { name: 'Reset zoom' }).click();
+  await expect(image).toHaveJSProperty('naturalWidth', 1200);
+  expect((await image.boundingBox())!.width).toBeCloseTo(width);
+  await card.getByRole('button', { name: 'Expand (focus mode)' }).click();
+  const panel = page.getByRole('dialog', { name: 'Access' });
+  const expanded = panel.getByRole('img', { name: 'Path across the slope' });
+  await expect(expanded).toHaveCSS('opacity', '1');
+  await expect(expanded).toBeInViewport({ ratio: 0.99 });
+  await expect(panel).toContainText('1200×600');
+  await expect(panel).toContainText(caption);
+});
+
+test('a tall expanded image can reach native size, pan and reset to fit', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await request.post('/api/canvas/clear');
+  // A fractional fit height rounded up to 509px would stop just short of native size at 24×.
+  const height = 12_216;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="${height}"><text x="20" y="6000">Detail</text></svg>`;
+  const content = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+  await request.post('/api/canvas/node', { data: { type: 'image', title: 'Screenshot', content, x: 80, y: 80 } });
+  await page.goto('/workbench');
+  await page.getByRole('button', { name: 'Expand (focus mode)' }).click();
+  const panel = page.getByRole('dialog', { name: 'Screenshot' });
+  const image = panel.getByRole('img');
+  await expect(image).toHaveCSS('opacity', '1');
+  await expect(image).toBeInViewport({ ratio: 0.99 });
+  const fit = (await image.boundingBox())!;
+  await image.hover();
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await image.boundingBox())!.height).toBeGreaterThanOrEqual(height - 1);
+  const top = (await image.boundingBox())!.y;
+  await page.mouse.down();
+  await page.mouse.move(fit.x + fit.width / 2, fit.y + fit.height / 2 + 100, { steps: 5 });
+  await page.mouse.up();
+  expect((await image.boundingBox())!.y).toBeCloseTo(top + 100, 0);
+  await panel.getByRole('button', { name: 'Reset zoom' }).click();
+  await expect(image).toBeInViewport({ ratio: 0.99 });
+  expect(await image.boundingBox()).toEqual(fit);
+});
+
 for (const transport of ['poll', 'sse']) {
   test(`${transport} reuses inline images on edits and delivers changed bytes`, async ({ page, request }) => {
     const picture = (width: number) => {

@@ -3556,18 +3556,21 @@ html.is-node-resizing .ext-app-preview-catcher {
 
 
 /* ── Image Node ─────────────────────────────────────────────── */
+.canvas-node[data-node-type="image"] .node-body { padding: 0; }
+
 .image-node {
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .image-node-warning-stack {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 8px 0;
+  padding: 8px;
+  flex-shrink: 0;
 }
 
 .image-node-warning {
@@ -3601,30 +3604,19 @@ html.is-node-resizing .ext-app-preview-catcher {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: repeating-conic-gradient(
-    var(--c-surface-subtle) 0% 25%,
-    transparent 0% 50%
-  ) 50% / 16px 16px;
   position: relative;
   min-height: 80px;
-  border-radius: var(--radius-sm);
 }
 
 .image-node-viewport img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  background: repeating-conic-gradient(var(--c-surface-subtle) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
   transition: opacity 0.2s ease;
   transform-origin: center center;
   user-select: none;
   -webkit-user-drag: none;
-}
-
-.image-node-expanded .image-node-viewport img {
-  max-width: none;
-  max-height: none;
-  width: auto;
-  height: auto;
 }
 
 .image-node-loading,
@@ -3678,33 +3670,39 @@ html.is-node-resizing .ext-app-preview-catcher {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 10px;
+  flex-shrink: 0;
+  padding: 7px 14px;
   border-top: 1px solid var(--c-line);
   background: var(--c-panel-soft);
   font-size: var(--fs-meta);
   color: var(--c-dim);
   gap: 8px;
-  min-height: 24px;
-  margin-top: 8px;
 }
 
 .image-node-caption {
-  color: var(--c-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  color: var(--c-text-soft);
+  overflow-wrap: anywhere;
   flex: 1;
 }
 
+.image-node:not(.image-node-expanded) .image-node-caption {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .image-node-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex-shrink: 0;
 }
 
 .image-node-zoom-reset {
-  background: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--c-panel);
   border: 1px solid var(--c-line);
   border-radius: 3px;
   padding: 1px 6px;

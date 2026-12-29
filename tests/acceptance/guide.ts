@@ -165,6 +165,7 @@ export const GUIDE: GuideRow[] = [
     id: '02',
     title: 'Markdown editing & saved checkboxes',
     pass: [
+      'A short paragraph gets larger type only if it fits. Resizing or adding structure preserves the card, document typography and editable Markdown.',
       'Saved text and checkboxes never roll back, including an immediate expand/close after a toggle.',
       'Editing a heading preserves loose and compact task markers and their continuation paragraphs on save and reopen.',
       'New note and Edit focus the document for the first keystroke; Expand keeps reading focus.',
@@ -175,12 +176,15 @@ export const GUIDE: GuideRow[] = [
     ],
     touches: [
       'src/client/nodes/MarkdownNode.tsx',
+      'src/client/theme/node-cards.css',
       'src/client/nodes/InlineMarkdownEditor.tsx',
       'src/client/nodes/md-format.ts',
       'src/client/canvas/ExpandedNodeOverlay.tsx',
       'src/server/file-content.ts',
     ],
     e2e: [
+      'short notes stand out only when they fit and documents keep their reading size',
+      'short notes refit when the body font loads after the card',
       'a Source-saved task persists when the card is immediately expanded and closed',
       'task checkboxes tick on the CARD and persist',
       'a heading edit preserves loose and compact Markdown tasks',
@@ -993,6 +997,7 @@ export const GUIDE: GuideRow[] = [
       'Inline links reject unsafe schemes, Markdown artifacts omit active HTML, and summaries omit scripts and styles.',
       'Edit is the only card footer action. The full formatting row stays visible while typing and scrolling. Editors can start headings without selecting words, and apply inline code to a selection. The heading survives reload without changing neighboring cards.',
       'Distant Markdown, image and file cards defer their previews until approached, then paint when focused.',
+      'Images keep their aspect ratio, caption and zoom reset. The expanded view shows pixel dimensions and can zoom to native size even for tall screenshots.',
       'Replacing an image serves the new file and refreshes the open card live and after reload.',
       'Box image edits accept inline replacements without reading workspace paths.',
       'SSE and polling reuse unchanged inline images on edits and render replacement bytes on change.',
@@ -1015,6 +1020,7 @@ export const GUIDE: GuideRow[] = [
       'examples/published-consumer-sdlc/**',
       'tests/e2e/published-consumer.pw.ts',
       'src/client/nodes/*Node.tsx',
+      'src/client/theme/canvas-controls.css',
       'src/client/nodes/WorkCard.tsx',
       'src/client/nodes/StatusSummary.tsx',
       'src/client/canvas/SessionPanel.tsx',
@@ -1052,6 +1058,8 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'renders every canvas node type in the browser',
+      'image cards show the full illustration and caption, with dimensions on expand',
+      'a tall expanded image can reach native size, pan and reset to fit',
       'image patches replace served bytes and refresh the open card',
       'Box image edits accept inline replacements',
       'reuses inline images on edits',

@@ -179,10 +179,7 @@ the served catalog is a startup snapshot. Local mirrors still use `skills sync` 
 7. **Mutate through current composites.** Prefer the 19 composite MCP tools below.
 7. **Arrange and validate.** After batch changes, use `canvas_view { action: "arrange" }` when
    appropriate and always finish with `canvas_query { action: "validate" }`.
-7b. **Show the human.** After creating user-facing output, bring the camera to it: a single node
-   gets `canvas_view { action: "focus", id }` (pans by default), a small cluster gets
-   `canvas_view { action: "fit", nodeIds: [...] }` with exactly the new ids. See
-   **In-View Placement & Sizing** below — auto-placement is board-relative, not camera-relative.
+7b. **Show the human.** Frame the cards needed to read the result together. See **In-View Placement & Sizing** below.
 8. **Verify context pins.** Pin with `canvas_pin_nodes` or the browser's **Pin as context**, then
    read `canvas://pinned-context`. When you pin, pass a short `reason` — the human sees who pinned a
    node and why.
@@ -374,24 +371,17 @@ distant nodes, an auto-placed node lands off-camera.
 1. Omit `x`/`y` only on an empty or locally dense board. Otherwise place near the human's
    attention: the pinned/focused neighborhood, or explicit coordinates beside the last
    user-facing output, leaving room for the settled card size and any relation labels/marks.
-2. After creating nodes the human should see, pan the camera (operating-sequence step 7b):
-   `focus` for one node, `fit` with exactly the new `nodeIds` for a cluster. Use `noPan`
-   (`focus --no-pan`) only when you must not steal the camera.
-3. Never fit the whole board to "show" new work — on a board with outliers that miniaturizes
-   everything. Always pass explicit `nodeIds` to `fit`. If body text becomes microscopic,
-   use a closer focus or tour for reading; an overview is for orientation, not detail.
-4. Never leave user-facing output at far coordinates without a focus/fit.
-5. Prefer `canvas_view { action: "arrange", layout: "grid" | "column" | "flow" }` once content
-   sizes settle, then inspect and focus a readable cluster. Use a custom layout only when it
-   serves an explicit reading order or relation route the available arrangement does not preserve.
-   Recheck actual rendered sizes, compactness and label clearance before claiming it is ready.
+2. For two alternatives, try 360 × 310 image cards at (0, 0) and (408, 0). Place the question at (0, 358) and leave (408, 358) for the decision. Check that the 48 px gaps clear the relation labels. Keep supporting evidence below its subject.
+3. A single paragraph of up to 140 visible characters can include emphasis and links. If larger type doesn't fit, the preview keeps document type. Give the decision more height or move quotes to the evidence card. Keep reports, checklists and source documents whole and editable.
+4. For a single result use `canvas_view { action: "focus", id }`. For a comparison use `canvas_view { action: "fit", nodeIds: [firstId, secondId, questionId, decisionId] }` with the cards that exist. For a project map frame the summary row. Aim for close to 100% on a laptop. If necessary, include fewer cards and tell the human where to find the rest. Use Fit all for an overview. Skip the camera change when asked; `focus` accepts `noPan`.
+5. Use `canvas_view { action: "arrange", layout: "grid" | "column" | "flow" }` only when it preserves the intended reading order and layout. Check sizes, gaps and label clearance after content settles.
 6. `fit` sizes itself to the connected browser window (0.4.6+) — you do not need to guess
    `width`/`height`. Pass them only to fit for a window other than the human's.
 7. **Every node is a canvas card.** Nodes render on the canvas where you put them — there is
    no docked/HUD placement and no `dockPosition` (removed in the rail-chrome redesign); `status`
    and `context` nodes are ordinary cards like the rest.
 
-**Size for content.** Omitting `width`/`height` gives readable per-type defaults — prefer them:
+**Size for content.** For documents and other detailed cards, omitting `width`/`height` gives readable per-type defaults:
 markdown 640×420, status 360×200, file 520×360, diff 640×420, mermaid 640×460, html 720×640,
 graph 760×520, mcp-app 960×600. A *hosted* app opened with
 `canvas_app { action: "open-mcp-app" | "diagram" }` — including the Excalidraw diagram preset — is

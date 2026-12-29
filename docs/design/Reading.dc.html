@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="daylight">
+<meta charset="utf-8">
+<title>Reading a comparison · 100% and 600px</title>
+<link rel="stylesheet" href="../../dist/canvas/global.css">
+<style>
+  body { display: flex; gap: 40px; height: 700px; width: 2080px; overflow: auto; }
+  section { flex: none; background: var(--c-bg); overflow: hidden; }
+  h2 { margin: 36px 48px 24px; color: var(--c-text); font: 600 var(--fs-title) var(--font-ui); }
+  main { margin: 0 48px; display: grid; grid-template-columns: 360px 360px 508px; gap: 56px; }
+  article { border: 1px solid var(--c-line); border-radius: var(--r-node); box-shadow: var(--e-1); overflow: hidden;
+    background: var(--c-panel); color: var(--c-text); display: flex; flex-direction: column; }
+  header { padding: 7px 12px; font: 600 var(--fs-ui)/22px var(--font-ui); border-bottom: 1px solid var(--c-line); }
+  img { width: 100%; height: 238px; object-fit: contain; }
+  figcaption { padding: 7px 14px; font: var(--fs-body)/1.4 var(--font-ui); color: var(--c-text-soft); background: var(--c-panel-soft); }
+  footer { margin-top: auto; border-top: 1px solid var(--c-line); padding: 11px 36px; color: var(--c-dim); text-align: right; font-size: var(--fs-meta); }
+  p { padding: 10px 14px; margin: 0; }
+  .note { height: 180px; }
+  .note p { margin-block: auto; font: var(--fs-heading)/1.35 var(--font-ui); text-wrap: pretty; }
+  .document { grid-area: 1 / 3 / 3; font: var(--fs-ui)/1.6 var(--font-ui); }
+  .document p { color: var(--c-muted); }
+  h3 { margin: 14px 14px 0; }
+  .narrow { width: 600px; }
+  .narrow main { grid-template-columns: 360px 360px; transform-origin: top left; transform: scale(.65); }
+</style>
+<section>
+  <h2>1440 px · Compare the two sites, then follow the decision to the survey</h2>
+  <main>
+    <article><header>Flat ground</header><img src="../../site/cabin.webp" alt="Cabin on flat ground"><figcaption>The foundations would take the pine’s place.</figcaption></article>
+    <article><header>Hillside</header><img src="../../site/pine.webp" alt="Cabin uphill from the pine"><figcaption>The pine stays. Foundations cost £4,000 more.</figcaption></article>
+    <article class="note"><header>Anna’s note</header><p>Can we keep the old pine? Grandpa planted it.</p><footer>Edit</footer></article>
+    <article class="note"><header>Our decision</header><p>Build on the slope. With <strong>larch</strong> we have £1,000 left.</p><footer>Edit</footer></article>
+    <article class="document"><header>Site survey</header><h3>Water and drainage</h3>
+      <p>The plot falls toward the lake. Check the path across the slope after heavy rain before fixing the position of the deck.</p>
+      <h3>Access</h3><p>The north track is the only way to deliver timber without crossing the roots. Confirm the turning space on site.</p>
+      <h3>Next visit</h3><p>Mark the root zone and measure the change in level at all four corners. Ask the builder to confirm the allowance for foundations.</p><footer>Edit</footer>
+    </article>
+  </main>
+</section>
+<section class="narrow"><h2>600 px · Same cards, proportional zoom</h2><main></main></section>
+<script>document.querySelector('.narrow main').append(...Array.from(document.querySelectorAll('main > article:not(.document)'), card => card.cloneNode(true)))</script>
+</html>

@@ -49,6 +49,7 @@ function RenderedMarkdown({
   html,
   className,
   style,
+  allowShortNote,
   onTaskToggle,
   nodeId,
 }: {
@@ -56,6 +57,7 @@ function RenderedMarkdown({
   nodeId: string;
   className?: string;
   style?: string | JSX.CSSProperties;
+  allowShortNote?: boolean;
   /** Enables the GFM task checkboxes and reports which one was clicked (document order). */
   onTaskToggle?: (index: number) => void;
 }) {
@@ -83,6 +85,30 @@ function RenderedMarkdown({
       }
     }
   }, [html]);
+
+  useEffect(() => {
+    const content = containerRef.current;
+    const frame = content?.parentElement;
+    if (!allowShortNote || !content || !frame) return;
+    const paragraph = content.querySelector(':scope > p:only-child');
+    if (!paragraph || paragraph.querySelector(':not(strong, em, a)') || content.textContent.trim().length > 140) return;
+
+    // Measure the saved preview in card space. Zoom must never reflow text or resize the card.
+    const measure = () => {
+      content.classList.add('md-short-note');
+      if (frame.scrollHeight > frame.clientHeight || frame.scrollWidth > frame.clientWidth) {
+        content.classList.remove('md-short-note');
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    document.fonts?.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener('loadingdone', measure);
+      content.classList.remove('md-short-note');
+    };
+  }, [html, allowShortNote]);
 
   const handleClick = (e: MouseEvent) => {
     if (handleWikiClick(e, nodeId)) return;
@@ -759,6 +785,14 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
         <RenderedMarkdown
           nodeId={node.id}
           html={rendered}
+          allowShortNote={
+            !expanded &&
+            !path &&
+            !node.data.source &&
+            !node.data.axStep &&
+            node.data.display !== 'heading' &&
+            !reviewActive
+          }
           style={{ padding: rendered ? '0' : '12px', color: rendered ? undefined : 'var(--c-dim)' }}
           // Task checkboxes are live on the card itself — no need to expand to tick one.
           onTaskToggle={

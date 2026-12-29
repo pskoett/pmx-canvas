@@ -37,7 +37,7 @@ Use `node.add` for Markdown, Mermaid or HTML. HTML cards run inline scripts and 
 {"operation":"graph.add","args":{"graphType":"bar","data":[{"day":"Mon","count":3},{"day":"Tue","count":5}],"xKey":"day","yKey":"count","height":220,"nodeHeight":340,"width":480}}
 ```
 
-Use `markdown` for editable notes, `mermaid` for diagrams, `board` for portals and `group` for containment. Choose `context`, `trace`, `ledger`, `diff` or `status` for evidence and progress. Hosted `node.add` also accepts `prompt` and `response` for conversation cards; local `canvas_node` does not. For `mcp-app` supply a self-contained viewer in `content`. Use an `image` URL or upload an original. Add a `webpage` separately from a batch.
+Use `markdown` for editable notes, `mermaid` for diagrams, `board` for portals and `group` for containment. Choose `context`, `trace`, `ledger`, `diff` or `status` for evidence and progress. Hosted `node.add` also accepts `prompt` and `response` for conversation cards; local `canvas_node` does not. For `mcp-app` supply a self-contained viewer in `content`. For an `image` card, upload the original or call `node.add` with `args: {type: "image", content: "https://example.com/plan.png", size: {width: 360, height: 310}}`. Add a `webpage` separately from a batch.
 
 Hosted boards can't load a local **Web App** (`web-artifact`) from a workspace path. For an interactive HTML card, put the document itself in `html`. Example `operation` and `args` for a counter that resets on reload:
 
@@ -55,6 +55,8 @@ For a subboard, create the child and read its layout. In the parent's direct ses
 
 Work in visible steps. Update an existing card in place, or add the first useful card as soon as it is ready. Place new cards near related work without covering other cards. Finish one area and connect its cards as you go. Leave unrelated cards where the human put them.
 
+- On a new board, line up project summaries or alternatives near the origin. For a visual comparison, use equally sized images (try 360 × 310 for a 3:2 drawing) with short titles. Reserve the next row for the question and decision side by side. Put calculators and evidence below. Hosted edits do not accept `data.caption` or camera commands.
+- A single Markdown paragraph gets larger type when it fits. To size a note, use `canvas_edit_board` with `operation: "node.add"` and `size: {width:360,height:180}` in `args` for a short question. Allow about 220 px in height for a decision near 140 characters. Keep full documents intact at document size.
 - On OAuth use `compact: true` on `canvas_get_layout` for placement. It keeps geometry, groups, links, pins and revisions but omits content and display details. Use `id` for a full card. On writer endpoints reread the whole layout. Shared writers get `board.id`, `board.revision` and `board.nodes`; owners get `boardId`, `revision` and `layout.nodes`.
 - For repeated OAuth board reads, start with `since: "start"`. On the same session and with the same compact setting, pass the returned `cursor` as `since`. Replace your snapshot on `reset: true`; otherwise replace returned cards by ID. Always refresh pins, revision and cursor. Without the exact prior snapshot, start over.
 - For independent cards at known clear positions, keep each returned `nodeId` and check positions and connections together with one final `canvas_get_layout`. Read sooner for groups, dependent placement or a change to the plan.

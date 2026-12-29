@@ -123,6 +123,8 @@ Use a spec for structured UI. For custom JavaScript, choose based on where the a
 
 ## Markdown tasks
 
+Use one short paragraph for a question or decision. Canvas shows it in larger type when it fits the card. Bold, italic and links work. Longer text, multiple paragraphs, headings, lists, code, tables and file-backed documents keep the usual preview. Resize the card or choose **Expand** to read more. The preview never changes your Markdown or the size of the editor.
+
 Use **Display as heading** in a Markdown card's context menu for a frameless section
 label. Its title becomes the heading and its content remains below it. **Display as card**
 restores the frame; this does not change the content or context pins. Agents can set
@@ -223,12 +225,16 @@ Image nodes display local paths, remote URLs, and data URIs. File-backed and
 HTTP(S)-backed images preserve provenance so agents can tell where evidence
 came from. Nodes can carry validation status or warnings.
 
+The card fits the whole image above its caption. Scroll over the image to zoom, drag a zoomed image to pan, or choose **Reset zoom**. Expand the card to see its pixel dimensions and the full caption. On a local board use `data.alt` to describe the image and `data.caption` to explain what to look for.
+
 ```ts
 canvas_node({
   action: 'add',
   type: 'image',
   content: 'artifacts/dashboard.png',
   data: {
+    alt: 'A line chart of daily orders for May.',
+    caption: 'Orders doubled on the first Friday.',
     validationStatus: 'passed',
     validationMessage: 'Screenshot matches the requested dashboard state.',
   },
