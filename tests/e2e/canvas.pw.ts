@@ -4776,9 +4776,11 @@ test('a Source-saved task persists when the card is immediately expanded and clo
   const overlay = page.locator('.expanded-overlay-panel');
   await overlay.getByRole('button', { name: '</> Source', exact: true }).click();
   await overlay.locator('textarea').fill(appended);
-  const saved = page.waitForResponse(
-    (response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/canvas/node/${id}`),
-  );
+  const waitForSave = () =>
+    page.waitForResponse(
+      (response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/canvas/node/${id}`),
+    );
+  const saved = waitForSave();
   await overlay.getByRole('button', { name: 'Save', exact: true }).click();
   expect((await saved).status()).toBe(200);
   await overlay.getByRole('button', { name: 'Back to document', exact: true }).click();
@@ -4799,12 +4801,13 @@ test('a Source-saved task persists when the card is immediately expanded and clo
     }
     await route.continue();
   });
+  const checked = waitForSave();
   await card.getByRole('checkbox').last().click({ delay: 120 });
   await started;
   await card.getByRole('button', { name: 'Expand (focus mode)', exact: true }).click();
   await page.keyboard.press('Escape');
   releaseRender();
-  await page.unrouteAll({ behavior: 'wait' });
+  expect((await checked).status()).toBe(200);
   await expect.poll(async () => (await (await request.get(`/api/canvas/node/${id}`)).json()).content).toBe(expected);
   await page.reload();
   await expect(card.getByRole('checkbox').last()).toBeChecked();

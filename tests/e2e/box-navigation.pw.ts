@@ -175,8 +175,10 @@ test('Box owner sees MCP card edits live and keeps an unsaved draft', async ({ p
       await page.locator('.md-reader-editable').fill('My local draft');
       await update('Another revision');
       const conflict = page.getByTestId('expanded-node');
-      await expect(conflict.getByLabel('Your draft')).toHaveValue(/My local draft/);
-      await expect(conflict.getByLabel('Committed text')).toHaveValue('Another revision');
+      await expect(conflict.getByRole('textbox', { name: 'Your draft', exact: true })).toHaveValue(/My local draft/);
+      await expect(conflict.getByRole('textbox', { name: 'Committed text', exact: true })).toHaveValue(
+        'Another revision',
+      );
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
       await conflict.screenshot({ path: test.info().outputPath('preserved-draft.png') });
     } finally {
