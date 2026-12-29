@@ -107,7 +107,6 @@ ${markdown.slice(mcp, end)}`;
         const url = new URL(href, repo + source);
         if (!['https:', 'http:', 'mailto:'].includes(url.protocol)) return text;
         const path = url.href.split('#')[0];
-        if (path === `${repo}site/plot.webp`) return `<a href="../plot.webp">${text}</a>`;
         const local = path === repo ? '../' : pages.get(path.replace(repo, ''));
         const to = href.startsWith('#') ? href : local ? local + url.hash : url.href;
         return `<a href="${Bun.escapeHTML(to)}">${text}</a>`;

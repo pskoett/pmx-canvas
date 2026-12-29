@@ -585,8 +585,15 @@ test('project page examples keep plans, forecasts, poster designs, trips and roo
   await expect(page.getByText('Read: Cash budget')).toBeInViewport();
   await page.getByRole('link', { name: /Make your first board/ }).click();
   await expect(page.getByRole('link', { name: 'Install Canvas on this computer' })).toBeInViewport();
+  await page.getByRole('link', { name: 'Map your recent work' }).click();
+  await expect(page.getByRole('heading', { name: 'Map your recent work' })).toBeInViewport();
+  await expect(page.locator('main blockquote').first()).toContainText(
+    /private board.*past chats.*current status and next step.*latest reply/is,
+  );
+  await page.goBack();
   await page.getByRole('link', { name: /Try the cabin exercise/ }).click();
-  await expect(page.getByRole('heading', { name: 'Give your assistant two notes' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Plan a cabin' })).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'https://pmxcanvas.com/cabin.webp' })).toBeInViewport();
 });
 
 test('project page guided setup takes the chosen estimate to the visitor’s own assistant', async ({
@@ -815,6 +822,17 @@ test.describe('static fallback', () => {
     await page.goBack();
     await page.getByRole('link', { name: 'Docs', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your first board' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Map your recent work' })).toBeInViewport();
+    await page.getByRole('main').getByRole('link', { name: 'try the cabin exercise' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan a cabin' })).toBeInViewport();
+    for (const image of ['plot', 'cabin', 'pine', 'plan', 'timber']) {
+      const url = `https://pmxcanvas.com/${image}.webp`;
+      await expect(page.locator('blockquote').getByRole('link', { name: url, exact: true })).toHaveAttribute(
+        'href',
+        url,
+      );
+    }
+    await page.goBack();
     await page.getByRole('link', { name: 'with an assistant' }).click();
     await expect(page.getByRole('heading', { name: 'Pick an assistant' })).toBeInViewport();
     await expect(page.getByText('any AI assistant that supports MCP')).toBeInViewport();

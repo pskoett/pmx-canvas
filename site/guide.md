@@ -1,33 +1,68 @@
 # Your first board
 
-A board is a canvas where you arrange notes, files and photos side by side. Each item is a card you can move and connect to other cards. You can work on your own or edit the same board with an AI assistant in real time.
+A board keeps your notes, files and decisions together. Each item is a card. You and your AI assistant can add, move and connect cards on the same canvas.
 
-## Open a board
+[Start with an assistant](#pick-an-assistant), [use Canvas on your own](#use-canvas-on-your-own) or [join a shared board](../Readme.md#join-a-hosted-board).
 
-- [Start with an assistant](#pick-an-assistant). Connect Canvas to your AI assistant, then ask it to create a board for your project and give you its name and link.
-- [Start on your own](#use-canvas-on-your-own). Run Canvas on your computer. From **Home**, choose **New board**, enter a name and choose **Create**.
-- [Join a shared board](../Readme.md#join-a-hosted-board). Open your invitation link in a browser, sign in and bookmark the board. You don’t need to install Canvas.
-- Reopen a saved board. From **Home**, select your board and choose **Open board**. If you’re on another board, click the PMX Canvas logo to return to Home.
+On a hosted board, you control the view. Hold `Space` and drag to move around. Use **Zoom in** to read a few cards or **Fit all** to see the whole board.
 
-An assistant’s link can open the last board you viewed. Before you edit, check the board name in the top bar against the assistant’s reply. If the names differ, click the name in the top bar, choose **All boards (Home)** and open the board your assistant named.
+## Map your recent work
 
-Want to try a demo first? [Estimate the cost of a cabin](../#top) or [compare two cabin designs](../#cabin). You don’t need an account or an assistant. Each visitor gets a separate demo with prepared replies. No message leaves the page.
+If your assistant can read past chats, use them to see where you left off. If it can’t, or you’d rather use sample material, [try the cabin exercise](#plan-a-cabin).
 
-Choose **Pin budget** in the first demo or **Pin Anna’s note** in the full project, then **Send prompt**. After the reply, choose **Try with your AI**. The guide turns your estimate into a message for your own assistant. You’ll make two cards on a separate board, change the budget there and ask your assistant to check the numbers. Nothing connects automatically.
+Open an empty board only you can access. Tell your assistant the board name and project folder, or the board address if it’s hosted. Then ask:
 
-## Add your first cards
+> On my empty private board in PMX Canvas, map up to three recent projects from our past chats. Check the workspace, board ID and any thread binding before writing. If the destination is unclear, the board isn’t empty or you can’t read those chats, stop and ask me.
+>
+> Give each project a column. Show me the current status and next step for each one side by side. Check the latest reply in each thread so finished work doesn’t appear as a next step. Below each summary, write the decision in one sentence and connect it to the evidence. Link to threads and files I can open in a browser. Flag open questions or missing information instead of guessing.
 
-You’re planning a team dinner for 20 people. Which venue fits your £1,000 budget?
+Pick a decision you want to revisit. Click **Add to context** on the decision and its evidence. The blue pins show what you want your assistant to read. Pinning doesn’t send a request. In the same chat, ask:
 
-1. On an empty board, choose **Start a note**. Type “Team dinner: 20 people, £1,000 budget.” Press `Esc` to return to the board.
-2. Right-click an empty spot and choose **New note**. Type “Venue A: £45 per person plus £150 for the room.” Press `Esc`.
-3. Make one more note: “Venue B: £50 per person including the room.” Press `Esc`, then drag the cards by their title bars to put them side by side.
+> Read my pins on this board. What could change this decision? Add one way to check next to the evidence. If you can control the view, show the project summaries together again.
 
-Venue A looks cheaper per person, but the room fee brings the total to £1,050. Venue B costs exactly £1,000.
+## Plan a cabin
 
-If you’ve connected an assistant, click the pin icon (**Add to context**) on each card. The blue pins mark what you want it to read. Pinning doesn’t send a request. In your assistant’s chat, ask:
+Can you build a cabin by the lake for £50,000 and keep the old pine? You’ll use the photo and sketches from the [cabin demo](../#cabin). The demo has a prepared layout and replies. On your own board, your assistant arranges the cards and you make the decision.
 
-> Read my three pinned cards. Add a table beside the quotes showing each venue’s total cost, including room fees. Which venue fits my budget?
+Open an empty board. Tell your [connected assistant](#pick-an-assistant) which board to use, then send:
+
+> Check the PMX Canvas workspace, board ID and any thread binding. If the board is unclear or isn’t empty, stop and ask me. Put the plot photo <https://pmxcanvas.com/plot.webp> on the left and the flat ground sketch <https://pmxcanvas.com/cabin.webp> beside it. Use the URLs directly as image cards. Below the photo add a note called Our wish list: room for four, a deck facing the lake and a £50,000 limit. Connect both cards to the sketch.
+
+Look at the photo and the sketch. Where did the pine go?
+
+1. Right-click an open area below the sketch and choose **New note**. If the editor doesn’t open, choose **Edit** and click inside the note. Type “Can we keep the old pine? Grandpa planted it.” Press `Esc`. Drag the title bar if the note covers another card.
+2. Hover over the title bar and choose **More actions (⋯) → Rename…**. Enter **Anna’s note** and choose **Save**.
+3. Choose **Add to context** on the photo, the wish list and Anna’s note. Once all three pins are blue, send this in your assistant’s chat:
+
+> Read my three pins. Put the hillside sketch <https://pmxcanvas.com/pine.webp> beside the flat ground sketch, at the same size. Show what happens to the pine under each sketch. Place Anna’s note below the first sketch and connect it to the hillside sketch.
+
+### Test one idea
+
+Keeping the pine means building on the slope. Ask your assistant to check the cost with these sample prices:
+
+> Leave room beside Anna’s note for our decision. Add an interactive calculator below that row. The cabin and deck cost £39,000. Foundations cost £2,000 on flat ground or £6,000 on the slope. Outside boards cost £7,000 in cedar or £4,000 in larch. Let me switch site and wood. Show the total and how far it’s over or under £50,000.
+
+Choose the slope, then switch from cedar to larch. The calculator can reset when you reopen the board. Ask your assistant to save the decision:
+
+> Beside Anna’s note, add a note called Our decision. Link it to her note and the hillside sketch. Write: Build on the slope to keep Grandpa’s pine. With larch, the cabin costs £49,000 including £6,000 for foundations. Our limit is £50,000.
+
+Want to see the rooms and finishes? Ask for two more cards:
+
+> Add the floor plan <https://pmxcanvas.com/plan.webp> and timber samples <https://pmxcanvas.com/timber.webp> as image cards below the comparison. Point out the bedrooms and label the samples: cedar on the left, larch on the right. If you can control the view, show both sketches, Anna’s note and our decision together.
+
+Choose **Fit all** to see the whole board. To rotate the model, open [the demo](../#cabin) and choose **Plan & 3D**. The drawings and prices are examples, not construction plans or quotes.
+
+## Find your boards and continue in a new chat
+
+Canvas saves cards, links and pins in your workspace. A new chat can pick up a decision even if it can’t read the old conversation.
+
+For the cabin, leave only **Anna’s note**, **the hillside sketch** and **Our decision** pinned. Start a new chat, connect it to the same board and ask:
+
+> Read my pins on the cabin board. Why did we choose the slope? If the foundations cost £2,000 more, can we still afford that design? Add the revised total next to the original.
+
+The new total should be **£51,000**, or **£1,000 over budget**. Check the answer against your note. Pins guide your assistant; they don’t restrict its access. A cloud provider can see what its assistant reads.
+
+From **Home**, search for a board, folder or card. Select a board and choose **Open board** to return, or **More → Move…** to put it in a folder. To connect two boards, right-click a blank spot on the canvas and choose **Link to board…**. The **Map** in Home shows the connections.
 
 ## Pick an assistant
 
@@ -35,7 +70,9 @@ PMX Canvas works with **any AI assistant that supports MCP** (Model Context Prot
 
 ### In a project
 
-To keep your estimate, send the message from **Try with your AI**. For a blank board, [copy the setup message](../#start). Both link to the [PMX Canvas skill](https://github.com/pskoett/pmx-canvas/tree/main/skills/pmx-canvas): instructions your assistant can follow without a plugin.
+For an empty board, [copy the setup message](../#start) into your project chat. If you’ve tried the [cost demo](../#top), choose **Try with your AI** after the reply to take your estimate with you instead. Both messages link to the [PMX Canvas skill](https://github.com/pskoett/pmx-canvas/tree/main/skills/pmx-canvas): instructions your assistant can follow without a plugin.
+
+An assistant’s link can open the last board you viewed. Check the board name in the top bar against the assistant’s reply. If the names differ, click the name, choose **All boards (Home)** and open the board your assistant named.
 
 | Assistant | Where to start |
 | --- | --- |
@@ -74,34 +111,10 @@ You can write notes, add files and connect cards without AI. To start a local bo
 
 1. Install [Bun](https://bun.sh/docs/installation) version 1.4.4 or newer. Bun runs Canvas on your computer.
 2. Open a terminal, the app where you type commands. Run `bun add -g pmx-canvas` once while online. Follow any instructions Bun gives you about your `PATH`.
-3. In the folder where you want to keep your boards, run `pmx-canvas`. Open the address shown in the terminal if your browser doesn’t open automatically. Create a board from Home. Leave the terminal open while you work.
+3. In the folder where you want to keep your boards, run `pmx-canvas`. Open the address shown in the terminal if your browser doesn’t open automatically. Leave the terminal open while you work.
+4. From **Home**, choose **New board**, enter a name and choose **Create**. Choose **Start a note**. If the editor doesn’t open, choose **Edit** and click inside the note. Write down a question and press `Esc`. Right-click a blank spot to add another card.
 
 Run `pmx-canvas` in the same folder to return. Local boards work offline without an account. Cloud assistants and embedded web pages may still need an internet connection. You can [connect an assistant later](../Readme.md#connect-your-local-agent).
-
-## Give your assistant two notes
-
-For this exercise, you and Anna are planning a lakeside cabin. Save [this photo of the land](plot.webp) and drag it onto a new board. Add two notes:
-
-1. **Our wish list.** A cabin for four, a deck facing the lake and a budget of £50,000. There’s an old pine on the flat ground. The land slopes up to the right.
-2. **Anna’s note.** Can we keep the old pine? Grandpa planted it.
-
-Choose **Add to context** on the photo and the wish list. The pins turn blue. In your assistant’s chat, ask:
-
-> Read my pins and inspect the photo. Where could we build the cabin? Sketch one idea on the canvas and connect it to the wish list. A simple diagram is fine. What would we have to give up?
-
-Now pin Anna’s note too. Ask your assistant to read the pins again and put a second idea beside the first one. Which would you choose? Add your reasons to the canvas so everyone can see what led to the decision.
-
-## Test one idea
-
-Ask your assistant to compare the sites using these fictional prices:
-
-> Add a calculator to the canvas. The cabin and deck cost £39,000. Preparing the ground costs £2,000 on the flat or £6,000 on the slope. The outside boards cost £7,000 in cedar or £4,000 in local larch. Let me change the site and wood. Show how much we’re over or under £50,000.
-
-Choose the slope and local larch. Save the result in a note and link it to Anna’s note and the sketch. That gives the next chat the numbers even if the calculator resets.
-
-> **Our decision:** Build on the slope to keep Grandpa’s pine. With larch, the cabin costs £49,000 including £6,000 for foundations. Our limit is £50,000.
-
-The example sketches and prices are for exploring ideas, not construction plans or quotes.
 
 ## What else can a card hold?
 
@@ -111,18 +124,6 @@ The example sketches and prices are for exploring ideas, not construction plans 
 - Try something out. A card can hold a calculator, a working prototype or a link to another board.
 
 If you’re building an integration, the [technical card reference](../docs/node-types.md#overview) lists the formats and fields.
-
-## Find your boards and continue in a new chat
-
-Canvas saves the cards, links and pins in your workspace. You can come back to the work even if the new chat has no history of it.
-
-1. In **Home**, select your cabin board. Choose **More** → **Move…**, pick a folder or enter a new name, then choose **Move board**.
-2. If you keep supplier quotes on another board, right-click a blank spot on the cabin canvas and choose **Link to board…**. From Home, use **Map** to see how boards connect or search for a card, board or folder by name.
-3. Open the cabin board. Pin Anna’s note, the sketch you chose and [your decision note](#test-one-idea). In a new chat with a connected assistant, ask:
-
-> Read my pins on the cabin board. Why did we choose the slope? If the foundations cost £2,000 more, can we still afford that design? Add the revised total next to the original.
-
-The new total should be **£51,000**, or **£1,000 over budget**. Check the answer against your note. If you use a cloud assistant, its provider can see the content it reads. Pins guide your assistant; they don’t restrict its access.
 
 ## Share a board
 
