@@ -4237,6 +4237,28 @@ test('native board paste on Box respects board permissions', async ({ page, brow
   });
 });
 
+test('native board paste at a stationary pointer keeps both notes reachable after reload', async ({ page }) => {
+  await withBox(async ({ origin, boards }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto(`${origin}/?board=${boards[1]}`);
+    await expect(page.getByText('Reading Review', { exact: true })).toBeVisible();
+    await page.mouse.move(850, 450);
+    const thoughts = ['First unique thought', 'Second unique thought'];
+    for (const text of thoughts) {
+      await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+      await page.keyboard.press('ControlOrMeta+v');
+    }
+    const cards = page.locator('.canvas-node');
+    await expect(cards).toHaveCount(3);
+    await page.reload();
+    await expect(cards).toHaveCount(3);
+    expectNoCardOverlap(await cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON())));
+    for (const text of thoughts) {
+      await cards.filter({ hasText: text }).locator('.node-title').click({ trial: true });
+    }
+  });
+});
+
 test('board paste prefers explicit Markdown and deduplicates URI lists', async ({ page }) => {
   await openPasteBoard(page);
   const paste = (formats: Record<string, string>) =>
@@ -4319,11 +4341,11 @@ async function checkSplitPaste(page: Page, info: TestInfo, edition: string) {
       .map((card) => card.getBoundingClientRect().toJSON() as DOMRect),
   );
   expect(boxes).toHaveLength(7);
-  expectNoSplitOverlap(boxes);
+  expectNoCardOverlap(boxes);
   await page.screenshot({ path: info.outputPath(`split-cards-${edition}.png`) });
 }
 
-function expectNoSplitOverlap(boxes: DOMRect[]) {
+function expectNoCardOverlap(boxes: DOMRect[]) {
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1))
       expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
@@ -4357,7 +4379,7 @@ test('a split keeps a peer edit committed while the note deletion is in flight',
   const cards = page.locator('.canvas-node');
   await expect(cards).toHaveCount(5);
   await expect(cards.filter({ hasText: 'New peer decision' })).toHaveCount(1);
-  expectNoSplitOverlap(
+  expectNoCardOverlap(
     await cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect)),
   );
 });

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { askText } from './TextPrompt';
 import { activeBoardId, boardIncarnation, boardsLoaded, browsingMemory } from '../state/boards-store';
 import { IMAGE_MIME_MAP } from '../../shared/workbench-images';
+import { findBlocker, type CanvasPlacementRect } from '../../shared/placement.js';
 import { ContextNode } from '../nodes/ContextNode';
 import { DiffNode } from '../nodes/DiffNode';
 import { FileNode } from '../nodes/FileNode';
@@ -49,7 +50,7 @@ import {
 import { createEdgeFromClient, createNodeFromClient } from '../state/intent-bridge';
 import type { AnnotationTool, CanvasAnnotation, CanvasNodeState } from '../types';
 import { importFiles } from './import-files';
-import { offerSplit } from './SplitPaste';
+import { cardsArrived, offerSplit } from './SplitPaste';
 import { IntentLayer } from './IntentLayer';
 import { AgentPresenceLayer } from './AgentPresenceLayer';
 import { HumanPresenceLayer } from './HumanPresenceLayer';
@@ -933,6 +934,8 @@ export function CanvasViewport({
   );
 
   useEffect(() => {
+    // A second paste can arrive before the first card reaches this tab's layout.
+    const pending = new Set<CanvasPlacementRect & { boardId: string }>();
     const handlePaste = async (e: ClipboardEvent) => {
       const data = e.clipboardData;
       if (!data || e.defaultPrevented || isReadOnlyBoard() || expandedNodeId.value) return;
@@ -965,17 +968,37 @@ export function CanvasViewport({
       e.preventDefault();
       if (urls.length) return createWebpageNodes(urls, x, y);
       const boardId = activeBoardId.value;
-      const note = await createNodeFromClient({
-        type: 'markdown',
-        title: 'Pasted note',
-        content: text,
-        x: x - 260,
-        y: y - 180,
-        width: 520,
-        height: 360,
-        expectedBoardId: boardId,
-      });
-      offerSplit(boardId, note.id, text);
+      const size = { width: 520, height: 360 };
+      const position = { x: x - size.width / 2, y: y - size.height / 2 };
+      const obstacles = [...nodes.value.values(), ...[...pending].filter((p) => p.boardId === boardId)];
+      let blocker = findBlocker(position, size.width, size.height, obstacles, 24);
+      while (blocker) {
+        position.y = blocker.position.y + blocker.size.height + 24;
+        blocker = findBlocker(position, size.width, size.height, obstacles, 24);
+      }
+      const reservation = { boardId, position, size };
+      pending.add(reservation);
+      try {
+        const note = await createNodeFromClient({
+          type: 'markdown',
+          title: 'Pasted note',
+          content: text,
+          ...position,
+          ...size,
+          expectedBoardId: boardId,
+        });
+        if (!note.id || activeBoardId.value !== boardId) return;
+        offerSplit(boardId, note.id, text);
+        // Keep the title visible even when zoom makes the note taller than the canvas.
+        const visibleHeight = Math.min(size.height * vp.scale, rect.height - 48);
+        const overflow = vp.y + position.y * vp.scale + visibleHeight - rect.height;
+        if (position.y > y - size.height / 2 && overflow > 0 && viewport.value === vp) {
+          commitViewport({ ...vp, y: vp.y - overflow - 24 }, { recordHistory: false });
+        }
+        await cardsArrived([note.id]);
+      } finally {
+        pending.delete(reservation);
+      }
     };
 
     document.addEventListener('paste', handlePaste);

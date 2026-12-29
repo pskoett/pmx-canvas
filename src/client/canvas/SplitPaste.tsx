@@ -25,7 +25,7 @@ const CARD = { width: 360, height: 180 };
 const GAP = 24;
 
 /** A Box refuses a change made against a board older than this tab's own new cards. */
-function cardsArrived(ids: string[]): Promise<void> {
+export function cardsArrived(ids: string[]): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
