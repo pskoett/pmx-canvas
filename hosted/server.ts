@@ -137,6 +137,15 @@ export function boxGate(
   const sessions = config && directory ? boardSessions(directory, grants, config.owner, provider, config.origin) : null;
   const uploads = config && agentUploads(config.origin);
   const viewerSocket = boardViewers();
+  const presenceGrant = (subject: string, board: string | null) => {
+    if (subject === config?.owner) return undefined;
+    const epoch = board && grants.historyWindow(subject, board)?.epoch;
+    return () =>
+      !!board &&
+      !!epoch &&
+      grants.historyWindow(subject, board)?.epoch === epoch &&
+      grants.permission(subject, board) === 'edit';
+  };
   const available = (scope: string) =>
     scope === 'canvas' || canvasState.listBoards().some((b) => `board:${b.id}` === scope);
   const auth =
@@ -351,7 +360,7 @@ export function boxGate(
       const currentName = () => grants.profile(user).label;
       const socket = viewing
         ? viewerSocket(board, view, expires, user, currentName)
-        : cursorSocket(board, view, expires, presenceClient(user, tab.data!), currentName);
+        : cursorSocket(board, view, expires, presenceClient(user, tab.data!), currentName, presenceGrant(user, board));
       if (upgrade?.(socket)) return;
       return new Response('WebSocket required', { status: 426 });
     }
@@ -368,23 +377,16 @@ export function boxGate(
       if (stale) return stale;
       const board = req.headers.get('x-pmx-board');
       if (origin !== config.origin) return new Response('Same-origin browser required', { status: 403 });
-      const epoch = principal !== config.owner && board ? grants.historyWindow(principal, board)?.epoch : null;
+      const stillAllowed = presenceGrant(principal, board);
       const input = z
         .object(HUMAN_PRESENCE_SHAPE)
         .omit({ name: true })
         .safeParse(await req.json().catch(() => null));
       if (!input.success) return new Response('Invalid presence.', { status: 400 });
-      if (
-        principal !== config.owner &&
-        (!board ||
-          !epoch ||
-          grants.historyWindow(principal, board)?.epoch !== epoch ||
-          grants.permission(principal, board) !== 'edit')
-      )
-        return new Response('Edit permission required.', { status: 403 });
+      if (stillAllowed && !stillAllowed()) return new Response('Edit permission required.', { status: 403 });
       const clientId = presenceClient(principal, input.data.clientId);
       const update = async () => {
-        humanPresence.set({ ...input.data, clientId, name: grants.profile(principal).label });
+        humanPresence.set({ ...input.data, clientId, name: grants.profile(principal).label }, Date.now(), stillAllowed);
         if (board) notifyPresence(board, clientId);
         return Response.json({ ok: true, clientId });
       };

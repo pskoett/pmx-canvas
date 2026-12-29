@@ -31,6 +31,7 @@ interface Stored extends HumanPresence {
   boardId: string | null;
   lastSeenMs: number;
   grabSinceMs: number | null;
+  stillAllowed?: () => boolean;
 }
 
 type Emitter = (event: string, payload: Record<string, unknown>) => void;
@@ -45,7 +46,7 @@ export class HumanPresenceRegistry {
     this.emit = emitter ?? (() => {});
   }
 
-  set(raw: unknown, now = Date.now()): HumanPresence | null {
+  set(raw: unknown, now = Date.now(), stillAllowed?: () => boolean): HumanPresence | null {
     const parsed = presenceSchema.safeParse(raw);
     if (!parsed.success) {
       throw new OperationError(
@@ -76,6 +77,7 @@ export class HumanPresenceRegistry {
     }
     stored.lastSeenMs = now;
     stored.lastSeenAt = new Date(now).toISOString();
+    stored.stillAllowed = stillAllowed;
     if (input.name) stored.name = input.name;
     if (input.cursor !== undefined) stored.cursor = input.cursor;
     if (input.grabbingNodeId !== undefined) {
@@ -95,7 +97,7 @@ export class HumanPresenceRegistry {
   }
 
   snapshot(now = Date.now(), board?: string): HumanPresenceSnapshot {
-    this.sweep(now, { emit: false });
+    this.sweep(now, 'snapshot');
     return {
       humans: [...this.humans.values()]
         .filter((stored) => board === undefined || stored.boardId === board)
@@ -122,7 +124,7 @@ export class HumanPresenceRegistry {
   }
 
   private publicView(stored: Stored): HumanPresence {
-    const { lastSeenMs: _lastSeenMs, grabSinceMs, boardId, ...human } = stored;
+    const { lastSeenMs: _lastSeenMs, grabSinceMs, boardId, stillAllowed: _stillAllowed, ...human } = stored;
     // An expired grab reads as released even before the sweep drops it.
     const grabbing =
       boardId === canvasState.activeBoardId &&
@@ -134,10 +136,11 @@ export class HumanPresenceRegistry {
     return { ...human, cursor: boardId === canvasState.activeBoardId ? human.cursor : null, grabbingNodeId: grabbing };
   }
 
-  private sweep(now = Date.now(), options: { emit?: boolean } = {}): void {
+  private sweep(now: number, source: 'timer' | 'snapshot'): void {
     let changed = false;
     for (const [key, human] of this.humans) {
-      if (human.lastSeenMs + HUMAN_PRESENCE_TTL_MS <= now) {
+      // Recheck hosted grants on the one-second sweep, not on every cursor frame.
+      if (human.lastSeenMs + HUMAN_PRESENCE_TTL_MS <= now || (source === 'timer' && human.stillAllowed?.() === false)) {
         this.humans.delete(key);
         changed = true;
       } else if (human.grabbingNodeId && human.grabSinceMs !== null && now - human.grabSinceMs > HUMAN_GRAB_TTL_MS) {
@@ -146,7 +149,7 @@ export class HumanPresenceRegistry {
         changed = true;
       }
     }
-    if (changed && options.emit !== false) this.scheduleEmit();
+    if (changed && source === 'timer') this.scheduleEmit();
     this.maybeStopSweeper();
   }
 
@@ -168,7 +171,7 @@ export class HumanPresenceRegistry {
 
   private ensureSweeper(): void {
     if (this.sweepTimer) return;
-    this.sweepTimer = setInterval(() => canvasState.withVisibleBoard(() => this.sweep()), 1000);
+    this.sweepTimer = setInterval(() => canvasState.withVisibleBoard(() => this.sweep(Date.now(), 'timer')), 1000);
   }
 
   private maybeStopSweeper(): void {

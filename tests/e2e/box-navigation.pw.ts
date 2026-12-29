@@ -508,6 +508,18 @@ test('Hosted cursor reconnects after polling alongside a blocked peer', async ({
   }, 'sessions');
 });
 
+async function changeEditorAccess(page: Page, change: Record<string, string>) {
+  const status = await page.evaluate(async (change) => {
+    const response = await fetch('/owner/access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: 'Editor', ...change }),
+    });
+    return response.status;
+  }, change);
+  expect(status).toBe(200);
+}
+
 test('Hosted cursor stream isolates boards and closes on live revocation', async ({ browser, page, context }) => {
   await withBox(async ({ origin, boards: [board, other] }) => {
     const editor = await browser.newPage({ viewport: page.viewportSize() });
@@ -528,27 +540,15 @@ test('Hosted cursor stream isolates boards and closes on live revocation', async
       await expect(editor.locator('.human-cursor')).toBeVisible();
       await expect(second.locator('.human-cursor')).toHaveCount(0);
       await expect(editor.locator('.human-cursor')).toHaveCount(1);
+      await editor.mouse.move(720, 520);
+      const guest = page.locator('.human-cursor-tag', { hasText: 'Morgan Lee' });
+      await expect(guest).toBeVisible();
       const frames: string[] = [];
       socket.on('framereceived', (frame) => frames.push(String(frame.payload)));
-      const status = await page.evaluate(
-        async (board) =>
-          (
-            await fetch('/owner/access', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'revokeGrant',
-                subject: 'Editor',
-                scope: `board:${board}`,
-                previous: 'edit',
-              }),
-            })
-          ).status,
-        board,
-      );
-      expect(status).toBe(200);
+      await changeEditorAccess(page, { action: 'revokeGrant', scope: `board:${board}`, previous: 'edit' });
       const count = frames.length;
       await page.mouse.move(700, 320);
+      await expect(guest).toHaveCount(0);
       await closed;
       expect(frames).toHaveLength(count);
       await expect(viewers).toBeHidden();
@@ -557,6 +557,30 @@ test('Hosted cursor stream isolates boards and closes on live revocation', async
       await second.close();
     }
   }, 'sessions');
+});
+
+test('Hosted polling drops an editing cursor only after the last edit grant ends', async ({ browser, page }) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const editor = await browser.newPage({ viewport: page.viewportSize() });
+    try {
+      await editor.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+      for (const tab of [page, editor]) {
+        await tab.goto(`${origin}/?board=${board}`);
+        await expect(tab.locator('.canvas-node').first()).toBeVisible();
+      }
+      await changeEditorAccess(page, { action: 'grant', scope: 'canvas', level: 'edit' });
+      await editor.mouse.move(720, 520);
+      const guest = page.locator('.human-cursor-tag', { hasText: 'Morgan Lee' });
+      await expect(guest).toBeVisible();
+      await changeEditorAccess(page, { action: 'revokeGrant', scope: `board:${board}`, previous: 'edit' });
+      await editor.mouse.move(840, 520);
+      await expect.poll(async () => (await page.locator('.human-cursor').boundingBox())?.x).toBeCloseTo(840, 0);
+      await changeEditorAccess(page, { action: 'grant', scope: 'canvas', previous: 'edit', level: 'read' });
+      await expect(guest).toHaveCount(0);
+    } finally {
+      await editor.close();
+    }
+  }, 'writer');
 });
 
 test('Hosted editing cursors refresh the same account on an open stream after sign-in', async ({ browser, page }) => {

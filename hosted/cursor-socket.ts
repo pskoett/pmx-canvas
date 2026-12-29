@@ -21,6 +21,7 @@ export function cursorSocket(
   expires: number,
   clientId: string,
   currentName: () => string,
+  stillAllowed: (() => boolean) | undefined,
 ): BoxSocket {
   let unsubscribe: (() => void) | undefined;
   let timer: ReturnType<typeof setInterval>;
@@ -66,7 +67,7 @@ export function cursorSocket(
       const input = move.safeParse(body);
       if (!input.success) return ws.close(1008);
       canvasState.withBoard(board, () =>
-        humanPresence.set({ clientId, name: currentName(), cursor: input.data.cursor }),
+        humanPresence.set({ clientId, name: currentName(), cursor: input.data.cursor }, Date.now(), stillAllowed),
       );
       notifyPresence(board, clientId);
     },

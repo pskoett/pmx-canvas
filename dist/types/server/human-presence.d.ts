@@ -25,7 +25,7 @@ export declare class HumanPresenceRegistry {
     private sweepTimer;
     private cancelEmit;
     setEmitter(emitter: Emitter | null): void;
-    set(raw: unknown, now?: number): HumanPresence | null;
+    set(raw: unknown, now?: number, stillAllowed?: () => boolean): HumanPresence | null;
     snapshot(now?: number, board?: string): HumanPresenceSnapshot;
     /** Nodes a human is holding right now → that human's name. The edit lock. */
     lockedNodes(now?: number, boardId?: string | null): Map<string, string>;
