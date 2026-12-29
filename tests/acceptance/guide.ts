@@ -1682,6 +1682,7 @@ export const GUIDE: GuideRow[] = [
       'Both Docs links work without JavaScript. The saved-board guide explains how a new chat can use the pinned decision. The assistant guide explains MCP compatibility, links to the Amp plugin in an orb (Open, then Bind) and includes local instructions and narrow-screen references.',
       'Setup links lead to the portable PMX Canvas plugin, its Awesome Copilot listing and both marketplace and direct GitHub CLI installs. Separate guides cover Codex in the ChatGPT desktop app (Settings or TOML) and ChatGPT on the web with a hosted board. The embedded MCP App is a private preview.',
       'The technical reference links to the release notes for the package version. Setup and the CLI guide point to the matching source release for hosting. The CLI warns that local boards have no sign-in and links to the signed-out check. Docker Compose and Bun have separate steps, then share the HTTPS, invitation and server management instructions. Setup commands fit a phone without horizontal scrolling.',
+      'Without JavaScript, the CLI, MCP, HTTP and SDK guides show how to start on the first screen. The CLI links to reading pins, finding cards due for review and checking a specific board and card revision. The card directory links directly to Markdown tasks.',
     ],
     touches: [
       'site/**',

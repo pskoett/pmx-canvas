@@ -1,7 +1,746 @@
 # HTTP API reference
 
-REST endpoints for all canvas operations + an SSE event stream. Works from
-any language. Default base URL: `http://localhost:4313`.
+[Start Canvas](cli.md#start-a-local-board) in your project folder. These examples use the local server. If it prints a different port, replace `4313`.
+
+## Add a card without switching boards
+
+List the boards. `activeBoardId` identifies the open board, or `null` on Home.
+
+```bash
+api=http://localhost:4313/api/canvas
+curl "$api/boards"
+```
+
+Pick an existing board's `id`, or create a new board and copy `board.id`:
+
+```bash
+curl "$api/boards" -H 'Content-Type: application/json' \
+  -d '{"name":"Cabin budget"}'
+```
+
+Replace `BOARD_ID` below. Read the board to confirm its name. Use `targetBoardId` to send the card to that board even if someone opens a different one.
+
+```bash
+curl "$api/boards/BOARD_ID"
+
+curl "$api/node" -H 'Content-Type: application/json' -d '{
+  "targetBoardId": "BOARD_ID",
+  "type": "markdown",
+  "title": "Oak flooring",
+  "content": "Oak flooring costs £48 per square metre."
+}'
+```
+
+The response includes the new card's `id`. Replace `CARD_ID` with it and check the returned `content`:
+
+```bash
+curl "$api/node/CARD_ID?board=BOARD_ID"
+```
+
+Next: [find a card](#search-for-cards), [read pinned context](#pins), [connect cards](#edges) or [export a board](#static-board-export). For a live client, see [events](#sse-event-stream) and [polling](#polling-transport-proxy-safe).
+
+## Boards
+
+`GET /api/canvas/boards` lists boards by most recently opened. `POST /api/canvas/boards` accepts `name` and an optional `folder` and leaves the new board closed. Names can repeat, so use the ID to identify a board.
+
+### Open a board in the shared workbench
+
+Opening a board changes where untargeted writes go. Verify `activeBoardId` in the response. Pass `{"id":null}` to return to Home.
+
+```bash
+curl -X POST http://localhost:4313/api/canvas/boards/open \
+  -H 'Content-Type: application/json' -d '{"id":"BOARD_ID"}'
+```
+
+On Home, an untargeted card write opens the most recent board or creates one if none exists. `canvas.clear` on Home opens nothing. Use [targetBoardId](#board-targeted-operations) to work without moving anyone's view.
+
+### Copy, rename and pin boards
+
+```bash
+# Preview/create an inactive copy from reusable cards (preview false creates)
+curl -X POST http://localhost:4313/api/canvas/boards/from \
+  -H "Content-Type: application/json" \
+  -d '{"sourceBoardId":"board-source","name":"Follow-up","nodeIds":["node-1"],"includeReadme":true,"includeStructure":true,"preview":true}'
+
+# Rename and/or file under a folder on Home ("folder": "" removes it)
+curl -X PATCH http://localhost:4313/api/canvas/boards/BOARD_ID \
+  -H "Content-Type: application/json" -d '{"name":"Q4 planning (final)","folder":"Planning"}'
+
+# Designate a Markdown card on this board as its README (null clears it)
+curl -X PATCH http://localhost:4313/api/canvas/boards/BOARD_ID \
+  -H "Content-Type: application/json" -d '{"readmeNodeId":"CARD_ID"}'
+
+# Pin a board into the agent's working set (its README and pinned cards reach every
+# brief, whichever board is open; read-only context, never a write target), or unpin it.
+# A repeat pin keeps its first attribution. Every board carries `pin` ({pinnedBy,
+# pinnedAt, reason} or null).
+curl -X POST http://localhost:4313/api/canvas/boards/BOARD_ID/pin \
+  -H "Content-Type: application/json" -d '{"reason":"Q4 rests on it"}'
+curl -X POST http://localhost:4313/api/canvas/boards/BOARD_ID/unpin
+```
+
+### Manage the library
+
+`POST /api/canvas/library` manages the local Library without opening a board. Pass `operation` and the fields below. Results include `folders` and `boards` with `id`, `name`, `folder` and `pinned`.
+
+| `operation` | Fields and effect |
+| --- | --- |
+| `list` | No other fields. |
+| `create-folder` | `path` |
+| `rename-folder` | `path`, `destination`. Keeps boards, subfolders and settings. Cannot merge or overwrite folders. |
+| `move-board` | `boardId`, `path`. Use `""` for Unfiled. |
+| `rename-board` | `boardId`, `name` |
+| `pin-board`, `unpin-board` | `boardId` |
+| `place-board` | `boardId`, `mapPosition: {x,y}` or `null` for automatic placement. |
+| `copy-board` | `boardId`, `name`, fresh UUID `requestId`. Optional `path`, `nodeIds`, `includeReadme`, `includeStructure`. Defaults to the source folder and all reusable cards with README and structure. Returns `copiedBoardId`. |
+| `delete-folder` | `path` of an empty folder. |
+| `delete-board` | `boardId`, `confirmName`. The name must exactly match the current one. |
+
+Before permanent deletion, the agent must show the board name and ID and wait for explicit human confirmation. The server checks the target, not the chat transcript. The workbench's separate `DELETE /api/canvas/boards/:id` route requires both `x-pmx-workbench: 1` and the per-boot `x-pmx-workbench-token`. It deletes snapshots too and returns to Home if the board was open. In-process SDK hosts retain deletion authority.
+
+### Track board changes
+
+Every change emits a `boards-changed` SSE frame with
+`{ activeBoardId, boards, catalogEpoch, catalogRevision, reloadRevision, boardGeneration }`.
+Board-list and board-mutation responses carry the same catalog fields. Within a server
+process, `catalogRevision` increases for every catalog snapshot; reject older or duplicate
+snapshots before changing board identity or camera. Only a current `connected` handshake
+authorizes a replacement `catalogEpoch`. `reloadRevision` is a sticky library-restore marker,
+retained by subsequent GETs so an overtaking response cannot hide a restore.
+`boardGeneration` identifies the loaded board incarnation, including revisits and restores.
+
+### Folders and Map
+
+`folder` is a folder path, for example `Engineering/Canvas/Decisions`.
+Home renders nested, collapsible folders and searches board names and paths.
+Paths support up to eight levels, each with 1–60 characters; surrounding spaces
+are trimmed. Empty segments and `.`/`..` are rejected. `null` or `""` unfiles a
+board. The Library includes folders derived from board paths and folders created
+with `create-folder`. Explicit folders persist when empty. Moving a board changes
+its path, not its ID or content.
+
+Home offers Folders and Map. Folders are neutral organization, independent
+of links. `PATCH /api/canvas/boards/<board-id>` accepts
+`mapPosition: { x, y }` (finite numbers) to persist a dragged Map position in
+SQLite, or `mapPosition: null` to return to the generated folder layout.
+Creating a copy records `previousBoardId` as its source board ID; it does not
+open either board.
+Board-list `links` expose qualified `boardId`/`cardId` targets; native card
+connections include `cardTitle` (null if missing), so footers need not display raw IDs.
+
+### Move original cards to a new board
+
+`GET /api/canvas/boards/:id` returns `contentRevision` alongside `board` and `open`.
+Use that revision for `POST /api/canvas/boards/move-selection`:
+
+```json
+{"sourceBoardId":"board-source","nodeIds":["card-a","group-b"],"name":"Follow-up","expectedRevision":42,"requestId":"unique-move-request","preview":true}
+```
+
+Preview is read-only and returns `{ok:true, preview}` with expanded `nodeIds`,
+`affectedBoardIds`, `readmeNodeId`, `pinnedNodeIds`, `liveTaskNodeIds`, `attachmentIds`,
+`blockers` and `notices`. Commit with the identical input and `preview:false` (or omitted).
+The source must still be open and at that revision. Commit rechecks permissions and bindings,
+then atomically returns `{ok:true, sourceBoardId, destinationBoardId, portalId, nodeIds,
+affectedBoardIds, replayed}`. It never opens the destination. The SDK exposes the same input
+through `moveSelectionToNewBoard(input)`.
+
+Keep the request ID and exact input until success is known. Retrying after an interrupted reply
+or restart returns the original result without another board or portal, even if the source is
+no longer open. Reusing that ID with different input returns 409. A stale revision or unsafe
+binding also returns 409; binding refusals include `blockers`. Resolve the cause and preview
+again before a new attempt.
+
+This moves identities, not copies. Groups include descendants; card/edge IDs, relative geometry,
+content revisions, pins, review/read evidence and supported attachments survive. Incoming and
+outgoing relations, wiki bindings and provenance retarget across the library. The destination
+inherits the source folder, theme and relation vocabulary. A selected README moves its designation.
+Live task cards keep their original `workItemBoardId` and `workItemId`; task authority stays put.
+Board-space annotations stay on the source, which receives a portal at the moved selection.
+
+The entire move is refused for unsafe runtime producers, external app sessions, task/flow action
+bindings, partial or unfinished imports, source tours targeting moved cards, unresolved local
+viewer references, edit locks or scope fences on affected boards. Nothing is silently dropped.
+Pre-move Undo/Redo is cleared on affected boards. Older snapshots remain readable but neither
+whole-board nor single-card restore may cross the move boundary. Use a post-move snapshot for
+restore; consult older snapshots to recover text manually without recreating the old identities.
+
+### Connected memory projection
+
+`GET /api/canvas/memory-graph?focus=<focus>&depth=2&projection=full` returns the
+connected-memory projection used by Home and discovery in the context brief. Omit
+`focus` for the library; otherwise use a board ID, a JSON qualified node key
+`["board-id","card-id"]` (or `["board-id",null]`), or `pins`. URL-encode focus.
+`depth` is an integer from 0–4, default 2: undirected hops including board/card
+membership. Explicit 0 is valid; empty depth values are rejected. An unknown focus returns 404.
+`projection` is `full` (default) or `boards` (compact board-only summaries).
+Home Map uses `boards` in the overview and loads depth-2 details on board selection.
+Board and card drill-downs use the full projection and keep the original qualified facts.
+Map coalesces live catalog, layout, pin and reconnect updates. Failed reads preserve
+the last graph with **Retry**. Neither a refresh nor an agent board switch resets the
+human's library camera or selection; explicit Open board/card leaves the library.
+
+The response has `nodes`, `edges`, `unresolvedLinks: [{ source, ref }]`, `focus`,
+and `depth`. Nodes have board-qualified `key`, `boardId`, optional `cardId`,
+`kind` (`board` or `card`), `title`, `summary` (at most 280 characters), `folder`,
+`inContext`, and `summaryOnly: true`. Edges have qualified `from`/`to`,
+`source`/`target`, `missing`, and kind `member`, `portal`, `wiki`, `card`, or
+`previous`. These projection kinds are separate from a card edge's rich `relationKind` and `reason`.
+Graph reads mark delivered links seen on each owning board without switching
+boards; they do not count as full content reads. Card nodes carry `linksRevision`
+captured with the projection, so a later write is never acknowledged by an earlier read. In focused views,
+`linksComplete: false` means some incident relations fall outside the requested
+depth; that card's links are not acknowledged as seen. SDK: `getMemoryGraph({ focus,
+depth, projection })`; MCP: `canvas_query { action: "graph", focus, depth, projection }`.
+Cross-board briefs give incoming and outgoing connections readable board/card titles.
+
+## Canvas state
+
+Read endpoints accept an optional `board=<board-id>` query parameter without
+opening that board or changing where writes go. This is supported by
+`/api/canvas/state`, `/api/canvas/node/:id`, `/api/canvas/summary`,
+`/api/canvas/spatial-context`, and `/api/canvas/pinned-context`. Unknown boards
+return 404. Omit `board` to read the active board. Live AX session/delivery reads
+and fixed MCP resources continue to describe the open board.
+
+On Home, layout, summary, spatial context and pinned context responses add
+`boardContext: {status: "no-board-open", message: "No board open.", lastBoard}`.
+`lastBoard` is `{id, name}` for the most recently opened surviving board, or `null`
+when none has been opened. Existing empty arrays/counts describe no open board,
+not that board's contents. Reads never open it. Explicit `board` reads are unchanged.
+Pinned context still includes the existing `pinnedBoards` working set: explicitly
+pinned boards remain available on Home, independently of the last opened board.
+`GET /api/canvas/context` now returns HTTP 200 with only `{boardContext}` on Home,
+instead of HTTP 409. An open board still returns the normal context brief.
+Agent writes from Home still open the most recent board, or create one if none exists.
+New automatically named boards use `Untitled board`; a newly seeded demo uses
+`Demo board`. Existing board names are unchanged, and names need not be unique.
+
+The workbench's `POST /api/canvas/update` accepts `{updates: [{id, position?, size?,
+collapsed?, zIndex?}], expectedBoardId?, recordHistory?}`. `zIndex` is finite and
+persists stacking without changing geometry. The workbench raises a group and its
+children together, keeping the frame below its children. Title-bar gestures save
+stacking and geometry together on release. Layout notifications and reloads retain
+that order.
+
+```bash
+# Get canvas state
+curl http://localhost:4313/api/canvas/state
+
+# Validate the current layout. Reports collisions, groupFrameOverlaps (a group
+# frame covering a node that is not one of its members, nested members
+# included — e.g. after a group auto-fits around enlarged children),
+# containmentViolations, missingEdgeEndpoints, and advisory sizeWarnings.
+curl http://localhost:4313/api/canvas/validate
+
+# Inspect running-server schemas
+curl http://localhost:4313/api/canvas/schema
+
+# Validate a json-render spec without creating a node
+curl -X POST http://localhost:4313/api/canvas/schema/validate \
+  -H "Content-Type: application/json" \
+  -d '{"type":"json-render","spec":{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Preview"},"children":[]}}}}'
+
+# A complete spec's `root` must name a key in `elements`. To update a graph or
+# json-render node, PATCH /api/canvas/node/:id with either `spec` or `data.spec`.
+# Both validate and refresh the viewer. The server sets `specVersion`.
+# Create a json-render node from a spec. `height` and `nodeHeight` are both
+# accepted for the node frame (nodeHeight matches the graph/stream actions).
+curl -X POST http://localhost:4313/api/canvas/json-render \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Panel","nodeHeight":280,"spec":{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Live"},"children":[]}}}}'
+
+# Graphs require at least one data row. Omit `graphType` for a line chart or
+# supply a supported type or alias. Unknown types return 400.
+# For graph nodes, `height` is the chart's plot height, not the node frame.
+# Set the frame with `nodeHeight` (`heightPx` in the SDK). A graph request that
+# supplies only `height` gets the default frame height and a response warning.
+
+# Validate an HTML primitive without creating a node
+curl -X POST http://localhost:4313/api/canvas/schema/validate \
+  -H "Content-Type: application/json" \
+  -d '{"type":"html-primitive","kind":"choice-grid","data":{"items":[{"title":"A"}]}}'
+```
+
+## Nodes
+
+A node is a card. [Choose a card type](node-types.md#overview) or [search for an existing card](#search-for-cards). The examples below write to the open board. To select another board, [pass its ID](#add-a-card-without-switching-boards).
+
+```bash
+# Add a node
+curl -X POST http://localhost:4313/api/canvas/node \
+  -H "Content-Type: application/json" \
+  -d '{"type":"markdown","title":"Hello","content":"# World"}'
+
+# Add an html node (sandboxed iframe)
+curl -X POST http://localhost:4313/api/canvas/node \
+  -H "Content-Type: application/json" \
+  -d '{"type":"html","title":"Chart","summary":"Cost projection chart for the Q2 plan.","html":"<canvas id=\"c\"></canvas><script src=\"https://cdn.jsdelivr.net/npm/chart.js\"></script><script>/* ... */</script>"}'
+
+# Add a generated HTML primitive as a sandboxed html node
+curl -X POST http://localhost:4313/api/canvas/node \
+  -H "Content-Type: application/json" \
+  -d '{"type":"html-primitive","kind":"choice-grid","title":"Options","data":{"items":[{"title":"Small patch","summary":"Least disruption."}]}}'
+
+# Opt an html node into AX. Top-level `html` AND `axCapabilities` are accepted on
+# POST add and PATCH update (and may also be nested under `data`).
+curl -X POST http://localhost:4313/api/canvas/node \
+  -H "Content-Type: application/json" \
+  -d '{"type":"html","title":"AX board","html":"<p>work board</p>","axCapabilities":{"enabled":true,"allowed":["ax.work.create"]}}'
+```
+
+Pass `type` in the body or as a `?type=` query parameter. A missing type returns `400`.
+
+### Prevent edits to the wrong board or revision
+
+An optional `boardId` on node creation is a captured-board precondition, not a
+switch command: if it no longer matches the active board, the request returns
+`409` without creating a node or opening a board from Home. The file-drop UI
+uses this to prevent delayed uploads from landing on a different board.
+
+Operation-registry requests may also carry `expectedBoardId` (a board ID or
+null for Home). A mismatch returns `409` before auto-opening a board or running
+the operation. This is a precondition, not a board switch or permission grant.
+`PATCH /api/canvas/node/:id` accepts optional `expectedContentRevision`, matched
+against the node's top-level `contentRevision`; stale content returns `409`
+without changing the node. Conditional edits cannot request webpage or file refresh.
+`DELETE /api/canvas/node/:id` accepts `expectedBoardId` and `expectedContentRevision`
+as query parameters. A stale revision returns `409` without removing the node or its links.
+The private MCP App uses these guards to reject stale board actions and note drafts.
+
+The standalone server commits card edits to SQLite before reporting success. Camera
+and drag updates still save together after movement stops. A `503` saying the change
+is in memory means the server applied it but could not save it. Keep the process
+running, restore database access and retry the save through a backup or clean shutdown.
+Do not replay a create or Undo: that would apply it twice. A storage conflict with
+another writer returns `409` and requires reconciliation.
+
+### Search for cards
+
+```bash
+# Open board
+curl 'http://localhost:4313/api/canvas/search?q=oak'
+
+# Whole library
+curl 'http://localhost:4313/api/canvas/search?q=oak&scope=library&limit=10'
+
+# One board, without opening it
+curl 'http://localhost:4313/api/canvas/search?q=oak&boardId=BOARD_ID'
+```
+
+Search accepts intersecting `boardId` (stable ID) and `folder` filters. A folder
+matches itself and slash-boundary descendants; `folder=` selects unfiled boards.
+Filters default an omitted scope to `library`. Explicit `scope=active` stays
+constrained to the active board, even when another board is selected. Unknown or
+nonmatching selections return no results. Filtering precedes ranking and limits;
+search never navigates.
+
+Search is lexical, not semantic. Common English and Danish question words are
+ignored when topic words remain, and trailing question punctuation is removed
+from words. Exact titles and fields rank first, followed by whole-term matches
+and then substring matches. Within a tier, more distinct query terms beat repeated
+matches across fields. Partial matches remain discoverable. All-stopword queries
+fall back to literal terms; identifiers such as `C++` and `[draft]` stay literal.
+Card and board README snippets select a matching passage of up to 280 characters
+(plus omission markers), rather than the first mention or document opening.
+They are excerpts, not answers: read the source to verify qualifications. Search
+does not infer canonical authority, resolve dates such as "latest", translate
+queries, or choose a folder automatically. Use `folder` and `boardId` to narrow
+context explicitly.
+
+### Retry a creation without adding duplicates
+
+`POST /api/canvas/node` accepts `destinationBoardId` to create on a stored board
+without opening it or changing the human's active board. `expectedBoardId` remains
+an **active-board** precondition, not a destination selector; stale values return 409.
+Unknown destinations return 404. `destinationBoardId` is creation-only. Use
+`targetBoardId` for board-scoped reads and mutations without shared navigation.
+
+Optional `requestId` identifies a logical creation within the workspace database.
+Use the same id, destination and creation input when retrying; a new intentional
+creation needs a new id even for identical content. Node and receipt commit in one
+transaction. Receipts survive restart, deletion, undo and snapshot restore; replay
+returns the original creation payload without recreating or updating anything.
+Reusing an id with different input/destination returns 409. Object key order and
+transport-only `full`, `verbose`, `agentId`, `expectedBoardId` do not affect identity.
+Receipts survive individual node removal but are deleted with their owning board.
+
+Either field opts into static creation only: `markdown`, `status`, `context`,
+`ledger`, `trace`, `diff`, `mermaid`, and plain `html`. Runtime-backed types, generated
+HTML primitives, ghost intents and membership mutations are explicitly refused (400),
+never redirected to the active board. Persistent workspace storage is required.
+New creations are conservatively refused (403) if either the active or destination
+board has a scope fence or per-agent territory. Inactive creation creates no ghost or
+undo entry on the active board and starts no runtime watcher. Only genuine changes
+to active cards' incoming link clocks can emit an active layout; the destination's
+layout is never substituted. Library metadata refreshes through `boards-changed`.
+Auto-placement uses the destination's nodes. Batch entries accept the same fields;
+batches still prefix-commit and assigned references work on receipts as on new nodes.
+
+`POST /api/canvas/group` and `POST /api/canvas/edge` also accept
+`destinationBoardId`, `requestId` and `expectedBoardId` under the same commit,
+retry, scope-fence and no-navigation contract. Groups resolve all `childIds` on
+the destination, preserve their positions by default, and support explicit frames
+and `childLayout`. Membership changes respect human edit locks, including moved
+descendants and affected parent frames. Edges resolve `from`/`fromSearch` and
+`to`/`toSearch` on the destination; `toBoardId` independently selects a foreign
+target board, not the owner of the edge. Both endpoints' relation clocks update
+without changing their content/freshness. A retry returns its original group or
+edge receipt, preserving later edits and not resurrecting removals. A request ID
+cannot be reused for a different creation operation. `destinationBoardId` selects
+the destination for creation only. Use `targetBoardId` for background updates,
+removals and group membership changes (see [board-targeted operations](#board-targeted-operations)).
+
+### Work cards and live tasks
+
+For authored work cards, create `type: "status"` with
+`data: { workState: "todo", detail: "Plan the change", progress: 25 }`.
+`workState` accepts `todo`, `in-progress`, `blocked`, `done`, `cancelled`;
+`detail` must be a string and progress must be 0–100 or `null` to clear it.
+PATCH merges supplied data fields and validates the resulting work card. Use
+`expectedBoardId` and `expectedContentRevision` to refuse stale edits. These cards
+do not create session work or approvals. See [work cards](node-types.md#work-cards).
+
+For a read-only live task presentation, POST `{"type":"status","data":{"workItemId":"<task-id>"}}`
+on the task's active board. Unknown tasks, background creation, supplied display fields,
+reference changes and display-field PATCHes return 400. Title, detail, work state and attribution
+are derived from the existing task; progress is absent. Geometry and pins remain writable.
+Use the existing AX work update endpoint to change the task. Deleting a presentation never
+cancels work. See [live task cards](node-types.md#read-only-live-task-cards).
+
+### Refresh images and files
+
+For an image on the standalone server, set `data.alt` to an accessible description and `data.caption` to the text to display beneath the image. Set these on creation or PATCH them without replacing the image.
+
+To replace an image, PATCH `content` with a new image URL, image data URI or local
+file path. Standalone updates also accept `path`, `data.src` or `data.path`, in that
+order after `content`. The open card refreshes without reloading the board. Box
+does not read workspace paths.
+
+For a disk-backed file card, `PATCH /api/canvas/node/:id` with `{"refresh":true}`
+reads the card's existing workspace path and updates the cached preview and metadata.
+Send path and content changes separately. Failed reads leave the cached preview intact.
+
+### Save Markdown and handle conflicts
+
+Markdown Save uses the draft's original content revision in both standalone and hosted workbenches.
+Newer content refuses the save and keeps the draft, even if the peer update arrived before Save
+was clicked. Retrying a stale draft still refuses; copy it before reloading to reconcile with the
+latest saved text. Queued saves advance their precondition
+only through successful acknowledgements of their own preceding saves, never through an external
+revision or an automatic retry after conflict. Acknowledgements from before a restart, restore,
+or board replacement cannot update canonical content, clear an unsaved draft or advance queued
+preconditions, even if the replacement reused the same card ID with a lower revision.
+Board switches detach the old cards until the
+replacement layout arrives, keeping unsaved drafts under their original board/card. The replacement
+`GET /api/canvas/state` supplies the captured `expectedBoardId` query (`null` for Home), so another
+tab switching boards before the read returns causes `409`, not a layout attributed to the wrong board.
+
+For file-backed Markdown, `PATCH /api/canvas/node/:id` accepts `persistFile: true` with top-level
+`content`, `expectedBoardId`, and `expectedContentRevision`. The disk file must match the text
+at that card revision, or the caller's `expectedFileContent` if it edited a copy read directly
+from disk. A mismatch returns `409`. The server validates the patch before synchronously writing the existing workspace `.md` file and card,
+normalizing line endings to LF. In this mode, `data` accepts only the `rendered` preview;
+change other metadata separately, never alongside the disk save.
+A stale/refused save changes neither disk nor card. Ordinary PATCH remains data-only, and the
+hosted MCP App still refuses file-linked edits. This is not a crash-recovery disk/SQLite transaction.
+
+Replacing a JSON-render node's `spec` preserves its current title; include `title`
+to rename it explicitly. A new authored spec still resets the viewer's local drafts.
+
+Markdown nodes accept `data: { "display": "heading" | "card" }` on creation and
+update. Heading display removes the card frame and uses its title as a section
+label; it does not alter content, position, or pin membership.
+
+Mermaid nodes accept `data: { "fit": "contain" | "none" }` on both
+`POST /api/canvas/node` and `PATCH /api/canvas/node/:id`. The default, `contain`,
+shrinks overflowing diagrams without changing aspect ratio; `none` keeps 100%
+with scrolling. [Mermaid sizing and readability](node-types.md#mermaid-nodes).
+
+### Card and group sizes
+
+Node-create responses include `sizeAdjustment` when a frame dimension was
+defaulted or raised to its node type's readability floor. It contains the
+`requested` dimensions (`null` when omitted), the final `applied` dimensions,
+and a `reason` (`defaulted`, `clamped-to-minimum`, or
+`defaulted-and-clamped-to-minimum`; groups also use `fit-to-children`). `strictSize: true`
+still bypasses the readability clamp, but omitted dimensions are reported as
+defaulted. MCP create actions return the same size report.
+Updates preserve explicit dimensions without applying creation floors; their
+returned node `size` is the applied size. Omitted update dimensions retain the
+existing size and are not reported as defaulted adjustments.
+
+Both group-create routes accept nested groups. Missing or malformed child IDs and
+lists containing both a group and its descendant return `400` without creating a group.
+Both routes report defaults or final child-derived dimensions, including
+when children override supplied width/height because x/y were omitted. Explicit manual
+frames retain their existing semantics. Group child replacement reports `fit-to-children`
+when it changes the frame; `group.add` reports the previous frame as `requested` and
+the final frame as `applied`. Reports survive compact/full MCP and batch responses.
+External MCP app creation reports its default frame too. Reusing an existing app node
+has no creation default. These reports describe the synchronous operation, not later browser
+content auto-height or indirect parent-group reflow after editing a child.
+
+### File node content and bytes
+
+A `file` node reads its file server-side. Text is stored on the node as
+`data.fileContent` (with `data.lineCount`); `data.byteSize` is always set.
+Non-text files are never decoded into mojibake — they carry `data.binary: true`
+with no `fileContent`, plus `data.mimeType` when the type is known
+(`application/pdf` for PDFs). A text file larger than 2 MB is stored truncated
+with `data.truncated: true`.
+
+```bash
+# Repoint a file node at another file — content re-read, watcher rewired,
+# edges/pins/position kept (recreating the node loses all three)
+curl -X PATCH http://localhost:4313/api/canvas/node/node-abc123 \
+  -H "Content-Type: application/json" \
+  -d '{"path":"src/server/canvas-state.ts"}'
+```
+
+The title follows the new filename unless the node was renamed away from the
+old one (or the patch sets `title` explicitly). Relative `path` values (including
+`data.path` in batch updates) resolve against the configured canvas workspace,
+not the daemon's working directory; the stored path is absolute. A missing or
+unreadable target fails the update without changing the node or its existing watcher
+(`400` for a direct PATCH; a failed-operation result in a batch).
+
+```bash
+# Raw bytes for a binary file node (PDF viewer, downloads)
+curl http://localhost:4313/api/canvas/file-bytes?nodeId=node-abc123
+```
+
+The byte route is workspace-scoped: a file node whose path resolves outside the
+workspace root returns `403`, and an unknown node id returns `404`.
+
+### Markdown previews and saved links
+
+`POST /api/render` accepts `{markdown, nodeId?, expectedBoardId?}` and returns `{html}`.
+For a card-aware preview, send its captured board ID with `nodeId`; a different active
+board returns 409 without HTML, so a delayed request cannot borrow another card's bindings.
+Workbench previews discard responses that no longer belong to the displayed board or draft.
+Plain Markdown without `nodeId` renders independently of a card.
+
+The rich editor accepts relative links and HTTP, HTTPS, mailto and tel URLs.
+`GET /artifact?path=notes.md` sanitizes rendered Markdown and blocks scripts in the
+response. Interactive HTML artifacts use a separate rendering path.
+
+Saved text replays its durable wiki bindings, including unresolved targets. Changed drafts
+retain existing bindings and may resolve newly authored references by title; previews do not
+persist those bindings. An explicit save is required to bind a saved unresolved reference.
+
+## Pins
+
+```bash
+# Pin nodes for agent context (mode: set | add | remove; default set). Each newly
+# pinned node records who pinned it and when; an optional reason (max 280 chars)
+# is kept with it and shown to the human on hover. Pins that stay keep their
+# original attribution.
+curl -X POST http://localhost:4313/api/canvas/context-pins \
+  -H "Content-Type: application/json" \
+  -d '{"nodeIds":["node-1","node-2"],"mode":"add","reason":"the chart the finding rests on"}'
+
+# Get pinned context
+curl http://localhost:4313/api/canvas/pinned-context
+
+# Cross-board brief. budget is a UTF-16 character ceiling (default 16000, max 100000).
+# Without since, the board/consumer cursor advances through only fully delivered revisions.
+curl 'http://localhost:4313/api/canvas/context?consumer=codex&budget=16000'
+```
+
+At most 20 cards can be pinned at once. `remove` processes every supplied ID, even when
+a merged receipt has recorded more than 20 IDs across sessions; unrelated pins stay.
+
+`consumer` is optional. Supply a stable unique value only for a durable,
+board-scoped cursor; without `consumer` or `since`, each request starts from the
+beginning. An explicit `since` never advances a cursor. `contextDelivery=false`
+prepares the brief without recording a read or advancing the
+consumer cursor. Adapters must record reception separately; preparation is not
+delivery. `includeSteering=false` excludes steering when the host delivers addressed
+instructions separately. Both flags default to true.
+
+Before capturing context, live task cards reconcile their displayed content and
+content revisions with their task owner, including after restart or another writer's
+task update. This does not attribute an edit to the reader or reset consumer cursors.
+
+The brief is a map, not a dump: an `overview` entry for the open board first, then pins, then each
+pin's neighbours (reason `near`: up to five unpinned cards within a 600 canvas-pixel
+edge-to-edge gap, nearest first, with `near: { pinNodeId, pinTitle }`), then relevant
+current-board changes and asks, then pinned boards (reason `pinned-board`: the board and its pinned
+cards), then compact linked or same-folder board context. Cards arrive as title,
+a short summary (`summaryOnly: true`) and their relations. A pin moves the summary
+up and puts the reason before the excerpt. The excerpt skips an opening Markdown
+heading that repeats the title. Read the card separately for its full text.
+On a later read a changed card lists what changed in
+`changes` (`text`, `links` or both) and marks relations drawn or changed since the cursor,
+e.g. `(new, by a person)`. Every item carries source board/card IDs:
+use them with the board/node read route. Reading inactive boards does not open them.
+Entries with capped or omitted relations declare `linksComplete: false` and do
+not acknowledge that card's complete links revision as seen. Near-pin, human,
+linked README and pinned-board card summaries carry no card relations. Complete
+relation entries carry their captured `linksRevision`; delivery is qualified by
+`sourceBoardId`, never by a bare card ID across boards. Single-card and layout
+reads record delivered content but do not acknowledge incident relations. Read
+a complete graph or brief relation entry for relations; pull cards separately for full content.
+
+## Edges
+
+Edge creation accepts optional `toBoardId` to target a card on another board;
+`from` stays on the open source board. For example:
+`{ "from": "source-card", "to": "remote-card", "toBoardId": "target-board", "type": "references" }`.
+The source footer and human More-menu card picker expose remote connections.
+Auto-arrange stays local; static export omits remote lines but preserves explicit
+external connection evidence.
+
+Markdown saves bind `[[Board]]`, `[[Board#Card]]`, and `|alias` variants to durable
+IDs in server-owned `data.wikiLinks`. IDs take precedence; names/titles must be
+unique. Existing bindings survive renames, while ambiguous or missing targets
+stay explicit and never guess or silently retarget. Rendering uses saved bindings:
+an unresolved link stays unresolved until an explicit save; Undo and restore preserve bindings.
+Rich-text editing preserves wiki references and aliases; editing a visible label changes
+the alias, not the bound target. Code spans/fences are ignored.
+The human Create dialog for an unresolved board-only link creates exactly its
+authored name and re-saves the source using its captured board/revision; a stale
+source is refused. See [which relations trigger a review](#relations-source-observations-and-active-context).
+
+```bash
+# Add an edge
+curl -X POST http://localhost:4313/api/canvas/edge \
+  -H "Content-Type: application/json" \
+  -d '{"from":"node-1","to":"node-2","type":"flow","label":"next"}'
+
+# Add an edge by unique search match instead of explicit IDs
+curl -X POST http://localhost:4313/api/canvas/edge \
+  -H "Content-Type: application/json" \
+  -d '{"fromSearch":"DVT O3 — GitOps","toSearch":"deep work trend","type":"relation"}'
+```
+
+Search-based edge creation is intentionally strict: `fromSearch` and
+`toSearch` must each resolve to exactly one node. Broad queries that match
+multiple nodes fail; use the full visible title.
+
+The selection toolbar posts `nodeIds`, `expectedCount` and `expectedBoardId` to
+`POST /api/canvas/connect-selection`. It creates one `relation` per selected pair
+without a local link in either direction. If the count changed, the server returns
+409 without adding links. One Undo removes only the links this click created.
+
+```bash
+# Update an edge in place (label, type, style, animated) — empty label clears it
+curl -X PATCH http://localhost:4313/api/canvas/edge/edge-123 \
+  -H "Content-Type: application/json" \
+  -d '{"label":"retries","type":"depends-on","style":"dashed"}'
+```
+
+Retyping an edge onto a from/to/type triple that already exists is refused
+(400) — the same duplicate rule edge creation enforces.
+
+## Viewport
+
+Workbench camera writes include an optional `clientId` (1–128 characters), echoed
+in `canvas-viewport-update`. The originating tab ignores that echo so an older
+Fit or zoom cannot cancel a newer local gesture. Other tabs and agent camera
+commands still update the view. The identifier is echo metadata, not authorization.
+
+```bash
+# Set the camera transform (screen = world * scale + {x,y})
+curl -X POST http://localhost:4313/api/canvas/viewport \
+  -H "Content-Type: application/json" \
+  -d '{"x":64,"y":96,"scale":0.8}'
+
+# Centre world point (400, 300) in the visible canvas area at zoom 0.8
+# (omit scale to keep the current zoom). Responds with the resulting viewport.
+curl -X POST http://localhost:4313/api/canvas/viewport \
+  -H "Content-Type: application/json" \
+  -d '{"center":{"x":400,"y":300},"scale":0.8}'
+
+# Fit selected nodes (omit nodeIds to fit the whole canvas)
+curl -X POST http://localhost:4313/api/canvas/fit \
+  -H "Content-Type: application/json" \
+  -d '{"nodeIds":["node-1"],"width":1200,"height":700}'
+
+# Focus without moving the camera
+curl -X POST http://localhost:4313/api/canvas/focus \
+  -H "Content-Type: application/json" \
+  -d '{"id":"node-1","noPan":true}'
+```
+
+Viewport `x`/`y`, fit `width`/`height`, and fit padding are interpreted against
+the **canvas area**, excluding the tool rail, top bar, and other surrounding
+page chrome—not the full browser window.
+
+`{x, y, scale}` is the transform of the canvas world inside the canvas area:
+a world point `(wx, wy)` appears at canvas-area point `(wx * scale + x,
+wy * scale + y)`. The canvas area starts right of the 52 px tool rail and below
+the 44 px top bar in the default layout, so to put world `(wx, wy)` at browser
+window point `(sx, sy)` send `x = sx - 52 - wx * scale` and
+`y = sy - 44 - wy * scale`. `center` does this for the middle of the canvas
+area, using the size the open workbench last reported (1440×900 when no tab has
+reported one); it cannot be combined with `x`/`y`. Floating overlays inside the
+canvas area (command bar, minimap) are not subtracted. Camera, fit, and focus-only requests
+do not create or refresh agent writer presence. Use the explicit presence API
+when an agent should publish a cursor or `focusNodeId`.
+
+## Batch operations
+
+Build a canvas in one shot. Earlier results can be referenced from later
+operations via `$assigned-name.field`.
+
+Entries retain the caller's transport source for per-agent scope checks. An
+optional top-level `agentId` supplies the default writer identity for entries
+without their own `args.agentId`. Batches never inherit a human scope bypass.
+
+```bash
+curl -X POST http://localhost:4313/api/canvas/batch \
+  -H "Content-Type: application/json" \
+  -d '{"operations":[{"op":"node.add","assign":"a","args":{"type":"markdown","title":"A"}},{"op":"group.create","args":{"title":"Frame","childIds":["$a.id"]}}]}'
+```
+
+Supported operations:
+
+- `node.add`, `node.update`, `node.remove`
+- `graph.add`
+- `edge.add`, `edge.remove`
+- `group.create`, `group.add`, `group.remove`
+- `annotation.add`, `annotation.update`, `annotation.remove`
+- `pin.set`, `pin.add`, `pin.remove`
+- `snapshot.save`
+- `arrange`
+
+`node.add` supports `type: "webpage"` inside batch. The batch itself still
+succeeds when the webpage node is created but the fetch fails; the
+per-operation result includes `fetch: { ok, error? }` plus a top-level
+`error` field for the fetch problem.
+
+Example with assignments:
+
+```json
+{
+  "operations": [
+    {
+      "op": "graph.add",
+      "assign": "wins",
+      "args": {
+        "title": "Major wins",
+        "graphType": "bar",
+        "data": [
+          { "label": "Docs", "value": 5 },
+          { "label": "Tests", "value": 8 }
+        ],
+        "xKey": "label",
+        "yKey": "value"
+      }
+    },
+    {
+      "op": "group.create",
+      "assign": "frame",
+      "args": {
+        "title": "Quarterly graphs",
+        "childIds": ["$wins.id"]
+      }
+    }
+  ]
+}
+```
 
 ## Board-targeted operations
 
@@ -26,16 +765,6 @@ uses `X-PMX-Visit` on its board requests, including polling, to receive that boa
 layout and live changes without changing the shared board. This header grants no additional authority.
 Standalone browsers and Box owners reconnect in the same tab without reloading the document.
 Box guests reload on navigation so the destination can establish their role.
-
-## Local agent messages
-
-Start one session per agent with `POST /api/canvas/messages/session` and JSON `{ "label": "Browser" }`. Keep the returned `session` secret and send it as `X-PMX-Session` on subsequent calls. The session binds to the open board or an explicit `targetBoardId`. Use the same target for subsequent messages. Another board cannot inherit the inbox.
-
-- `POST /api/canvas/messages` accepts the [four MCP actions](mcp.md#agent-messages) as JSON. `peers` returns public routes, never bearer tokens.
-- Each call renews the lease (default 60 seconds, `ttlSeconds` from 15 to 86400). Renew without reading via `POST /api/canvas/messages/session/renew` with `{}`. End with `DELETE /api/canvas/messages/session`.
-- Only the human workbench can read `GET /api/canvas/messages/sessions` or change a session’s `mode` (`own` or `off`) with `POST /api/canvas/messages/mode`. The workbench uses the roster’s session ID, never the bearer.
-
-Local messages live in the server process. Restarting it ends all registrations and clears the inbox. Neither `agentId` nor the display label authorizes access. The local machine and its workbench are trusted.
 
 ## Operation cancellation and progress (0.10)
 
@@ -68,10 +797,234 @@ the HTTP invoker negotiates this stream only when given a progress callback.
 AX wait routes accept `timeoutMs` as well as the direct-HTTP `waitMs` parameter;
 `timeoutMs` takes precedence when both are supplied.
 
-## Knowledge lifecycle data (plan 017 slice 1)
+## Annotations
 
-The slice-1 data contract now also drives the workbench, due engine and qualified agent context.
-Categories remain explicit; nothing classifies cards automatically.
+In the workbench, choose **Draw** or **Text note** to see the ink strip beside the rail.
+**A (Auto)** follows the theme using `currentColor`. The other swatches save a fixed hex
+colour. The tools share your choice until reload. Changing ink affects only new marks.
+
+```bash
+# Add a freehand annotation. The default/currentColor stroke follows the active theme.
+curl -X POST http://localhost:4313/api/canvas/annotation \
+  -H "Content-Type: application/json" \
+  -d '{"points":[{"x":100,"y":120},{"x":220,"y":120}],"color":"currentColor","width":4}'
+
+# Remove an annotation
+curl -X DELETE http://localhost:4313/api/canvas/annotation/ann-123
+```
+
+`PATCH /api/canvas/annotation/:id` revises points, color, width, text or label in place. Omitted fields and the creation timestamp are preserved. Hosted agents use `canvas_edit_board` with `annotation.update`, standalone agents use `canvas_view` with `update-annotation`, and the SDK offers `updateAnnotation(id, patch)`.
+
+Both agents and humans use this layer. Set `type: "text"`, `text` and a point to
+write a note; omit `type` for freehand ink with at least two points. Coordinates
+are canvas world coordinates, independent of pan and zoom. `width` is stroke
+width for ink (default 4, clamped to 1–24), or font size for text (default 24,
+clamped to 1–96). Text is trimmed to 240 characters and labels to 160.
+
+An explicit `id` makes creation retryable while that mark exists: the same
+normalized content returns the existing mark without another Undo entry;
+different content returns 409. After removal or Undo, adding that ID creates
+the mark again. This is not a durable creation receipt. Removal erases the whole
+mark, never the underlying cards; missing IDs return 404. Agent writes obey the
+existing scope fence, including annotation points and removal bounds.
+
+Agent-readable context reports annotation IDs, labels, text-note content,
+targets and bounds without raw stroke points. Use screenshots when the drawn
+shape matters. Questions can be answered in the external agent host's composer;
+no PMX session or canvas reply is required, and marks are not approval gates.
+
+## Time travel
+
+```bash
+curl -X POST http://localhost:4313/api/canvas/undo
+curl -X POST http://localhost:4313/api/canvas/redo
+curl http://localhost:4313/api/canvas/history
+# → { text, entries: [{ id, timestamp, description, actor, operationType, isCurrent, isUndone }],
+#     top: { …the entry undo would revert next… } | null, canUndo, canRedo }
+```
+
+One shared undo stack, agent and human alike. Each entry's `actor` is `human`
+for workbench writes (`x-pmx-workbench: 1`) and `agent` for everything else;
+`top` is what the next undo reverts. The local session panel matches an activity
+row's `mutationId` to `top.id` and posts `expectedAgentMutationId` and
+`expectedBoardId` to `/api/canvas/undo`. A changed board, a different entry or
+an empty stack returns 409 without undoing anything or sending steering. The
+panel sends steering only after a successful undo. Without these fields, Undo
+still reverts the latest entry, human or agent.
+
+Undo and Redo of a node update preserve later layout changes made with
+`recordHistory: false`. For example, undoing a rename leaves a later move
+in place. If an edit both moved and resized a card and someone moved it again,
+Undo restores the original size and keeps the newer position. Width and height
+are independent: undoing a width change keeps a later auto-fit height.
+
+## Static board export
+
+One self-contained, read-only HTML file of one board (pan, zoom, expand) that
+opens with no server or install. Cards render as escaped text; html cards,
+charts, diagrams and built apps run in sandboxed iframes, with viewer bundles
+stored once per file. Live MCP apps become placeholders; local file contents
+are left out unless `includeFiles` is true. In 0.15.0, the HTML shows only the
+names of linked files and missing images. Files are written to `exports/`
+beside the database. Built-app files are only embedded when they are regular,
+bounded-size files inside the board's owned `.pmx-canvas/artifacts/` directory.
+Exports retain saved card positions and sizes, heading display, and the board's
+named theme. Charts and dashboards use embedded card layout without repeating
+the shell title; explicit chart heights remain unchanged. Viewer bundles, palette
+CSS and shell fonts are embedded. Read-only exports omit live work controls.
+When running from source, run `bun run build` before exporting. Export requires
+the complete built viewer assets, `surface-theme.css`, and the font files referenced
+by `global.css`; the installed package includes them. A missing asset tree is not
+a supported text-only export mode.
+The preview manifest lists card links, remote images, and statically visible
+network destinations in embedded HTML. Imported source-linked Markdown is also
+excluded unless `includeDerivedText=true`, independently of `includeFiles`;
+editing it does not remove that classification. Original attachment bytes are
+never embedded in v1. Embedded scripts can make additional
+network requests that cannot be inventoried in advance.
+
+**Keep the API responses private.** The preview and export manifests can contain
+full local paths. Check the HTML before sharing it: paths in your own text or in
+included file contents remain visible.
+
+With local MCP, call `canvas_board { action: "export-preview", board: "<board-id>" }`
+to review the manifest, then `canvas_board { action: "export", board: "<board-id>" }`
+to write the file. Neither action publishes it.
+
+```bash
+# What the file would contain (defaults to the open board; ?board=<id> for another)
+curl "http://localhost:4313/api/canvas/export/preview?includeFiles=false&includeDerivedText=false"
+
+# Write it → { path, url, bytes, manifest }
+curl -X POST http://localhost:4313/api/canvas/export \
+  -H "Content-Type: application/json" \
+  -d '{"board":"<board-id>","includeFiles":false,"includeDerivedText":false}'
+
+# Serve a written export (opaque-origin sandbox; ?download=1 as an attachment)
+curl "http://localhost:4313/api/canvas/exports/<file>.html?download=1" -o board.html
+```
+
+## Backup and restore
+
+A backup is one SQLite file holding every board, its snapshots and blobs,
+written with `VACUUM INTO` (safe while the server runs) to
+`canvas-<timestamp>.db` in the backup folder — by default `backups/` beside the
+database (`.pmx-canvas/backups`). Keeping the newest `keep` (default 14)
+removes older backups in that folder. The schedule is stored in the database
+and runs inside the server. Not exposed over MCP.
+
+```bash
+# Folder, schedule, last backup and the backups on disk
+curl http://localhost:4313/api/canvas/backup
+
+# Back up now (optional folder and keep)
+curl -X POST http://localhost:4313/api/canvas/backup \
+  -H "Content-Type: application/json" -d '{"to":"/Users/me/Backups/pmx","keep":14}'
+
+# Back up every 24h ("30m", "7d"; at least once a minute; "off" stops it)
+curl -X POST http://localhost:4313/api/canvas/backup/schedule \
+  -H "Content-Type: application/json" -d '{"every":"24h","keep":14,"to":"/Users/me/Backups/pmx"}'
+
+# Replace every board with a backup; the current file is kept as canvas.db.before-restore.
+# Refuses files that are not PMX Canvas databases, and the live database itself.
+curl -X POST http://localhost:4313/api/canvas/backup/restore \
+  -H "Content-Type: application/json" -d '{"file":"/Users/me/Backups/pmx/canvas-20260927T090000000Z.db"}'
+```
+
+## Agent-assisted document imports
+
+PDF and Office uploads are raw bytes, not JSON. Upload requires the trusted
+workbench token, an active captured board, a non-empty body of at most 20 MiB,
+and creates both an original file card and an `attached` import. Requested x/y
+coordinates are preserved when free; otherwise the original card is placed in
+open space with a 48-unit gap, without moving existing cards. The import's
+initial anchor follows the original card's actual position. The original
+remains board-owned until board deletion; snapshot restore does not remove it,
+and whole-database backups include it.
+
+```bash
+curl -X POST \
+  "http://localhost:4313/api/canvas/attachments?boardId=<board-id>&name=report.pdf&mime=application/pdf&x=40&y=40" \
+  -H "x-pmx-workbench-token: <token>" --data-binary @report.pdf
+
+# Human-only: explicit consent asks the connected agent; captured board must be open
+curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/request \
+  -H "Content-Type: application/json" -H "x-pmx-workbench: 1" \
+  -H "x-pmx-workbench-token: <token>" \
+  -d '{"consent":true}'
+
+# Agent reads metadata and a controlled byte path; inline=true adds base64 only <=2 MiB
+curl "http://localhost:4313/api/canvas/imports/<import-id>?inline=true"
+curl http://localhost:4313/api/canvas/attachments/<attachment-id>/bytes -o source.bin
+
+# Agent submits a reviewable draft (allowed even if another board is active)
+curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/submit \
+  -H "Content-Type: application/json" \
+  -d '{"sections":[{"title":"Summary","markdown":"...","reference":"page 1"}],"warnings":[],"agentDescription":"Extracted with the connected host PDF reader"}'
+
+# Human-only review/commit; the original captured board must be open
+curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/commit \
+  -H "x-pmx-workbench: 1" -H "x-pmx-workbench-token: <token>"
+```
+
+`GET /api/canvas/imports?boardId=...` lists jobs. An agent that cannot access or
+interpret the source posts `{ "reason": "..." }` to
+`/api/canvas/imports/:id/unavailable`; a human may later request a new attempt.
+Humans can cancel requested or drafted jobs at `/cancel`. There is no bundled
+converter, OCR, automatic agent launch, or guarantee for charts, scans, and
+host-specific formats. A remote agent may need the human/host to transfer the
+bytes before it can submit a draft.
+
+## Card reviews
+
+Use `GET /api/canvas/knowledge` to find cards that need checking across the library. Copy `boardId` and `cardId` from an entry in `reviewCards`, or use the IDs of a card you already know. Reading a card and its review history leaves the current board open.
+
+```bash
+api=http://localhost:4313/api/canvas
+curl "$api/knowledge"
+curl "$api/node/CARD_ID?board=BOARD_ID"
+curl "$api/node/CARD_ID/lifecycle?board=BOARD_ID"
+```
+
+Use the card's `contentRevision` to [record a review](#record-a-review) against that exact text. For an example with a supplier's quote, see [Knowledge and reviews](cli.md#knowledge-and-reviews).
+
+| Route | Input / result |
+|---|---|
+| `GET /api/canvas/node/:id/lifecycle?board=<board-id>` | Review rules, source warnings and history, without opening that board. |
+| `POST /api/canvas/node/:id/review` | `{outcome, evidence: string, applied: boolean, expectedBoardId?, expectedContentRevision?, expectedSources?}`. Returns `{ok, record}`. |
+| `POST /api/canvas/node/:id/lifecycle` | Set `lifecycleOverride` to a [review rule](#knowledge-lifecycle-data-plan-017-slice-1) or `null` to inherit. Optional `expectedBoardId`. Returns `{ok:true}`. |
+| `POST /api/canvas/node/:id/lifecycle/restore` | `{evidence: string, expectedBoardId?}`. Returns `{ok, record}`. |
+
+### Read the review queue
+
+Each entry in `reviewCards` has `boardId`, `cardId`, `boardTitle`, `folder` and `title`. Canvas reads the current titles and folder from the boards, even if the Home preview is out of date. To filter by folder, include its descendants. A `null` folder means unfiled.
+
+Each nonretired card with `due: true` or a nonempty `sources` list appears once. A missing review rule alone doesn't put a card on the list. A change to the checked text or a warning about a source can still put it there.
+
+Look up `cards[JSON.stringify([boardId, cardId])]` for the reasons, source warnings and `lastValidatedAt`. A `null` date means there's no recorded validation. Opening a result doesn't record a review. The [Bun SDK](sdk.md#knowledge-lifecycle-data) returns the same data.
+
+### Record a review
+
+Read the card and compare it with the evidence before calling `POST /api/canvas/node/:id/review`. Supply `expectedBoardId` to guard against a board switch. Choose an [outcome](cli.md#choose-an-outcome) and set `applied` to `true` only if you carried it out. The review doesn't edit or move content.
+
+Only an applied `retain`, `revise` or `externalize` with nonblank `evidence` renews validation. For those checks:
+
+- Pass the checked card's `contentRevision` as `expectedContentRevision`. A missing revision returns 400. A stale revision returns 409.
+- For a card with dependencies, check the sources and send `qualification.observations` from the lifecycle response as `expectedSources`. Changed, added, removed or unavailable sources return 409. Recheck the evidence before retrying.
+
+Canvas saves the content before appending the review. A failed save adds no record. Each record includes `id`, `boardId`, `nodeId`, `outcome`, `evidence`, `applied`, `who`, `when` and the checked `contentRevision` (`null` for older unversioned records). Reloading or restoring a snapshot keeps the history.
+
+An applied `retire` lasts until an explicit restore, even after another successful review. A restore records `outcome: "restore"` and `applied: true` without validating the content. If timestamps match, the order of the records determines retirement.
+
+### Read a card's review history
+
+The lifecycle response includes `boardId`, `nodeId`, `contentRevision`, `records`, `retired`, `lastValidation` (record or `null`) and `qualification`. The effective rule appears in `category`, `categorySourceFolder`, `lifecycle`, `lifecycleSourceFolder` and `lifecycleSource` (`card`, `folder` or `unknown`). A `null` source folder means no folder supplied that value.
+
+`qualification` includes `retired`, `unknown`, `due`, `reasons`, `changedSinceRead`, `lastReadAt`, `contentChangedAt`, `lastValidatedAt`, `contentRevision`, `relevance`, source warnings in `sources` and source revisions in `observations`. Direct card reads and search results also include `qualification`.
+
+### Knowledge lifecycle data (plan 017 slice 1)
+
+Set a review rule on a card or let it inherit one from a folder. Canvas never assigns a category automatically.
 `Lifecycle` is `{ decayType: "reality"|"decision"|"dependency"|"relevance",
 rate: "fast"|"medium"|"slow"|"durable", triggers: string[], revalidationMethod: string, cadenceDays?: number }`.
 Strings in triggers and the method must be nonempty after trimming. `cadenceDays` is an integer,
@@ -93,57 +1046,21 @@ and pre-existing undated content do not acquire a synthetic freshness baseline.
 Groups and board portals skip inherited factual decay unless given an explicit
 card lifecycle override; explicit dependency/source warnings remain visible.
 
+### Workspace categories, folders and templates
+
 | Route | Input / result |
 |---|---|
 | `GET /api/canvas/knowledge` | `{ok, categories, folders, relationPresets, cards, reviewCards, resolvedFolders}`; `cards` uses JSON `[boardId,cardId]` keys |
 | `POST /api/canvas/knowledge/category` | `{category}` creates or replaces by id; returns `{ok, category}` |
 | `DELETE /api/canvas/knowledge/category/:id` | Deletes an unused category; returns `{ok:true, id}`. Unknown id: 404; blank id: invalid input (400); omitted path id: no matching route (404). Explicit folder assignments, including empty folders, refuse deletion (409) and name the folders to reassign or clear first. Never clears folders or inherited policies. |
-| `POST /api/canvas/knowledge/folder` | `{path, categoryId: string|null, lifecycleOverride: Lifecycle|null}` replaces folder properties; returns `{ok, folder}` |
+| `POST /api/canvas/knowledge/folder` | Replace the folder settings with `path`, `categoryId` (string or `null`) and `lifecycleOverride` (`Lifecycle` or `null`). Returns `{ok, folder}`. |
 | `POST /api/canvas/knowledge/relation-preset` | `{preset: {id, name, vocabulary: [{kind, ink, directed}]}}` creates or replaces a shared template; returns `{ok, preset}`. Duplicate names: 409. |
 | `DELETE /api/canvas/knowledge/relation-preset/:id` | Deletes the shared template; returns `{ok:true, id}`. Unknown id: 404. Existing board vocabularies and connections remain unchanged. |
-| `GET /api/canvas/node/:id/lifecycle?board=<board-id>` | Effective category/lifecycle and history, without opening that board |
-| `POST /api/canvas/node/:id/lifecycle` | `{lifecycleOverride: Lifecycle|null, expectedBoardId?}`; returns `{ok:true}` |
-| `POST /api/canvas/node/:id/review` | `{outcome, evidence: string, applied: boolean, expectedBoardId?, expectedContentRevision?, expectedSources?}`; returns `{ok, record}` |
-| `POST /api/canvas/node/:id/lifecycle/restore` | `{evidence: string, expectedBoardId?}`; returns `{ok, record}` |
-
-**Additive local contract, 2026-10-14 (validation ongoing):** `knowledge.list.reviewCards`
-is an array of `{boardId: string, cardId: string, boardTitle: string, folder: string|null,
-title: string}`. Titles and folder placement come from the authoritative board/card observation,
-not cached Home previews. Each nonretired card with `due === true` or nonempty `sources` appears
-once, including a card with both. Join to `cards[JSON.stringify([boardId, cardId])]` for reasons,
-source warnings and `lastValidatedAt`; missing validation is not a synthetic last-checked date.
-Unknown policy alone does not qualify, but explicit content or source warnings still do.
-The read covers the library without opening boards or writing validation. Consumers may filter
-to a canonical folder and its descendants; null folder is unfiled and included in whole-library
-scope. Opening a result is navigation, not a review record. The same additive result is returned
-by SDK `knowledge({action:"list"})`.
 
 Folder paths use the board-folder canonicalization (trimmed segments, at most eight levels).
 Null category inherits; null override clears that local override. An explicit child category
 starts its own defaults, discarding ancestor lifecycle overrides. A card's full override changes
 only lifecycle, never category. Unfiled/unclassified stays unknown. No defaults are inferred.
-The effective read returns `boardId`, `nodeId`, `contentRevision`, `category`, `categorySourceFolder`, `lifecycle`,
-`lifecycleSourceFolder`, `lifecycleSource` (`card`/`folder`/`unknown`), `records`, `retired`,
-`lastValidation` (record or null), and `qualification`. Source folders are canonical paths; null means no folder source.
-Qualification carries `retired`, `unknown`, `due`, `reasons`, `changedSinceRead`, `lastReadAt`,
-`contentChangedAt`, `lastValidatedAt`, `contentRevision`, `relevance`, source warnings in `sources`,
-and inspected source revision tokens in `observations`. Direct node reads and search results also
-carry qualification. Reads on an inactive board do not open it.
-
-Outcomes are `retain`, `revise`, `externalize`, `retire`, `unresolved`. Only an **applied**
-retain/revise/externalize with non-whitespace evidence renews validation. Reviews do not perform
-content edits or externalization for you: `applied` records whether the disposition was actually
-carried out. Validating outcomes require `expectedContentRevision` from the actual content checked;
-missing is 400, a stale version is 409. Never copy a newer metadata revision onto evidence for an older
-body. For cards with dependencies, also pass `expectedSources` from the checked lifecycle's
-`qualification.observations`. Changed, added, removed or unavailable sources refuse validation
-with 409; a later read is not permission to apply older evidence. The reviewed content is saved successfully before its record is appended; save failure adds
-no review. Applied retire persists until explicit restore, even after later successful reviews.
-Restore is audited with outcome `restore`, applied true, and never validates. Rows retain server
-id, board+node identity, evidence, application, actor `who`, server timestamp `when`, and reviewed
-`contentRevision` (null for legacy unversioned records, never backfilled as a current validation);
-append order resolves retirement even when timestamps coincide. Reload and board snapshots
-never erase this history. Restoring content is not restoring retirement.
 
 Workspace writes work on Home without opening/switching boards; agent workspace writes are
 refused under a scope fence. Moving or unfiling a board changes inherited lifecycle for all its
@@ -207,847 +1124,117 @@ are JSON `[boardId,cardId]`. If the snapshot exceeds a quarter of the budget, `c
 explicitly requires rechecking cached cards via lifecycle-get before reuse. Empty lists in an
 incomplete snapshot do not mean healthy or active. Delivered entries still carry qualification.
 
-Local `GET /health` includes `bundleStamp`, the `<mtimeMs>-<size>` of `dist/canvas/index.js` that
-tabs compare on (re)connect to offer a reload. The hosted workbench also has a signed-in,
-uncached `GET /workbench/version` returning only `{version, bundleStamp}` for manual checks.
-Neither value identifies a Git revision. The stamp is read once per process: when it
-differs from the file on disk, new page loads get the rebuilt files but already-open tabs keep
-their old JavaScript until the server restarts.
-
-`GET /health` includes `contracts: ["pmx-embedded-workbench-v4"]` when the daemon
-enforces `expectedBoardId` and `expectedContentRevision` preconditions, bulk-write
-fences/locks using validated geometry and affected automatic parent frames only,
-and the `allowExternalMcp: false` operation restriction (including
-deferred backend rehydration). The experimental MCP App requires this contract
-when attaching to a daemon; package version equality alone is insufficient.
-
-A non-empty request body that is not valid JSON returns
-`400 { "ok": false, "error": "Malformed JSON body." }` on every route; empty
-bodies are treated as an empty request. As of 0.4.0 every error response is a
-JSON envelope of that same shape (`{ ok: false, error }`, status unchanged) —
-no plain-text errors remain.
-
-Node-create responses include `sizeAdjustment` when a frame dimension was
-defaulted or raised to its node type's readability floor. It contains the
-`requested` dimensions (`null` when omitted), the final `applied` dimensions,
-and a `reason` (`defaulted`, `clamped-to-minimum`, or
-`defaulted-and-clamped-to-minimum`; groups also use `fit-to-children`). `strictSize: true`
-still bypasses the readability clamp, but omitted dimensions are reported as
-defaulted. MCP create actions return the same size report.
-Updates preserve explicit dimensions without applying creation floors; their
-returned node `size` is the applied size. Omitted update dimensions retain the
-existing size and are not reported as defaulted adjustments.
-
-Both group-create routes accept nested groups. Missing or malformed child IDs and
-lists containing both a group and its descendant return `400` without creating a group.
-Both routes report defaults or final child-derived dimensions, including
-when children override supplied width/height because x/y were omitted. Explicit manual
-frames retain their existing semantics. Group child replacement reports `fit-to-children`
-when it changes the frame; `group.add` reports the previous frame as `requested` and
-the final frame as `applied`. Reports survive compact/full MCP and batch responses.
-External MCP app creation reports its default frame too. Reusing an existing app node
-has no creation default. These reports describe the synchronous operation, not later browser
-content auto-height or indirect parent-group reflow after editing a child.
-
-## Board tours
-
-- `GET /api/canvas/tour` → `{ tour: { stops: [...] }, derived: boolean, position: number | null }`
-  (`position` is the stop being presented, or `null`).
-- `POST /api/canvas/tour` with `{ "tour": { "stops": [...] } }` persists the tour;
-  `{ "tour": null }` resets to derived group reading order. Returns `{ "ok": true }`.
-- `GET /api/canvas/state` includes optional `tour`. Tour writes broadcast a layout
-  update and are included in snapshots/undo. They are board-wide writes under a scope fence.
-- `POST /api/canvas/tour/go` with `{ "stop": 2 }` or `{ "step": "next" | "previous" }`
-  (plus optional `"present": false`) moves the shared tour cursor →
-  `{ ok, index, total, stop, catalogEpoch, boardGeneration, sequence }`;
-  400 when the stop does not exist or the board has no stops.
-  Broadcasts `canvas-tour-step`; idle workbenches start presenting unless `present` is false.
-  Response and event share the same monotonically increasing `sequence` within the
-  server's `catalogEpoch`. Viewers accept only newer steps for their current epoch
-  and board generation, so delayed echoes cannot rewind or replay the camera.
-- `POST /api/canvas/tour/exit` leaves presentation in every viewer (`canvas-tour-exit`).
-  Returns `{ ok, catalogEpoch, boardGeneration, sequence }`; the event shares that
-  identity and the step sequence, so an old exit cannot dismiss a newer presentation.
-- `POST /api/canvas/camera/move` with exactly one of `nodeId`, `rect: { x, y, width, height }`
-  or `viewport: { x, y, scale }`, plus optional `duration`, `easing`, `padding`, `pullback`
-  → `{ ok, stop, viewport }`. Broadcasts `canvas-camera-move`; browsers ease to the target in
-  their real canvas area. `viewport` is the server's estimate from the last reported window
-  size and is stored as the board viewport. 404 for an unknown node.
-
-Tour steps and camera moves are navigation: no undo entry, no agent-presence write, no
-scope-fence check.
-
-`tour/go` and `tour/exit` accept optional `presenter: { clientId, intent,
-catalogEpoch, boardGeneration }`. The workbench assigns each document a random ID
-and each gesture an increasing positive safe-integer intent. The server rejects
-an old activation or an intent no newer than that document's accepted watermark
-with `{ ok: true, superseded: true }`, without moving the cursor or emitting an event.
-A structurally valid newer command supersedes older ones even if its stop is missing.
-This lets Present proceed while an earlier Exit request is stalled, without that
-late Exit stopping the restart. Resume reads cannot outlive their originating intent.
-
-This is latest-intent-wins, not FIFO: reversed relative Next requests can coalesce.
-Different documents, including a reload, remain independent; unfenced agent calls
-and other documents still act in server arrival order. Reload is not cancellation
-of an old document's pending request. A board activation retains at most 4096
-document IDs, refusing new IDs with 409 rather than evicting an ordering record.
-Switching boards resets that limit; requests stamped with the old activation still
-cannot apply. The SDK exposes the same fence through `goToTourStop(step,
-{ presenter })` and `exitTour(presenter)`; fenced go may return `{ superseded: true }`.
-
-Presentation's Back/Next buttons share this cursor with keyboard and agent navigation.
-They sit beside Exit at the top; hover/focus tooltips show the shortcuts. Node and
-rectangle targets fit below those controls, while explicit viewport targets remain
-exact. Presentation does not change the saved board viewport.
-
-The [tour model and recording walkthrough](cli.md#tour-and-presentation) describes
-targets, duration, easing, padding, and pullback. Open `/workbench?present=1` to hide
-chrome; camera movement is local to that viewer. Recording writes local files via
-the CLI, not an HTTP job endpoint.
-
-## Boards
-
-`POST /api/canvas/library` manages the local Library without opening a board. `operation` is `list`, `create-folder` (`path`), `rename-folder` (`path`, `destination`), `delete-folder` (empty folder `path`), `move-board` (`boardId`, `path`, empty string for Unfiled), `pin-board` or `unpin-board` (`boardId`). Results contain `folders` and `boards` with `id`, `name`, `folder` and `pinned`. Renaming preserves boards, subfolders and folder settings; it never merges or overwrites another folder.
-
-Additional board operations take `boardId`: `rename-board` (`name`), `place-board` (`mapPosition: {x,y}` or `null` for automatic layout), `copy-board` (`name`, fresh UUID `requestId`, optional `path`, `nodeIds`, `includeReadme`, `includeStructure`; returns `copiedBoardId`), and `delete-board` (`confirmName` must exactly match the current name). Copies default to all reusable cards in the source folder, with README and structure. Before permanent deletion the agent must show the name and ID and wait for explicit human confirmation. The server checks the target, not the chat transcript.
-
-A workspace holds many named boards; one is open at a time. Agent writes go to
-the open board. While no board is open (Home), the first write opens the most
-recently opened board, or creates one when the workspace has none;
-`canvas.clear` on Home opens nothing. Agents can explicitly open a board using
-`POST /api/canvas/boards/open`; verify the returned `activeBoardId` before writing.
-This changes the shared workbench, not a private per-agent target. The workbench's `DELETE` route still requires both `x-pmx-workbench: 1` and the per-boot `x-pmx-workbench-token`. Agents use confirmed Library deletion instead. In-process SDK embedding hosts retain deletion authority.
-Every change emits a `boards-changed` SSE frame with
-`{ activeBoardId, boards, catalogEpoch, catalogRevision, reloadRevision, boardGeneration }`.
-Board-list and board-mutation responses carry the same catalog fields. Within a server
-process, `catalogRevision` increases for every catalog snapshot; reject older or duplicate
-snapshots before changing board identity or camera. Only a current `connected` handshake
-authorizes a replacement `catalogEpoch`. `reloadRevision` is a sticky library-restore marker,
-retained by subsequent GETs so an overtaking response cannot hide a restore.
-`boardGeneration` identifies the loaded board incarnation, including revisits and restores.
-
-`folder` is a folder path, for example `Engineering/Canvas/Decisions`.
-Home renders nested, collapsible folders and searches board names and paths.
-Paths support up to eight levels, each with 1–60 characters; surrounding spaces
-are trimmed. Empty segments and `.`/`..` are rejected. `null` or `""` unfiles a
-board. The Library includes folders derived from board paths and folders created
-with `create-folder`. Explicit folders persist when empty. Moving a board changes
-its path, not its ID or content.
-
-Home offers Folders and Map. Folders are neutral organization, independent
-of links. `PATCH /api/canvas/boards/<board-id>` accepts
-`mapPosition: { x, y }` (finite numbers) to persist a dragged Map position in
-SQLite, or `mapPosition: null` to return to the generated folder layout.
-Creating a copy records `previousBoardId` as its source board ID; it does not
-open either board.
-Board-list `links` expose qualified `boardId`/`cardId` targets; native card
-connections include `cardTitle` (null if missing), so footers need not display raw IDs.
-
-### Move original cards to a new board
-
-`GET /api/canvas/boards/:id` returns `contentRevision` alongside `board` and `open`.
-Use that revision for `POST /api/canvas/boards/move-selection`:
-
-```json
-{"sourceBoardId":"board-source","nodeIds":["card-a","group-b"],"name":"Follow-up","expectedRevision":42,"requestId":"unique-move-request","preview":true}
-```
-
-Preview is read-only and returns `{ok:true, preview}` with expanded `nodeIds`,
-`affectedBoardIds`, `readmeNodeId`, `pinnedNodeIds`, `liveTaskNodeIds`, `attachmentIds`,
-`blockers` and `notices`. Commit with the identical input and `preview:false` (or omitted).
-The source must still be open and at that revision. Commit rechecks permissions and bindings,
-then atomically returns `{ok:true, sourceBoardId, destinationBoardId, portalId, nodeIds,
-affectedBoardIds, replayed}`. It never opens the destination. The SDK exposes the same input
-through `moveSelectionToNewBoard(input)`.
-
-Keep the request ID and exact input until success is known. Retrying after an interrupted reply
-or restart returns the original result without another board or portal, even if the source is
-no longer open. Reusing that ID with different input returns 409. A stale revision or unsafe
-binding also returns 409; binding refusals include `blockers`. Resolve the cause and preview
-again before a new attempt.
-
-This moves identities, not copies. Groups include descendants; card/edge IDs, relative geometry,
-content revisions, pins, review/read evidence and supported attachments survive. Incoming and
-outgoing relations, wiki bindings and provenance retarget across the library. The destination
-inherits the source folder, theme and relation vocabulary. A selected README moves its designation.
-Live task cards keep their original `workItemBoardId` and `workItemId`; task authority stays put.
-Board-space annotations stay on the source, which receives a portal at the moved selection.
-
-The entire move is refused for unsafe runtime producers, external app sessions, task/flow action
-bindings, partial or unfinished imports, source tours targeting moved cards, unresolved local
-viewer references, edit locks or scope fences on affected boards. Nothing is silently dropped.
-Pre-move Undo/Redo is cleared on affected boards. Older snapshots remain readable but neither
-whole-board nor single-card restore may cross the move boundary. Use a post-move snapshot for
-restore; consult older snapshots to recover text manually without recreating the old identities.
-
-### Markdown previews and saved links
-
-`POST /api/render` accepts `{markdown, nodeId?, expectedBoardId?}` and returns `{html}`.
-For a card-aware preview, send its captured board ID with `nodeId`; a different active
-board returns 409 without HTML, so a delayed request cannot borrow another card's bindings.
-Workbench previews discard responses that no longer belong to the displayed board or draft.
-Plain Markdown without `nodeId` renders independently of a card.
-
-The rich editor accepts relative links and HTTP, HTTPS, mailto and tel URLs.
-`GET /artifact?path=notes.md` sanitizes rendered Markdown and blocks scripts in the
-response. Interactive HTML artifacts use a separate rendering path.
-
-Saved text replays its durable wiki bindings, including unresolved targets. Changed drafts
-retain existing bindings and may resolve newly authored references by title; previews do not
-persist those bindings. An explicit save is required to bind a saved unresolved reference.
-
-### Connected memory projection
-
-`GET /api/canvas/memory-graph?focus=<focus>&depth=2&projection=full` returns the
-connected-memory projection used by Home and discovery in the context brief. Omit
-`focus` for the library; otherwise use a board ID, a JSON qualified node key
-`["board-id","card-id"]` (or `["board-id",null]`), or `pins`. URL-encode focus.
-`depth` is an integer from 0–4, default 2: undirected hops including board/card
-membership. Explicit 0 is valid; empty depth values are rejected. An unknown focus returns 404.
-`projection` is `full` (default) or `boards` (compact board-only summaries).
-Home Map uses `boards` in the overview and loads depth-2 details on board selection.
-Board and card drill-downs use the full projection and keep the original qualified facts.
-Map coalesces live catalog, layout, pin and reconnect updates. Failed reads preserve
-the last graph with **Retry**. Neither a refresh nor an agent board switch resets the
-human's library camera or selection; explicit Open board/card leaves the library.
-
-The response has `nodes`, `edges`, `unresolvedLinks: [{ source, ref }]`, `focus`,
-and `depth`. Nodes have board-qualified `key`, `boardId`, optional `cardId`,
-`kind` (`board` or `card`), `title`, `summary` (at most 280 characters), `folder`,
-`inContext`, and `summaryOnly: true`. Edges have qualified `from`/`to`,
-`source`/`target`, `missing`, and kind `member`, `portal`, `wiki`, `card`, or
-`previous`. These projection kinds are separate from a card edge's rich `relationKind` and `reason`.
-Graph reads mark delivered links seen on each owning board without switching
-boards; they do not count as full content reads. Card nodes carry `linksRevision`
-captured with the projection, so a later write is never acknowledged by an earlier read. In focused views,
-`linksComplete: false` means some incident relations fall outside the requested
-depth; that card's links are not acknowledged as seen. SDK: `getMemoryGraph({ focus,
-depth, projection })`; MCP: `canvas_query { action: "graph", focus, depth, projection }`.
-Cross-board briefs give incoming and outgoing connections readable board/card titles.
+## SSE event stream
 
 ```bash
-# List boards (most recently opened first) and which is open (null = Home)
-curl http://localhost:4313/api/canvas/boards
-
-# Read one board
-curl http://localhost:4313/api/canvas/boards/<board-id>
-
-# Create a board (optionally in a folder) — it is NOT opened
-curl -X POST http://localhost:4313/api/canvas/boards \
-  -H "Content-Type: application/json" -d '{"name":"Q4 planning","folder":"Planning"}'
-
-# Preview/create an inactive copy from reusable cards (preview false creates)
-curl -X POST http://localhost:4313/api/canvas/boards/from \
-  -H "Content-Type: application/json" \
-  -d '{"sourceBoardId":"board-source","name":"Follow-up","nodeIds":["node-1"],"includeReadme":true,"includeStructure":true,"preview":true}'
-
-# Rename and/or file under a folder on Home ("folder": "" removes it)
-curl -X PATCH http://localhost:4313/api/canvas/boards/<board-id> \
-  -H "Content-Type: application/json" -d '{"name":"Q4 planning (final)","folder":"Planning"}'
-
-# Designate a Markdown card on this board as its README (null clears it)
-curl -X PATCH http://localhost:4313/api/canvas/boards/<board-id> \
-  -H "Content-Type: application/json" -d '{"readmeNodeId":"<markdown-node-id>"}'
-
-# Pin a board into the agent's working set (its README and pinned cards reach every
-# brief, whichever board is open; read-only context, never a write target), or unpin it.
-# A repeat pin keeps its first attribution. Every board carries `pin` ({pinnedBy,
-# pinnedAt, reason} or null).
-curl -X POST http://localhost:4313/api/canvas/boards/<board-id>/pin \
-  -H "Content-Type: application/json" -d '{"reason":"Q4 rests on it"}'
-curl -X POST http://localhost:4313/api/canvas/boards/<board-id>/unpin
-
-# Open a board, or Home with {"id":null} — also available to agents
-curl -X POST http://localhost:4313/api/canvas/boards/open \
-  -H "Content-Type: application/json" -d '{"id":"<board-id>"}'
-
-# Delete a board and its snapshots — workbench only; deleting the open board returns to Home
-curl -X DELETE http://localhost:4313/api/canvas/boards/<board-id> \
-  -H "x-pmx-workbench: 1" -H "x-pmx-workbench-token: <token-from-served-workbench>"
+curl -N http://localhost:4313/api/workbench/events
 ```
 
-## Backup and restore
+The browser, the CLI `watch` command, and the MCP resource notifications
+all consume this stream. Auto-reconnect with exponential backoff.
 
-A backup is one SQLite file holding every board, its snapshots and blobs,
-written with `VACUUM INTO` (safe while the server runs) to
-`canvas-<timestamp>.db` in the backup folder — by default `backups/` beside the
-database (`.pmx-canvas/backups`). Keeping the newest `keep` (default 14)
-removes older backups in that folder. The schedule is stored in the database
-and runs inside the server. Not exposed over MCP.
+The direct workbench's `connected` snapshot renews its per-process
+`workbenchToken` (also embedded in boot HTML) over both SSE and polling.
+It is followed by `boards-changed` before the layout, so later tour commands
+already have a board identity even when the separate catalog HTTP read is delayed.
+A same-bundle daemon restart does not reload the page or discard an open draft.
+Registered writes and file saves marked as workbench calls with a supplied stale capability
+return 409 until reconnect renews it; they are never silently recorded as agent
+edits. A refused Markdown save retains its draft and enabled Save control for
+retry after reconnect. Drafts and complete save queues are qualified by board + card in the
+current tab, surviving close/reopen and board switches (not a page reload); superseded drafts
+cannot resume an older render and overwrite newer text. Do not log or forward this human capability: hosted MCP
+workbench polling strips it from tool results, including hydration metadata.
+
+`canvas-layout-update` carries its owning `boardId` (null for Home), `catalogEpoch`,
+`boardGeneration` and `geometryRevision`; accept its baseline only for the activation in the accepted catalog.
+`context-pins-changed` carries the owning `boardId`. A board transition is a new baseline,
+not a deletion or unpin. Same-board reconnects install a fresh baseline without closing
+the editor or discarding its draft and selection, whichever snapshot arrives first.
+Remote-edge endpoint changes also publish `boards-changed` so card titles and
+missing-target states update; ordinary geometry changes do not refresh the catalog.
+
+For every node type, `node.update` can publish `canvas-node-update` instead of the
+layout when only that card's content changes. Webpage refreshes and appends to an
+existing JSON Render stream use the same event. Its `node` is the card exactly as
+the next layout would contain it, with the same `boardId`,
+`catalogEpoch`, `boardGeneration` (and `boardRevision` for Box viewers). Replace that
+card for the accepted activation, ignore older `contentRevision` or `linksRevision`
+values and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>` when
+the card is unknown.
+
+Positional `node.update` calls and `POST /api/canvas/update` (`canvas.apply-updates`)
+can publish `canvas-geometry-update` instead of the full layout when only card frames
+change (moves, resizes, raises, or collapses, including translated group children and
+normalized fit frames). Its `nodes` array holds `{ id, position, size, zIndex,
+collapsed, geometryRevision }` entries alongside the same `boardId`, `catalogEpoch`,
+`boardGeneration` (and `boardRevision` for Box viewers). Apply each entry for the
+accepted activation when its `geometryRevision` is newer than the card's current
+revision (`canvas-layout-update` and `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>`
+also carry `geometryRevision`), and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>`
+when any referenced card is unknown. Batches, mixed content and geometry edits, group
+membership, pins and other board changes still publish `canvas-layout-update`.
+
+`agent-presence` frames carry the full presence snapshot (the same body as
+`GET /api/canvas/ax/presence`) on every change, including TTL expiry — a
+client never needs its own expiry timer. `agent-session-ended` carries the
+session receipt (see [Agent presence](#agent-presence)). `context-status-changed`
+(`{ boardId }`) says an agent read landed; the workbench refetches
+`GET /api/canvas/ax/context-status`. It is never an MCP notification, so a read
+cannot cause more reads.
+
+Every frame's payload is wrapped in an envelope that sets `sessionId` (the
+workbench session, used for reconnect/reload detection) and `timestamp` —
+payload keys of those names are overwritten, so event bodies never use them.
+
+## Polling transport (proxy-safe)
+
+Some proxies (e.g. the Amp orb portal) buffer streaming responses and only
+flush them on close, so the SSE stream above delivers nothing. The polling
+transport returns the same events as short-lived JSON responses that pass
+through any proxy:
 
 ```bash
-# Folder, schedule, last backup and the backups on disk
-curl http://localhost:4313/api/canvas/backup
-
-# Back up now (optional folder and keep)
-curl -X POST http://localhost:4313/api/canvas/backup \
-  -H "Content-Type: application/json" -d '{"to":"/Users/me/Backups/pmx","keep":14}'
-
-# Back up every 24h ("30m", "7d"; at least once a minute; "off" stops it)
-curl -X POST http://localhost:4313/api/canvas/backup/schedule \
-  -H "Content-Type: application/json" -d '{"every":"24h","keep":14,"to":"/Users/me/Backups/pmx"}'
-
-# Replace every board with a backup; the current file is kept as canvas.db.before-restore.
-# Refuses files that are not PMX Canvas databases, and the live database itself.
-curl -X POST http://localhost:4313/api/canvas/backup/restore \
-  -H "Content-Type: application/json" -d '{"file":"/Users/me/Backups/pmx/canvas-20260927T090000000Z.db"}'
+# No `since`: a full connect snapshot (same events an SSE connect sends) + the
+# current cursor. With `since=<seq>`: only events after that cursor.
+curl "http://localhost:4313/api/workbench/poll"
+curl "http://localhost:4313/api/workbench/poll?since=42"
+# Optional long poll: return when an event arrives, or after at most 1000 ms.
+curl "http://localhost:4313/api/workbench/poll?since=42&waitMs=1000"
 ```
 
-## Static board export
-
-One self-contained, read-only HTML file of one board (pan, zoom, expand) that
-opens with no server or install. Cards render as escaped text; html cards,
-charts, diagrams and built apps run in sandboxed iframes, with viewer bundles
-stored once per file. Live MCP apps become placeholders; local file contents
-are left out unless `includeFiles` is true. In 0.15.0, the HTML shows only the
-names of linked files and missing images. Files are written to `exports/`
-beside the database. Built-app files are only embedded when they are regular,
-bounded-size files inside the board's owned `.pmx-canvas/artifacts/` directory.
-Exports retain saved card positions and sizes, heading display, and the board's
-named theme. Charts and dashboards use embedded card layout without repeating
-the shell title; explicit chart heights remain unchanged. Viewer bundles, palette
-CSS and shell fonts are embedded. Read-only exports omit live work controls.
-When running from source, run `bun run build` before exporting. Export requires
-the complete built viewer assets, `surface-theme.css`, and the font files referenced
-by `global.css`; the installed package includes them. A missing asset tree is not
-a supported text-only export mode.
-The preview manifest lists card links, remote images, and statically visible
-network destinations in embedded HTML. Imported source-linked Markdown is also
-excluded unless `includeDerivedText=true`, independently of `includeFiles`;
-editing it does not remove that classification. Original attachment bytes are
-never embedded in v1. Embedded scripts can make additional
-network requests that cannot be inventoried in advance.
-
-**Keep the API responses private.** The preview and export manifests can contain
-full local paths. Check the HTML before sharing it: paths in your own text or in
-included file contents remain visible.
-
-With local MCP, call `canvas_board { action: "export-preview", board: "<board-id>" }`
-to review the manifest, then `canvas_board { action: "export", board: "<board-id>" }`
-to write the file. Neither action publishes it.
-
-```bash
-# What the file would contain (defaults to the open board; ?board=<id> for another)
-curl "http://localhost:4313/api/canvas/export/preview?includeFiles=false&includeDerivedText=false"
-
-# Write it → { path, url, bytes, manifest }
-curl -X POST http://localhost:4313/api/canvas/export \
-  -H "Content-Type: application/json" \
-  -d '{"board":"<board-id>","includeFiles":false,"includeDerivedText":false}'
-
-# Serve a written export (opaque-origin sandbox; ?download=1 as an attachment)
-curl "http://localhost:4313/api/canvas/exports/<file>.html?download=1" -o board.html
-```
-
-## Agent-assisted document imports
-
-PDF and Office uploads are raw bytes, not JSON. Upload requires the trusted
-workbench token, an active captured board, a non-empty body of at most 20 MiB,
-and creates both an original file card and an `attached` import. Requested x/y
-coordinates are preserved when free; otherwise the original card is placed in
-open space with a 48-unit gap, without moving existing cards. The import's
-initial anchor follows the original card's actual position. The original
-remains board-owned until board deletion; snapshot restore does not remove it,
-and whole-database backups include it.
-
-```bash
-curl -X POST \
-  "http://localhost:4313/api/canvas/attachments?boardId=<board-id>&name=report.pdf&mime=application/pdf&x=40&y=40" \
-  -H "x-pmx-workbench-token: <token>" --data-binary @report.pdf
-
-# Human-only: explicit consent asks the connected agent; captured board must be open
-curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/request \
-  -H "Content-Type: application/json" -H "x-pmx-workbench: 1" \
-  -H "x-pmx-workbench-token: <token>" \
-  -d '{"consent":true}'
-
-# Agent reads metadata and a controlled byte path; inline=true adds base64 only <=2 MiB
-curl "http://localhost:4313/api/canvas/imports/<import-id>?inline=true"
-curl http://localhost:4313/api/canvas/attachments/<attachment-id>/bytes -o source.bin
-
-# Agent submits a reviewable draft (allowed even if another board is active)
-curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/submit \
-  -H "Content-Type: application/json" \
-  -d '{"sections":[{"title":"Summary","markdown":"...","reference":"page 1"}],"warnings":[],"agentDescription":"Extracted with the connected host PDF reader"}'
-
-# Human-only review/commit; the original captured board must be open
-curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/commit \
-  -H "x-pmx-workbench: 1" -H "x-pmx-workbench-token: <token>"
-```
-
-`GET /api/canvas/imports?boardId=...` lists jobs. An agent that cannot access or
-interpret the source posts `{ "reason": "..." }` to
-`/api/canvas/imports/:id/unavailable`; a human may later request a new attempt.
-Humans can cancel requested or drafted jobs at `/cancel`. There is no bundled
-converter, OCR, automatic agent launch, or guarantee for charts, scans, and
-host-specific formats. A remote agent may need the human/host to transfer the
-bytes before it can submit a draft.
-
-## Canvas state
-
-Read endpoints accept an optional `board=<board-id>` query parameter without
-opening that board or changing where writes go. This is supported by
-`/api/canvas/state`, `/api/canvas/node/:id`, `/api/canvas/summary`,
-`/api/canvas/spatial-context`, and `/api/canvas/pinned-context`. Unknown boards
-return 404. Omit `board` to read the active board. Live AX session/delivery reads
-and fixed MCP resources continue to describe the open board.
-
-On Home, layout, summary, spatial context and pinned context responses add
-`boardContext: {status: "no-board-open", message: "No board open.", lastBoard}`.
-`lastBoard` is `{id, name}` for the most recently opened surviving board, or `null`
-when none has been opened. Existing empty arrays/counts describe no open board,
-not that board's contents. Reads never open it. Explicit `board` reads are unchanged.
-Pinned context still includes the existing `pinnedBoards` working set: explicitly
-pinned boards remain available on Home, independently of the last opened board.
-`GET /api/canvas/context` now returns HTTP 200 with only `{boardContext}` on Home,
-instead of HTTP 409. An open board still returns the normal context brief.
-Agent writes from Home still open the most recent board, or create one if none exists.
-New automatically named boards use `Untitled board`; a newly seeded demo uses
-`Demo board`. Existing board names are unchanged, and names need not be unique.
-
-The workbench's `POST /api/canvas/update` accepts `{updates: [{id, position?, size?,
-collapsed?, zIndex?}], expectedBoardId?, recordHistory?}`. `zIndex` is finite and
-persists stacking without changing geometry. The workbench raises a group and its
-children together, keeping the frame below its children. Title-bar gestures save
-stacking and geometry together on release. Layout notifications and reloads retain
-that order.
-
-```bash
-# Get canvas state
-curl http://localhost:4313/api/canvas/state
-
-# Search the library (omit scope for the active board)
-curl "http://localhost:4313/api/canvas/search?q=auth&limit=10&scope=library"
-
-# Restrict to a board inside a folder subtree without opening it
-curl "http://localhost:4313/api/canvas/search?q=auth&boardId=<id>&folder=Research"
-
-# Validate the current layout. Reports collisions, groupFrameOverlaps (a group
-# frame covering a node that is not one of its members, nested members
-# included — e.g. after a group auto-fits around enlarged children),
-# containmentViolations, missingEdgeEndpoints, and advisory sizeWarnings.
-curl http://localhost:4313/api/canvas/validate
-
-# Inspect running-server schemas
-curl http://localhost:4313/api/canvas/schema
-
-# Validate a json-render spec without creating a node
-curl -X POST http://localhost:4313/api/canvas/schema/validate \
-  -H "Content-Type: application/json" \
-  -d '{"type":"json-render","spec":{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Preview"},"children":[]}}}}'
-
-# A complete spec's `root` must name a key in `elements`. To update a graph or
-# json-render node, PATCH /api/canvas/node/:id with either `spec` or `data.spec`.
-# Both validate and refresh the viewer. The server sets `specVersion`.
-# Create a json-render node from a spec. `height` and `nodeHeight` are both
-# accepted for the node frame (nodeHeight matches the graph/stream actions).
-curl -X POST http://localhost:4313/api/canvas/json-render \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Panel","nodeHeight":280,"spec":{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Live"},"children":[]}}}}'
-
-# Graphs require at least one data row. Omit `graphType` for a line chart or
-# supply a supported type or alias. Unknown types return 400.
-# For graph nodes, `height` is the chart's plot height, not the node frame.
-# Set the frame with `nodeHeight` (`heightPx` in the SDK). A graph request that
-# supplies only `height` gets the default frame height and a response warning.
-
-# Validate an HTML primitive without creating a node
-curl -X POST http://localhost:4313/api/canvas/schema/validate \
-  -H "Content-Type: application/json" \
-  -d '{"type":"html-primitive","kind":"choice-grid","data":{"items":[{"title":"A"}]}}'
-```
-
-## Nodes
-
-The standalone server commits card edits to SQLite before reporting success. Camera
-and drag updates still save together after movement stops. A `503` saying the change
-is in memory means the server applied it but could not save it. Keep the process
-running, restore database access and retry the save through a backup or clean shutdown.
-Do not replay a create or Undo: that would apply it twice. A storage conflict with
-another writer returns `409` and requires reconciliation.
-
-Search accepts intersecting `boardId` (stable ID) and `folder` filters. A folder
-matches itself and slash-boundary descendants; `folder=` selects unfiled boards.
-Filters default an omitted scope to `library`. Explicit `scope=active` stays
-constrained to the active board, even when another board is selected. Unknown or
-nonmatching selections return no results. Filtering precedes ranking and limits;
-search never navigates.
-
-Search is lexical, not semantic. Common English and Danish question words are
-ignored when topic words remain, and trailing question punctuation is removed
-from words. Exact titles and fields rank first, followed by whole-term matches
-and then substring matches. Within a tier, more distinct query terms beat repeated
-matches across fields. Partial matches remain discoverable. All-stopword queries
-fall back to literal terms; identifiers such as `C++` and `[draft]` stay literal.
-Card and board README snippets select a matching passage of up to 280 characters
-(plus omission markers), rather than the first mention or document opening.
-They are excerpts, not answers: read the source to verify qualifications. Search
-does not infer canonical authority, resolve dates such as "latest", translate
-queries, or choose a folder automatically. Use `folder` and `boardId` to narrow
-context explicitly.
-
-`POST /api/canvas/node` accepts `destinationBoardId` to create on a stored board
-without opening it or changing the human's active board. `expectedBoardId` remains
-an **active-board** precondition, not a destination selector; stale values return 409.
-Unknown destinations return 404. `destinationBoardId` is creation-only. Use
-`targetBoardId` for board-scoped reads and mutations without shared navigation.
-
-Optional `requestId` identifies a logical creation within the workspace database.
-Use the same id, destination and creation input when retrying; a new intentional
-creation needs a new id even for identical content. Node and receipt commit in one
-transaction. Receipts survive restart, deletion, undo and snapshot restore; replay
-returns the original creation payload without recreating or updating anything.
-Reusing an id with different input/destination returns 409. Object key order and
-transport-only `full`, `verbose`, `agentId`, `expectedBoardId` do not affect identity.
-Receipts survive individual node removal but are deleted with their owning board.
-
-Either field opts into static creation only: `markdown`, `status`, `context`,
-`ledger`, `trace`, `diff`, `mermaid`, and plain `html`. Runtime-backed types, generated
-HTML primitives, ghost intents and membership mutations are explicitly refused (400),
-never redirected to the active board. Persistent workspace storage is required.
-New creations are conservatively refused (403) if either the active or destination
-board has a scope fence or per-agent territory. Inactive creation creates no ghost or
-undo entry on the active board and starts no runtime watcher. Only genuine changes
-to active cards' incoming link clocks can emit an active layout; the destination's
-layout is never substituted. Library metadata refreshes through `boards-changed`.
-Auto-placement uses the destination's nodes. Batch entries accept the same fields;
-batches still prefix-commit and assigned references work on receipts as on new nodes.
-
-`POST /api/canvas/group` and `POST /api/canvas/edge` also accept
-`destinationBoardId`, `requestId` and `expectedBoardId` under the same commit,
-retry, scope-fence and no-navigation contract. Groups resolve all `childIds` on
-the destination, preserve their positions by default, and support explicit frames
-and `childLayout`. Membership changes respect human edit locks, including moved
-descendants and affected parent frames. Edges resolve `from`/`fromSearch` and
-`to`/`toSearch` on the destination; `toBoardId` independently selects a foreign
-target board, not the owner of the edge. Both endpoints' relation clocks update
-without changing their content/freshness. A retry returns its original group or
-edge receipt, preserving later edits and not resurrecting removals. A request ID
-cannot be reused for a different creation operation. `destinationBoardId` selects
-the destination for creation only. Use `targetBoardId` for background updates,
-removals and group membership changes (see [board-targeted operations](#board-targeted-operations)).
-
-For authored work cards, create `type: "status"` with
-`data: { workState: "todo", detail: "Plan the change", progress: 25 }`.
-`workState` accepts `todo`, `in-progress`, `blocked`, `done`, `cancelled`;
-`detail` must be a string and progress must be 0–100 or `null` to clear it.
-PATCH merges supplied data fields and validates the resulting work card. Use
-`expectedBoardId` and `expectedContentRevision` to refuse stale edits. These cards
-do not create session work or approvals. See [work cards](node-types.md#work-cards).
-
-For a read-only live task presentation, POST `{"type":"status","data":{"workItemId":"<task-id>"}}`
-on the task's active board. Unknown tasks, background creation, supplied display fields,
-reference changes and display-field PATCHes return 400. Title, detail, work state and attribution
-are derived from the existing task; progress is absent. Geometry and pins remain writable.
-Use the existing AX work update endpoint to change the task. Deleting a presentation never
-cancels work. See [live task cards](node-types.md#read-only-live-task-cards).
-
-```bash
-# Add a node
-curl -X POST http://localhost:4313/api/canvas/node \
-  -H "Content-Type: application/json" \
-  -d '{"type":"markdown","title":"Hello","content":"# World"}'
-
-# Add an html node (sandboxed iframe)
-curl -X POST http://localhost:4313/api/canvas/node \
-  -H "Content-Type: application/json" \
-  -d '{"type":"html","title":"Chart","summary":"Cost projection chart for the Q2 plan.","html":"<canvas id=\"c\"></canvas><script src=\"https://cdn.jsdelivr.net/npm/chart.js\"></script><script>/* ... */</script>"}'
-
-# Add a generated HTML primitive as a sandboxed html node
-curl -X POST http://localhost:4313/api/canvas/node \
-  -H "Content-Type: application/json" \
-  -d '{"type":"html-primitive","kind":"choice-grid","title":"Options","data":{"items":[{"title":"Small patch","summary":"Least disruption."}]}}'
-
-# Opt an html node into AX. Top-level `html` AND `axCapabilities` are accepted on
-# POST add and PATCH update (and may also be nested under `data`).
-curl -X POST http://localhost:4313/api/canvas/node \
-  -H "Content-Type: application/json" \
-  -d '{"type":"html","title":"AX board","html":"<p>work board</p>","axCapabilities":{"enabled":true,"allowed":["ax.work.create"]}}'
-```
-
-A node creation request must resolve a `type` — pass it in the body (`{ "type":
-... }`) or as a `?type=` query param. An empty / type-less body returns `400`
-rather than silently creating a markdown node.
-
-An optional `boardId` on node creation is a captured-board precondition, not a
-switch command: if it no longer matches the active board, the request returns
-`409` without creating a node or opening a board from Home. The file-drop UI
-uses this to prevent delayed uploads from landing on a different board.
-
-Operation-registry requests may also carry `expectedBoardId` (a board ID or
-null for Home). A mismatch returns `409` before auto-opening a board or running
-the operation. This is a precondition, not a board switch or permission grant.
-`PATCH /api/canvas/node/:id` accepts optional `expectedContentRevision`, matched
-against the node's top-level `contentRevision`; stale content returns `409`
-without changing the node. Conditional edits cannot request webpage or file refresh.
-`DELETE /api/canvas/node/:id` accepts `expectedBoardId` and `expectedContentRevision`
-as query parameters. A stale revision returns `409` without removing the node or its links.
-The private MCP App uses these guards to reject stale board actions and note drafts.
-
-For an image on the standalone server, set `data.alt` to an accessible description and `data.caption` to the text to display beneath the image. Set these on creation or PATCH them without replacing the image.
-
-To replace an image, PATCH `content` with a new image URL, image data URI or local
-file path. Standalone updates also accept `path`, `data.src` or `data.path`, in that
-order after `content`. The open card refreshes without reloading the board. Box
-does not read workspace paths.
-
-For a disk-backed file card, `PATCH /api/canvas/node/:id` with `{"refresh":true}`
-reads the card's existing workspace path and updates the cached preview and metadata.
-Send path and content changes separately. Failed reads leave the cached preview intact.
-
-Markdown Save uses the draft's original content revision in both standalone and hosted workbenches.
-Newer content refuses the save and keeps the draft, even if the peer update arrived before Save
-was clicked. Retrying a stale draft still refuses; copy it before reloading to reconcile with the
-latest saved text. Queued saves advance their precondition
-only through successful acknowledgements of their own preceding saves, never through an external
-revision or an automatic retry after conflict. Acknowledgements from before a restart, restore,
-or board replacement cannot update canonical content, clear an unsaved draft or advance queued
-preconditions, even if the replacement reused the same card ID with a lower revision.
-Board switches detach the old cards until the
-replacement layout arrives, keeping unsaved drafts under their original board/card. The replacement
-`GET /api/canvas/state` supplies the captured `expectedBoardId` query (`null` for Home), so another
-tab switching boards before the read returns causes `409`, not a layout attributed to the wrong board.
-
-For file-backed Markdown, `PATCH /api/canvas/node/:id` accepts `persistFile: true` with top-level
-`content`, `expectedBoardId`, and `expectedContentRevision`. The disk file must match the text
-at that card revision, or the caller's `expectedFileContent` if it edited a copy read directly
-from disk. A mismatch returns `409`. The server validates the patch before synchronously writing the existing workspace `.md` file and card,
-normalizing line endings to LF. In this mode, `data` accepts only the `rendered` preview;
-change other metadata separately, never alongside the disk save.
-A stale/refused save changes neither disk nor card. Ordinary PATCH remains data-only, and the
-hosted MCP App still refuses file-linked edits. This is not a crash-recovery disk/SQLite transaction.
-
-Replacing a JSON-render node's `spec` preserves its current title; include `title`
-to rename it explicitly. A new authored spec still resets the viewer's local drafts.
-
-Markdown nodes accept `data: { "display": "heading" | "card" }` on creation and
-update. Heading display removes the card frame and uses its title as a section
-label; it does not alter content, position, or pin membership.
-
-Mermaid nodes accept `data: { "fit": "contain" | "none" }` on both
-`POST /api/canvas/node` and `PATCH /api/canvas/node/:id`. The default, `contain`,
-shrinks overflowing diagrams without changing aspect ratio; `none` keeps 100%
-with scrolling. [Mermaid sizing and readability](node-types.md#mermaid-nodes).
-
-### File node content and bytes
-
-A `file` node reads its file server-side. Text is stored on the node as
-`data.fileContent` (with `data.lineCount`); `data.byteSize` is always set.
-Non-text files are never decoded into mojibake — they carry `data.binary: true`
-with no `fileContent`, plus `data.mimeType` when the type is known
-(`application/pdf` for PDFs). A text file larger than 2 MB is stored truncated
-with `data.truncated: true`.
-
-```bash
-# Repoint a file node at another file — content re-read, watcher rewired,
-# edges/pins/position kept (recreating the node loses all three)
-curl -X PATCH http://localhost:4313/api/canvas/node/node-abc123 \
-  -H "Content-Type: application/json" \
-  -d '{"path":"src/server/canvas-state.ts"}'
-```
-
-The title follows the new filename unless the node was renamed away from the
-old one (or the patch sets `title` explicitly). Relative `path` values (including
-`data.path` in batch updates) resolve against the configured canvas workspace,
-not the daemon's working directory; the stored path is absolute. A missing or
-unreadable target fails the update without changing the node or its existing watcher
-(`400` for a direct PATCH; a failed-operation result in a batch).
-
-```bash
-# Raw bytes for a binary file node (PDF viewer, downloads)
-curl http://localhost:4313/api/canvas/file-bytes?nodeId=node-abc123
-```
-
-The byte route is workspace-scoped: a file node whose path resolves outside the
-workspace root returns `403`, and an unknown node id returns `404`.
-
-## Edges
-
-Edge creation accepts optional `toBoardId` to target a card on another board;
-`from` stays on the open source board. For example:
-`{ "from": "source-card", "to": "remote-card", "toBoardId": "target-board", "type": "references" }`.
-The source footer and human More-menu card picker expose remote connections.
-Auto-arrange stays local; static export omits remote lines but preserves explicit
-external connection evidence.
-
-Markdown saves bind `[[Board]]`, `[[Board#Card]]`, and `|alias` variants to durable
-IDs in server-owned `data.wikiLinks`. IDs take precedence; names/titles must be
-unique. Existing bindings survive renames, while ambiguous or missing targets
-stay explicit and never guess or silently retarget. Rendering uses saved bindings:
-an unresolved link stays unresolved until an explicit save; Undo and restore preserve bindings.
-Rich-text editing preserves wiki references and aliases; editing a visible label changes
-the alias, not the bound target. Code spans/fences are ignored.
-The human Create dialog for an unresolved board-only link creates exactly its
-authored name and re-saves the source using its captured board/revision; a stale
-source is refused. Rich relationship kinds/reasons and source-driven lifecycle qualification
-use the [shared contract above](#relations-source-observations-and-active-context).
-
-```bash
-# Add an edge
-curl -X POST http://localhost:4313/api/canvas/edge \
-  -H "Content-Type: application/json" \
-  -d '{"from":"node-1","to":"node-2","type":"flow","label":"next"}'
-
-# Add an edge by unique search match instead of explicit IDs
-curl -X POST http://localhost:4313/api/canvas/edge \
-  -H "Content-Type: application/json" \
-  -d '{"fromSearch":"DVT O3 — GitOps","toSearch":"deep work trend","type":"relation"}'
-```
-
-Search-based edge creation is intentionally strict: `fromSearch` and
-`toSearch` must each resolve to exactly one node. Broad queries that match
-multiple nodes fail; use the full visible title.
-
-The selection toolbar posts `nodeIds`, `expectedCount` and `expectedBoardId` to
-`POST /api/canvas/connect-selection`. It creates one `relation` per selected pair
-without a local link in either direction. If the count changed, the server returns
-409 without adding links. One Undo removes only the links this click created.
-
-```bash
-# Update an edge in place (label, type, style, animated) — empty label clears it
-curl -X PATCH http://localhost:4313/api/canvas/edge/edge-123 \
-  -H "Content-Type: application/json" \
-  -d '{"label":"retries","type":"depends-on","style":"dashed"}'
-```
-
-Retyping an edge onto a from/to/type triple that already exists is refused
-(400) — the same duplicate rule edge creation enforces.
-
-## Annotations
-
-In the workbench, choose **Draw** or **Text note** to see the ink strip beside the rail.
-**A (Auto)** follows the theme using `currentColor`. The other swatches save a fixed hex
-colour. The tools share your choice until reload. Changing ink affects only new marks.
-
-```bash
-# Add a freehand annotation. The default/currentColor stroke follows the active theme.
-curl -X POST http://localhost:4313/api/canvas/annotation \
-  -H "Content-Type: application/json" \
-  -d '{"points":[{"x":100,"y":120},{"x":220,"y":120}],"color":"currentColor","width":4}'
-
-# Remove an annotation
-curl -X DELETE http://localhost:4313/api/canvas/annotation/ann-123
-```
-
-`PATCH /api/canvas/annotation/:id` revises points, color, width, text or label in place. Omitted fields and the creation timestamp are preserved. Hosted agents use `canvas_edit_board` with `annotation.update`, standalone agents use `canvas_view` with `update-annotation`, and the SDK offers `updateAnnotation(id, patch)`.
-
-Both agents and humans use this layer. Set `type: "text"`, `text` and a point to
-write a note; omit `type` for freehand ink with at least two points. Coordinates
-are canvas world coordinates, independent of pan and zoom. `width` is stroke
-width for ink (default 4, clamped to 1–24), or font size for text (default 24,
-clamped to 1–96). Text is trimmed to 240 characters and labels to 160.
-
-An explicit `id` makes creation retryable while that mark exists: the same
-normalized content returns the existing mark without another Undo entry;
-different content returns 409. After removal or Undo, adding that ID creates
-the mark again. This is not a durable creation receipt. Removal erases the whole
-mark, never the underlying cards; missing IDs return 404. Agent writes obey the
-existing scope fence, including annotation points and removal bounds.
-
-Agent-readable context reports annotation IDs, labels, text-note content,
-targets and bounds without raw stroke points. Use screenshots when the drawn
-shape matters. Questions can be answered in the external agent host's composer;
-no PMX session or canvas reply is required, and marks are not approval gates.
-
-## Viewport
-
-Workbench camera writes include an optional `clientId` (1–128 characters), echoed
-in `canvas-viewport-update`. The originating tab ignores that echo so an older
-Fit or zoom cannot cancel a newer local gesture. Other tabs and agent camera
-commands still update the view. The identifier is echo metadata, not authorization.
-
-```bash
-# Set the camera transform (screen = world * scale + {x,y})
-curl -X POST http://localhost:4313/api/canvas/viewport \
-  -H "Content-Type: application/json" \
-  -d '{"x":64,"y":96,"scale":0.8}'
-
-# Centre world point (400, 300) in the visible canvas area at zoom 0.8
-# (omit scale to keep the current zoom). Responds with the resulting viewport.
-curl -X POST http://localhost:4313/api/canvas/viewport \
-  -H "Content-Type: application/json" \
-  -d '{"center":{"x":400,"y":300},"scale":0.8}'
-
-# Fit selected nodes (omit nodeIds to fit the whole canvas)
-curl -X POST http://localhost:4313/api/canvas/fit \
-  -H "Content-Type: application/json" \
-  -d '{"nodeIds":["node-1"],"width":1200,"height":700}'
-
-# Focus without moving the camera
-curl -X POST http://localhost:4313/api/canvas/focus \
-  -H "Content-Type: application/json" \
-  -d '{"id":"node-1","noPan":true}'
-```
-
-Viewport `x`/`y`, fit `width`/`height`, and fit padding are interpreted against
-the **canvas area**, excluding the tool rail, top bar, and other surrounding
-page chrome—not the full browser window.
-
-`{x, y, scale}` is the transform of the canvas world inside the canvas area:
-a world point `(wx, wy)` appears at canvas-area point `(wx * scale + x,
-wy * scale + y)`. The canvas area starts right of the 52 px tool rail and below
-the 44 px top bar in the default layout, so to put world `(wx, wy)` at browser
-window point `(sx, sy)` send `x = sx - 52 - wx * scale` and
-`y = sy - 44 - wy * scale`. `center` does this for the middle of the canvas
-area, using the size the open workbench last reported (1440×900 when no tab has
-reported one); it cannot be combined with `x`/`y`. Floating overlays inside the
-canvas area (command bar, minimap) are not subtracted. Camera, fit, and focus-only requests
-do not create or refresh agent writer presence. Use the explicit presence API
-when an agent should publish a cursor or `focusNodeId`.
-
-## Pins
-
-```bash
-# Pin nodes for agent context (mode: set | add | remove; default set). Each newly
-# pinned node records who pinned it and when; an optional reason (max 280 chars)
-# is kept with it and shown to the human on hover. Pins that stay keep their
-# original attribution.
-curl -X POST http://localhost:4313/api/canvas/context-pins \
-  -H "Content-Type: application/json" \
-  -d '{"nodeIds":["node-1","node-2"],"mode":"add","reason":"the chart the finding rests on"}'
-
-# Get pinned context
-curl http://localhost:4313/api/canvas/pinned-context
-
-# Cross-board brief. budget is a UTF-16 character ceiling (default 16000, max 100000).
-# Without since, the board/consumer cursor advances through only fully delivered revisions.
-curl 'http://localhost:4313/api/canvas/context?consumer=codex&budget=16000'
-```
-
-At most 20 cards can be pinned at once. `remove` processes every supplied ID, even when
-a merged receipt has recorded more than 20 IDs across sessions; unrelated pins stay.
-
-`consumer` is optional. Supply a stable unique value only for a durable,
-board-scoped cursor; without `consumer` or `since`, each request starts from the
-beginning. An explicit `since` never advances a cursor. `contextDelivery=false`
-prepares the brief without recording a read or advancing the
-consumer cursor. Adapters must record reception separately; preparation is not
-delivery. `includeSteering=false` excludes steering when the host delivers addressed
-instructions separately. Both flags default to true.
-
-Before capturing context, live task cards reconcile their displayed content and
-content revisions with their task owner, including after restart or another writer's
-task update. This does not attribute an edit to the reader or reset consumer cursors.
-
-The brief is a map, not a dump: an `overview` entry for the open board first, then pins, then each
-pin's neighbours (reason `near`: up to five unpinned cards within a 600 canvas-pixel
-edge-to-edge gap, nearest first, with `near: { pinNodeId, pinTitle }`), then relevant
-current-board changes and asks, then pinned boards (reason `pinned-board`: the board and its pinned
-cards), then compact linked or same-folder board context. Cards arrive as title,
-a short summary (`summaryOnly: true`) and their relations. A pin moves the summary
-up and puts the reason before the excerpt. The excerpt skips an opening Markdown
-heading that repeats the title. Read the card separately for its full text.
-On a later read a changed card lists what changed in
-`changes` (`text`, `links` or both) and marks relations drawn or changed since the cursor,
-e.g. `(new, by a person)`. Every item carries source board/card IDs:
-use them with the board/node read route. Reading inactive boards does not open them.
-Entries with capped or omitted relations declare `linksComplete: false` and do
-not acknowledge that card's complete links revision as seen. Near-pin, human,
-linked README and pinned-board card summaries carry no card relations. Complete
-relation entries carry their captured `linksRevision`; delivery is qualified by
-`sourceBoardId`, never by a bare card ID across boards. Single-card and layout
-reads record delivered content but do not acknowledge incident relations. Read
-a complete graph or brief relation entry for relations; pull cards separately for full content.
+Responses are `{ ok, transport: "poll", snapshot, seq, sessionId, events }`.
+Poll again with `since=<seq>`. Without `waitMs`, the response is immediate;
+with it, a caught-up cursor waits for the next event. The wait is clamped to
+0–1000 ms and ends on request cancellation or server shutdown. A cursor with
+pending events or needing a full snapshot never waits. The direct HTTP browser
+client requests a 1000 ms wait and pauses 80 ms between completed requests:
+cursor movement arrives promptly without fast empty polling while idle.
+Hosted MCP-app tool polling retains its two-second cadence; SSE is unchanged.
+
+Plain HTTP clients still receive self-contained cards. The browser workbench opts into
+image reuse with `?images=1` on SSE or `X-PMX-Images` on polls. Each poll advertises
+only image digests the browser still holds. The browser restores large inline images
+before applying the card or layout. New images and fresh connections send the bytes.
+This reduces repeated downloads, not the upload when saving a note with inline images.
+
+Hosted guest workbenches use an opaque `seq`. Pass it back unchanged. A local edit
+wakes waiting guests; the server also rechecks access and other writers every 500 ms
+while polling. A single changed card can arrive as `canvas-node-update` with only
+the fields visible to that guest. Moves, multiple edits and missing layout
+checkpoints return the full filtered layout.
+
+A cursor that fell off the bounded event ring recovers with a fresh snapshot.
+After a server restart, an out-of-range cursor receives a snapshot; if the old
+cursor happens to fit the new ring, the browser detects the changed `sessionId`
+and requests a new snapshot without `since`. The browser client uses polling
+automatically: if the SSE stream
+produces no event within 3 seconds of connecting, it switches to polling (and
+tells the boot screen to wait for the fallback instead of alarming). Pages
+served by an Amp orb (`AMP_ORB` set — the same stamp that drives srcdoc mode)
+skip SSE entirely and default straight to polling. Force a transport with
+`/workbench?transport=poll` (or `transport=sse` to disable the fallback /
+override the orb default).
 
 ## AX context and focus
 
@@ -1195,6 +1382,22 @@ reject an unknown `status` with 400 (the tokens are `todo`, `in-progress`,
 `blocked`, `done`, `cancelled` — hyphens, not underscores); `PATCH /ax/work/:id`
 and `PATCH /ax/review/:id` return 404 for unknown IDs; approval resolve returns
 404 if the gate is missing or already resolved.
+
+## Live work board
+
+```bash
+# Materialize (or refresh) the one board node showing all AX work items by status.
+curl -X POST http://localhost:4313/api/canvas/workboard \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+Pass `{"card":"overview"}` to create or reuse the separate Overview card.
+Omit `card` or set it to `"board"` for the status columns. Both accept `x` and `y` at creation.
+The board is a `json-render` node tagged `data.workboard: true`. Repeat calls
+are idempotent (`created: false`) and the board refreshes itself whenever a
+work item changes — no polling needed.
+
+Hosted board editors can create either card, report tasks and ask questions. Send the board ID (`X-PMX-Board`), current revision (`X-PMX-Board-Revision`) and a fresh UUID (`Idempotency-Key`) from the same-origin workbench. Reuse the same request and key on retry. Only human editors can record an answer. The first valid answer wins, even if unrelated cards changed. Readers and commenters cannot see saved answers. Neither saving a plan nor answering a question sends work to an agent.
 
 ## Start an agent (local)
 
@@ -1348,6 +1551,16 @@ explicitly so the human gets the receipt promptly rather than after the idle
 expiry. The browser's *Start agent session* button is this same endpoint
 (`source: "browser"`, `attached: true`) — subsequent agent-less writes are
 attributed to that session, and the first named agent renames it.
+
+## Local agent messages
+
+Start one session per agent with `POST /api/canvas/messages/session` and JSON `{ "label": "Browser" }`. Keep the returned `session` secret and send it as `X-PMX-Session` on subsequent calls. The session binds to the open board or an explicit `targetBoardId`. Use the same target for subsequent messages. Another board cannot inherit the inbox.
+
+- `POST /api/canvas/messages` accepts the [four MCP actions](mcp.md#agent-messages) as JSON. `peers` returns public routes, never bearer tokens.
+- Each call renews the lease (default 60 seconds, `ttlSeconds` from 15 to 86400). Renew without reading via `POST /api/canvas/messages/session/renew` with `{}`. End with `DELETE /api/canvas/messages/session`.
+- Only the human workbench can read `GET /api/canvas/messages/sessions` or change a session’s `mode` (`own` or `off`) with `POST /api/canvas/messages/mode`. The workbench uses the roster’s session ID, never the bearer.
+
+Local messages live in the server process. Restarting it ends all registrations and clears the inbox. Neither `agentId` nor the display label authorizes access. The local machine and its workbench are trusted.
 
 ## Human presence (collaborators)
 
@@ -1531,21 +1744,61 @@ curl -X DELETE "http://localhost:4313/api/canvas/ax/intent/<id>?settledNodeId=no
 curl -X DELETE "http://localhost:4313/api/canvas/ax/intent/<id>?vetoed=true"
 ```
 
-## Live work board
+## Board tours
 
-```bash
-# Materialize (or refresh) the one board node showing all AX work items by status.
-curl -X POST http://localhost:4313/api/canvas/workboard \
-  -H 'Content-Type: application/json' -d '{}'
-```
+- `GET /api/canvas/tour` → `{ tour: { stops: [...] }, derived: boolean, position: number | null }`
+  (`position` is the stop being presented, or `null`).
+- `POST /api/canvas/tour` with `{ "tour": { "stops": [...] } }` persists the tour;
+  `{ "tour": null }` resets to derived group reading order. Returns `{ "ok": true }`.
+- `GET /api/canvas/state` includes optional `tour`. Tour writes broadcast a layout
+  update and are included in snapshots/undo. They are board-wide writes under a scope fence.
+- `POST /api/canvas/tour/go` with `{ "stop": 2 }` or `{ "step": "next" | "previous" }`
+  (plus optional `"present": false`) moves the shared tour cursor →
+  `{ ok, index, total, stop, catalogEpoch, boardGeneration, sequence }`;
+  400 when the stop does not exist or the board has no stops.
+  Broadcasts `canvas-tour-step`; idle workbenches start presenting unless `present` is false.
+  Response and event share the same monotonically increasing `sequence` within the
+  server's `catalogEpoch`. Viewers accept only newer steps for their current epoch
+  and board generation, so delayed echoes cannot rewind or replay the camera.
+- `POST /api/canvas/tour/exit` leaves presentation in every viewer (`canvas-tour-exit`).
+  Returns `{ ok, catalogEpoch, boardGeneration, sequence }`; the event shares that
+  identity and the step sequence, so an old exit cannot dismiss a newer presentation.
+- `POST /api/canvas/camera/move` with exactly one of `nodeId`, `rect: { x, y, width, height }`
+  or `viewport: { x, y, scale }`, plus optional `duration`, `easing`, `padding`, `pullback`
+  → `{ ok, stop, viewport }`. Broadcasts `canvas-camera-move`; browsers ease to the target in
+  their real canvas area. `viewport` is the server's estimate from the last reported window
+  size and is stored as the board viewport. 404 for an unknown node.
 
-Pass `{"card":"overview"}` to create or reuse the separate Overview card.
-Omit `card` or set it to `"board"` for the status columns. Both accept `x` and `y` at creation.
-The board is a `json-render` node tagged `data.workboard: true`. Repeat calls
-are idempotent (`created: false`) and the board refreshes itself whenever a
-work item changes — no polling needed.
+Tour steps and camera moves are navigation: no undo entry, no agent-presence write, no
+scope-fence check.
 
-Hosted board editors can create either card, report tasks and ask questions. Send the board ID (`X-PMX-Board`), current revision (`X-PMX-Board-Revision`) and a fresh UUID (`Idempotency-Key`) from the same-origin workbench. Reuse the same request and key on retry. Only human editors can record an answer. The first valid answer wins, even if unrelated cards changed. Readers and commenters cannot see saved answers. Neither saving a plan nor answering a question sends work to an agent.
+`tour/go` and `tour/exit` accept optional `presenter: { clientId, intent,
+catalogEpoch, boardGeneration }`. The workbench assigns each document a random ID
+and each gesture an increasing positive safe-integer intent. The server rejects
+an old activation or an intent no newer than that document's accepted watermark
+with `{ ok: true, superseded: true }`, without moving the cursor or emitting an event.
+A structurally valid newer command supersedes older ones even if its stop is missing.
+This lets Present proceed while an earlier Exit request is stalled, without that
+late Exit stopping the restart. Resume reads cannot outlive their originating intent.
+
+This is latest-intent-wins, not FIFO: reversed relative Next requests can coalesce.
+Different documents, including a reload, remain independent; unfenced agent calls
+and other documents still act in server arrival order. Reload is not cancellation
+of an old document's pending request. A board activation retains at most 4096
+document IDs, refusing new IDs with 409 rather than evicting an ordering record.
+Switching boards resets that limit; requests stamped with the old activation still
+cannot apply. The SDK exposes the same fence through `goToTourStop(step,
+{ presenter })` and `exitTour(presenter)`; fenced go may return `{ superseded: true }`.
+
+Presentation's Back/Next buttons share this cursor with keyboard and agent navigation.
+They sit beside Exit at the top; hover/focus tooltips show the shortcuts. Node and
+rectangle targets fit below those controls, while explicit viewport targets remain
+exact. Presentation does not change the saved board viewport.
+
+The [tour model and recording walkthrough](cli.md#tour-and-presentation) describes
+targets, duration, easing, padding, and pullback. Open `/workbench?present=1` to hide
+chrome; camera movement is local to that viewer. Recording writes local files via
+the CLI, not an HTTP job endpoint.
 
 ## Diagrams (Excalidraw preset)
 
@@ -1555,117 +1808,27 @@ curl -X POST http://localhost:4313/api/canvas/diagram \
   -d '{"elements":[{"type":"rectangle","id":"r1","x":60,"y":60,"width":180,"height":80,"roundness":{"type":3},"backgroundColor":"#a5d8ff","fillStyle":"solid","label":{"text":"Hello","fontSize":18}}],"title":"Diagram"}'
 ```
 
-## SSE event stream
+## Server health and errors
 
-```bash
-curl -N http://localhost:4313/api/workbench/events
-```
+Local `GET /health` includes `bundleStamp`, the `<mtimeMs>-<size>` of `dist/canvas/index.js` that
+tabs compare on (re)connect to offer a reload. The hosted workbench also has a signed-in,
+uncached `GET /workbench/version` returning only `{version, bundleStamp}` for manual checks.
+Neither value identifies a Git revision. The stamp is read once per process: when it
+differs from the file on disk, new page loads get the rebuilt files but already-open tabs keep
+their old JavaScript until the server restarts.
 
-The browser, the CLI `watch` command, and the MCP resource notifications
-all consume this stream. Auto-reconnect with exponential backoff.
+`GET /health` includes `contracts: ["pmx-embedded-workbench-v4"]` when the daemon
+enforces `expectedBoardId` and `expectedContentRevision` preconditions, bulk-write
+fences/locks using validated geometry and affected automatic parent frames only,
+and the `allowExternalMcp: false` operation restriction (including
+deferred backend rehydration). The experimental MCP App requires this contract
+when attaching to a daemon; package version equality alone is insufficient.
 
-The direct workbench's `connected` snapshot renews its per-process
-`workbenchToken` (also embedded in boot HTML) over both SSE and polling.
-It is followed by `boards-changed` before the layout, so later tour commands
-already have a board identity even when the separate catalog HTTP read is delayed.
-A same-bundle daemon restart does not reload the page or discard an open draft.
-Registered writes and file saves marked as workbench calls with a supplied stale capability
-return 409 until reconnect renews it; they are never silently recorded as agent
-edits. A refused Markdown save retains its draft and enabled Save control for
-retry after reconnect. Drafts and complete save queues are qualified by board + card in the
-current tab, surviving close/reopen and board switches (not a page reload); superseded drafts
-cannot resume an older render and overwrite newer text. Do not log or forward this human capability: hosted MCP
-workbench polling strips it from tool results, including hydration metadata.
-
-`canvas-layout-update` carries its owning `boardId` (null for Home), `catalogEpoch`,
-`boardGeneration` and `geometryRevision`; accept its baseline only for the activation in the accepted catalog.
-`context-pins-changed` carries the owning `boardId`. A board transition is a new baseline,
-not a deletion or unpin. Same-board reconnects install a fresh baseline without closing
-the editor or discarding its draft and selection, whichever snapshot arrives first.
-Remote-edge endpoint changes also publish `boards-changed` so card titles and
-missing-target states update; ordinary geometry changes do not refresh the catalog.
-
-For every node type, `node.update` can publish `canvas-node-update` instead of the
-layout when only that card's content changes. Webpage refreshes and appends to an
-existing JSON Render stream use the same event. Its `node` is the card exactly as
-the next layout would contain it, with the same `boardId`,
-`catalogEpoch`, `boardGeneration` (and `boardRevision` for Box viewers). Replace that
-card for the accepted activation, ignore older `contentRevision` or `linksRevision`
-values and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>` when
-the card is unknown.
-
-Positional `node.update` calls and `POST /api/canvas/update` (`canvas.apply-updates`)
-can publish `canvas-geometry-update` instead of the full layout when only card frames
-change (moves, resizes, raises, or collapses, including translated group children and
-normalized fit frames). Its `nodes` array holds `{ id, position, size, zIndex,
-collapsed, geometryRevision }` entries alongside the same `boardId`, `catalogEpoch`,
-`boardGeneration` (and `boardRevision` for Box viewers). Apply each entry for the
-accepted activation when its `geometryRevision` is newer than the card's current
-revision (`canvas-layout-update` and `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>`
-also carry `geometryRevision`), and fetch `GET /api/canvas/state?includeBlobs=true&expectedBoardId=<id>`
-when any referenced card is unknown. Batches, mixed content and geometry edits, group
-membership, pins and other board changes still publish `canvas-layout-update`.
-
-`agent-presence` frames carry the full presence snapshot (the same body as
-`GET /api/canvas/ax/presence`) on every change, including TTL expiry — a
-client never needs its own expiry timer. `agent-session-ended` carries the
-session receipt (see [Agent presence](#agent-presence)). `context-status-changed`
-(`{ boardId }`) says an agent read landed; the workbench refetches
-`GET /api/canvas/ax/context-status`. It is never an MCP notification, so a read
-cannot cause more reads.
-
-Every frame's payload is wrapped in an envelope that sets `sessionId` (the
-workbench session, used for reconnect/reload detection) and `timestamp` —
-payload keys of those names are overwritten, so event bodies never use them.
-
-## Polling transport (proxy-safe)
-
-Some proxies (e.g. the Amp orb portal) buffer streaming responses and only
-flush them on close, so the SSE stream above delivers nothing. The polling
-transport returns the same events as short-lived JSON responses that pass
-through any proxy:
-
-```bash
-# No `since`: a full connect snapshot (same events an SSE connect sends) + the
-# current cursor. With `since=<seq>`: only events after that cursor.
-curl "http://localhost:4313/api/workbench/poll"
-curl "http://localhost:4313/api/workbench/poll?since=42"
-# Optional long poll: return when an event arrives, or after at most 1000 ms.
-curl "http://localhost:4313/api/workbench/poll?since=42&waitMs=1000"
-```
-
-Responses are `{ ok, transport: "poll", snapshot, seq, sessionId, events }`.
-Poll again with `since=<seq>`. Without `waitMs`, the response is immediate;
-with it, a caught-up cursor waits for the next event. The wait is clamped to
-0–1000 ms and ends on request cancellation or server shutdown. A cursor with
-pending events or needing a full snapshot never waits. The direct HTTP browser
-client requests a 1000 ms wait and pauses 80 ms between completed requests:
-cursor movement arrives promptly without fast empty polling while idle.
-Hosted MCP-app tool polling retains its two-second cadence; SSE is unchanged.
-
-Plain HTTP clients still receive self-contained cards. The browser workbench opts into
-image reuse with `?images=1` on SSE or `X-PMX-Images` on polls. Each poll advertises
-only image digests the browser still holds. The browser restores large inline images
-before applying the card or layout. New images and fresh connections send the bytes.
-This reduces repeated downloads, not the upload when saving a note with inline images.
-
-Hosted guest workbenches use an opaque `seq`. Pass it back unchanged. A local edit
-wakes waiting guests; the server also rechecks access and other writers every 500 ms
-while polling. A single changed card can arrive as `canvas-node-update` with only
-the fields visible to that guest. Moves, multiple edits and missing layout
-checkpoints return the full filtered layout.
-
-A cursor that fell off the bounded event ring recovers with a fresh snapshot.
-After a server restart, an out-of-range cursor receives a snapshot; if the old
-cursor happens to fit the new ring, the browser detects the changed `sessionId`
-and requests a new snapshot without `since`. The browser client uses polling
-automatically: if the SSE stream
-produces no event within 3 seconds of connecting, it switches to polling (and
-tells the boot screen to wait for the fallback instead of alarming). Pages
-served by an Amp orb (`AMP_ORB` set — the same stamp that drives srcdoc mode)
-skip SSE entirely and default straight to polling. Force a transport with
-`/workbench?transport=poll` (or `transport=sse` to disable the fallback /
-override the orb default).
+A non-empty request body that is not valid JSON returns
+`400 { "ok": false, "error": "Malformed JSON body." }` on every route; empty
+bodies are treated as an empty request. As of 0.4.0 every error response is a
+JSON envelope of that same shape (`{ ok: false, error }`, status unchanged) —
+no plain-text errors remain.
 
 ## Workspace UI beta settings
 
@@ -1732,31 +1895,6 @@ without any subresource load.
 after every reconnect to detect frame documents lost to a server restart and
 re-mint them automatically (Finding S).
 
-## Time travel
-
-```bash
-curl -X POST http://localhost:4313/api/canvas/undo
-curl -X POST http://localhost:4313/api/canvas/redo
-curl http://localhost:4313/api/canvas/history
-# → { text, entries: [{ id, timestamp, description, actor, operationType, isCurrent, isUndone }],
-#     top: { …the entry undo would revert next… } | null, canUndo, canRedo }
-```
-
-One shared undo stack, agent and human alike. Each entry's `actor` is `human`
-for workbench writes (`x-pmx-workbench: 1`) and `agent` for everything else;
-`top` is what the next undo reverts. The local session panel matches an activity
-row's `mutationId` to `top.id` and posts `expectedAgentMutationId` and
-`expectedBoardId` to `/api/canvas/undo`. A changed board, a different entry or
-an empty stack returns 409 without undoing anything or sending steering. The
-panel sends steering only after a successful undo. Without these fields, Undo
-still reverts the latest entry, human or agent.
-
-Undo and Redo of a node update preserve later layout changes made with
-`recordHistory: false`. For example, undoing a rename leaves a later move
-in place. If an edit both moved and resized a card and someone moved it again,
-Undo restores the original size and keeps the newer position. Width and height
-are independent: undoing a width change keeps a later auto-fit height.
-
 ## WebView automation
 
 ```bash
@@ -1780,66 +1918,4 @@ curl -X POST http://localhost:4313/api/workbench/webview/screenshot \
   -H "Content-Type: application/json" \
   -d '{"format":"png"}' \
   --output canvas.png
-```
-
-## Batch operations
-
-Build a canvas in one shot. Earlier results can be referenced from later
-operations via `$assigned-name.field`.
-
-Entries retain the caller's transport source for per-agent scope checks. An
-optional top-level `agentId` supplies the default writer identity for entries
-without their own `args.agentId`. Batches never inherit a human scope bypass.
-
-```bash
-curl -X POST http://localhost:4313/api/canvas/batch \
-  -H "Content-Type: application/json" \
-  -d '{"operations":[{"op":"node.add","assign":"a","args":{"type":"markdown","title":"A"}},{"op":"group.create","args":{"title":"Frame","childIds":["$a.id"]}}]}'
-```
-
-Supported operations:
-
-- `node.add`, `node.update`, `node.remove`
-- `graph.add`
-- `edge.add`, `edge.remove`
-- `group.create`, `group.add`, `group.remove`
-- `annotation.add`, `annotation.update`, `annotation.remove`
-- `pin.set`, `pin.add`, `pin.remove`
-- `snapshot.save`
-- `arrange`
-
-`node.add` supports `type: "webpage"` inside batch. The batch itself still
-succeeds when the webpage node is created but the fetch fails; the
-per-operation result includes `fetch: { ok, error? }` plus a top-level
-`error` field for the fetch problem.
-
-Example with assignments:
-
-```json
-{
-  "operations": [
-    {
-      "op": "graph.add",
-      "assign": "wins",
-      "args": {
-        "title": "Major wins",
-        "graphType": "bar",
-        "data": [
-          { "label": "Docs", "value": 5 },
-          { "label": "Tests", "value": 8 }
-        ],
-        "xKey": "label",
-        "yKey": "value"
-      }
-    },
-    {
-      "op": "group.create",
-      "assign": "frame",
-      "args": {
-        "title": "Quarterly graphs",
-        "childIds": ["$wins.id"]
-      }
-    }
-  ]
-}
 ```

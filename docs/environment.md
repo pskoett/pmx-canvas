@@ -1,17 +1,24 @@
 # Environment variables
 
-These settings are optional for a local workspace. Keep the local workbench private because it has no sign-in.
-To share boards, follow the [server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
-Both use a source checkout, persistent storage and sign-in settings.
+You can [start a local board](cli.md#start-a-local-board) without setting any variables. Keep the local workbench private because it has no sign-in. To share boards, follow the [server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
 
 ## Ports and workspace targeting
 
+If the server starts on a different port, use the port it printed. For example, in the terminal that runs CLI commands:
+
+```bash
+export PMX_CANVAS_PORT=4314
+pmx-canvas board list
+```
+
+If you see the wrong boards, check `PMX_CANVAS_URL` first. It takes precedence over the port. For an MCP client that starts outside your project, set `PMX_CANVAS_WORKSPACE_ROOT` in the client's server configuration.
+
 | Variable | Read by | Effect |
 |---|---|---|
-| `PMX_WEB_CANVAS_PORT` | local server, local CLI `serve` | Preferred local server port. CLI `--port` takes precedence. |
 | `PMX_CANVAS_PORT` | CLI, MCP transport, server | Target for CLI commands and `--mcp` lookup. Local startup uses it after `--port` and `PMX_WEB_CANVAS_PORT`. Hosted `serve` uses `--port`, then `PMX_CANVAS_PORT`, then `4313`. |
 | `PMX_CANVAS_URL` | agent CLI, MCP transport | Full base URL target (wins over `PMX_CANVAS_PORT`). |
-| `PMX_CANVAS_WORKSPACE_ROOT` | server, MCP transport | Pins the workspace root for daemon binds and the MCP same-workspace lookup, overriding the launch cwd. Set it when a host spawns `--mcp` from an incidental dir. |
+| `PMX_CANVAS_WORKSPACE_ROOT` | server, MCP transport | Use this absolute project path instead of the launch directory when starting the server or looking for a running workspace. |
+| `PMX_WEB_CANVAS_PORT` | local server, local CLI `serve` | Preferred local server port. CLI `--port` takes precedence. |
 | `PMX_CANVAS_ALLOW_WORKSPACE_SPLIT` | MCP transport | `1` forces a separate canvas instead of attaching to a different-workspace daemon on the preferred port. |
 
 ## Persistence
@@ -21,6 +28,11 @@ Both use a source checkout, persistent storage and sign-in settings.
 | `PMX_CANVAS_DB_PATH` | server | Overrides the SQLite path (default `.pmx-canvas/canvas.db`). |
 | `PMX_CANVAS_STATE_FILE` | server | `.db`-path alias only as of 0.4.0 (non-`.db` values are ignored with a boot warning; the pre-0.2 JSON import was removed). |
 | `PMX_CANVAS_BLOB_THRESHOLD_BYTES` | server | Node payloads above this many JSON bytes are stored as blobs (default `2048`). |
+
+## Agent identity, messages and approvals
+
+| Variable | Read by | Effect |
+|---|---|---|
 | `PMX_CANVAS_AGENT_SOURCE` | MCP transport, CLI | Names the agent behind this transport for presence (`codex`, `claude-code`, …) so its writes, attach and cursor share one identity; default is the transport label (`mcp` / `cli`). |
 | `PMX_CANVAS_MESSAGE_SESSION` | CLI `messages` | Private session returned by [messages start](cli.md#messages). `--session` takes precedence. Keep it in the agent’s own shell. |
 | `PMX_CANVAS_GATE_TTL_MS` | server | Default TTL for approval gates before the unattended-approval policy auto-holds them (default `300000` = 5 min, clamped to 1 s – 24 h). |

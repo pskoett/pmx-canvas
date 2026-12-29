@@ -1,24 +1,23 @@
 # API stability contract
 
-**Status:** Current policy for 0.x releases, including the no-deprecation-window decision
-**Reviewed:** 2026-11-18 against the operation registry and MCP surface freeze
-**Context:** docs/tech-debt-assessment-2026-06.md item 7 (breaking patch releases, no deprecation path) and Phase 2 of the direction proposal. See also docs/adr-001-bun-only-runtime.md for which surfaces are universal.
+During 0.x, **patch releases preserve the public API**. A minor release can rename or remove an operation without a deprecation period. Before upgrading across a minor version, read the **Breaking** entries in the [changelog](../CHANGELOG.md) for each release you cross.
 
-Introduced in v0.2.0 after 0.1.35 and 0.1.36 changed HTTP behavior in patch releases.
-Breaking changes belong at minor boundaries; the current policy has no compatibility window.
+Update your client to use the listed replacements and test it against the new version. Allow extra fields in responses, even on a patch upgrade.
 
 ## Public surfaces
 
-These four surfaces are the contract. Anything not listed here is internal.
+The contract covers the following interfaces:
 
-1. **HTTP API:** all `/api/canvas/*` routes documented in `docs/http-api.md`: method, path, request shape, response shape, and status codes.
-2. **MCP surface:** tool names, tool input schemas (field names, types, required/optional status), and the 15 fixed resource URIs, including `canvas://layout` and `canvas://pinned-context`. Per-skill resources (`canvas://skills/<name>`) track the `skills/` directory and are explicitly not frozen by name.
-3. **CLI:** the `pmx-canvas` subcommands and flags documented in `docs/cli.md` (including `serve`, `--mcp`, `--port`, `--theme`), their argument shapes, and their output formats where documented as machine-readable.
-4. **SDK:** the exports of the package entry (`src/server/index.ts` via the `exports` map): the `PmxCanvas` class surface, `createCanvas`, and the exported types and helpers. Bun runtime only, per ADR-001.
+| Interface | What the policy covers |
+| --- | --- |
+| [CLI](cli.md) | Documented `pmx-canvas` subcommands, flags, arguments and machine-readable output formats. |
+| [MCP](mcp.md) | Tool names, input fields, types, required or optional status and the 15 fixed resource URIs. Individual `canvas://skills/<name>` resources follow the bundled skills and can change. |
+| [HTTP API](http-api.md) | Method, path, request and response shapes and status codes for documented `/api/canvas/*` routes. |
+| [Bun SDK](sdk.md) | Exports from the package entry point, including `PmxCanvas`, `createCanvas`, types and helpers. The [SDK requires Bun](adr-001-bun-only-runtime.md). |
 
 ## Policy
 
-We are in 0.x semver, and we use it honestly:
+The policy dates from 0.2.0, after 0.1.35 and 0.1.36 changed HTTP behavior in patch releases.
 
 - **Minor versions (0.2 → 0.3) may break public surfaces.** Breaking changes are allowed only at minor boundaries.
 - **Patch versions never break public surfaces.** A patch may fix bugs, tighten validation of inputs that were never accepted as documented, and add purely additive fields. If a documented request that worked stops working, or a documented response shape changes, that is not a patch.

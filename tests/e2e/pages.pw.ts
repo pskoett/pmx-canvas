@@ -807,6 +807,33 @@ test.describe('phone', () => {
 
 test.describe('static fallback', () => {
   test.use({ javaScriptEnabled: false });
+  test('project page docs put everyday board operations within reach without JavaScript', async ({ page }) => {
+    await page.goto(`${site}docs/cli.html`);
+    const article = page.getByRole('main');
+    await expect(article.getByText(/pmx-canvas board list/).first()).toBeInViewport();
+    await article.getByRole('link', { name: 'read the pins' }).click();
+    await expect(article.getByText(/pmx-canvas pin --list/).first()).toBeInViewport();
+    await article.getByRole('link', { name: 'check a quote' }).click();
+    await expect(article.getByText(/pmx-canvas board knowledge list/).first()).toBeInViewport();
+    await expect(article.getByText('reviewCards', { exact: true })).toBeInViewport();
+    const review = article.locator('pre').filter({ hasText: 'pmx-canvas board lifecycle review' });
+    await expect(review).toContainText('expectedBoardId');
+    await expect(review).toContainText('expectedContentRevision');
+    await article.getByRole('link', { name: 'card types' }).first().click();
+    await article.getByRole('table').first().getByRole('link', { name: 'markdown' }).click();
+    await expect(page.getByRole('heading', { name: 'Markdown tasks' })).toBeInViewport();
+
+    const guides = page.getByRole('navigation', { name: 'Documentation' });
+    await guides.getByRole('link', { name: 'MCP', exact: true }).click();
+    await expect(article.getByText(/"mcpServers"/)).toBeInViewport();
+    await guides.getByRole('link', { name: 'HTTP API', exact: true }).click();
+    await expect(article.getByText(/curl .*\/boards/).first()).toBeInViewport();
+    const folder = article.getByRole('row', { name: 'POST /api/canvas/knowledge/folder' });
+    await expect(folder).toContainText('lifecycleOverride');
+    await guides.getByRole('link', { name: 'Bun SDK' }).click();
+    await expect(article.getByText(/import \{ createCanvas \}/)).toBeInViewport();
+  });
+
   test('project page docs lead to a first board, local setup and linked guides without JavaScript', async ({
     page,
   }) => {

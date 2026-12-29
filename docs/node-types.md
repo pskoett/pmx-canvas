@@ -1,125 +1,27 @@
 # Node types
 
-`board` is a native link with a lightweight board thumbnail. Set `data.boardId` to the durable target ID. Its header pin pins the
-linked board into the agent's working set (`canvas_board { action: "pin" }`), not the portal card.
-Titles resolve from that ID, so renames and folder moves are safe; deleted
-targets render explicitly as missing, with **Link to board…** to choose a replacement. It is not an iframe or a cross-board card
-edge. Static exports lock the card and intentionally do not embed the target
-title or summary, so exporting this board does not disclose another board.
-
-In the browser workbench, **Open board** visits the destination in your tab. You can edit there without
-changing the board another tab is viewing. **Back to [source board]** and browser Back return to the
-portal card at your previous pan and zoom. The standalone board switcher still changes the shared board.
-
-Canvas nodes are typed. Each type has a dedicated renderer, schema, and (for
-structured types) a dedicated MCP tool. This page is the user-facing reference
-for what each type is for and how to create one. For tool/HTTP/SDK signatures,
-see [MCP tools](mcp.md), [HTTP API](http-api.md), and [SDK](sdk.md).
+Use the type name in the [CLI](cli.md#nodes-and-edges), [MCP tools](mcp.md#node-type-routing), [HTTP API](http-api.md#nodes) or [Bun SDK](sdk.md#quick-example). To check the fields for a type, [ask the running server](#schema-driven-discovery).
 
 ## Overview
 
-| Type | Purpose |
+| Type | Use it to |
 |------|---------|
-| `markdown` | Rich markdown with rendered preview |
-| `status` | Authored work card, or a compact phase/message status indicator |
-| `context` | Context cards, token usage, workspace grounding |
-| `ledger` | Execution ledger summary |
-| `trace` | Agent trace pills (tool calls, subagent activity) |
-| `file` | Live file viewer with auto-update on disk changes — also renders CSV/TSV as tables and PDFs inline |
-| `diff` | Unified diff viewer: per-file headers, hunk rows, +/− colored lines |
-| `mermaid` | Mermaid diagram rendered client-side from text (flowchart, sequence, state, …) |
-| `image` | Image viewer (file paths, data URIs, URLs) |
-| `webpage` | Persisted webpage snapshot with stored URL, extracted text, refresh |
-| `mcp-app` | Tool-backed MCP Apps such as Excalidraw, or a local [Web App](#web-app) that loads a workspace file with `data.viewerType: "web-artifact"` |
-| `json-render` | Structured UI from JSON specs (cards, tables, forms) |
-| `graph` | Charts (line, bar, pie, area, scatter, radar, stacked-bar, composed, plus Tufte primitives: sparkline, dot-plot, bullet, slopegraph) |
-| `html` | [HTML](#html-nodes): the board stores the HTML and JavaScript |
-| `group` | Spatial container/frame around other nodes |
-| `board` | Lightweight thumbnail link to another board, with its README summary and navigation |
-
-Creation applies per-type frame defaults and readability minimums. When a
-dimension is defaulted or clamped, HTTP and MCP create responses include a
-`sizeAdjustment` with requested and applied dimensions plus the reason.
-`strictSize: true` bypasses minimum-size clamping; it does not change defaults
-for omitted dimensions.
-
-For `graph` nodes, `height` controls the chart plot inside the viewer.
-`nodeHeight` controls the canvas node frame (`heightPx` is the SDK alias). If
-only `height` is supplied, the frame keeps its default height and the create
-response warns about the distinction.
-
-`prompt` and `response` render conversation turns. Direct node creation through
-HTTP or MCP excludes these internal types. Batch `node.add` accepts them only
-without `destinationBoardId` or `requestId`.
-
-## Work cards
-
-Choose **New work card** in the canvas background menu, then **Edit** inside the card.
-Title, work state, detail and optional progress save together. Cancel (or Escape inside
-the form) discards the draft. Editing grows the card locally without resizing its saved
-frame. A refused or stale save keeps the draft; Cancel returns to the latest saved state.
-Drafts, refused saves and pending saves survive opening and closing focus mode in the
-same browser tab. Unsaved drafts are not persisted across a page reload.
-
-Agents use ordinary status-node creation/update with `data.workState`: `todo`,
-`in-progress`, `blocked`, `done` or `cancelled`. `data.detail` is a string;
-`data.progress` is an optional number from 0 to 100, or `null` to clear it.
-State and progress are independent: Done does not invent 100%.
-
-```json
-{"type":"status","title":"3. Verify","data":{"workState":"in-progress","detail":"Run the browser checks.","progress":60}}
-```
-
-These are deliberately authored plans, not a task feed. They create no session, task,
-approval or execution. Connect them with existing relations, including intentional loops.
-Status nodes without `workState` or `workItemId` keep their existing phase/tool display.
-
-### Read-only live task cards
-
-Choose **Show on board** on a session task row to present that existing task. **Show card**
-focuses its existing presentation. No task or session automatically creates a card.
-Agents use ordinary status creation with `data: { workItemId: "<existing-task-id>" }` on
-the active board. The immutable reference includes `workItemBoardId`, defaulting to the
-active board. Moving the presentation to another board preserves that original task owner;
-an ordinary planning card cannot be converted by patching it.
-
-Title, detail, work state and attribution are derived from the task record, not independently
-editable card fields. Do not supply those fields or progress when creating a live card.
-The persisted display cache is refreshed on task changes, Undo and reload. Update the task
-through the existing work-item API, not a card PATCH. Geometry, pins and relations remain editable.
-Ending a session preserves its task cards; removing a card does not cancel the task.
-A missing task displays **Task unavailable**, never an actionable control. Static exports
-label live cards as read-only snapshots. No progress percentage or approval controls are added.
-Selective board copies become independent authored work cards, without a task reference or task attribution.
-
-## Shared node behavior
-
-The spatial board and its content scale proportionally at every zoom, without
-switching layouts. Iframe previews mount automatically near the viewport and
-remain mounted to preserve arbitrary app state. There is no lifetime preview cap;
-memory use grows with the viewers visited. Board links and Mermaid render inline.
-
-Full node reads expose server-owned `createdBy`, `lastEditedBy`, and
-`contentRevision`. Authors distinguish human, agent, system, and unknown;
-legacy nodes remain unknown. The revision advances on semantic content changes,
-including group membership and undo, but not moves or resizes. Links are tracked
-apart: `linksRevision` advances on both ends when a link is added, retyped,
-relabelled or removed, and never advances `contentRevision`. Each edge carries
-the `revision`, `changedBy` and `changedAt` of its latest such change — its author
-until someone changes it again — and the `createdBy` and `createdAt` of whoever first
-drew it (generated code-graph and board-map edges carry none). Undoing a deletion
-restores the link with its original author. These fields describe provenance, not permission, and
-caller-supplied author fields are ignored.
-
-## Choosing the right visual tier
-
-Use a spec for structured UI. For custom JavaScript, choose based on where the app lives:
-
-| Tier | Type | Use when | Bundle weight |
-|------|------|----------|---------------|
-| 1 | `json-render` | You can describe the UI as a spec (forms, tables, dashboards from a component catalog) | None — runtime already loaded |
-| 2 | `html` | You want an interactive document that travels with the board, locally or hosted | None — sandboxed iframe |
-| 2 | Web App (`web-artifact`) | You build the frontend separately and want a local card to load the output file | One HTML file with bundled CSS and JavaScript |
+| [`markdown`](#markdown-tasks) | Write a note, decision, checklist or full document. |
+| [`file`](#file-nodes) | Follow changes in a project file, read a PDF or view CSV and TSV data as a table. |
+| [`image`](#image-nodes) | Show a photo or sketch with a caption. |
+| [`mermaid`](#mermaid-nodes) | Draw a flowchart, sequence or state diagram from text. |
+| [`graph`](#graph-nodes) | Compare prices or plot a forecast. |
+| [`webpage`](#webpage-nodes) | Save a page with its URL and searchable text. Refresh it when the source changes. |
+| [`status`](#work-cards) | Track a task, show progress or display a short status message. |
+| [`group`](#groups) | Put related cards in a frame. |
+| [`board`](#board-links) | Link to another board with a thumbnail and README summary. |
+| [`json-render`](#json-render-nodes) | Build a table, form or dashboard from a JSON specification. |
+| [`html`](#html-nodes) | Store an interactive page and its JavaScript on the board. |
+| [`mcp-app`](#mcp-app-nodes) | Open a tool such as Excalidraw or load a local [Web App](#web-app). |
+| `diff` | Compare changes by file and line in a unified diff. |
+| `context` | Show workspace context and token use. |
+| `ledger` | Summarize an agent's execution history. |
+| `trace` | Show individual tool calls and subagent activity. |
 
 ## Markdown tasks
 
@@ -186,6 +88,28 @@ different type by extension:
 - **Text files over 2 MB** render truncated with a banner saying so, so a huge
   log can never exhaust memory.
 
+## Image nodes
+
+Image nodes display local paths, remote URLs, and data URIs. File-backed and
+HTTP(S)-backed images preserve provenance so agents can tell where evidence
+came from. Nodes can carry validation status or warnings.
+
+The card fits the whole image above its caption. Scroll over the image to zoom, drag a zoomed image to pan, or choose **Reset zoom**. Expand the card to see its pixel dimensions and the full caption. On a local board use `data.alt` to describe the image and `data.caption` to explain what to look for.
+
+```ts
+canvas_node({
+  action: 'add',
+  type: 'image',
+  content: 'artifacts/dashboard.png',
+  data: {
+    alt: 'A line chart of daily orders for May.',
+    caption: 'Orders doubled on the first Friday.',
+    validationStatus: 'passed',
+    validationMessage: 'Screenshot matches the requested dashboard state.',
+  },
+})
+```
+
 ## Mermaid nodes
 
 Omit `content` or pass an empty string for a blank card. When supplied, `content`
@@ -219,27 +143,22 @@ pmx-canvas node add --type mermaid --content 'flowchart TD; A-->B-->C-->D' --fit
 pmx-canvas node update node-id --fit none
 ```
 
-## Image nodes
+## Graph nodes
 
-Image nodes display local paths, remote URLs, and data URIs. File-backed and
-HTTP(S)-backed images preserve provenance so agents can tell where evidence
-came from. Nodes can carry validation status or warnings.
+To compare flooring prices per square metre, use one row per material. `xKey` picks the label and `yKey` picks the value.
 
-The card fits the whole image above its caption. Scroll over the image to zoom, drag a zoomed image to pan, or choose **Reset zoom**. Expand the card to see its pixel dimensions and the full caption. On a local board use `data.alt` to describe the image and `data.caption` to explain what to look for.
-
-```ts
-canvas_node({
-  action: 'add',
-  type: 'image',
-  content: 'artifacts/dashboard.png',
-  data: {
-    alt: 'A line chart of daily orders for May.',
-    caption: 'Orders doubled on the first Friday.',
-    validationStatus: 'passed',
-    validationMessage: 'Screenshot matches the requested dashboard state.',
-  },
-})
+```bash
+pmx-canvas graph add --graph-type bar \
+  --data '[{"x":"Oak","y":48},{"x":"Pine","y":32}]' \
+  --x-key x --y-key y
 ```
+
+Other chart types include `line`, `pie`, `area`, `scatter`, `radar`, `stacked-bar`, `composed`, `sparkline`, `dot-plot`, `bullet` and `slopegraph`.
+
+For `graph` nodes, `height` controls the chart plot inside the viewer.
+`nodeHeight` controls the canvas node frame (`heightPx` is the SDK alias). If
+only `height` is supplied, the frame keeps its default height and the create
+response warns about the distinction. The [CLI height flags](cli.md#graph-height-flags) use different names.
 
 ## Webpage nodes
 
@@ -256,48 +175,138 @@ canvas_node({ action: 'add', type: 'webpage', url: 'https://example.com/docs' })
 canvas_node({ action: 'update', id: 'node-abc123', refresh: true })
 ```
 
-## MCP App nodes
+## Work cards
 
-`mcp-app` nodes embed other MCP servers' UI resources (`ui://...`) directly
-on the canvas as sandboxed iframes. Any server implementing the
-[MCP Apps extension](https://modelcontextprotocol.io/docs/extensions/apps)
-can be opened with `canvas_app { action: "open-mcp-app" }`.
+Choose **New work card** in the canvas background menu, then **Edit** inside the card.
+Title, work state, detail and optional progress save together. Cancel (or Escape inside
+the form) discards the draft. Editing grows the card locally without resizing its saved
+frame. A refused or stale save keeps the draft; Cancel returns to the latest saved state.
+Drafts, refused saves and pending saves survive opening and closing focus mode in the
+same browser tab. Unsaved drafts are not persisted across a page reload.
 
-For a standalone `POST /api/canvas/node`, supply `data.url` for a hosted viewer or `data.mode: "ext-app"` with `data.html` for an inline viewer. Without the selected viewer's source, creation returns 400 and adds no card.
+Agents use ordinary status-node creation/update with `data.workState`: `todo`,
+`in-progress`, `blocked`, `done` or `cancelled`. `data.detail` is a string;
+`data.progress` is an optional number from 0 to 100, or `null` to clear it.
+State and progress are independent: Done does not invent 100%.
 
-On a personal Box, create or update an `mcp-app` card with its self-contained UI resource HTML in `content`. The board viewer uses the same app initialization and display bridge in a scripts-only sandbox. It does not start an MCP server, load workspace paths, or proxy tool calls. Bundle the viewer's scripts and styles inline.
-
-Generic `pmx-canvas node add --type mcp-app` is intentionally rejected —
-these nodes need tool/session metadata. Use `canvas_app { action:
-"open-mcp-app" }` (or the `canvas_app { action: "diagram" }` Excalidraw
-preset) instead.
-
-### Excalidraw preset (hand-drawn diagrams)
-
-[Excalidraw](https://github.com/excalidraw/excalidraw-mcp) ships a hosted MCP
-server at `https://mcp.excalidraw.com/mcp`. PMX Canvas exposes a one-call
-preset:
-
-```ts
-canvas_app({
-  action: 'diagram',
-  elements: [
-    { type: 'rectangle', id: 'a', x: 80, y: 120, width: 180, height: 80,
-      roundness: { type: 3 }, backgroundColor: '#a5d8ff', fillStyle: 'solid',
-      label: { text: 'Agent', fontSize: 18 } },
-    { type: 'rectangle', id: 'b', x: 380, y: 120, width: 180, height: 80,
-      roundness: { type: 3 }, backgroundColor: '#d0bfff', fillStyle: 'solid',
-      label: { text: 'PMX Canvas', fontSize: 18 } },
-    { type: 'arrow', id: 'a1', x: 260, y: 160, width: 120, height: 0,
-      startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' },
-      label: { text: 'adds nodes' } },
-  ],
-  title: 'Agent → Canvas',
-});
+```json
+{"type":"status","title":"3. Verify","data":{"workState":"in-progress","detail":"Run the browser checks.","progress":60}}
 ```
 
-For any other MCP App, call `canvas_app { action: "open-mcp-app" }` directly
-with the server's transport, tool name, and arguments.
+These are deliberately authored plans, not a task feed. They create no session, task,
+approval or execution. Connect them with existing relations, including intentional loops.
+Status nodes without `workState` or `workItemId` keep their existing phase/tool display.
+
+### Read-only live task cards
+
+Choose **Show on board** on a session task row to present that existing task. **Show card**
+focuses its existing presentation. No task or session automatically creates a card.
+Agents use ordinary status creation with `data: { workItemId: "<existing-task-id>" }` on
+the active board. The immutable reference includes `workItemBoardId`, defaulting to the
+active board. Moving the presentation to another board preserves that original task owner;
+an ordinary planning card cannot be converted by patching it.
+
+Title, detail, work state and attribution are derived from the task record, not independently
+editable card fields. Do not supply those fields or progress when creating a live card.
+The persisted display cache is refreshed on task changes, Undo and reload. Update the task
+through the existing work-item API, not a card PATCH. Geometry, pins and relations remain editable.
+Ending a session preserves its task cards; removing a card does not cancel the task.
+A missing task displays **Task unavailable**, never an actionable control. Static exports
+label live cards as read-only snapshots. No progress percentage or approval controls are added.
+Selective board copies become independent authored work cards, without a task reference or task attribution.
+
+## Groups
+
+Groups are spatial containers that visually contain other nodes. They render
+as dashed-border frames with a title bar and optional accent color.
+
+- Select 2+ nodes and click "Group" in the selection bar
+- Ungroup from the frame's ⋯ menu, the double-click menu, or Shift+G — the frame dissolves and
+  its children stay as independent nodes (one undo step); `canvas_group { action: "ungroup" }`
+  does exactly the same
+- Collapsing a group hides children and shows a summary
+- **Open group** in the frame menu, or Enter on the focused frame, drills into its
+  original cards. Breadcrumbs and Escape restore the parent camera and selection.
+  Outside-link stubs navigate to the actual cards. This view creates no boards or
+  copies and does not change context pins or what agents can read.
+- By default, group creation preserves the children's current positions and
+  expands the frame around them
+- Pass `childLayout` to auto-pack children (`grid`, `column`, `flow`)
+- Pass explicit `x`, `y`, `width`, and `height` to create a manual frame and
+  lay children out inside it
+
+```ts
+canvas_group({ action: 'create', title: 'Auth Module', childIds: ['node-1', 'node-2'], color: '#4a9eff' })
+```
+
+## Board links
+
+`board` is a native link with a lightweight board thumbnail. Set `data.boardId` to the durable target ID. Its header pin pins the
+linked board into the agent's working set (`canvas_board { action: "pin" }`), not the portal card.
+Titles resolve from that ID, so renames and folder moves are safe; deleted
+targets render explicitly as missing, with **Link to board…** to choose a replacement. It is not an iframe or a cross-board card
+edge. Static exports lock the card and intentionally do not embed the target
+title or summary, so exporting this board does not disclose another board.
+
+In the browser workbench, **Open board** visits the destination in your tab. You can edit there without
+changing the board another tab is viewing. **Back to [source board]** and browser Back return to the
+portal card at your previous pan and zoom. The standalone board switcher still changes the shared board.
+
+## Edge types
+
+All edges support labels, styles (solid/dashed/dotted), and animation.
+
+Select an edge to edit its kind, label or reason inline, or delete it. Parallel
+links show their pair count. Dependency counts report cyclic clusters and cards
+affected downstream of the selected cards; `loop` and `if-fails` remain inert flow
+illustrations. Qualified dependency/source warnings carry a separate amber mark.
+In a card's Relations panel, **Show lineage** highlights its local dependency and
+derivation component; **Show on canvas** highlights its direct connections. Remote
+targets remain accessible through their named references.
+
+Native edges optionally carry `toBoardId`: `from` belongs to the open source
+board and `to` identifies a card on that target board. These connections appear
+in the visible source card footer with readable board/card titles; missing
+targets are disabled. The human **More** menu opens a remote-card picker.
+Auto-arrange remains local. Static exports omit remote lines but retain explicit
+external connection evidence.
+
+Markdown saves bind `[[Board]]`, `[[Board#Card]]`, and either form with `|alias`
+to durable board/card IDs in server-owned `data.wikiLinks`. Exact IDs take
+precedence; name/title matches must be unique. Saved bindings survive renames;
+ambiguous or missing targets stay explicit and never guess or silently retarget.
+Rendering follows saved bindings: unresolved links stay unresolved until an explicit
+save, and Undo or restore preserves the binding.
+Relation and target-availability updates refresh the Markdown preview without replacing
+an unsaved document or Source draft or its selection. Saving a file-backed draft also
+rejects an older in-flight draft render.
+Legacy Markdown without a binding record gets a one-time persisted backfill;
+saved empty or unresolved records are not reinterpreted on reads.
+Code spans and fenced code are ignored. An unresolved board-only link offers a
+human Create dialog: it creates exactly the authored board name and re-saves
+the source using its captured board and revision, refusing a stale source.
+Wiki links, backlinks, portals, native edges, and create-from's `previousBoardId`
+share the Home/agent memory projection. Native edges also carry open `kind` and `reason`,
+independently of their line type. Boards may set `relationVocabulary: [{kind, ink, directed}]`.
+Explicit dependency relations or provenance sources drive downstream review; ordinary navigation
+does not. See [lifecycle and source contracts](http-api.md#knowledge-lifecycle-data-plan-017-slice-1).
+
+| Type | Use case |
+|------|----------|
+| `flow` | Sequential steps, data flow |
+| `depends-on` | Dependencies between tasks |
+| `relation` | General relationships |
+| `references` | Cross-references, evidence links |
+
+## Choosing the right visual tier
+
+Use a spec for structured UI. For custom JavaScript, choose based on where the app lives:
+
+| Tier | Type | Use when | Bundle weight |
+|------|------|----------|---------------|
+| 1 | `json-render` | You can describe the UI as a spec (forms, tables, dashboards from a component catalog) | None — runtime already loaded |
+| 2 | `html` | You want an interactive document that travels with the board, locally or hosted | None — sandboxed iframe |
+| 2 | Web App (`web-artifact`) | You build the frontend separately and want a local card to load the output file | One HTML file with bundled CSS and JavaScript |
 
 ## json-render nodes
 
@@ -453,46 +462,6 @@ through that callback.
 Use `canvas_render { action: "describe-schema" }` / `canvas_render { action:
 "validate" }` to introspect the component catalog before building a spec.
 
-### Automatic sizing of authored iframe cards
-
-HTML (except presentation decks), Mermaid, JSON-render, graph, and Web App
-cards can grow as their rendered content changes. This changes node geometry;
-**Fit view** only changes the camera. Height measurements include title-bar and
-body padding, grow only up to 1400px, and never change the width. Content beyond
-that limit may still scroll; this is not a general shrink-to-content action.
-
-Fitting waits for local or remote human grabs to end. A growing ungrouped,
-screen-unpinned card moves downward if needed to leave a 24px gap from neighboring
-cards, without moving those neighbors. A relocation records one undo step for
-both size and position; height-only adjustments do not add undo entries.
-Repeated measurements from the same document do not reverse Undo or a smaller
-height set by another writer. Changed content dimensions, width or chrome can
-fit again. Replacing or reopening the viewer starts a fresh measurement, so this
-suppression does not survive reload, collapse/reopen or a board switch.
-Grouped or screen-pinned cards retain their positions. Collapsed cards and cards
-marked `strictSize` or `userResized` are not automatically resized. Hosted MCP
-apps and webpage viewers do not use this authored-content fitting behavior.
-
-Read the settled node geometry after mounting rather than treating requested
-dimensions as final. Prefer targeted node reads or the CLI's projected layout
-fields over fetching full content merely to check spacing.
-
-### Move original cards between boards
-
-Use **Move to new board** from the selection bar or a group's **⋯** menu. Name the
-destination, preview the expanded selection and its pins/README/history effects, then
-choose **Move and open**. Groups include all descendants. The source receives a working
-portal; the destination contains the same card identities, not copies. A late reply never
-overrides a newer board choice. If the reply is interrupted, **Retry move** reuses the same
-request without creating a duplicate destination.
-
-Save or cancel local drafts first. Runtime sessions, streams, authority-bearing controls,
-partial imports and unsupported cross-board references can refuse the whole move with a
-reason. Read-only live task cards keep their original owner; moving never starts or cancels
-a task. Board-space annotations stay on the source. Pre-move Undo/Redo clears on affected
-boards; older snapshots remain inspectable, but cannot restore across that boundary.
-See the [move contract](http-api.md#move-original-cards-to-a-new-board) for agent access.
-
 ## HTML nodes
 
 `html` nodes render a normal self-contained HTML/JS document in a sandboxed iframe.
@@ -644,75 +613,117 @@ For hosted boards, use an HTTPS endpoint reachable from the viewer's browser.
 Check CORS and the host's content security policy. Sandboxed requests can send
 `Origin: null`, which doesn't identify the caller. Keep secrets on the server.
 
-## Groups
+## MCP App nodes
 
-Groups are spatial containers that visually contain other nodes. They render
-as dashed-border frames with a title bar and optional accent color.
+`mcp-app` nodes embed other MCP servers' UI resources (`ui://...`) directly
+on the canvas as sandboxed iframes. Any server implementing the
+[MCP Apps extension](https://modelcontextprotocol.io/docs/extensions/apps)
+can be opened with `canvas_app { action: "open-mcp-app" }`.
 
-- Select 2+ nodes and click "Group" in the selection bar
-- Ungroup from the frame's ⋯ menu, the double-click menu, or Shift+G — the frame dissolves and
-  its children stay as independent nodes (one undo step); `canvas_group { action: "ungroup" }`
-  does exactly the same
-- Collapsing a group hides children and shows a summary
-- **Open group** in the frame menu, or Enter on the focused frame, drills into its
-  original cards. Breadcrumbs and Escape restore the parent camera and selection.
-  Outside-link stubs navigate to the actual cards. This view creates no boards or
-  copies and does not change context pins or what agents can read.
-- By default, group creation preserves the children's current positions and
-  expands the frame around them
-- Pass `childLayout` to auto-pack children (`grid`, `column`, `flow`)
-- Pass explicit `x`, `y`, `width`, and `height` to create a manual frame and
-  lay children out inside it
+For a standalone `POST /api/canvas/node`, supply `data.url` for a hosted viewer or `data.mode: "ext-app"` with `data.html` for an inline viewer. Without the selected viewer's source, creation returns 400 and adds no card.
+
+On a personal Box, create or update an `mcp-app` card with its self-contained UI resource HTML in `content`. The board viewer uses the same app initialization and display bridge in a scripts-only sandbox. It does not start an MCP server, load workspace paths, or proxy tool calls. Bundle the viewer's scripts and styles inline.
+
+Generic `pmx-canvas node add --type mcp-app` is intentionally rejected —
+these nodes need tool/session metadata. Use `canvas_app { action:
+"open-mcp-app" }` (or the `canvas_app { action: "diagram" }` Excalidraw
+preset) instead.
+
+### Excalidraw preset (hand-drawn diagrams)
+
+[Excalidraw](https://github.com/excalidraw/excalidraw-mcp) ships a hosted MCP
+server at `https://mcp.excalidraw.com/mcp`. PMX Canvas exposes a one-call
+preset:
 
 ```ts
-canvas_group({ action: 'create', title: 'Auth Module', childIds: ['node-1', 'node-2'], color: '#4a9eff' })
+canvas_app({
+  action: 'diagram',
+  elements: [
+    { type: 'rectangle', id: 'a', x: 80, y: 120, width: 180, height: 80,
+      roundness: { type: 3 }, backgroundColor: '#a5d8ff', fillStyle: 'solid',
+      label: { text: 'Agent', fontSize: 18 } },
+    { type: 'rectangle', id: 'b', x: 380, y: 120, width: 180, height: 80,
+      roundness: { type: 3 }, backgroundColor: '#d0bfff', fillStyle: 'solid',
+      label: { text: 'PMX Canvas', fontSize: 18 } },
+    { type: 'arrow', id: 'a1', x: 260, y: 160, width: 120, height: 0,
+      startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' },
+      label: { text: 'adds nodes' } },
+  ],
+  title: 'Agent → Canvas',
+});
 ```
 
-## Edge types
+For any other MCP App, call `canvas_app { action: "open-mcp-app" }` directly
+with the server's transport, tool name, and arguments.
 
-All edges support labels, styles (solid/dashed/dotted), and animation.
+## Shared node behavior
 
-Select an edge to edit its kind, label or reason inline, or delete it. Parallel
-links show their pair count. Dependency counts report cyclic clusters and cards
-affected downstream of the selected cards; `loop` and `if-fails` remain inert flow
-illustrations. Qualified dependency/source warnings carry a separate amber mark.
-In a card's Relations panel, **Show lineage** highlights its local dependency and
-derivation component; **Show on canvas** highlights its direct connections. Remote
-targets remain accessible through their named references.
+The spatial board and its content scale proportionally at every zoom, without
+switching layouts. Iframe previews mount automatically near the viewport and
+remain mounted to preserve arbitrary app state. There is no lifetime preview cap;
+memory use grows with the viewers visited. Board links and Mermaid render inline.
 
-Native edges optionally carry `toBoardId`: `from` belongs to the open source
-board and `to` identifies a card on that target board. These connections appear
-in the visible source card footer with readable board/card titles; missing
-targets are disabled. The human **More** menu opens a remote-card picker.
-Auto-arrange remains local. Static exports omit remote lines but retain explicit
-external connection evidence.
+Full node reads expose server-owned `createdBy`, `lastEditedBy`, and
+`contentRevision`. Authors distinguish human, agent, system, and unknown;
+legacy nodes remain unknown. The revision advances on semantic content changes,
+including group membership and undo, but not moves or resizes. Links are tracked
+apart: `linksRevision` advances on both ends when a link is added, retyped,
+relabelled or removed, and never advances `contentRevision`. Each edge carries
+the `revision`, `changedBy` and `changedAt` of its latest such change — its author
+until someone changes it again — and the `createdBy` and `createdAt` of whoever first
+drew it (generated code-graph and board-map edges carry none). Undoing a deletion
+restores the link with its original author. These fields describe provenance, not permission, and
+caller-supplied author fields are ignored.
 
-Markdown saves bind `[[Board]]`, `[[Board#Card]]`, and either form with `|alias`
-to durable board/card IDs in server-owned `data.wikiLinks`. Exact IDs take
-precedence; name/title matches must be unique. Saved bindings survive renames;
-ambiguous or missing targets stay explicit and never guess or silently retarget.
-Rendering follows saved bindings: unresolved links stay unresolved until an explicit
-save, and Undo or restore preserves the binding.
-Relation and target-availability updates refresh the Markdown preview without replacing
-an unsaved document or Source draft or its selection. Saving a file-backed draft also
-rejects an older in-flight draft render.
-Legacy Markdown without a binding record gets a one-time persisted backfill;
-saved empty or unresolved records are not reinterpreted on reads.
-Code spans and fenced code are ignored. An unresolved board-only link offers a
-human Create dialog: it creates exactly the authored board name and re-saves
-the source using its captured board and revision, refusing a stale source.
-Wiki links, backlinks, portals, native edges, and create-from's `previousBoardId`
-share the Home/agent memory projection. Native edges also carry open `kind` and `reason`,
-independently of their line type. Boards may set `relationVocabulary: [{kind, ink, directed}]`.
-Explicit dependency relations or provenance sources drive downstream review; ordinary navigation
-does not. See [lifecycle and source contracts](http-api.md#knowledge-lifecycle-data-plan-017-slice-1).
+Creation applies per-type frame defaults and readability minimums. When a
+dimension is defaulted or clamped, HTTP and MCP create responses include a
+`sizeAdjustment` with requested and applied dimensions plus the reason.
+`strictSize: true` bypasses minimum-size clamping; it does not change defaults
+for omitted dimensions.
 
-| Type | Use case |
-|------|----------|
-| `flow` | Sequential steps, data flow |
-| `depends-on` | Dependencies between tasks |
-| `relation` | General relationships |
-| `references` | Cross-references, evidence links |
+`prompt` and `response` render conversation turns. Direct node creation through
+HTTP or MCP excludes these internal types. Batch `node.add` accepts them only
+without `destinationBoardId` or `requestId`.
+
+### Automatic sizing of authored iframe cards
+
+HTML (except presentation decks), Mermaid, JSON-render, graph, and Web App
+cards can grow as their rendered content changes. This changes node geometry;
+**Fit view** only changes the camera. Height measurements include title-bar and
+body padding, grow only up to 1400px, and never change the width. Content beyond
+that limit may still scroll; this is not a general shrink-to-content action.
+
+Fitting waits for local or remote human grabs to end. A growing ungrouped,
+screen-unpinned card moves downward if needed to leave a 24px gap from neighboring
+cards, without moving those neighbors. A relocation records one undo step for
+both size and position; height-only adjustments do not add undo entries.
+Repeated measurements from the same document do not reverse Undo or a smaller
+height set by another writer. Changed content dimensions, width or chrome can
+fit again. Replacing or reopening the viewer starts a fresh measurement, so this
+suppression does not survive reload, collapse/reopen or a board switch.
+Grouped or screen-pinned cards retain their positions. Collapsed cards and cards
+marked `strictSize` or `userResized` are not automatically resized. Hosted MCP
+apps and webpage viewers do not use this authored-content fitting behavior.
+
+Read the settled node geometry after mounting rather than treating requested
+dimensions as final. Prefer targeted node reads or the CLI's projected layout
+fields over fetching full content merely to check spacing.
+
+### Move original cards between boards
+
+Use **Move to new board** from the selection bar or a group's **⋯** menu. Name the
+destination, preview the expanded selection and its pins/README/history effects, then
+choose **Move and open**. Groups include all descendants. The source receives a working
+portal; the destination contains the same card identities, not copies. A late reply never
+overrides a newer board choice. If the reply is interrupted, **Retry move** reuses the same
+request without creating a duplicate destination.
+
+Save or cancel local drafts first. Runtime sessions, streams, authority-bearing controls,
+partial imports and unsupported cross-board references can refuse the whole move with a
+reason. Read-only live task cards keep their original owner; moving never starts or cancels
+a task. Board-space annotations stay on the source. Pre-move Undo/Redo clears on affected
+boards; older snapshots remain inspectable, but cannot restore across that boundary.
+See the [move contract](http-api.md#move-original-cards-to-a-new-board) for agent access.
 
 ## Schema-driven discovery
 

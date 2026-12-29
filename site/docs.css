@@ -8,7 +8,7 @@ html { scroll-behavior: auto; }
 .manual nav a:hover, details a:hover { background: var(--c-bg); }
 .manual nav a:focus-visible { outline-offset: -2px; }
 .manual nav [aria-current] { color: var(--c-text); background: var(--c-bg); font-weight: 600; }
-.manual main { min-width: 0; color: var(--c-text-soft); font-size: 17px; line-height: 1.62; overflow-wrap: anywhere; }
+.manual main { min-width: 0; container-type: inline-size; color: var(--c-text-soft); font-size: 17px; line-height: 1.62; overflow-wrap: anywhere; }
 .crumb { display: inline-block; padding-inline: 0; }
 .crumb:hover { color: var(--c-accent); }
 h1, h2, h3, h4, strong { color: var(--c-text); font-weight: 600; scroll-margin-top: 26px; }
@@ -28,6 +28,9 @@ blockquote > :last-child { margin-bottom: 0; }
 table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 15px; }
 th, td { min-width: 120px; text-align: left; vertical-align: top; padding: 8px 12px; border: 1px solid var(--c-line); }
 th { background: var(--c-bg); }
+@container (min-width: 560px) {
+  td:first-child code { overflow-wrap: break-word; }
+}
 .back { display: inline-block; margin-top: 24px; }
 .browse, details { display: none; }
 @media (max-width: 1100px) {
