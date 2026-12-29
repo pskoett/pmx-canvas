@@ -3377,9 +3377,12 @@ test('workboard return keeps plans and decisions inert and never resends a hando
   await expect(view.getByText(/Which install path/)).toHaveCount(0);
   await view.getByText(/Who owns this/).click();
   await view.getByLabel('Owner', { exact: true }).fill('Scribe');
-  await page.route('**/api/canvas/ax/surface-snapshot*', (route) => route.abort(), { times: 1 });
+  // Keep interception active across recovery so removing the route cannot stall the next workbench poll.
+  let unavailable = true;
+  await page.route('**/api/canvas/ax/surface-snapshot*', (route) => (unavailable ? route.abort() : route.continue()));
   await post('ax/focus', { nodeIds: [result] });
   await expect(view.getByText(/Task records unavailable/)).toBeVisible();
+  unavailable = false;
   await post('ax/focus', { nodeIds: [] });
   await expect(view.getByLabel('Owner', { exact: true })).toHaveValue('Scribe');
   await view.getByRole('button', { name: 'Record answer' }).click();
