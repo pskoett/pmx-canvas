@@ -1,6 +1,6 @@
 # Host PMX Canvas
 
-For your first shared board, start with **Docker Compose and GitHub sign-in**. Compose handles the build, storage and restarts. [Use Bun instead](#plain-bun-host) if you manage those yourself.
+Start with **Docker Compose and GitHub sign-in**. Compose handles the build, storage and restarts. [Use Bun instead](#plain-bun-host) to manage them yourself. To share a local board without hosting Canvas, [use Pi Roam](pi-roam.md).
 
 ## Docker Compose
 

@@ -300,7 +300,9 @@ pmx-canvas restore ~/Backups/pmx/canvas-20260927T090000000Z.db    # keeps canvas
 
 ## Server lifecycle
 
-**The local workbench has no sign-in.** Keep it private. For a shared board, [host from source](self-hosting.md) with Docker Compose or Bun. In 0.15.0, `serve --data-dir DIR --public-url HTTPS_ORIGIN` starts the hosted server with your configured sign-in provider. [Verify sign-in before sharing](self-hosting.md#3-start-privately-and-verify-sign-in).
+**The local workbench has no sign-in.** Keep its port private. To invite someone to an existing local board, [share it through Pi Roam](pi-roam.md).
+
+For a separate workspace with sign-in, [host from source](self-hosting.md) with Docker Compose or Bun. In 0.15.0, `serve --data-dir DIR --public-url HTTPS_ORIGIN` starts the hosted server with your configured sign-in provider. [Verify sign-in before sharing](self-hosting.md#3-start-privately-and-verify-sign-in).
 
 ```bash
 pmx-canvas                            # Start canvas, open browser
@@ -360,7 +362,8 @@ Prints a JSON report and exits 1 if any check fails.
 | What you need | Start | Update |
 | --- | --- | --- |
 | Work offline in a project | Install [Bun](https://bun.sh) 1.4.4 or newer and run `bun add -g pmx-canvas` online once. Run `pmx-canvas` from the project folder. | Open **Settings → Version & updates → Check npm for updates**. Follow the local steps below. |
-| Open a shared board | Open the invitation or bookmarked URL and sign in. No package needed. | Choose **Settings → Version & updates → Check server build**. After a deployment, choose **Reload in a new tab**. |
+| Share a local board | [Set up Pi Roam](pi-roam.md#install-the-plugin) on the same computer. Invite people from the board in Pi. | Keep the plugin and Canvas build from the same checkout. Guests only need a browser. |
+| Open a hosted board | Open the invitation or bookmarked URL and sign in. No package needed. | Choose **Settings → Version & updates → Check server build**. After a deployment, choose **Reload in a new tab**. |
 | Run a server for others | Start with [Docker Compose](self-hosting.md), [run Bun directly](self-hosting.md#plain-bun-host) or [set up a personal Box](personal-box.md#set-up-the-deployment). | Use the [operator upgrade command](hosting-reference.md#one-operator-command) on dedicated Linux hosts, or the [Box deployment procedure](personal-box.md#set-up-the-deployment). Browser reloads never install software. |
 
 Local and hosted boards live in separate workspaces. Opening a shared link does not upload your local boards.

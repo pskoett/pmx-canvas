@@ -834,6 +834,29 @@ test.describe('static fallback', () => {
     await expect(article.getByText(/import \{ createCanvas \}/)).toBeInViewport();
   });
 
+  test('project page docs distinguish a Pi Roam invitation from hosting a board', async ({ page }) => {
+    await page.goto(site);
+    const article = page.getByRole('main');
+    await article.getByRole('link', { name: /Pi Roam/ }).click();
+    await expect(article.getByRole('heading', { level: 1 })).toContainText('Pi Roam');
+    await expect(article.getByText('Share → Create link', { exact: true })).toBeVisible();
+    await expect(article.getByText('Share → Copy board link', { exact: true })).toBeVisible();
+    await page.goBack();
+    await article.getByRole('link', { name: /hosted board/ }).click();
+    await expect(article.getByRole('link', { name: 'Docker Compose' })).toBeInViewport();
+    await article.getByRole('link', { name: /Pi Roam plugin/ }).click();
+    await expect(page.getByRole('link', { name: 'Share with Pi Roam', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await page.setViewportSize({ width: 360, height: 800 });
+    await article.getByRole('link', { name: 'Install the plugin' }).click();
+    await expect(article.getByText(/bun install --frozen-lockfile/)).toBeInViewport();
+    await expect(article.getByText(/pi-roam plugin install/)).toBeVisible();
+    const commands = article.locator('pre');
+    expect(await commands.evaluateAll((blocks) => blocks.every((b) => b.scrollWidth <= b.clientWidth))).toBe(true);
+  });
+
   test('project page docs lead to a first board, local setup and linked guides without JavaScript', async ({
     page,
   }) => {

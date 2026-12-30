@@ -15,7 +15,8 @@ const groups = {
     'docs/codex.md': 'Codex',
     'skills/pmx-canvas/references/installing-pmx-canvas.md': 'Advanced installation',
   },
-  Hosting: {
+  'Sharing and hosting': {
+    'docs/pi-roam.md': 'Share with Pi Roam',
     'docs/self-hosting.md': 'Host on your server',
     'docs/hosting-reference.md': 'Manage your server',
     'docs/personal-box.md': 'Personal Amp Box',
@@ -55,7 +56,11 @@ for (const [source, file] of pages) {
 
 Plugins are optional and include the MCP connection. The [PMX Canvas plugin](docs/agent-plugin.md) works with clients that support Agent Plugins 1.0 and local MCP servers. For GitHub Copilot, [install from Awesome Copilot or directly from GitHub](docs/agent-plugin.md#github-copilot). For Amp, [start in an orb](docs/amp-plugin.md#start-in-an-orb).
 
-${markdown.slice(mcp, hosting)}## Self-host Canvas for live sharing
+${markdown.slice(mcp, hosting)}## Share a local board
+
+The [Pi Roam plugin](docs/pi-roam.md) lets you invite someone to view, comment on or edit a board in your project folder. Guests join in their browser while Canvas and Pi Roam run on your computer. You don't need to host Canvas or share its local address.
+
+## Self-host Canvas for live sharing
 
 On your own server, run Canvas from source with [Docker Compose or Bun](docs/self-hosting.md). [Verify sign-in before sharing](docs/self-hosting.md#3-start-privately-and-verify-sign-in). You can also use a [personal Amp Box](docs/personal-box.md#set-up-the-deployment). Both options start with an empty workspace. Your local boards stay on your computer.
 

@@ -17,7 +17,8 @@ Use one connection per assistant.
 
 Use your client's plugin installer and select the `plugins/pmx-canvas` directory from the
 package. Each client has its own install steps. In [Amp](amp-plugin.md#start-in-an-orb),
-use the separate Amp plugin. If your client only supports MCP, [configure MCP directly](../Readme.md#mcp-setup).
+use the separate Amp plugin. To share a local board with other people in Pi Roam, use
+the [Pi Roam plugin](pi-roam.md). If your client only supports MCP, [configure MCP directly](../Readme.md#mcp-setup).
 
 Open your project in a new session and ask your assistant to connect PMX Canvas to that
 folder and return the board link. Check the folder before adding files. Open the link in

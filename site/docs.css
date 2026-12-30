@@ -22,7 +22,7 @@ li + li, li > ul, li > ol { margin-top: 10px; }
 code { font: .88em/1.55 var(--font-code); }
 :not(pre) > code { background: var(--c-bg); padding: 1px 4px; border-radius: 4px; }
 pre { background: var(--c-bg); color: var(--c-text); border: 1px solid var(--c-line); border-radius: var(--r-node); padding: 16px; overflow-x: auto; }
-#host-pmx-canvas ~ pre, #manage-a-hosted-server ~ pre { white-space: pre-wrap; }
+#share-a-local-board-with-pi-roam ~ pre, #host-pmx-canvas ~ pre, #manage-a-hosted-server ~ pre { white-space: pre-wrap; }
 blockquote { border-left: 3px solid var(--c-agent); padding: 4px 0 4px 18px; color: var(--c-text); }
 blockquote > :last-child { margin-bottom: 0; }
 table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 15px; }

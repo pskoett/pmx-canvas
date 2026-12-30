@@ -1,6 +1,8 @@
 # Manage a hosted server
 
-For your first shared board, follow [Host PMX Canvas](self-hosting.md). Use this reference to manage access, change sign-in providers, check storage or update an existing server. A [personal Amp Box](personal-box.md#set-up-the-deployment) has a separate deployment and recovery procedure.
+To set up a server, follow [Host PMX Canvas](self-hosting.md). To share a local board without hosting Canvas, use [Pi Roam](pi-roam.md).
+
+Use this reference to manage access, change sign-in providers, check storage or update an existing server. A [personal Amp Box](personal-box.md#set-up-the-deployment) has a separate deployment and recovery procedure.
 
 ## Add admins and replace the owner
 

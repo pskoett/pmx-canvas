@@ -1,6 +1,6 @@
 # Environment variables
 
-You can [start a local board](cli.md#start-a-local-board) without setting any variables. Keep the local workbench private because it has no sign-in. To share boards, follow the [server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
+You can [start a local board](cli.md#start-a-local-board) without setting any variables. Keep the local workbench private because it has no sign-in. To share a local board, use [Pi Roam](pi-roam.md). For a separate hosted workspace, follow the [server setup](self-hosting.md) or [personal Amp Box setup](personal-box.md#set-up-the-deployment).
 
 ## Ports and workspace targeting
 
@@ -15,7 +15,7 @@ If you see the wrong boards, check `PMX_CANVAS_URL` first. It takes precedence o
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `PMX_CANVAS_PORT` | CLI, MCP transport, server | Target for CLI commands and `--mcp` lookup. Local startup uses it after `--port` and `PMX_WEB_CANVAS_PORT`. Hosted `serve` uses `--port`, then `PMX_CANVAS_PORT`, then `4313`. |
+| `PMX_CANVAS_PORT` | CLI, MCP transport, server, Pi Roam plugin | Target for CLI commands and `--mcp` lookup. Local startup uses it after `--port` and `PMX_WEB_CANVAS_PORT`. Hosted `serve` uses `--port`, then `PMX_CANVAS_PORT`, then `4313`. Set it in Pi Roam's environment if local Canvas uses a port other than `4313`. |
 | `PMX_CANVAS_URL` | agent CLI, MCP transport | Full base URL target (wins over `PMX_CANVAS_PORT`). |
 | `PMX_CANVAS_WORKSPACE_ROOT` | server, MCP transport | Use this absolute project path instead of the launch directory when starting the server or looking for a running workspace. |
 | `PMX_WEB_CANVAS_PORT` | local server, local CLI `serve` | Preferred local server port. CLI `--port` takes precedence. |
@@ -48,6 +48,7 @@ If you see the wrong boards, check `PMX_CANVAS_URL` first. It takes precedence o
 | `PMX_CANVAS_AUTO_INTENT` | server | `0` turns off the auto-ghost: agent mutations that arrive without an explicit `canvas_intent` signal stop synthesizing a short ghost cursor. Any other value (or unset) leaves it on. |
 | `PMX_CANVAS_DIST` | server | Explicit client bundle directory to serve instead of the packaged `dist/canvas`. |
 | `PMX_CANVAS_WEBVIEW_TIMEOUT_MS` | server | Startup timeout for the Bun.WebView automation session. |
+| `PMX_ROAM_SECRET` | local Canvas server, Pi Roam plugin | Set the same private value on both servers for [multiplayer card apps](https://github.com/pskoett/pmx-canvas/blob/main/plugins/pi-roam/README.md#install-the-local-package). Ordinary board sharing, comments and edits don't need it. Never give it to guests or agents. |
 
 ## MCP app host (security-relevant)
 

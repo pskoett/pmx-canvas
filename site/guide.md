@@ -2,7 +2,7 @@
 
 A board keeps your notes, files and decisions together. Each item is a card. You and your AI assistant can add, move and connect cards on the same canvas.
 
-[Start with an assistant](#pick-an-assistant), [use Canvas on your own](#use-canvas-on-your-own) or [join a shared board](../Readme.md#join-a-hosted-board).
+[Start with an assistant](#pick-an-assistant), [use Canvas on your own](#use-canvas-on-your-own) or [share a board](#share-a-board). If someone invited you, [join in Pi Roam](../docs/pi-roam.md#join-a-board) or [open a hosted board](../Readme.md#join-a-hosted-board).
 
 On a hosted board, you control the view. Hold `Space` and drag to move around. Use **Zoom in** to read a few cards or **Fit all** to see the whole board.
 
@@ -80,6 +80,7 @@ An assistant’s link can open the last board you viewed. Check the board name i
 | [Claude Code](https://code.claude.com/docs/en/quickstart) | Start `claude` in your project folder and send the setup message. |
 | [Codex](../docs/codex.md) | Send the setup message in your project, or add Canvas under **Settings → MCP servers** in the [ChatGPT desktop app](https://learn.chatgpt.com/docs/app). |
 | [GitHub Copilot](../docs/agent-plugin.md#github-copilot) | Send the setup message or install the plugin from [Awesome Copilot](https://awesome-copilot.github.com/plugin/pmx-canvas/) or [directly from GitHub using the CLI](../docs/agent-plugin.md#github-copilot). The plugin adds a side panel in the Copilot app. In VS Code or the CLI, open the board in your browser. |
+| [Pi Roam](../docs/pi-roam.md) | Use the Pi Roam plugin to open a local board in your project or session. You can invite others to work on it with you. |
 
 With your approval, your assistant can install PMX Canvas and, if needed, [Bun](https://bun.sh/docs/installation) 1.4.4 or newer to run it. If it can’t open the GitHub link in the message, [install the Canvas skill](../Readme.md#quick-start-local-canvas) first.
 
@@ -127,13 +128,13 @@ If you’re building an integration, the [technical card reference](../docs/node
 
 ## Share a board
 
-**A local board link works only on your computer.** Local Canvas has no sign-in, so keep it off the public internet.
+**Work together on a local board.** The [Pi Roam plugin](../docs/pi-roam.md) lets guests view, comment on or edit your original board in a browser while Canvas and Pi Roam run on your computer. Send a Pi Roam invitation. Keep the local Canvas address private because it has no sign-in.
 
 **Send a copy.** Choose **Export**, review the contents, then choose **Export → Download**. Anyone can open or forward the HTML file. It won’t show later edits.
 
 In PMX Canvas 0.15.0, the preview shows where linked files are on your computer. The copy shows only their names. Check your notes and any file contents you included for private details before sending it.
 
-**Work together live.** Use a hosted board with sign-in. On your own server, start with [Docker Compose](../docs/self-hosting.md) or [run Bun directly](../docs/self-hosting.md#plain-bun-host). You can also use [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Hosting starts with an empty workspace and leaves your local boards on your computer.
+**Keep a board online when your computer is off.** Use a hosted board with sign-in. On your own server, start with [Docker Compose](../docs/self-hosting.md) or [run Bun directly](../docs/self-hosting.md#plain-bun-host). You can also use [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Hosting starts with an empty workspace and leaves your local boards on your computer.
 
 1. If you’re the owner or an admin, open the board and choose **Share**. From **Home**, the default is **All boards**, including future ones.
 2. Choose **Can view**, **Can comment** or **Can edit**, then **Copy invite link**. The regular board link doesn’t grant access.
