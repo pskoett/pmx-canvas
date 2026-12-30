@@ -144,9 +144,12 @@ for (const [name, viewport] of Object.entries({
       await touch.drag([grab], [[grab[0] + 60, grab[1] + 10]]);
       await expect.poll(async () => (await position()).x).toBeGreaterThan(20);
 
-      // Once cleared, the same swipe pans the board and leaves the card where it is.
+      // Chromium can deliver touchend without a click if the tap immediately follows a drag.
+      await page.waitForTimeout(500);
       await bar.getByRole('button', { name: 'Clear selection' }).tap();
       await expect(bar).toHaveCount(0);
+
+      // Once cleared, the same swipe pans the board and leaves the card where it is.
       const placed = await position();
       const moved = (await card(page, ids.long).locator('.node-title').boundingBox())!;
       before = await camera(page);
