@@ -36,7 +36,7 @@ Composed cards show version and presence once, name the audience of each field, 
 
 Reuse exposes the definition alone. A live digest shows each source title and revision above its excerpt.
 
-[Pi Roam](design/Roam.dc.html) opens boards in Daylight without changing the standalone Canvas theme. It keeps Pi’s header and puts Review and owner-only Share in the Canvas toolbar. Review overlays the rightmost 360 px below the toolbar, capped at the pane width. It holds discussion, personal bookmarks, explicit Pi handoffs and board history without moving the board. Share opens Pi’s native sheet. Shared context pins stay on the workbench.
+[Pi Roam](design/Roam.dc.html) opens boards in Daylight without changing the standalone Canvas theme. The full app hides Pi’s header. The 28 px plugin mark in a 44 px button at the start of the rail toggles Pi navigation. On touch screens up to 600 px wide the rail runs along the bottom. Coding keeps its own header and tabs. Review and owner-only Share sit in the Canvas toolbar. Review overlays the rightmost 360 px below the toolbar, capped at the pane width. It holds discussion, personal bookmarks, explicit Pi handoffs and board history without moving the board. Share opens Pi’s native sheet. Shared context pins stay on the workbench.
 
 ## Home controls
 

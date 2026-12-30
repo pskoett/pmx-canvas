@@ -1453,6 +1453,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/boards.test.ts',
     ],
     ownerChecks: [
+      'In Pi Roam, check the PMX logo in the app switcher. Reload the full app with no Pi header, toggle navigation with the logo by keyboard and pointer, then use Ctrl+K to return to Coding with chat and tabs visible.',
       'In Pi Roam, open a board in the app and Coding pane. Check both use Daylight after reload while standalone Canvas keeps its theme. Check Review overlays the board without moving it and only the owner sees Share. Pin privately, share context, update a linked note and check the live digest. Run check:roam for worker isolation and comment retries.',
       'Native Amp discovers the plugin, qualified skills and approved MCP tools in a clean consumer.',
       'Open renders the correct Portal; bindings and boards survive real orb pause/resume.',

@@ -1,0 +1,64 @@
+.app {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* Roam already applies the titlebar's y offset. Keep native window controls above the board. */
+.app:has(.titlebar) {
+	margin-top: var(--titlebar-area-height, 0px);
+}
+
+.titlebar {
+	position: absolute;
+	bottom: 100%;
+	width: 100%;
+	height: var(--titlebar-area-height, 0px);
+	--app-region: drag;
+}
+
+.app:not(:has(iframe)) {
+	padding-top: 52px;
+	overflow: auto;
+}
+
+.navigation {
+	position: absolute;
+	z-index: 1;
+	top: 4px;
+	left: 4px;
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	border: 0;
+	border-radius: 8px;
+	padding: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+.navigation:is(:hover, :focus-visible) {
+	background: #edf1f6;
+}
+
+.navigation:is(:hover, :focus-visible)::after {
+	content: attr(aria-label);
+	position: absolute;
+	left: 48px;
+	white-space: nowrap;
+	background: #081524;
+	color: white;
+	padding: 6px 10px;
+	border-radius: 6px;
+	font: 13px system-ui;
+	pointer-events: none;
+}
+
+@media (pointer: coarse) and (max-width: 600px) {
+	.app:has(iframe) .navigation {
+		top: auto;
+		bottom: 4px;
+	}
+}

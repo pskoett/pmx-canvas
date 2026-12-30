@@ -14,6 +14,8 @@ Start in a private project or session. In a shared one, existing members may alr
 2. Press `Ctrl+K` and choose **Switch app… → PMX Canvas**.
 3. Under **Choose a local board**, select your board and choose **Open**. To start a new one, enter a name and choose **Create board**, then **Open**.
 
+Canvas hides Pi’s navigation by default. Click the **PMX logo** to bring it back, then press `Ctrl+K` and choose **Switch app… → Coding** to chat with Pi. Click the logo again to hide navigation. The Coding pane keeps Pi’s tabs and chat visible.
+
 **Check the board before sharing.** Guests see the cards and annotations shown in Pi, including later edits. The plugin hides linked files, uploads and groups containing them. Pi can search all shared cards, even ones you haven't pinned.
 
 ## Invite someone

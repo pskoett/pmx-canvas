@@ -629,6 +629,10 @@ export default defineFacet((host) => {
 	});
 	// Exchange world coordinates only. The sandbox never gets a daemon URL or Roam credential.
 	const cursors = `<style>
+ [data-roam-app] .tool-rail{margin-top:52px;padding-top:0}
+ @media(pointer:coarse) and (max-width:600px){
+  [data-roam-app] .tool-rail{margin:0 0 0 52px;width:calc(100% - 52px);padding-left:0}
+ }
  .share-trigger{display:inline-flex;align-items:center;gap:5px}
  @media(max-width:480px){
   .top-bar .present-button{padding-inline:6px}
@@ -640,6 +644,7 @@ export default defineFacet((host) => {
  .top-bar-more-menu > :nth-last-child(n+5),[data-board-role="read"] .ctx-pin-btn{display:none!important}
  </style><script>
  document.documentElement.dataset.singleBoard='';
+ if(new URLSearchParams(location.search).has('app'))document.documentElement.dataset.roamApp='';
  if(location.hash.startsWith('#send'))document.documentElement.dataset.roamSend='';
  if(location.hash.endsWith('-owner'))document.documentElement.dataset.roamOwner='';
  if(location.hash==='#read')document.documentElement.dataset.boardRole='read';

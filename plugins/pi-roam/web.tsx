@@ -6,7 +6,6 @@ import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type AppProps,
 	appView,
-	BuildIcon,
 	CheckRow,
 	ErrorLine,
 	HostedView,
@@ -27,38 +26,57 @@ import {
 	useThings,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import { useChrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { mentionType, thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, forwardRef, type SVGProps, useContext, useEffect, useRef, useState } from "react";
 import { BoardKind, BoardView, CardMention, Library, PMX_SWITCHES, PmxApp, PmxToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./navigation.module.css";
 import { pmxPlugin } from "./plugin.ts";
 
 const read = ["review"] as const;
 const pane = plugin("pskoett.pmx").sidePart<undefined>("canvas");
 const Conversation = createContext<SidePartProps<undefined> | undefined>(undefined);
+const FullApp = createContext(false);
+
+// docs/design/PluginLogo.svg, sized by Roam on each of its surfaces.
+const PmxIcon = forwardRef<SVGSVGElement, SVGProps<SVGSVGElement> & { size?: number | string }>(
+	({ size = 20, ...props }, ref) => (
+		<svg aria-hidden="true" width={size} height={size} {...props} ref={ref} viewBox="0 0 64 64">
+			<rect width="64" height="64" rx="14" fill="#081524" />
+			<g fill="none" stroke="#4BBCFF" strokeWidth="2.2">
+				<rect x="8" y="8" width="48" height="48" rx="7" opacity="0.35" />
+				<rect x="16" y="16" width="32" height="32" rx="5" opacity="0.6" />
+				<rect x="24" y="24" width="16" height="16" rx="3" />
+			</g>
+			<rect x="29" y="29" width="6" height="6" rx="1" fill="#4BBCFF" />
+		</svg>
+	),
+);
+
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
 		sidePart({
 			token: pane,
 			title: messages.message("app"),
-			icon: BuildIcon,
+			icon: PmxIcon,
 			route: { parse: (parts) => (parts.length ? undefined : { value: undefined, inner: [] }), format: () => [] },
 			component: SideBoard,
 		}),
 	]);
-	thingMention(self, BoardKind, { title: messages.message("kindTitle"), icon: BuildIcon });
-	mentionType(self, CardMention, { title: messages.message("cardTitle"), icon: BuildIcon });
-	appView(self, { id: PmxApp, title: messages.message("app"), icon: BuildIcon, component: Canvas });
+	thingMention(self, BoardKind, { title: messages.message("kindTitle"), icon: PmxIcon });
+	mentionType(self, CardMention, { title: messages.message("cardTitle"), icon: PmxIcon });
+	appView(self, { id: PmxApp, title: messages.message("app"), icon: PmxIcon, chrome: "app", component: Canvas });
 	thingPage(self, BoardKind, {
 		title: messages.message("kindTitle"),
-		icon: BuildIcon,
+		icon: PmxIcon,
 		views: [{ id: BoardView, title: messages.message("view"), area: "main", component: Board, read }],
 	});
 	switchesPage(self, PmxToolsKind, {
 		title: messages.message("toolsTitle"),
-		icon: BuildIcon,
+		icon: PmxIcon,
 		makeRow: CheckRow,
 		note: messages.message("toolsNote"),
 		hiddenLine: messages.message("toolsHidden"),
@@ -87,6 +105,28 @@ function SideBoard(props: SidePartProps<undefined>) {
 }
 
 function Canvas({ focus }: AppProps) {
+	const [visible, setVisible] = useState(false);
+	useChrome(visible);
+	return (
+		<div className={styles.app}>
+			{!visible && <div className={styles.titlebar} />}
+			<button
+				type="button"
+				className={styles.navigation}
+				aria-label={visible ? "Hide Pi navigation" : "Show Pi navigation"}
+				aria-expanded={visible}
+				onClick={() => setVisible(!visible)}
+			>
+				<PmxIcon size={28} />
+			</button>
+			<FullApp.Provider value>
+				<CanvasContent focus={focus} />
+			</FullApp.Provider>
+		</div>
+	);
+}
+
+function CanvasContent({ focus }: Pick<AppProps, "focus">) {
 	const { t } = useMessages(messages);
 	if (focus?.kind === "thing")
 		return <HostedView key={focus.thing} target={focus} view={BoardView} piece={[]} onPiece={() => {}} />;
@@ -246,6 +286,7 @@ function PrivateResponse({ held, card }: { held: BoardProps["held"]; card: strin
 }
 
 function Board({ held, workspace, thing }: BoardProps) {
+	const fullApp = useContext(FullApp);
 	const conversation = useContext(Conversation);
 	const widgets = useThings(workspace, { kind: WidgetKind });
 	const feed = useHeld(
@@ -791,7 +832,7 @@ function Board({ held, workspace, thing }: BoardProps) {
 				ref={frame}
 				sandbox="allow-scripts allow-forms"
 				key={mode}
-				src={`${pmxPlugin.route("frame")}?theme=daylight#${mode}`}
+				src={`${pmxPlugin.route("frame")}?theme=daylight${fullApp ? "&app" : ""}#${mode}`}
 				style={{ display: "block", width: "100%", flex: 1, minHeight: 0, border: 0 }}
 			/>
 		</div>
