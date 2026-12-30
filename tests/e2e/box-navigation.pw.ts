@@ -35,7 +35,9 @@ test('Hosted sealed card keeps individual answers private until the owner reveal
     await page.mouse.move(box.x - 80, box.y + box.height / 2);
     await expect(editor.locator('.human-cursor')).toBeVisible();
     sent.length = 0;
-    await page.mouse.wheel(80 + box.width / 2, 0);
+    // Chromium injects wheel deltas in physical pixels, but the button bounds are CSS pixels.
+    const dpr = await page.evaluate(() => window.devicePixelRatio);
+    await page.mouse.wheel((80 + box.width / 2) * dpr, 0);
     await expect.poll(() => choice.evaluate((el) => el.matches(':hover'))).toBe(true);
     await expect(editor.locator('.human-cursor')).toHaveCount(0, { timeout: 2500 });
     expect(sent).toContain(null);

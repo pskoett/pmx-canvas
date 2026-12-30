@@ -330,6 +330,8 @@ test('receipt Undo protects an unseen human edit and repeated Unpin never adds p
     }
   });
   await page.goto('/workbench?transport=poll');
+  // The session-ended event is live only. Start the session after the first board snapshot.
+  await expect(page.locator(`.canvas-node[data-node-id="${b.id}"]`)).toContainText('Before B');
   const presence = (attached: boolean) =>
     post(request, 'ax/presence', { source: 'api', agentId: 'stale-receipt-agent', label: 'Codex', attached });
   await presence(true);
