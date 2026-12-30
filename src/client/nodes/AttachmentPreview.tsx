@@ -158,20 +158,28 @@ function ModelView({
   const model = useRef<Model>();
   const angle = useRef({ yaw: 0.7, pitch: 0.42 });
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drawn = useRef(false);
   const scale = viewport.value.scale;
 
-  const draw = () => {
+  const draw = (turning = false) => {
     const el = canvas.current;
     if (!el || !model.current) return;
     // The board zooms with a CSS transform, so measure on screen to stay sharp.
     const box = el.getBoundingClientRect();
-    const density = Math.min(window.devicePixelRatio || 1, 2048 / Math.max(box.width, box.height, 1));
-    const width = Math.round(box.width * density);
-    const height = Math.round(box.height * density);
-    if (!width || !height) return;
+    if (!box.width || !box.height) return;
+    // Bound both the multisampled WebGL buffer and each card's retained copy.
+    const density = Math.min(
+      window.devicePixelRatio || 1,
+      2048 / Math.max(box.width, box.height),
+      1024 / Math.sqrt(box.width * box.height),
+    );
+    const width = Math.max(1, Math.floor(box.width * density));
+    const height = Math.max(1, Math.floor(box.height * density));
+    if (!turning && el.width === width && el.height === height && drawn.current) return;
     if (el.width !== width) el.width = width;
     if (el.height !== height) el.height = height;
     model.current.draw(el, angle.current.yaw, angle.current.pitch);
+    drawn.current = true;
   };
 
   useEffect(() => {
@@ -194,13 +202,14 @@ function ModelView({
       console.error('[model-preview]', error);
       if (current) onFail('Check your connection. The original is still attached.');
     });
-    const resize = new ResizeObserver(draw);
+    const resize = new ResizeObserver(() => draw());
     resize.observe(canvas.current!);
     return () => {
       current = false;
       resize.disconnect();
       model.current?.dispose();
       model.current = undefined;
+      drawn.current = false;
     };
   }, [blob]);
 
@@ -214,7 +223,7 @@ function ModelView({
       yaw: angle.current.yaw + yaw,
       pitch: Math.max(-1.4, Math.min(1.4, angle.current.pitch + pitch)),
     };
-    draw();
+    draw(true);
   };
 
   return (

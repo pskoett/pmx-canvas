@@ -1235,7 +1235,7 @@ export const GUIDE: GuideRow[] = [
       'The first spreadsheet appears without reloading an empty Box or standalone board and retains its original name and bytes.',
       'A dropped file that is not UTF-8 text, such as a 3D model or video, keeps its original bytes on a standalone board.',
       'Files dragged onto the empty-board panel become cards, and Home refuses them with a message; no browser tab opens.',
-      'An attached GLB model fills its card, turns by drag or arrow keys, shows the images inside the file, and never loads files it links to. Video and audio play, seek and mute in the card.',
+      'An attached GLB model fills its card without a reconnect warning, expands on high-density displays, turns by drag or arrow keys, shows the images inside the file, and never loads files it links to. Video and audio play, seek and mute in the card.',
       'A damaged, compressed or unsupported file says so and can still be downloaded. The card menu asks the agent to import it.',
       'Files on a board opened through a portal card preview and download, on standalone and hosted boards. Files attached during the visit stay on the visited board.',
       'Text, code and Office files keep the import card whatever type the browser reports. Audio over ten minutes plays without a waveform.',

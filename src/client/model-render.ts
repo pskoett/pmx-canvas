@@ -2,12 +2,13 @@ import {
   Box3,
   DirectionalLight,
   Group,
+  HemisphereLight,
   ImageBitmapLoader,
   Line,
   LoadingManager,
   Material,
   Mesh,
-  PMREMGenerator,
+  MeshStandardMaterial,
   PerspectiveCamera,
   Points,
   Scene,
@@ -15,7 +16,6 @@ import {
   Texture,
   WebGLRenderer,
 } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 
 /** A failure whose message tells the viewer more than "the file may be damaged". */
@@ -26,16 +26,11 @@ export interface Model {
   dispose(): void;
 }
 
-interface Stage {
-  renderer: WebGLRenderer;
-  environment: Texture;
-}
-
 // Browsers keep only about 16 WebGL contexts alive, so every card shares this
 // renderer and copies its frame into a plain 2D canvas.
-let shared: Stage | null = null;
+let shared: WebGLRenderer | null = null;
 
-function stage(): Stage {
+function stage(): WebGLRenderer {
   if (shared) return shared;
   let renderer: WebGLRenderer;
   try {
@@ -43,13 +38,12 @@ function stage(): Stage {
   } catch {
     throw new ModelError('3D graphics are not available in this browser. The original is still attached.');
   }
-  const environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   // Cards keep their last frame. The next draw starts a fresh context.
   renderer.domElement.addEventListener('webglcontextlost', () => {
-    shared = null;
+    if (shared === renderer) shared = null;
     renderer.dispose();
   });
-  shared = { renderer, environment };
+  shared = renderer;
   return shared;
 }
 
@@ -134,16 +128,22 @@ export async function openModel(blob: Blob): Promise<Model> {
   const scene = new Scene();
   const light = new DirectionalLight('white', 1.2);
   light.position.set(3, 5, 4);
-  scene.add(model, light);
-  scene.environmentIntensity = 0.5;
+  // Filtering a room environment blocks the first frame on software WebGL.
+  // Keep some diffuse colour on metals that would otherwise reflect a black room.
+  model.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    for (const material of [object.material].flat()) {
+      if (material instanceof MeshStandardMaterial) material.metalness = Math.min(material.metalness, 0.7);
+    }
+  });
+  scene.add(model, light, new HemisphereLight('white', 0x999999, 1.8));
   const camera = new PerspectiveCamera(35, 1, 0.1, 100);
 
   return {
     draw(canvas, yaw, pitch) {
       const { width, height } = canvas;
       if (!width || !height) return;
-      const { renderer, environment } = stage();
-      scene.environment = environment;
+      const renderer = stage();
       camera.aspect = width / height;
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, camera.aspect));
       const distance = 1 / Math.sin(half);
@@ -154,7 +154,8 @@ export async function openModel(blob: Blob): Promise<Model> {
       );
       camera.lookAt(0, 0, 0);
       camera.updateProjectionMatrix();
-      renderer.setSize(width, height, false);
+      if (renderer.domElement.width !== width || renderer.domElement.height !== height)
+        renderer.setSize(width, height, false);
       renderer.render(scene, camera);
       const target = canvas.getContext('2d');
       target?.clearRect(0, 0, width, height);

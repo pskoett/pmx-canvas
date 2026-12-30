@@ -53,6 +53,8 @@ test('attachment preview: a 3D model fills its card, turns and survives a rename
   await openWith(page, ['tests/fixtures/chair.glb']);
   const model = card(page, 'chair.glb');
   const canvas = await readyModelCanvas(model);
+  // Check immediately, before a successful retry could hide a stalled poll.
+  expect(await page.getByTestId('connection-banner').isVisible()).toBe(false);
   const first = await frame(canvas);
   // The fixture is large and off-centre: framed right it covers a good part of the card, not all of it.
   expect(first.share).toBeGreaterThan(0.1);
@@ -75,6 +77,10 @@ test('attachment preview: a 3D model fills its card, turns and survives a rename
   const expanded = page.getByTestId('expanded-node');
   const expandedCanvas = await readyModelCanvas(expanded);
   expect((await expandedCanvas.boundingBox())!.width).toBeGreaterThan(box.width * 1.5);
+  // Expanding on a Retina display must not allocate a full double-density framebuffer.
+  const pixels = await expandedCanvas.evaluate((el: HTMLCanvasElement) => el.width * el.height);
+  expect(pixels).toBeLessThanOrEqual(1024 * 1024);
+  expect((await frame(expandedCanvas)).share).toBeGreaterThan(0.1);
   await page.screenshot({ path: info.outputPath('model-expanded.png') });
   await page.keyboard.press('Escape');
   await expect(expanded).toHaveCount(0);

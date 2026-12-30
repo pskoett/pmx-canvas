@@ -5,9 +5,17 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 ## [0.15.1] - Unreleased
 
+### Added
+
+- Answer polls, rank options and try calculators directly on a board.
+- Open a local board in Pi Roam with the optional [Canvas plugin](https://github.com/pskoett/pmx-canvas/blob/main/plugins/pi-roam/README.md).
+
 ### Fixed
 
 - Pasting several notes in the same spot now places them below one another so each note stays visible.
+- You can choose an agent even when the selection toolbar overlaps the recipient menu.
+- Scrolling inside a long interactive card now keeps the board still.
+- 3D previews open faster and use less memory on high-resolution displays.
 
 ## [0.15.0] - 2026-12-29
 
