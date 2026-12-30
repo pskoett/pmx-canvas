@@ -450,7 +450,7 @@ When you do set a color (group/graph), use this palette consistently to convey m
 
 ## MCP Tools Reference
 
-This table describes 0.15.0. Refresh `tools/list` after connecting a plugin; see the entry guide for differences from npm 0.14.1. The composites fold the older
+This table describes 0.15.1. Refresh `tools/list` after connecting a plugin; see the entry guide for differences from npm 0.14.1. The composites fold the older
 single-purpose tools behind an `action` (and, for `canvas_ax_gate`, a `kind`) discriminator —
 **field names are unchanged**; only the tool name + the `action`/`kind` selector differ.
 

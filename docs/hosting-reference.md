@@ -158,7 +158,7 @@ Monitor `/health` for `warning: "low-disk-space"` even on HTTP 200. It appears a
 
 Only the operator changes the server. Use the Git revision of the deployed checkout, not the npm version or browser build stamp. An empty `HEAD..origin/main` log means there are no new commits on that branch relative to this checkout. Verify that this checkout actually matches the running deployment first. For an Amp Box, use the [Box deployment and recovery instructions](personal-box.md#set-up-the-deployment) instead of these single-process commands.
 
-**If you installed `pmx-canvas@0.14.1` from npm, keep it private.** It ignores hosting settings and starts without sign-in. For a shared server, use the [0.15.0 source checkout](self-hosting.md#1-get-the-source) and [verify sign-in](self-hosting.md#3-start-privately-and-verify-sign-in) before you open it to others. The upgrade steps below are for existing source installations.
+**If you installed `pmx-canvas@0.14.1` from npm, keep it private.** It ignores hosting settings and starts without sign-in. For a shared server, use the [0.15.1 source checkout](self-hosting.md#1-get-the-source) and [verify sign-in](self-hosting.md#3-start-privately-and-verify-sign-in) before you open it to others. The upgrade steps below are for existing source installations.
 
 **Take a full snapshot first.** The [built-in backup](#back-up-and-recover-content) leaves out access grants, invitations, writer tokens and secrets. After restoring only that, guests can't sign in and agents get 401. The snapshot below keeps the whole data directory and `canvas.env`. It contains secrets, so also store a copy in encrypted storage off the machine.
 

@@ -12,7 +12,7 @@ Use only the supplied trusted origin and its remote MCP endpoint, not a local da
 
 ## Prerequisites and version
 
-The examples pin **PMX Canvas 0.15.0**, which requires **Bun >=1.4.4** even when
+The examples pin **PMX Canvas 0.15.1**, which requires **Bun >=1.4.4** even when
 installed through npm: the CLI runs through Bun, not Node. Check `bun --version`
 first. If missing or older, follow the [Bun installation instructions](https://bun.sh/docs/installation)
 with the user's authorization. Ensure Bun is on the MCP host's PATH as well as the
@@ -30,11 +30,11 @@ in `SKILL.md`. Do not pair newer checkout guidance with an older runtime unknowi
 ## Install from npm
 
 ```bash
-npm install -g pmx-canvas@0.15.0
+npm install -g pmx-canvas@0.15.1
 pmx-canvas --version
 ```
 
-Without a global install, use `bunx pmx-canvas@0.15.0` in place of `pmx-canvas` in
+Without a global install, use `bunx pmx-canvas@0.15.1` in place of `pmx-canvas` in
 the commands below. Do not use unpinned `bunx pmx-canvas` for a version-specific check.
 
 ## Choose the workspace and target
@@ -104,7 +104,7 @@ discards empty env values, remove `PMX_CANVAS_URL` from its launch environment i
   "mcpServers": {
     "canvas": {
       "command": "bunx",
-      "args": ["pmx-canvas@0.15.0", "--mcp"],
+      "args": ["pmx-canvas@0.15.1", "--mcp"],
       "env": {
         "PMX_CANVAS_WORKSPACE_ROOT": "/absolute/path/to/project",
         "PMX_CANVAS_PORT": "14313",
@@ -197,7 +197,7 @@ laptop. Merge this into that workspace's
   "amp.mcpServers": {
     "canvas": {
       "command": "bunx",
-      "args": ["pmx-canvas@0.15.0", "--mcp"],
+      "args": ["pmx-canvas@0.15.1", "--mcp"],
       "includeTools": ["canvas_*"],
       "env": {
         "PMX_CANVAS_WORKSPACE_ROOT": "/absolute/path/to/project",

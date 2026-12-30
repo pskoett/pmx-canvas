@@ -62,7 +62,7 @@ To see what someone pinned for an assistant, read [canvas://pinned-context](#res
 
 ## Composite tools (recommended)
 
-The local MCP server in `pmx-canvas@0.15.0` exposes **26 tools**: 19 composites plus 7 standalones.
+The local MCP server in `pmx-canvas@0.15.1` exposes **26 tools**: 19 composites plus 7 standalones.
 Each composite groups related operations under an `action` field. The [standalone tools](#standalone-tools) include pinning and batch operations.
 
 Check `tools/list` on your connection. The [portable plugin](agent-plugin.md#connect-the-workspace)
@@ -789,7 +789,7 @@ In your MCP Apps host, set `PMX_CANVAS_WORKSPACE_ROOT` to the absolute path of y
 project. With Bun installed, use this command to launch the published version:
 
 ```bash
-bunx pmx-canvas@0.15.0 --mcp-app
+bunx pmx-canvas@0.15.1 --mcp-app
 ```
 
 Set `PMX_CANVAS_URL` to attach the app to an existing same-workspace
@@ -948,7 +948,7 @@ and [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secu
    board instead, explicitly set that project's workspace root.
 
    To test the **npm release** instead, skip the install and build steps above and use
-   `bunx pmx-canvas@0.15.0 --mcp-app` as the MCP command. Keep the same workspace settings.
+   `bunx pmx-canvas@0.15.1 --mcp-app` as the MCP command. Keep the same workspace settings.
 5. Open [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**,
    name it **PMX Canvas** and select your tunnel under **Connection → Tunnel**. Review the
    warning and choose **Create as a plugin**. Confirm discovery of **ten assistant tools**, including

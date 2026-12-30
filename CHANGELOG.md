@@ -3,6 +3,12 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.15.1] - Unreleased
+
+### Fixed
+
+- Pasting several notes in the same spot now places them below one another so each note stays visible.
+
 ## [0.15.0] - 2026-12-29
 
 ### Added
