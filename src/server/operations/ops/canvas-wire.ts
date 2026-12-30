@@ -83,6 +83,7 @@ const applyUpdatesOperation = defineBoardOperation({
   handler: (input) => {
     const body: Record<string, unknown> = input;
     const updates = Array.isArray(body.updates) ? body.updates : [];
+    if (body.localOnly === true) canvasState.checkLocalCards(updates.map((update) => update?.id));
     if (canvasState.boardWriter && updates.some((update) => !update || !canvasState.getNode(update.id)))
       throw new OperationError('One or more cards changed.', 409);
     const result =

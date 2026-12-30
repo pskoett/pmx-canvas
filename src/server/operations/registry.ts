@@ -345,6 +345,7 @@ function touchedNodeId(rawInput: unknown, result: unknown): string | null {
  * and re-touching after a `session-end` would resurrect the writer).
  */
 const PRESENCE_EXEMPT_OPS = new Set([
+  'node.app', // A person's app reads and responses never enter the shared timeline.
   'board.library', // Filing or listing boards is not an edit to the open board.
   'settings.set',
   'ax.presence.set',
@@ -579,6 +580,8 @@ async function executeOnCurrentBoard(name: string, rawInput: unknown, meta: Exec
 const HUMAN_ONLY_OPS = new Set(['settings.set', 'board.delete', 'import.request', 'import.cancel', 'import.commit']);
 const TRUSTED_HUMAN_ONLY_OPS = new Set([
   'board.delete',
+  'node.remove-local',
+  'node.app',
   'import.request',
   'import.cancel',
   'import.commit',
@@ -663,8 +666,11 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
   };
   const op = getOperation(name);
   const storedCreation =
-    ['node.add', 'group.create', 'edge.add'].includes(name) &&
-    (asRecord(rawInput).destinationBoardId !== undefined || asRecord(rawInput).requestId !== undefined);
+    (['node.add', 'group.create', 'edge.add'].includes(name) &&
+      (asRecord(rawInput).destinationBoardId !== undefined || asRecord(rawInput).requestId !== undefined)) ||
+    (['graph.add', 'jsonrender.add'].includes(name) &&
+      asRecord(rawInput).destinationBoardId !== undefined &&
+      !canvasState.boardWriter);
   if (HUMAN_ONLY_OPS.has(name) && !meta.fromWorkbench) {
     throw new OperationError('This action requires the human in the workbench.', 403);
   }
@@ -684,6 +690,10 @@ async function executeOperationInner(name: string, rawInput: unknown, meta: Exec
     });
   }
   const writer = canvasState.boardWriter;
+  if (name === 'node.app') {
+    if (writer) throw new OperationError('Use the authenticated shared card route.', 403);
+    return op.execute(rawInput, operationContext);
+  }
   const batch = name === 'canvas.batch' && meta.boardBatch;
   if (batch && !writer?.agent) throw new OperationError('Authenticated board writer required.', 403);
   if (writer && (op.executeInTransaction || batch)) {

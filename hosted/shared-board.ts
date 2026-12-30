@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { IdeaAction } from './idea-voting.js';
-import { isIdeaCard } from '../src/shared/canvas-node-kind.js';
+import { displayFields, isIdeaCard } from '../src/shared/canvas-node-kind.js';
 import { z } from 'zod';
+import type { AppCommand } from '../src/shared/card-app.js';
 import { beginLayoutUpdate } from '../src/server/canvas-layout-events.js';
 import { canvasState, type CanvasNodeState, type CanvasEdge } from '../src/server/canvas-state.js';
 import { renderSharedBoardPage } from '../src/server/board-export.js';
@@ -57,40 +58,6 @@ export const editInput = z.discriminatedUnion('action', [
 ]);
 const locked = 'Locked board';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
-// Only authored display values enter the read-only renderer. In particular, never pass it a workspace path.
-const displayFields = {
-  markdown: ['content', 'display'],
-  group: [],
-  board: [],
-  file: ['fileContent', 'content'],
-  html: ['html', 'content'],
-  mermaid: ['content', 'fit'],
-  graph: ['spec'],
-  'json-render': ['spec', 'workOverview', 'workboard'],
-  'mcp-app': ['content'],
-  webpage: [
-    'description',
-    'excerpt',
-    'url',
-    'content',
-    'status',
-    'pageTitle',
-    'frameBlocked',
-    'frameBlockedReason',
-    'fetchedAt',
-    'statusCode',
-    'error',
-  ],
-  image: ['alt', 'caption'],
-  prompt: ['text', 'content'],
-  response: ['content', 'status'],
-  diff: ['content'],
-  ledger: ['content', 'entries'],
-  trace: ['toolName', 'status', 'duration', 'resultSummary', 'content', 'error'],
-  status: ['workState', 'phase', 'content', 'status', 'message', 'detail', 'activeTool', 'progress'],
-  context: ['currentTokens', 'tokenLimit', 'messagesLength', 'content'],
-} satisfies Record<CanvasNodeState['type'], string[]>;
-
 // Only cache proofs of unchanged delivery, never a person's board or permissions.
 const deliveries = new WeakMap<ReturnType<typeof boardGrants>, Map<string, string>>();
 const notesChanged = new EventTarget();
@@ -609,6 +576,14 @@ export function sharedBoard(
   return {
     mayManageLibrary: subject === owner && !taskBound,
     requireBoard,
+    cardApp(command: AppCommand) {
+      const role = requireBoard();
+      return canvasState.cardApp(
+        board,
+        { subject: `hosted:${subject}`, role, facilitator: subject === owner },
+        command,
+      );
+    },
     mayEdit,
     linkTargets() {
       if (requireBoard() !== 'edit') throw new OperationError('Edit permission required.', 403);

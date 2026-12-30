@@ -448,6 +448,14 @@ export function groupsOfSelection(): string[] {
 // Each works on the current selection in world space and persists through the
 // same path a drag does (store update + persistLayout → /api/canvas/update).
 
+function persistMovedNodes(before: Map<string, CanvasNodeState>): void {
+  // Moving a selected frame also translates its unselected children.
+  const movedIds = [...before]
+    .filter(([id, node]) => nodes.value.get(id)?.position !== node.position)
+    .map(([id]) => id);
+  if (movedIds.length) persistLayout({ movedIds });
+}
+
 export function alignSelection(edge: 'left' | 'top'): void {
   const selected = getSelectedNodes();
   if (selected.length < 2) return;
@@ -482,12 +490,13 @@ export function alignSelection(edge: 'left' | 'top'): void {
       cursor += (edge === 'left' ? node.size.height : node.size.width) + GAP;
     }
   }
+  const before = nodes.value;
   batch(() => {
     for (const node of selected) {
       updateNode(node.id, { position: positions.get(node.id)! });
     }
   });
-  persistLayout();
+  persistMovedNodes(before);
 }
 
 /** Even horizontal gaps between the selected nodes, first and last staying put. */
@@ -500,6 +509,7 @@ export function distributeSelection(): void {
   const inner = selected.slice(1, -1);
   const innerWidth = inner.reduce((sum, n) => sum + n.size.width, 0);
   const gap = (span - innerWidth) / (inner.length + 1);
+  const before = nodes.value;
   batch(() => {
     if (gap < 8) {
       // The selection doesn't fit between first and last (a column, or an
@@ -518,7 +528,7 @@ export function distributeSelection(): void {
       cursor += node.size.width + gap;
     }
   });
-  persistLayout();
+  persistMovedNodes(before);
 }
 
 /** Grid the selection in reading order from its own top-left corner. */
@@ -530,6 +540,7 @@ export function arrangeSelection(gap = 24): void {
   const cols = Math.ceil(Math.sqrt(selected.length));
   const colWidth = Math.max(...selected.map((n) => n.size.width));
   const rowHeight = Math.max(...selected.map((n) => n.size.height));
+  const before = nodes.value;
   batch(() => {
     selected.forEach((node, index) => {
       updateNode(node.id, {
@@ -540,7 +551,7 @@ export function arrangeSelection(gap = 24): void {
       });
     });
   });
-  persistLayout();
+  persistMovedNodes(before);
 }
 
 export function getSelectedNodes(): CanvasNodeState[] {
@@ -874,6 +885,10 @@ export function toggleCollapsed(id: string): void {
   updateNode(id, { collapsed: !existing.collapsed });
   // Collapse is board state (a collapsed group hides its children for every
   // viewer and survives reload), not a per-tab preference.
+  if (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-single-board')) {
+    void pushCanvasUpdate([{ id, collapsed: !existing.collapsed }]);
+    return;
+  }
   persistLayout();
 }
 
@@ -1108,7 +1123,11 @@ export function persistLayout(
 ): void {
   try {
     const allNodes = Array.from(nodes.value.values());
+    const roam = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-single-board');
+    const sharedGeometry = isBoxWorkbench() || roam;
     const raised = options.raisedNodeId ? nodes.value.get(options.raisedNodeId) : undefined;
+    // Neither a camera move nor releasing a deleted card may replay the whole board.
+    if (roam && !raised && !options.resizedNodeId && !options.movedIds) return;
     const raisedChildren = raised?.type === 'group' && Array.isArray(raised.data.children) ? raised.data.children : [];
     // A queued drag must not send the old geometry of other cards, including a
     // card this tab just deleted. A group translates its children; a fit parent can grow.
@@ -1116,7 +1135,7 @@ export function persistLayout(
       options.movedIds ?? (raised && raised.type !== 'group' && !raised.data.parentGroup ? [raised.id] : undefined);
     const affected = movedIds
       ? Array.from(movedIds, (id) => nodes.value.get(id)).filter((n) => n !== undefined)
-      : raised && isBoxWorkbench()
+      : raised && sharedGeometry
         ? allNodes.filter((n) => n === raised || raisedChildren.includes(n.id) || n.id === raised.data.parentGroup)
         : allNodes;
     const nodeUpdates = affected.map((n) => ({
@@ -1150,7 +1169,7 @@ export function persistLayout(
     // Opaque MCP App frames have no localStorage; the daemon persists layout.
     if (!visitBoard && !isBoxWorkbench() && !isHostedWorkbench())
       localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-    if (isBoxWorkbench() && options.resizedNodeId) {
+    if (sharedGeometry && options.resizedNodeId) {
       const node = nodes.value.get(options.resizedNodeId);
       if (node) void pushCanvasUpdate([{ id: node.id, size: node.size }], options);
       return;

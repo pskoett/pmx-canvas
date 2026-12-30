@@ -152,7 +152,7 @@ export declare function refreshWebpageNodeFromClient(id: string, url?: string): 
 export declare function removeNodeFromClient(id: string, guard?: {
     expectedBoardId: string;
     expectedContentRevision: number;
-}): Promise<{
+} | undefined): Promise<{
     ok: boolean;
     removed?: string;
 }>;

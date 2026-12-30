@@ -8,6 +8,10 @@ import { useAxSurfaceBridge } from './use-ax-surface-bridge';
 import { useIframeContentHeight } from './use-iframe-content-height';
 import { useSurfaceFrame } from './use-surface-frame';
 import { usePrimitiveJson } from './primitive-copy';
+import { cardApp } from '../../shared/card-app.js';
+import { activeBoardId } from '../state/boards-store';
+import { isHostedWorkbench } from '../state/workbench-transport';
+import { AppControls, LinkedDigest } from './CardApp';
 
 export function shouldShowPresentationControls(node: CanvasNodeState): boolean {
   return node.type === 'html' && node.data.presentation === true;
@@ -21,7 +25,28 @@ export function htmlAxCapabilitySignature(value: unknown): string {
   return allowed.length > 0 ? `enabled:${allowed.join(',')}` : 'disabled';
 }
 
-export function HtmlNode({
+export function HtmlNode(props: Parameters<typeof HtmlFrame>[0]) {
+  const { node } = props;
+  const spec = cardApp(String(node.data.html ?? node.data.content ?? ''));
+  if (!spec) return <HtmlFrame {...props} />;
+  if (spec.scope === 'digest') return <LinkedDigest card={node.id} prompt={spec.prompt} />;
+  if (isHostedWorkbench() && !document.documentElement.hasAttribute('data-single-board'))
+    return (
+      <p style={{ padding: 20 }}>Interactive answers are unavailable in this MCP App. Open the board in Canvas.</p>
+    );
+  const board = activeBoardId.value;
+  return board ? (
+    <AppControls
+      key={`${board}:${node.id}:${node.contentRevision}`}
+      board={board}
+      card={node.id}
+      revision={node.contentRevision ?? 0}
+      spec={spec}
+    />
+  ) : null;
+}
+
+function HtmlFrame({
   node,
   expanded = false,
   presentation = false,

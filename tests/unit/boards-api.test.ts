@@ -55,6 +55,131 @@ const boards = async () => (await call('GET', '/api/canvas/boards', AGENT)).body
 const addNote = (title: string, headers: Record<string, string> = AGENT) =>
   call('POST', '/api/canvas/node', headers, { type: 'markdown', title, content: title });
 
+test('standalone app access does not authorize an agent or an unsigned Roam identity', async () => {
+  const board = canvasState.createBoard('Check-in')!;
+  try {
+    const { body } = await call('POST', '/api/canvas/node', HUMAN, {
+      targetBoardId: board.id,
+      type: 'html',
+      title: 'Vote',
+      content:
+        '<script type="application/pmx+json">{"version":1,"key":"vote","scope":"personal","prompt":"Pick","max":10}</script>',
+    });
+    const input = {
+      targetBoardId: board.id,
+      command: { card: body.id, revision: body.contentRevision, change: { expected: 0, value: 5 } },
+    };
+    const path = '/api/canvas/card-app';
+    expect((await call('POST', path, AGENT, input)).status).toBe(403);
+    expect((await call('POST', path, HUMAN, input)).body.value).toBe(5);
+    expect(
+      (
+        await call('POST', path, HUMAN, {
+          ...input,
+          roam: { subject: 'guest', role: 'comment', facilitator: true, issued: Date.now(), signature: '0'.repeat(64) },
+        })
+      ).status,
+    ).toBe(403);
+  } finally {
+    canvasState.deleteBoard(board.id);
+  }
+});
+
+test('local removal dissolves groups but refuses private pins and both ends of cross-board links', async () => {
+  const a = canvasState.createBoard('Shared')!;
+  const b = canvasState.createBoard('Private')!;
+  try {
+    const create = async (targetBoardId: string, type = 'markdown') => {
+      const result = await call('POST', '/api/canvas/node', HUMAN, {
+        targetBoardId,
+        type,
+        title: 'Card',
+        content: 'Local',
+      });
+      expect(result.status).toBe(200);
+      return String(result.body.id);
+    };
+    const remove = (board: string, id: string, headers: Record<string, string> = HUMAN) => {
+      const card = canvasState.withBoard(board, () => canvasState.getNode(id))!;
+      return call('POST', `/api/canvas/node/${id}/remove-local`, headers, {
+        targetBoardId: board,
+        expectedBoardId: board,
+        expectedType: card.type,
+        expectedContentRevision: card.contentRevision ?? 0,
+      });
+    };
+    const left = await create(a.id);
+    const right = await create(b.id);
+    const group = await create(a.id, 'group');
+    canvasState.withBoard(a.id, () => {
+      canvasState.groupNodes(group, [left]);
+      canvasState.setContextPins([left]);
+    });
+    expect((await remove(a.id, group)).status).toBe(403);
+    canvasState.withBoard(a.id, () => canvasState.setContextPins([]));
+    expect((await remove(a.id, group, MARKER_ONLY)).status).toBe(403);
+    expect((await remove(a.id, group)).status).toBe(200);
+    expect(canvasState.withBoard(a.id, () => canvasState.getNode(left)!.data.parentGroup)).toBeUndefined();
+    const local = await create(a.id);
+    expect((await remove(a.id, local)).status).toBe(200);
+    expect(canvasState.withBoard(a.id, () => canvasState.getNode(local))).toBeUndefined();
+    const reviewed = await create(a.id);
+    const review = canvasState.withBoard(a.id, () =>
+      canvasState.addReviewAnnotation({ nodeId: reviewed, body: 'Private' }),
+    );
+    if (!review) throw new Error('Expected a node-anchored review');
+    expect(review.nodeId).toBe(reviewed);
+    expect((await remove(a.id, reviewed)).status).toBe(403);
+    expect(canvasState.withBoard(a.id, () => canvasState.getReviewAnnotations())).toEqual([review]);
+    const section = await create(a.id);
+    const imported = await create(a.id, 'group');
+    const linked = await create(a.id);
+    const sibling = await create(a.id);
+    canvasState.withBoard(a.id, () => {
+      canvasState.updateNode(section, { data: { source: { attachmentId: 'upload' } } });
+      canvasState.groupNodes(imported, [section, sibling]);
+      canvasState.addEdge({ id: 'hidden-link', type: 'relation', from: linked, to: imported });
+    });
+    for (const headers of [HUMAN, AGENT]) {
+      const regroup = await call('POST', '/api/canvas/group', headers, {
+        targetBoardId: a.id,
+        childIds: [sibling],
+        localOnly: true,
+        ...(headers === AGENT ? { requestId: 'nested', destinationBoardId: a.id } : {}),
+      });
+      expect(regroup.status).toBe(403);
+    }
+    expect(canvasState.withBoard(a.id, () => canvasState.getNode(sibling)!.data.parentGroup)).toBe(imported);
+    const move = { position: { x: 1024, y: 380 } };
+    const guard = { targetBoardId: a.id, localOnly: true };
+    expect((await call('PATCH', `/api/canvas/node/${sibling}`, HUMAN, { ...guard, ...move })).status).toBe(403);
+    expect(
+      (await call('POST', '/api/canvas/update', AGENT, { ...guard, updates: [{ id: sibling, ...move }] })).status,
+    ).toBe(403);
+    expect((await remove(a.id, linked)).status).toBe(403);
+    expect(canvasState.withBoard(a.id, () => canvasState.getNode(linked))).toBeDefined();
+    expect(canvasState.withBoard(a.id, () => canvasState.getEdgesForNode(linked))).toHaveLength(1);
+    expect(
+      (
+        await call('POST', '/api/canvas/edge', HUMAN, {
+          type: 'relation',
+          targetBoardId: b.id,
+          from: right,
+          to: left,
+          toBoardId: a.id,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await remove(a.id, left)).status).toBe(403);
+    canvasState.flushToDisk();
+    expect((await remove(a.id, left)).status).toBe(403);
+    expect((await remove(b.id, right)).status).toBe(403);
+    expect(canvasState.withBoard(b.id, () => canvasState.getEdges())).toHaveLength(1);
+  } finally {
+    for (const board of [b, a]) canvasState.deleteBoard(board.id);
+  }
+});
+
 test('board-scoped HTTP writes stay isolated from navigation and survive restart', async () => {
   const invoke = new HttpOperationInvoker(baseUrl, 'routing-test');
   const a = canvasState.createBoard('Thread A')!;

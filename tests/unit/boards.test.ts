@@ -884,6 +884,36 @@ test('Reusing an intermediate move location never inherits or transports the dep
   expect(canvasState.getNodeReadStatus(original).map((entry) => entry.nodeId)).toEqual(['x']);
 });
 
+test('Move refuses interactive cards and their containing groups without losing answers', () => {
+  resetCanvasForTests(root);
+  canvasState.loadFromDisk({ clearExisting: true });
+  const source = canvasState.createBoard('Planning')!;
+  canvasState.switchBoard(source.id);
+  const html =
+    '<script type="application/pmx+json">{"version":1,"key":"cost","scope":"shared","prompt":"Cost","max":100}</script>';
+  canvasState.addNode({ ...note('cost', 'Cost'), type: 'html', data: { html } });
+  canvasState.addNode({ ...note('frame', 'Frame'), type: 'group' });
+  canvasState.groupNodes('frame', ['cost']);
+  canvasState.flushToDisk();
+  const actor = { subject: 'local:owner', role: 'edit', facilitator: true } as const;
+  const command = { card: 'cost', revision: canvasState.getNode('cost')!.contentRevision ?? 0 };
+  canvasState.cardApp(source.id, actor, { ...command, change: { expected: 0, value: 72 } });
+  for (const id of ['cost', 'frame']) {
+    const input = {
+      sourceBoardId: source.id,
+      nodeIds: [id],
+      name: 'Other',
+      requestId: id,
+      expectedRevision: canvasState.getContentRevision().revision,
+    };
+    expect(canvasState.moveSelectionToNewBoard({ ...input, preview: true })).toMatchObject({
+      preview: { blockers: [expect.stringContaining('cost:')] },
+    });
+    expect(() => canvasState.moveSelectionToNewBoard(input)).toThrow('Move refused');
+    expect(canvasState.cardApp(source.id, actor, command).value).toBe(72);
+  }
+});
+
 test('Move expands nested groups, preserves live task ownership and leaves unrelated runtime state alone', () => {
   resetCanvasForTests(root);
   canvasState.loadFromDisk({ clearExisting: true });

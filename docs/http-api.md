@@ -366,7 +366,9 @@ transport-only `full`, `verbose`, `agentId`, `expectedBoardId` do not affect ide
 Receipts survive individual node removal but are deleted with their owning board.
 
 Either field opts into static creation only: `markdown`, `status`, `context`,
-`ledger`, `trace`, `diff`, `mermaid`, and plain `html`. Runtime-backed types, generated
+`ledger`, `trace`, `diff`, `mermaid`, embedded raster `image` and plain `html`.
+`POST /api/canvas/graph` and `POST /api/canvas/json-render` also store a retry receipt
+when both `destinationBoardId` and `requestId` are supplied locally. Runtime-backed types, generated
 HTML primitives, ghost intents and membership mutations are explicitly refused (400),
 never redirected to the active board. Persistent workspace storage is required.
 New creations are conservatively refused (403) if either the active or destination
@@ -409,6 +411,10 @@ Use the existing AX work update endpoint to change the task. Deleting a presenta
 cancels work. See [live task cards](node-types.md#read-only-live-task-cards).
 
 ### Refresh images and files
+
+`POST /api/canvas/node/:id/remove-local` is the trusted workbench's restricted alternative for a filtered local board. Supply `targetBoardId`, `expectedBoardId`, `expectedType` and numeric `expectedContentRevision`. It removes a card or dissolves a group without deleting its children. A stale card returns `409`. Private sources, protected groups, standalone pins and links crossing the board boundary return `403`. Hosts must not retry with unrestricted `DELETE`.
+
+`POST /api/canvas/card-app` requires a trusted local workbench and `{targetBoardId, command: {card, revision}}`. The revision is the displayed HTML card's content revision. To change an answer include `command.change: {expected, value}` with the answer revision and an integer (zero-based choice or slider value), or `"reveal"` for the facilitator. A conflicting change returns `409`. A Pi server must sign its short-lived identity delegation. Hosted clients use `/shared/card-app?board=…` with the command alone and a signed-in session. Read grants cannot change answers. Only the current person's answer, public totals and shared history are returned. [Card definitions and scope](../plugins/pi-roam/README.md#make-a-reusable-app).
 
 For an image on the standalone server, set `data.alt` to an accessible description and `data.caption` to the text to display beneath the image. Set these on creation or PATCH them without replacing the image.
 

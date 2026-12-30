@@ -35,6 +35,9 @@ import { join } from 'node:path';
 import { normalizeCanvasNodeData } from './canvas-provenance.js';
 import { resolveWikiLinks, wikiReferences, type WikiBoard } from './wiki-links.js';
 import { wikiLinksFromData, type WikiLink } from '../shared/memory-graph.js';
+import { isLocalSharedCard } from '../shared/canvas-node-kind.js';
+import { interact, type AppActor } from './card-app.js';
+import type { AppCommand } from '../shared/card-app.js';
 import {
   saveNodeEditToDB,
   saveStateToDB,
@@ -2803,6 +2806,52 @@ class CanvasStateManager {
     return result;
   }
 
+  /** Check and remove in one synchronous turn. Incoming links can still be waiting for the save debounce. */
+  removeLocalNode(id: string): void {
+    function deny(): never {
+      throw new OperationError('This card requires standalone Canvas.', 403);
+    }
+    const board = this._activeBoardId;
+    if (!board || !this._db || this.boardWriter) deny();
+    const impact = this.ax.nodeRemovalImpact(id);
+    if (impact.reanchoredFocus || impact.reanchoredIds.length || impact.removedReviewIds.length) deny();
+    const pending = [id];
+    // Removal also drops incident edges. Their endpoints may be frames hiding imported sections.
+    for (const edge of this.getEdgesForNode(id)) {
+      if (edge.toBoardId) deny();
+      pending.push(edge.from === id ? edge.to : edge.from);
+    }
+    this.checkLocalCards(pending, true);
+    for (const source of this.liveBoards.values()) {
+      for (const edge of source.edges.values()) if (edge.toBoardId === board && edge.to === id) deny();
+      for (const node of source.nodes.values()) {
+        if (node.type !== 'markdown') continue;
+        const links = wikiLinksFromData(node.data);
+        if (
+          (source.id === board && node.id === id && links.length) ||
+          links.some(({ target }) => target?.boardId === board && target.cardId === id)
+        )
+          deny();
+      }
+    }
+    invalidateIncomingLinksInDB(this._db, board, id, deny);
+    this.removeNode(id);
+  }
+
+  // Moving or resizing a child can refit every ancestor, including hidden imported groups.
+  checkLocalCards(ids: string[], removing = false): void {
+    const affected = new Set(ids);
+    for (const id of affected) {
+      const node = this.nodes.get(id);
+      if (!node || !isLocalSharedCard(node) || (removing && (this._contextPinnedNodeIds.has(id) || node.pinned)))
+        throw new OperationError('This card requires standalone Canvas.', 403);
+      if (node.type === 'group' && Array.isArray(node.data.children)) {
+        for (const child of node.data.children) affected.add(child);
+      }
+      if (typeof node.data.parentGroup === 'string') affected.add(node.data.parentGroup);
+    }
+  }
+
   removeNode(id: string): void {
     const existing = this.nodes.get(id);
     const connectedEdges = existing ? this.getEdgesForNode(id).map((e) => structuredClone(e)) : [];
@@ -2933,6 +2982,15 @@ class CanvasStateManager {
   getNode(id: string): CanvasNodeState | undefined {
     const node = this.nodes.get(id);
     return node ? structuredClone(this.nodeForRead(node)) : undefined;
+  }
+
+  cardApp(boardId: string, actor: AppActor, command: AppCommand) {
+    const { node } = this.readBoardNode(boardId, command.card);
+    if (!this._db || node?.type !== 'html' || !isLocalSharedCard(node))
+      throw new OperationError('Card unavailable.', 404);
+    if ((node.contentRevision ?? 0) !== command.revision)
+      throw new OperationError('App changed. Reload this card.', 409);
+    return interact(this._db, boardId, String(node.data.html ?? node.data.content), actor, command);
   }
 
   /** A focused read must not advance a viewer's activation on an external write.

@@ -602,30 +602,36 @@ export function CanvasViewport({
     [annotationTool, ink, containerRef, commitTextDraft, setTextDraft, startLasso],
   );
 
+  // A pointer over a ballot or slider can disclose a private answer.
+  const hideCursor = useCallback(() => {
+    lastPointerScreen.current = null;
+    reportHumanCursor(null);
+  }, []);
+
   // Trackpad pans and zooms move the world under a motionless pointer — no
   // pointermove fires — so other tabs would watch this cursor drift to a stale
   // world point while this tab navigates. Re-derive the world position from
   // the last screen point on every viewport change (throttled by the store).
-  useEffect(() => {
-    return effect(() => {
-      const vp = viewport.value;
-      const screen = lastPointerScreen.current;
-      const container = containerRef.current;
-      if (!screen || !container) return;
-      const rect = container.getBoundingClientRect();
-      reportHumanCursor({
-        x: (screen.x - rect.left - vp.x) / vp.scale,
-        y: (screen.y - rect.top - vp.y) / vp.scale,
-      });
+  // Hit-test only after the world transform has reached the DOM.
+  useLayoutEffect(() => {
+    const screen = lastPointerScreen.current;
+    const container = containerRef.current;
+    if (!screen || !container) return;
+    if (document.elementFromPoint(screen.x, screen.y)?.closest('[data-card-app]')) return hideCursor();
+    const rect = container.getBoundingClientRect();
+    reportHumanCursor({
+      x: (screen.x - rect.left - v.x) / v.scale,
+      y: (screen.y - rect.top - v.y) / v.scale,
     });
-  }, []);
+  }, [v, hideCursor]);
 
   const handlePointerMove = useCallback(
     (e: PointerEvent) => {
       // Human presence (phase 8): other tabs see this pointer in world space.
       {
         const container = containerRef.current;
-        if (container) {
+        if (e.target instanceof Element && e.target.closest('[data-card-app]')) hideCursor();
+        else if (container) {
           lastPointerScreen.current = { x: e.clientX, y: e.clientY };
           const rect = container.getBoundingClientRect();
           const vp = viewport.value;
@@ -1054,10 +1060,10 @@ export function CanvasViewport({
       tabIndex={0}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerLeave={() => {
-        lastPointerScreen.current = null;
-        reportHumanCursor(null);
+      onPointerOver={(e) => {
+        if (e.target instanceof Element && e.target.closest('[data-card-app]')) hideCursor();
       }}
+      onPointerLeave={hideCursor}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}

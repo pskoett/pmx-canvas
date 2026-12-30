@@ -3,6 +3,7 @@ import { emitCanvasLayoutUpdate } from './canvas-layout-events.js';
 import { buildJsonRenderNodeUpdate } from './json-render-update.js';
 export { emitCanvasLayoutUpdate, setCanvasLayoutUpdateEmitter } from './canvas-layout-events.js';
 import { createHash } from 'node:crypto';
+import { isLocalSharedCard } from '../shared/canvas-node-kind.js';
 import { basename, resolve } from 'node:path';
 import { agentPresence } from './agent-presence.js';
 import { withCurrentActor } from './attribution.js';
@@ -149,6 +150,7 @@ export function describeCreateSize(
 // surface's sizeWarnings.
 
 interface CanvasCreateGroupInput {
+  localOnly?: boolean;
   destinationBoardId?: string;
   requestId?: string;
   expectedBoardId?: string | null;
@@ -309,6 +311,26 @@ export function buildStructuredNodeUpdate(
   );
 }
 
+function graphMappings(source: Record<string, unknown>, fallback?: GraphNodeInput | null) {
+  const mappings: Partial<GraphNodeInput> = {};
+  for (const key of [
+    'labelKey',
+    'beforeKey',
+    'afterKey',
+    'beforeLabel',
+    'afterLabel',
+    'targetKey',
+    'rangesKey',
+  ] as const) {
+    const value = pickString(source, key) ?? fallback?.[key];
+    if (value) mappings[key] = value;
+  }
+  const color = source.colorBy;
+  mappings.colorBy =
+    color === 'series' || color === 'category' || color === 'value' || color === 'none' ? color : fallback?.colorBy;
+  return mappings;
+}
+
 function graphConfigToInput(config: Record<string, unknown>, fallbackTitle: string): GraphNodeInput | null {
   const data = pickGraphData(config, 'data');
   if (!data) return null;
@@ -316,6 +338,7 @@ function graphConfigToInput(config: Record<string, unknown>, fallbackTitle: stri
     title: pickString(config, 'title') ?? fallbackTitle,
     graphType: pickString(config, 'graphType') ?? 'line',
     data,
+    ...graphMappings(config),
     ...(pickString(config, 'xKey') ? { xKey: pickString(config, 'xKey') } : {}),
     ...(pickString(config, 'yKey') ? { yKey: pickString(config, 'yKey') } : {}),
     ...(pickString(config, 'zKey') ? { zKey: pickString(config, 'zKey') } : {}),
@@ -344,6 +367,7 @@ function mergeGraphInput(source: Record<string, unknown>, fallback: GraphNodeInp
     title: pickString(source, 'title') ?? fallback?.title ?? 'Graph',
     graphType: pickString(source, 'graphType') ?? pickString(source, 'type') ?? fallback?.graphType ?? 'line',
     data,
+    ...graphMappings(source, fallback),
     ...((pickString(source, 'xKey') ?? fallback?.xKey) ? { xKey: pickString(source, 'xKey') ?? fallback?.xKey } : {}),
     ...((pickString(source, 'yKey') ?? fallback?.yKey) ? { yKey: pickString(source, 'yKey') ?? fallback?.yKey } : {}),
     ...((pickString(source, 'zKey') ?? fallback?.zKey) ? { zKey: pickString(source, 'zKey') ?? fallback?.zKey } : {}),
@@ -1725,6 +1749,24 @@ export function removeCanvasEdge(id: string): { removed: boolean } {
   return { removed: canvasState.removeEdge(id) };
 }
 
+export function checkLocalGroup(nodes: CanvasNodeState[], children: string[], groupId?: string) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const group = groupId ? byId.get(groupId) : undefined;
+  if (groupId && (group?.type !== 'group' || group.data.parentGroup || !isLocalSharedCard(group)))
+    throw new OperationError('Group unavailable.', 403);
+  const existing = Array.isArray(group?.data.children) ? group.data.children : [];
+  for (const id of [...children, ...existing]) {
+    const child = byId.get(id);
+    if (
+      !child ||
+      child.type === 'group' ||
+      !isLocalSharedCard(child) ||
+      (child.data.parentGroup && child.data.parentGroup !== groupId)
+    )
+      throw new OperationError('Use ungrouped local cards.', 403);
+  }
+}
+
 export function createCanvasGroup(input: CanvasCreateGroupInput): {
   id: string;
   node: CanvasNodeState;
@@ -1741,6 +1783,7 @@ export function createCanvasGroup(input: CanvasCreateGroupInput): {
     input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined;
   const childIds = [...new Set(input.childIds ?? [])];
   const build = (nodes: CanvasNodeState[]): CanvasNodeState => {
+    if (input.localOnly) checkLocalGroup(nodes, childIds);
     const missing = childIds.filter((id) => !nodes.some((node) => node.id === id));
     if (missing.length)
       throw new OperationError(
@@ -1897,7 +1940,18 @@ export function clearCanvas(): { ok: boolean } {
   return { ok: true };
 }
 
-export function createCanvasJsonRenderNode(input: JsonRenderNodeInput & { workCard?: 'board' | 'overview' }): {
+function storeViewer(node: CanvasNodeState, body: Record<string, unknown>, autoPosition: boolean) {
+  const target = storedCreationTarget(body, node.type === 'graph' ? 'graph.add' : 'jsonrender.add');
+  return canvasState.createStoredNode(target.boardId, target.requestId, target.fingerprint, (nodes) => {
+    if (autoPosition) node.position = findOpenCanvasPosition(nodes, node.size.width, node.size.height);
+    return node;
+  });
+}
+
+export function createCanvasJsonRenderNode(
+  input: JsonRenderNodeInput & { workCard?: 'board' | 'overview' },
+  receipt?: Record<string, unknown>,
+): {
   id: string;
   url: string;
   spec: JsonRenderSpec;
@@ -1933,7 +1987,8 @@ export function createCanvasJsonRenderNode(input: JsonRenderNodeInput & { workCa
 
   if (input.workCard === 'overview') node.data.workOverview = true;
   if (input.workCard === 'board') node.data.workboard = true;
-  canvasState.addJsonRenderNode(node);
+  if (receipt) Object.assign(node, storeViewer(node, receipt, input.x === undefined || input.y === undefined));
+  else canvasState.addJsonRenderNode(node);
   const sizeAdjustment = describeCreateSize(
     input.width,
     input.height,
@@ -1945,7 +2000,7 @@ export function createCanvasJsonRenderNode(input: JsonRenderNodeInput & { workCa
     },
   );
   return {
-    id,
+    id: node.id,
     url: String(node.data.url),
     spec,
     node,
@@ -2045,7 +2100,10 @@ export function appendCanvasJsonRenderStream(
   return { ok: true, applied, skipped, specVersion, elementCount, streamStatus };
 }
 
-export function createCanvasGraphNode(input: GraphNodeInput): {
+export function createCanvasGraphNode(
+  input: GraphNodeInput,
+  receipt?: Record<string, unknown>,
+): {
   id: string;
   url: string;
   spec: JsonRenderSpec;
@@ -2080,7 +2138,8 @@ export function createCanvasGraphNode(input: GraphNodeInput): {
     }),
   };
 
-  canvasState.addGraphNode(node);
+  if (receipt) Object.assign(node, storeViewer(node, receipt, input.x === undefined || input.y === undefined));
+  else canvasState.addGraphNode(node);
   const sizeAdjustment = describeCreateSize(
     input.width,
     input.heightPx,
@@ -2088,7 +2147,7 @@ export function createCanvasGraphNode(input: GraphNodeInput): {
     input.heightPx ?? GRAPH_NODE_SIZE.height,
     { width, height },
   );
-  return { id, url: String(node.data.url), spec, node, ...(sizeAdjustment ? { sizeAdjustment } : {}) };
+  return { id: node.id, url: String(node.data.url), spec, node, ...(sizeAdjustment ? { sizeAdjustment } : {}) };
 }
 
 /**

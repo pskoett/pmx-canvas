@@ -7,6 +7,12 @@ repo (improving the canvas itself) should treat this file as the
 single source of truth for the release dance — see also
 [`AGENTS.md`](../AGENTS.md) and [`CLAUDE.md`](../CLAUDE.md).
 
+## Pi Roam ships separately
+
+The optional [Pi Roam plugin](../plugins/pi-roam/README.md) has its own npm version. Use Node 26.15.1 for `bun run check:roam`. It stages the shared display fields, installs the plugin lockfile, checks the manifest and types, then runs two Roam workers against the unpacked npm tarball. The root release check includes this gate. Standalone Canvas needs neither Pi nor the plugin's dependencies.
+
+For a plugin release, match `plugins/pi-roam/package.json`, its lockfile and `plugin.json` versions. Check the tarball in a clean Pi using the installation steps below the linked guide's heading, including the guest permission checks. Publishing `pmx-canvas` does not publish `pmx-canvas-roam`. Obtain separate approval before publishing either package.
+
 ## TL;DR
 
 1. Land all the changes you want in the release on `main` with green CI.

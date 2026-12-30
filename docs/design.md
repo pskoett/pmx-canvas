@@ -28,6 +28,16 @@ notes below record historical coverage, not a requirement for Peter to personall
 or approve again. Keep unperformed checks unverified; an approval does not prove them.
 [Release authorization](RELEASE.md#review-evidence-and-authorization) remains separate.
 
+## Interactive cards
+
+[Interactive HTML cards](design/CardApp.dc.html) put the audience and presence above the question. A checkmark identifies your choice. Only the facilitator sees Reveal totals. Shared sliders show previous values; private and sealed answers have no public history.
+
+Composed cards show version and presence once, name the audience of each field, then show calculated results. Review with agent opens a draft outside the card. Only the host’s Send control submits it. A single-board embed shows a static title and searches the projected cards without offering Library or workspace actions.
+
+Reuse exposes the definition alone. A live digest shows each source title and revision above its excerpt.
+
+[Pi Roam](design/Roam.dc.html) keeps Pi’s header and puts Review and owner-only Share in the Canvas toolbar. Review overlays the rightmost 360 px below the toolbar, capped at the pane width. It holds discussion, personal bookmarks, explicit Pi handoffs and board history without moving the board. Share opens Pi’s native sheet. Shared context pins stay on the workbench.
+
 ## Home controls
 
 Hosted sign-in, invitations and MCP approvals share one navy card. The 32 px mark sits beside “PMX Canvas” without a divider. With both providers enabled, Amp and GitHub use equal-height buttons with a fixed logo column. MCP review and consent show the same client name and ID, signed-in account and provider. **Review access** leads to board scope and role limits. Only **Allow access** grants permission. **Decline** is available on both screens.

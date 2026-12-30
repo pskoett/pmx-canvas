@@ -280,7 +280,13 @@ export class AxStateManager {
    * id ("re-anchored"); node-anchored review annotations are dropped ("removed").
    * Returns the affected ids so the owner can record one audit timeline event.
    */
-  revalidateAfterNodeRemoval(removedNodeId: string): {
+  revalidateAfterNodeRemoval(removedNodeId: string) {
+    const impact = this.nodeRemovalImpact(removedNodeId);
+    this.applyAxState(this._axState);
+    return impact;
+  }
+
+  nodeRemovalImpact(removedNodeId: string): {
     reanchoredIds: string[];
     removedReviewIds: string[];
     reanchoredFocus: boolean;
@@ -298,9 +304,6 @@ export class AxStateManager {
     // Focus is re-anchored too (the dangling id is normalized out) — reported so
     // the audit note does not undercount what the deletion changed.
     const reanchoredFocus = before.focus.nodeIds.includes(removedNodeId);
-
-    // The actual re-normalization (strips dangling refs, drops node-anchored reviews).
-    this.applyAxState(before);
 
     return { reanchoredIds, removedReviewIds, reanchoredFocus };
   }

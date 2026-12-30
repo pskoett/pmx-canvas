@@ -100,7 +100,7 @@ export declare class LocalPeerSessions {
             agentId?: string | undefined;
             session: string;
             route: string;
-            mode: "off" | "own" | "shared";
+            mode: "shared" | "off" | "own";
             label: string;
             source: string;
         }[];
@@ -136,7 +136,7 @@ export declare class LocalPeerSessions {
             agentId?: string | undefined;
             session: string;
             route: string;
-            mode: "off" | "own" | "shared";
+            mode: "shared" | "off" | "own";
             label: string;
             source: string;
         }[];

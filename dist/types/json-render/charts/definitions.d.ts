@@ -60,8 +60,8 @@ export declare const chartComponentDefinitions: {
                 none: "none";
             }>>;
             highlight: z.ZodNullable<z.ZodUnion<readonly [z.ZodNumber, z.ZodEnum<{
-                min: "min";
                 max: "max";
+                min: "min";
             }>]>>;
         }, z.core.$strip>;
         readonly description: "Bar chart for comparing categories. Provide data as an array of objects with xKey and yKey fields. Color encodes data, not decoration: by default one accent with the tallest bar highlighted (colorBy='series'). Set colorBy='category' only when the category itself is the message, 'value' to shade by magnitude, or 'none' for a flat fill.";

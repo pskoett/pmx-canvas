@@ -1,3 +1,4 @@
+import { cardApp } from '../shared/card-app.js';
 import type { ActorAttribution } from './attribution.js';
 import { createEmptyAxState } from './ax-state.js';
 import type { CanvasBoard, PersistedCanvasState } from './canvas-db.js';
@@ -93,6 +94,11 @@ export function prepareBoardMove(
     if (moves) {
       const runtime = runtimeBlockers.get(node.id);
       if (runtime) blocks(node.id, runtime);
+      if (node.type === 'html') {
+        const app = cardApp(String(data.html ?? data.content ?? ''));
+        if (app && app.scope !== 'digest')
+          blocks(node.id, 'interactive answers belong to this board; reuse the definition without answers instead');
+      }
       if (
         data.streamStatus === 'open' ||
         data._activeResponseId ||

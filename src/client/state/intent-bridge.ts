@@ -456,10 +456,17 @@ export async function refreshWebpageNodeFromClient(
   );
 }
 
+function displayedGuard(id: string) {
+  const board = activeBoardId.value;
+  const node = nodes.value.get(id);
+  if (board && node && isHostedWorkbench() && !isBoxWorkbench())
+    return { expectedBoardId: board, expectedContentRevision: node.contentRevision ?? 0 };
+}
+
 /** Remove a canvas node via the server. */
 export async function removeNodeFromClient(
   id: string,
-  guard?: { expectedBoardId: string; expectedContentRevision: number },
+  guard = displayedGuard(id),
 ): Promise<{ ok: boolean; removed?: string }> {
   const query = guard
     ? `?${new URLSearchParams({ ...guard, expectedContentRevision: String(guard.expectedContentRevision) })}`
@@ -668,7 +675,7 @@ export async function addToGroupFromClient(
 
 /** Replace a group's membership (positions preserved) — how a single child leaves. */
 export async function setGroupChildrenFromClient(groupId: string, children: string[]): Promise<{ ok: boolean }> {
-  return updateNodeFromClient(groupId, { children });
+  return updateNodeFromClient(groupId, { children, ...displayedGuard(groupId) });
 }
 
 /**
@@ -684,7 +691,7 @@ export async function ungroupFromClient(groupId: string): Promise<{ ok: boolean 
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ groupId }),
+      body: JSON.stringify({ groupId, ...displayedGuard(groupId) }),
     },
   );
 }

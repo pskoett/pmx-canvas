@@ -5,6 +5,56 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { withBox } from './with-box.js';
 
+test('Hosted sealed card keeps individual answers private until the owner reveals totals', async ({
+  page,
+  browser,
+}) => {
+  await withBox(async ({ origin, boards: [board] }) => {
+    const guest = await browser.newContext();
+    await guest.addCookies([{ name: 'fixture-subject', value: 'Alex', url: origin }]);
+    const voter = await guest.newPage();
+    const url = `${origin}/?board=${board}`;
+    const sent: unknown[] = [];
+    page.on('websocket', (ws) => {
+      if (ws.url().includes('/cursor-socket'))
+        ws.on('framesent', ({ payload }) => {
+          if (typeof payload === 'string' && payload.startsWith('{')) sent.push(JSON.parse(payload).cursor);
+        });
+    });
+    await Promise.all([page.goto(url), voter.goto(url)]);
+    const editor = await browser.newPage();
+    await editor.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
+    await editor.goto(url);
+    await expect(editor.locator('html[data-cursor-stream]')).toHaveCount(1);
+    await page.mouse.move(850, 320);
+    await expect(editor.locator('.human-cursor')).toBeVisible();
+    const choice = page.getByRole('button', { name: 'Wait', exact: true });
+    await choice.hover();
+    await expect(editor.locator('.human-cursor')).toHaveCount(0, { timeout: 2500 });
+    const box = (await choice.boundingBox())!;
+    await page.mouse.move(box.x - 80, box.y + box.height / 2);
+    await expect(editor.locator('.human-cursor')).toBeVisible();
+    sent.length = 0;
+    await page.mouse.wheel(80 + box.width / 2, 0);
+    await expect.poll(() => choice.evaluate((el) => el.matches(':hover'))).toBe(true);
+    await expect(editor.locator('.human-cursor')).toHaveCount(0, { timeout: 2500 });
+    expect(sent).toContain(null);
+    expect(sent.filter((cursor) => cursor !== null)).toEqual([]);
+    await editor.close();
+    await voter.getByRole('button', { name: 'Wait', exact: true }).click();
+    await expect(voter.getByRole('button', { name: '✓ Wait', exact: true })).toBeVisible();
+    await expect(voter.getByRole('button', { name: 'Reveal totals' })).toHaveCount(0);
+    await expect(page.getByText(/Sealed .*1 response$/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Wait', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', { name: 'Reveal totals' }).click();
+    await expect(voter.getByRole('button', { name: '✓ Wait · 1' })).toBeDisabled();
+    await voter.reload();
+    await expect(voter.getByRole('button', { name: 'Ready · 0' })).toBeDisabled();
+    await voter.screenshot({ path: test.info().outputPath('revealed.png') });
+    await guest.close();
+  }, 'card-app');
+});
+
 test('hosted Arrange records a distinct history entry and restores the board on Undo', async ({ page }) => {
   await withBox(async ({ origin, boards: [board] }) => {
     await page.context().addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);

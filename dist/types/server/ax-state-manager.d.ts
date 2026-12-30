@@ -76,6 +76,11 @@ export declare class AxStateManager {
         removedReviewIds: string[];
         reanchoredFocus: boolean;
     };
+    nodeRemovalImpact(removedNodeId: string): {
+        reanchoredIds: string[];
+        removedReviewIds: string[];
+        reanchoredFocus: boolean;
+    };
     getAxState(): PmxAxState;
     getAxFocus(): PmxAxFocusState;
     setAxFocus(nodeIds: string[], options?: {

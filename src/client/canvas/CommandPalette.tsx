@@ -129,7 +129,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
 
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) {
+    if (q.length < 2 || document.documentElement.hasAttribute('data-single-board')) {
       setLibraryHits([]);
       setLibraryState('idle');
       return;
@@ -191,6 +191,8 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
         },
       });
     }
+
+    if (document.documentElement.hasAttribute('data-single-board')) return items;
 
     // Action items
     const actions: Array<{

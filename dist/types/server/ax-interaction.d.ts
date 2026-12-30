@@ -64,8 +64,8 @@ declare const InteractionEnvelopeSchema: z.ZodObject<{
     }>;
     sourceNodeId: z.ZodString;
     sourceSurface: z.ZodOptional<z.ZodEnum<{
-        "mcp-app": "mcp-app";
         "json-render": "json-render";
+        "mcp-app": "mcp-app";
         adapter: "adapter";
         "native-node": "native-node";
         "html-node": "html-node";

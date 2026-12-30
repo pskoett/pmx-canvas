@@ -68,20 +68,24 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
           </button>
         </BarHint>
       )}
-      <button
-        ref={buttonRef}
-        type="button"
-        class="top-bar-title board-switcher-button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Board: ${label}. Switch board`}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span class="board-switcher-name">{label}</span>
-        <span class="board-switcher-caret" aria-hidden="true">
-          <IconChevronDown />
-        </span>
-      </button>
+      {document.documentElement.hasAttribute('data-single-board') ? (
+        <span class="top-bar-title">{label}</span>
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          class="top-bar-title board-switcher-button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`Board: ${label}. Switch board`}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span class="board-switcher-name">{label}</span>
+          <span class="board-switcher-caret" aria-hidden="true">
+            <IconChevronDown />
+          </span>
+        </button>
+      )}
       {open && anchor && (
         <BarPortal>
           <div

@@ -70,6 +70,34 @@ test('inactive static creation preserves active maps, revision, undo, ghosts, la
   expect(canvasState.getLayout().theme).toBe('sepia');
 });
 
+test('rich creation retries preserve card identities on the named board', async () => {
+  for (const [operation, fields] of [
+    ['graph.add', { graphType: 'bar', data: [{ name: 'April', count: 6 }], xKey: 'name', yKey: 'count' }],
+    [
+      'jsonrender.add',
+      {
+        spec: {
+          root: 'chart',
+          elements: { chart: { type: 'BarChart', props: { height: 320, xKey: 'name', yKey: 'count', data: [] } } },
+        },
+      },
+    ],
+    ['node.add', { type: 'image', content: 'data:image/png;base64,AAAA' }],
+  ] as const) {
+    const input = { ...fields, requestId: `roam:${operation}`, destinationBoardId: b };
+    const first = await executeOperation(operation, input);
+    expect(await executeOperation(operation, input)).toEqual(first);
+    await expect(executeOperation(operation, { ...input, title: 'different' })).rejects.toThrow('requestId');
+  }
+  expect(canvasState.activeBoardId).toBe(a);
+  expect(
+    canvasState
+      .readBoard(b)!
+      .layout.nodes.map((n) => n.type)
+      .sort(),
+  ).toEqual(['graph', 'image', 'json-render']);
+});
+
 test('expectedBoardId is still an active-board guard; unsupported runtime/membership requests fail', async () => {
   await expect(add({ expectedBoardId: b })).rejects.toThrow('active board changed');
   for (const type of ['file', 'webpage', 'mcp-app', 'group', 'prompt', 'html-primitive'])

@@ -470,11 +470,13 @@ export function TopBar() {
   const status = connectionStatus.value;
   const hasSynced = hasInitialServerLayout.value;
   const onHome = activeBoardId.value === null || browsingMemory.value;
-  const share = isBoxWorkbench() && (
+  const roam = document.documentElement.hasAttribute('data-single-board');
+  const share = (isBoxWorkbench() || (roam && document.documentElement.hasAttribute('data-roam-owner'))) && (
     <button
       type="button"
       class="present-button share-trigger"
-      data-pmx-access="share"
+      data-pmx-access={roam ? undefined : 'share'}
+      onClick={roam ? () => window.parent.postMessage({ roamPanel: 'share' }, '*') : undefined}
       data-board={onHome ? '' : activeBoardId.value}
       disabled={!boardsLoaded.value}
     >
@@ -617,6 +619,15 @@ export function TopBar() {
               )}
             </div>
           </>
+        )}
+        {roam && (
+          <button
+            type="button"
+            class="present-button"
+            onClick={() => window.parent.postMessage({ roamPanel: 'review' }, '*')}
+          >
+            Review
+          </button>
         )}
         {share}
         {!onHome && (

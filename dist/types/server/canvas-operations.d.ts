@@ -90,6 +90,7 @@ export declare function describeCreateSize(requestedWidth: number | undefined, r
     height: number;
 }): CanvasSizeAdjustment | undefined;
 interface CanvasCreateGroupInput {
+    localOnly?: boolean;
     destinationBoardId?: string;
     requestId?: string;
     expectedBoardId?: string | null;
@@ -271,6 +272,7 @@ export declare function updateCanvasEdge(id: string, patch: Partial<Pick<CanvasE
 export declare function removeCanvasEdge(id: string): {
     removed: boolean;
 };
+export declare function checkLocalGroup(nodes: CanvasNodeState[], children: string[], groupId?: string): void;
 export declare function createCanvasGroup(input: CanvasCreateGroupInput): {
     id: string;
     node: CanvasNodeState;
@@ -296,7 +298,7 @@ export declare function clearCanvas(): {
 };
 export declare function createCanvasJsonRenderNode(input: JsonRenderNodeInput & {
     workCard?: 'board' | 'overview';
-}): {
+}, receipt?: Record<string, unknown>): {
     id: string;
     url: string;
     spec: JsonRenderSpec;
@@ -338,7 +340,7 @@ export declare function appendCanvasJsonRenderStream(nodeId: string, patches: un
     ok: false;
     error: string;
 };
-export declare function createCanvasGraphNode(input: GraphNodeInput): {
+export declare function createCanvasGraphNode(input: GraphNodeInput, receipt?: Record<string, unknown>): {
     id: string;
     url: string;
     spec: JsonRenderSpec;

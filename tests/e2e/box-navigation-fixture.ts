@@ -97,6 +97,16 @@ for (const name of ['Research', 'Review']) {
   });
   boards.push(board.id);
 }
+if (process.argv[3] === 'card-app')
+  await executeOperation('node.add', {
+    targetBoardId: boards[0],
+    type: 'html',
+    title: 'Confidence',
+    x: 560,
+    y: 320,
+    content:
+      '<script type="application/pmx+json">{"version":1,"key":"confidence","scope":"sealed","prompt":"Ship?","options":["Wait","Ready"]}</script>',
+  });
 if (process.argv[3] === 'voting')
   await executeOperation('node.add', {
     targetBoardId: boards[0],

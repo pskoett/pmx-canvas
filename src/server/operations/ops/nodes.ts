@@ -8,9 +8,12 @@
  *
  * This module must never import server.ts or index.ts.
  */
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
+import { appCommand } from '../../../shared/card-app.js';
+import { embeddedRaster } from '../../../shared/canvas-node-kind.js';
 import { canvasState, type CanvasLayout, type CanvasNodeState } from '../../canvas-state.js';
 import { beginLayoutUpdate } from '../../canvas-layout-events.js';
 import {
@@ -705,6 +708,8 @@ export function removeNodeCore(id: string, expectedContentRevision?: number): { 
 export function createDestinationNode(body: Record<string, unknown>): CanvasNodeState {
   const { boardId, requestId, fingerprint } = storedCreationTarget(body, 'node.add');
   const supported = ['markdown', 'status', 'context', 'ledger', 'trace', 'diff', 'mermaid', 'html'];
+  if (body.type === 'image' && typeof body.content === 'string' && embeddedRaster.test(body.content))
+    supported.push('image');
   if (!supported.includes(String(body.type)) || body.primitive !== undefined || body.kind !== undefined)
     throw new OperationError(
       'destinationBoardId/requestId support static markdown, status, context, ledger, trace, diff, mermaid and plain html creation only.',
@@ -1288,6 +1293,7 @@ const nodeUpdateOperation = defineOperation<z.infer<typeof nodeUpdateSchema>, Re
     const id = input.id;
     const existing = canvasState.getNode(id);
     if (!existing) throw new OperationError(`Node "${id}" not found.`, 404);
+    if (body.localOnly === true) canvasState.checkLocalCards([id]);
     if (input.expectedContentRevision !== undefined) {
       if (body.refresh === true) throw new OperationError('Conditional edits do not support refresh.');
       if (input.expectedContentRevision !== (existing.contentRevision ?? 0)) {
@@ -1504,6 +1510,75 @@ const nodeRemoveOperation = defineOperation<z.infer<typeof nodeRemoveSchema>, Re
   },
 });
 
+const appInput = z.object({
+  targetBoardId: z.string().min(1),
+  command: appCommand,
+  roam: z
+    .strictObject({
+      subject: z.string().min(1),
+      role: z.enum(['read', 'comment']),
+      facilitator: z.boolean(),
+      issued: z.number().int(),
+      signature: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .optional(),
+});
+const appOperation = defineOperation({
+  name: 'node.app',
+  mutates: true,
+  input: appInput,
+  inputShape: appInput.shape,
+  http: { method: 'POST', path: '/api/canvas/card-app' },
+  handler: ({ targetBoardId, command, roam }) => {
+    if (roam) {
+      const key = process.env.PMX_ROAM_SECRET;
+      if (!key || Math.abs(Date.now() - roam.issued) > 30000) throw new OperationError('Invalid Roam delegation.', 403);
+      const payload = [
+        targetBoardId,
+        roam.subject,
+        roam.role,
+        roam.facilitator,
+        roam.issued,
+        command.card,
+        command.revision,
+        command.change?.field,
+        command.change?.expected,
+        command.change?.value,
+      ];
+      const expected = createHmac('sha256', key).update(JSON.stringify(payload)).digest();
+      if (!timingSafeEqual(expected, Buffer.from(roam.signature, 'hex')))
+        throw new OperationError('Invalid Roam delegation.', 403);
+    }
+    return canvasState.cardApp(
+      targetBoardId,
+      roam ? { ...roam, subject: `roam:${roam.subject}` } : { subject: 'local', role: 'edit', facilitator: true },
+      command,
+    );
+  },
+});
+
+// A host with a filtered view must never fall back to unrestricted node.remove.
+const localRemoval = z.object({
+  id: z.string(),
+  targetBoardId: z.string(),
+  expectedBoardId: z.string(),
+  expectedType: z.string(),
+  expectedContentRevision: z.number().int().nonnegative(),
+});
+const localRemovalOperation = defineOperation({
+  name: 'node.remove-local',
+  mutates: true,
+  input: localRemoval,
+  inputShape: localRemoval.shape,
+  http: { method: 'POST', path: '/api/canvas/node/:id/remove-local' },
+  handler: ({ id, expectedType, expectedContentRevision }) => {
+    if (nodeForRemoval(id, expectedContentRevision).type !== expectedType)
+      throw new OperationError('Card type changed.', 409);
+    canvasState.removeLocalNode(id);
+    return { ok: true, removed: id };
+  },
+});
+
 // ── layout.get ────────────────────────────────────────────────
 
 const layoutGetShape = {
@@ -1624,6 +1699,8 @@ export const nodeOperations: Operation[] = [
   nodeGetOperation,
   nodeUpdateOperation,
   nodeRemoveOperation,
+  localRemovalOperation,
+  appOperation,
   layoutGetOperation,
   nodeRefreshOperation,
 ];

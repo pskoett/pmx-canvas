@@ -166,13 +166,17 @@ const jsonRenderAddOperation = defineBoardOperation<
       body.nodeHeight !== undefined && body.height === undefined ? { ...body, height: body.nodeHeight } : body,
     );
     try {
-      return createCanvasJsonRenderNode({
-        ...(title ? { title } : {}),
-        spec: rawSpec,
-        ...(body.strictSize === true ? { strictSize: true } : {}),
-        ...geometry,
-      });
+      return createCanvasJsonRenderNode(
+        {
+          ...(title ? { title } : {}),
+          spec: rawSpec,
+          ...(body.strictSize === true ? { strictSize: true } : {}),
+          ...geometry,
+        },
+        body.destinationBoardId !== undefined && !canvasState.boardWriter ? body : undefined,
+      );
     } catch (error) {
+      if (error instanceof OperationError) throw error;
       throw new OperationError(error instanceof Error ? error.message : String(error));
     }
   },
@@ -600,48 +604,51 @@ const graphAddOperation = defineBoardOperation<
           ? body.highlight
           : undefined;
       const sort = body.sort === 'asc' || body.sort === 'desc' || body.sort === 'none' ? body.sort : undefined;
-      const created = createCanvasGraphNode({
-        title,
-        graphType,
-        data,
-        ...(typeof body.xKey === 'string' ? { xKey: body.xKey } : {}),
-        ...(typeof body.yKey === 'string' ? { yKey: body.yKey } : {}),
-        ...(typeof body.zKey === 'string' ? { zKey: body.zKey } : {}),
-        ...(typeof body.nameKey === 'string' ? { nameKey: body.nameKey } : {}),
-        ...(typeof body.valueKey === 'string' ? { valueKey: body.valueKey } : {}),
-        ...(typeof body.axisKey === 'string' ? { axisKey: body.axisKey } : {}),
-        ...(metrics ? { metrics } : {}),
-        ...(series ? { series } : {}),
-        ...(typeof body.barKey === 'string' ? { barKey: body.barKey } : {}),
-        ...(typeof body.lineKey === 'string' ? { lineKey: body.lineKey } : {}),
-        ...(aggregate ? { aggregate } : {}),
-        ...(typeof body.color === 'string' ? { color: body.color } : {}),
-        ...(colorBy ? { colorBy } : {}),
-        ...(highlight !== undefined ? { highlight } : {}),
-        ...(typeof body.barColor === 'string' ? { barColor: body.barColor } : {}),
-        ...(typeof body.lineColor === 'string' ? { lineColor: body.lineColor } : {}),
-        ...(typeof body.labelKey === 'string' ? { labelKey: body.labelKey } : {}),
-        ...(typeof body.targetKey === 'string' ? { targetKey: body.targetKey } : {}),
-        ...(typeof body.rangesKey === 'string' ? { rangesKey: body.rangesKey } : {}),
-        ...(typeof body.beforeKey === 'string' ? { beforeKey: body.beforeKey } : {}),
-        ...(typeof body.afterKey === 'string' ? { afterKey: body.afterKey } : {}),
-        ...(typeof body.beforeLabel === 'string' ? { beforeLabel: body.beforeLabel } : {}),
-        ...(typeof body.afterLabel === 'string' ? { afterLabel: body.afterLabel } : {}),
-        ...(sort ? { sort } : {}),
-        ...(typeof body.fill === 'boolean' ? { fill: body.fill } : {}),
-        ...(typeof body.showEndDot === 'boolean' ? { showEndDot: body.showEndDot } : {}),
-        ...(typeof body.showMinMax === 'boolean' ? { showMinMax: body.showMinMax } : {}),
-        ...(typeof body.showValue === 'boolean' ? { showValue: body.showValue } : {}),
-        ...(typeof body.colorByDirection === 'boolean' ? { colorByDirection: body.colorByDirection } : {}),
-        ...(typeof body.height === 'number' ? { height: body.height } : {}),
-        ...(showLegend !== undefined ? { showLegend } : {}),
-        ...(showLabels !== undefined ? { showLabels } : {}),
-        ...(body.strictSize === true ? { strictSize: true } : {}),
-        ...(x !== undefined ? { x } : {}),
-        ...(y !== undefined ? { y } : {}),
-        ...(width !== undefined ? { width } : {}),
-        ...(nodeHeight !== undefined ? { heightPx: nodeHeight } : {}),
-      });
+      const created = createCanvasGraphNode(
+        {
+          title,
+          graphType,
+          data,
+          ...(typeof body.xKey === 'string' ? { xKey: body.xKey } : {}),
+          ...(typeof body.yKey === 'string' ? { yKey: body.yKey } : {}),
+          ...(typeof body.zKey === 'string' ? { zKey: body.zKey } : {}),
+          ...(typeof body.nameKey === 'string' ? { nameKey: body.nameKey } : {}),
+          ...(typeof body.valueKey === 'string' ? { valueKey: body.valueKey } : {}),
+          ...(typeof body.axisKey === 'string' ? { axisKey: body.axisKey } : {}),
+          ...(metrics ? { metrics } : {}),
+          ...(series ? { series } : {}),
+          ...(typeof body.barKey === 'string' ? { barKey: body.barKey } : {}),
+          ...(typeof body.lineKey === 'string' ? { lineKey: body.lineKey } : {}),
+          ...(aggregate ? { aggregate } : {}),
+          ...(typeof body.color === 'string' ? { color: body.color } : {}),
+          ...(colorBy ? { colorBy } : {}),
+          ...(highlight !== undefined ? { highlight } : {}),
+          ...(typeof body.barColor === 'string' ? { barColor: body.barColor } : {}),
+          ...(typeof body.lineColor === 'string' ? { lineColor: body.lineColor } : {}),
+          ...(typeof body.labelKey === 'string' ? { labelKey: body.labelKey } : {}),
+          ...(typeof body.targetKey === 'string' ? { targetKey: body.targetKey } : {}),
+          ...(typeof body.rangesKey === 'string' ? { rangesKey: body.rangesKey } : {}),
+          ...(typeof body.beforeKey === 'string' ? { beforeKey: body.beforeKey } : {}),
+          ...(typeof body.afterKey === 'string' ? { afterKey: body.afterKey } : {}),
+          ...(typeof body.beforeLabel === 'string' ? { beforeLabel: body.beforeLabel } : {}),
+          ...(typeof body.afterLabel === 'string' ? { afterLabel: body.afterLabel } : {}),
+          ...(sort ? { sort } : {}),
+          ...(typeof body.fill === 'boolean' ? { fill: body.fill } : {}),
+          ...(typeof body.showEndDot === 'boolean' ? { showEndDot: body.showEndDot } : {}),
+          ...(typeof body.showMinMax === 'boolean' ? { showMinMax: body.showMinMax } : {}),
+          ...(typeof body.showValue === 'boolean' ? { showValue: body.showValue } : {}),
+          ...(typeof body.colorByDirection === 'boolean' ? { colorByDirection: body.colorByDirection } : {}),
+          ...(typeof body.height === 'number' ? { height: body.height } : {}),
+          ...(showLegend !== undefined ? { showLegend } : {}),
+          ...(showLabels !== undefined ? { showLabels } : {}),
+          ...(body.strictSize === true ? { strictSize: true } : {}),
+          ...(x !== undefined ? { x } : {}),
+          ...(y !== undefined ? { y } : {}),
+          ...(width !== undefined ? { width } : {}),
+          ...(nodeHeight !== undefined ? { heightPx: nodeHeight } : {}),
+        },
+        body.destinationBoardId !== undefined && !canvasState.boardWriter ? body : undefined,
+      );
       return {
         ...created,
         ...(typeof body.height === 'number' && nodeHeight === undefined

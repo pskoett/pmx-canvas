@@ -16,6 +16,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  roam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26.15.1'
+      - run: bun run check:roam
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10

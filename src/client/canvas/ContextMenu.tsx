@@ -230,6 +230,16 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
   } else {
     items = buildCanvasMenuItems(menu.canvasX, menu.canvasY);
   }
+  if (document.documentElement.hasAttribute('data-single-board') && menu.kind !== 'edge') {
+    // A linked board cannot open workspace resources or move cards to another board.
+    items = items.filter(
+      (item) =>
+        !item.label ||
+        /^(New (work card|note|group)|Focus$|Rename|Expand|Collapse|Pin as context|Unpin from context|Connect from|Display as|Open group|Ungroup|Delete|Group color)/.test(
+          item.label,
+        ),
+    );
+  }
   const keyCounts = new Map<string, number>();
   const rowHeight = isTouchDevice() ? 44 : 32;
   const estimatedHeight = items.length * rowHeight + (items.some((item) => item.render) ? 168 : 8);

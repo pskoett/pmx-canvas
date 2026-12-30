@@ -692,6 +692,32 @@ test('background context retries without a footer and late launcher data cannot 
   expect(await page.evaluate(() => window.pmxTestHost.messages.length)).toBe(0);
 });
 
+test('ordinary MCP explains unavailable interactive answers without polling the app', async ({ page, request }) => {
+  await board(request, 'Shared decision');
+  const response = await request.post('/api/canvas/node', {
+    data: {
+      type: 'html',
+      title: 'Team confidence',
+      content:
+        '<script type="application/pmx+json">{"version":1,"key":"vote","scope":"sealed","prompt":"Ready?","options":["Yes","No"]}</script>',
+      x: 80,
+      y: 90,
+      width: 420,
+      height: 220,
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().endsWith('/test-tool')) calls.push(req.postDataJSON().arguments?.path);
+  });
+  const app = await mount(page);
+  await expect(app.getByText(/unavailable in this MCP App/)).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Reveal totals' })).toHaveCount(0);
+  await capture(page, 'unsupported.png');
+  expect(calls).not.toContain('/api/canvas/card-app');
+});
+
 test('real HTML and Mermaid renderers work when the host permits local frames', async ({ page, request }) => {
   await board(request, 'PMX rich canvas');
   const id = await note(request, 'Real PMX canvas', 40);

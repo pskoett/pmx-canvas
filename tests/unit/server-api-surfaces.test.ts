@@ -2055,6 +2055,29 @@ describe('canvas server HTTP API: surfaces', () => {
     expect(updatedGraph.node.data.spec.elements.chart?.type).toBe('BarChart');
     expect(updatedGraph.node.data.spec.elements.chart?.props?.height).toBe(420);
 
+    const slope = await jsonRequest<{ id: string }>('/api/canvas/graph', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Sales',
+        graphType: 'slopegraph',
+        labelKey: 'region',
+        beforeKey: 'q1',
+        afterKey: 'q2',
+        data: [{ region: 'East', q1: 2, q2: 5 }],
+      }),
+    });
+    const revised = await jsonRequest<typeof updatedGraph>(`/api/canvas/node/${slope.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        spec: { graphType: 'slopegraph', afterKey: 'q3', data: [{ region: 'West', q1: 4, q3: 9 }] },
+      }),
+    });
+    const mappings = { labelKey: 'region', beforeKey: 'q1', afterKey: 'q3' };
+    expect(revised.node.data.graphConfig).toMatchObject(mappings);
+    expect(revised.node.data.spec.elements.chart?.props).toMatchObject(mappings);
+
     const metadataPatch = await jsonRequest<{
       ok: boolean;
       id: string;

@@ -19,6 +19,8 @@ import { KnowledgeLifecycle, type Lifecycle } from './knowledge-lifecycle.js';
 import { type Tour } from '../shared/tour.js';
 import { type WikiBoard } from './wiki-links.js';
 import { type WikiLink } from '../shared/memory-graph.js';
+import { type AppActor } from './card-app.js';
+import type { AppCommand } from '../shared/card-app.js';
 import { type CanvasBoard, type ContextPinMeta, type PersistedCanvasState, type CanvasTheme, type AxTimelineQuery } from './canvas-db.js';
 import { type DocumentImport } from './document-import.js';
 import { type PmxAxActivityKind, type PmxAxElicitation, type PmxAxElicitationInput, type PmxAxModeRequest, type PmxAxMode, type PmxAxCommandDescriptor, type PmxAxPolicy, type PmxAxFocusState, type PmxAxSource, type PmxAxState, type PmxAxWorkItem, type PmxAxWorkItemStatus, type PmxAxApprovalGate, type PmxAxReviewAnnotation, type PmxAxReviewKind, type PmxAxReviewSeverity, type PmxAxReviewStatus, type PmxAxReviewAnchorType, type PmxAxReviewRegion, type PmxAxEvent, type PmxAxEventKind, type PmxAxEvidence, type PmxAxEvidenceKind, type PmxAxSteeringMessage, type PmxAxHostCapability, type PmxAxTimelineSummary } from './ax-state.js';
@@ -341,8 +343,12 @@ declare class CanvasStateManager {
     commitEdit<T extends object>(requestId: string, operation: string, fingerprint: string, edit: () => T & {
         then?: never;
     }, expectedTargets?: Readonly<Record<string, number>>): T;
+    /** Check and remove in one synchronous turn. Incoming links can still be waiting for the save debounce. */
+    removeLocalNode(id: string): void;
+    checkLocalCards(ids: string[], removing?: boolean): void;
     removeNode(id: string): void;
     getNode(id: string): CanvasNodeState | undefined;
+    cardApp(boardId: string, actor: AppActor, command: AppCommand): import("../shared/card-app.js").AppView;
     /** A focused read must not advance a viewer's activation on an external write.
      * A live task may also depend on a different board's storage clock. */
     readBoardNode(boardId: string, id: string, full?: boolean, incident?: boolean): {

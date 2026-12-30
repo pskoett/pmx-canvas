@@ -34,6 +34,7 @@ dist/pages/
 
 # Generated Amp consumer plugin and its project-local development installation
 dist/amp-plugin/
+plugins/pi-roam/canvas-node-kind.ts
 dist/hosted/
 /canvas.env
 .amp/plugins/pmx-canvas/

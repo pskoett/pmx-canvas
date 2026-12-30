@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import { canvasState, type CanvasNodeState } from '../../canvas-state.js';
-import { createCanvasGroup, groupCanvasNodes, ungroupCanvasNodes } from '../../canvas-operations.js';
+import { checkLocalGroup, createCanvasGroup, groupCanvasNodes, ungroupCanvasNodes } from '../../canvas-operations.js';
 import { defineBoardOperation, OperationError, type Operation } from '../types.js';
 import { buildNodeResponse, createdNodePayloadFromNode, groupChildrenForCreate, isRecord } from './nodes.js';
 
@@ -92,6 +92,7 @@ const groupCreateOperation = defineBoardOperation<
     const height = typeof body.height === 'number' ? body.height : undefined;
     const childLayout = pickChildLayout(body.childLayout);
     return createCanvasGroup({
+      ...(body.localOnly === true ? { localOnly: true } : {}),
       destinationBoardId: input.destinationBoardId,
       requestId: input.requestId,
       intentId: input.intentId,
@@ -162,6 +163,7 @@ const groupAddOperation = defineBoardOperation<z.infer<typeof groupAddSchema>, R
     if (!groupId || childIds.length === 0) {
       throw new OperationError('Missing groupId or childIds.');
     }
+    if (body.localOnly === true) checkLocalGroup(canvasState.getLayout().nodes, childIds, groupId);
     const { ok, sizeAdjustment } = groupCanvasNodes(groupId, childIds, childLayout ? { childLayout } : {});
     if (!ok) throw new OperationError('Group not found or no valid children.');
     const result = { ok: true, groupId, ...(sizeAdjustment ? { sizeAdjustment } : {}) };

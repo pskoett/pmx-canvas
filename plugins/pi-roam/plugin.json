@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pskoett.pmx",
+	"requires": ["pi.harness"],
+	"version": "0.1.0",
+	"title": "PMX Canvas",
+	"description": "Open local PMX Canvas boards in Pi Roam, one board per session, with agent tools scoped to it."
+}

@@ -1,5 +1,6 @@
 import { OperationError } from '../src/server/operations/types.js';
 import { ideaAction } from './idea-voting.js';
+import { appCommand } from '../src/shared/card-app.js';
 import { canvasState } from '../src/server/canvas-state.js';
 import { commentInput, editInput, type SharedBoard } from './shared-board.js';
 
@@ -112,11 +113,14 @@ export async function sharedHttp(
   if (
     req.method === 'POST' &&
     req.headers.get('origin') === origin &&
-    (path === '/shared/comment' || path === '/shared/edit' || path === '/shared/voting')
+    (path === '/shared/comment' || path === '/shared/edit' || path === '/shared/voting' || path === '/shared/card-app')
   ) {
     const body: unknown = await req.json().catch(() => null);
     await check();
-    if (path === '/shared/voting') {
+    if (path === '/shared/card-app') {
+      const input = appCommand.safeParse(body);
+      if (input.success) return json(view.cardApp(input.data));
+    } else if (path === '/shared/voting') {
       const input = ideaAction.safeParse(body);
       if (input.success) return json(view.vote(input.data));
     } else if (path === '/shared/comment') {
