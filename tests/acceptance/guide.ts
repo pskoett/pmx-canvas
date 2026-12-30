@@ -1641,6 +1641,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: ['tests/unit/hosted-agent-launch.test.ts', 'tests/unit/hosted-box.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
+      'Choose Pi in Connect agent. Authorize the MCP server in a private Roam session. Check a granted board can be edited and an ungranted board stays inaccessible.',
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',
       'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',
     ],

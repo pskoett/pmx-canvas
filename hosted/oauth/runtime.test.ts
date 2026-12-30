@@ -126,6 +126,7 @@ test(
         });
     }
     const vscode = 'https://vscode.dev/oauth/client-metadata.json';
+    const pi = 'https://pi.dev/oauth/client.json';
     const claudeWeb = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
     async function authorize(sub: string, client: string, decline = false) {
       const who = await browser(sub),
@@ -133,13 +134,15 @@ test(
       expect(probe.ok).toBe(true);
       const verifier = randomBytes(32).toString('base64url'),
         redirect =
-          client === vscode
-            ? 'http://127.0.0.1:33418/'
-            : client === 'claude-code'
-              ? 'http://localhost:19876/callback'
-              : client === claudeWeb
-                ? 'https://claude.ai/api/mcp/auth_callback'
-                : 'http://localhost:8976/oauth/callback',
+          client === pi
+            ? 'http://127.0.0.1:51342/callback'
+            : client === vscode
+              ? 'http://127.0.0.1:33418/'
+              : client === 'claude-code'
+                ? 'http://localhost:19876/callback'
+                : client === claudeWeb
+                  ? 'https://claude.ai/api/mcp/auth_callback'
+                  : 'http://localhost:8976/oauth/callback',
         resource = origin + '/mcp';
       const cookie = await new EncryptJWT({ sub })
         .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
@@ -166,13 +169,15 @@ test(
         if (path.startsWith('/oauth/interaction/') && r.status === 200) {
           const html = await r.text();
           expect(html).toContain(
-            client === vscode
-              ? `GitHub Copilot (${vscode})`
-              : client === 'amp-cli'
-                ? 'Amp (amp-cli)'
-                : client === claudeWeb
-                  ? `Claude (web/desktop) (${claudeWeb})`
-                  : 'Claude Code (claude-code)',
+            client === pi
+              ? `Pi (${pi})`
+              : client === vscode
+                ? `GitHub Copilot (${vscode})`
+                : client === 'amp-cli'
+                  ? 'Amp (amp-cli)'
+                  : client === claudeWeb
+                    ? `Claude (web/desktop) (${claudeWeb})`
+                    : 'Claude Code (claude-code)',
           );
           expect(html).toContain(sub.startsWith('github:') ? 'via GitHub' : 'via Amp');
           if (sub === 'Alex') expect(html).toContain('Alex West');
@@ -301,6 +306,23 @@ test(
         connectionId = (await (await alex('/access?format=json')).json()).connections[0].id,
         otherClaude = await connect('Alex', 'claude-code');
       const editorAmp = await connect('Alex', 'amp-cli');
+      {
+        const piBoard = canvasState.createBoard('Pi workspace')!.id;
+        grants.set('Pi user', `board:${piBoard}`, 'edit', null, true);
+        const roam = await connect('Pi user', pi);
+        const layout = (await roam.call('canvas_get_layout', { boardId: piBoard })).data;
+        expect(layout.id).toBe(piBoard);
+        expect((await roam.call('canvas_get_layout', { boardId: a })).data).toBeFalsy();
+        const added = await roam.call('canvas_edit_board', {
+          sessionId: layout.sessionId,
+          expectedBoardId: piBoard,
+          operation: 'node.add',
+          args: { type: 'markdown', title: 'From Pi', content: 'Shared' },
+          requestId: crypto.randomUUID(),
+        });
+        expect(added.data?.nodeId ?? added.data?.id).toBeString();
+        expect((await roam.call('canvas_get_layout', { boardId: piBoard })).text).toContain('Shared');
+      }
       // All pre-existing Amp connections must keep working after adding GitHub.
       gate = boxGate(config, { oauthDirectory: directory }, grants);
       const signIn = await (await send('/oauth/authorize?client_id=amp-cli')).text();

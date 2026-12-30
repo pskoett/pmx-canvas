@@ -18,6 +18,11 @@ export const clients = [
   },
   { name: 'Claude Code', id: 'claude-code', callbacks: ['http://localhost/callback', 'http://127.0.0.1/callback'] },
   {
+    name: 'Pi',
+    id: 'https://pi.dev/oauth/client.json',
+    callbacks: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+  },
+  {
     name: 'Claude (web/desktop)',
     id: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
     callbacks: ['https://claude.ai/api/mcp/auth_callback'],

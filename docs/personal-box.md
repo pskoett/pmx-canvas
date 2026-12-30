@@ -12,6 +12,7 @@ On Home or a shared board, choose **Connect agent**. In **Use your agent**, pick
 | ChatGPT web | Choose **Copy MCP URL → Open ChatGPT Plugins**. Reconnect the plugin for that URL or [add a custom MCP server](chatgpt.md#chatgpt-on-the-web) with OAuth. |
 | Claude web or desktop | Choose **Connect in Claude**, check the name and URL, keep Claude’s published identity and connect. The desktop app uses the same account connection. Your organisation may require an owner to add it first. |
 | Claude Code | Choose **Copy setup command**. Run it in your project’s terminal. It adds this Box’s server and opens sign-in. For Claude Code on the web or desktop, use the Claude connection above. |
+| Pi | Choose **Copy MCP URL**. In your Pi Roam session, open **Settings → New → MCP server → Web address**, paste the URL and sign in. |
 | GitHub Copilot | Choose **Copy MCP URL → Open GitHub Copilot app**. Under **Customize → MCP**, add a custom HTTP server named `pmx-canvas` and paste the URL. For VS Code or the CLI, expand **Use VS Code or Copilot CLI**. Choose **Connect in VS Code**, or run the copied command and then `/mcp auth pmx-canvas`. |
 
 Sign in with the Canvas account that has board access. If sign-in opened another tab, return to the original tab and reload. Check the requesting client, your account and its provider. **Review access** shows the permissions. ChatGPT can go straight to consent. The account you use for your assistant can differ from your Canvas account.

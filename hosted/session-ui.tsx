@@ -609,6 +609,23 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                                 </a>
                               </div>
                             </>
+                          ) : client === 'Pi' ? (
+                            <>
+                              <small>
+                                In Pi Roam, open the session’s Settings → New → MCP server. Choose Web address, paste
+                                this URL and sign in.
+                              </small>
+                              <button
+                                onClick={() =>
+                                  void run(async () => {
+                                    await navigator.clipboard.writeText(url);
+                                    say('MCP URL copied.');
+                                  })
+                                }
+                              >
+                                Copy MCP URL
+                              </button>
+                            </>
                           ) : client === 'Claude (web/desktop)' || client === 'ChatGPT' || copilot ? (
                             <>
                               <small>
