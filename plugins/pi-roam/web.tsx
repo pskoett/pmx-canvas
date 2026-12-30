@@ -791,7 +791,7 @@ function Board({ held, workspace, thing }: BoardProps) {
 				ref={frame}
 				sandbox="allow-scripts allow-forms"
 				key={mode}
-				src={`${pmxPlugin.route("frame")}#${mode}`}
+				src={`${pmxPlugin.route("frame")}?theme=daylight#${mode}`}
 				style={{ display: "block", width: "100%", flex: 1, minHeight: 0, border: 0 }}
 			/>
 		</div>

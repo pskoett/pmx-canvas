@@ -1,5 +1,7 @@
 # PMX Canvas
 
+Boards open in Daylight in both the Pi app and the Coding pane. Standalone Canvas keeps its own theme.
+
 Open a local board inside Pi and edit it with other people. Bun owns the board and interactive card answers in `canvas.db`. Roam stores the link, personal bookmarks, session pins and selection, comments and votes. Each link has its own review state, even when two sessions open the same board. **Read lets Pi search all visible cards.** Pins and selection highlight context, they do not limit access.
 
 ## Install the local package
