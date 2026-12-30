@@ -1430,6 +1430,10 @@
   flex-direction: column;
   gap: 6px;
 }
+.command-bar:has(.command-bar-target .choice-menu-options) {
+  /* The open recipient menu must clear the selection bar (66). */
+  z-index: 67;
+}
 .command-bar-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1562,6 +1566,8 @@
   /* Anchor to the composer, not its inset trigger, to clear the session rail. */
   min-width: min(200px, 100%);
   max-width: 100%;
+  background: var(--c-panel);
+  backdrop-filter: none;
 }
 .choice-menu-options .toolbar-menu-item {
   min-height: 36px;

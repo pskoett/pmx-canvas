@@ -179,6 +179,13 @@ export function AppControls({
       data-card-app=""
       style={{ padding: 20, height: '100%', overflow: 'auto', fontSize: 14 }}
       onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => {
+        const card = e.currentTarget;
+        if (e.ctrlKey || e.metaKey) return;
+        if ((e.deltaY && card.scrollHeight > card.clientHeight) || (e.deltaX && card.scrollWidth > card.clientWidth)) {
+          e.stopPropagation();
+        }
+      }}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {unsaved.length > 0 && (

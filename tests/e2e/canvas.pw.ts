@@ -2334,6 +2334,37 @@ test('renders webpage node preview content from cached server fetch data', async
   await expect(webpageNode.getByRole('button', { name: 'Refresh' })).toBeVisible();
 });
 
+test('overflowing interactive cards scroll without moving the board and allow modified zoom', async ({
+  page,
+  request,
+}) => {
+  await request.post('/api/canvas/node', {
+    data: {
+      type: 'html',
+      title: 'Team confidence',
+      content:
+        '<script type="application/pmx+json">{"version":1,"key":"vote","scope":"sealed","prompt":"Ready?","options":["Yes","No"]}</script>',
+      x: 120,
+      y: 100,
+      width: 420,
+      height: 160,
+      strictSize: true,
+    },
+  });
+  await page.goto('/workbench');
+  const app = page.locator('[data-card-app]');
+  await expect(app).toContainText('Ready?');
+  await app.hover();
+  const before = await renderedCamera(page);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => app.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await renderedCamera(page)).toEqual(before);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 120);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await renderedCamera(page)).scale).toBeLessThan(before.scale);
+});
+
 test('renders html nodes from server state in the workbench', async ({ page, request }, info) => {
   await request.post('/api/canvas/node', {
     data: {
@@ -8263,7 +8294,14 @@ test('Copilot adapter and task-named MCP attach share one polling steering recip
   }
   await request.get('/api/canvas/ax/delivery/pending?consumer=copilot');
   await page.goto('/workbench');
-  await page.getByRole('button', { name: 'Steer which agent' }).click();
+  const icon = page.locator('.canvas-node').filter({ hasText: 'Presence fixture' }).locator('.node-type-icon');
+  await icon.click();
+  await page.locator('.selection-bar').getByRole('button', { name: 'Pin as context' }).click();
+  await expect(page.locator('.command-bar-chip')).toContainText('Presence fixture');
+  await icon.click();
+  await expect(page.locator('.selection-bar')).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'Steer which agent' });
+  await trigger.click();
   const picker = page.getByRole('menu', { name: 'Steer which agent' });
   // Delivery queues outlive a board clear; prior tests may leave queued messages.
   await expect(picker.locator('[data-value="copilot"]')).toHaveText(
@@ -8271,7 +8309,11 @@ test('Copilot adapter and task-named MCP attach share one polling steering recip
   );
   await expect(picker.locator('[data-value="mcp"]')).toHaveCount(0);
   await expect(picker.locator('[data-value="reviewer"]')).toHaveText(/^Independent reviewer(?: · \d+ queued)?$/);
+  await picker.locator('[data-value="reviewer"]').click();
+  await expect(trigger).toContainText('Independent reviewer');
+  await trigger.click();
   await picker.locator('[data-value="copilot"]').click();
+  await expect(page.locator('.selection-bar')).toBeVisible();
   await page.getByLabel('Steer the agent').fill('Continue the team overview');
   await page.getByLabel('Steer the agent').press('Enter');
   const claims = async (consumer: string) => {
