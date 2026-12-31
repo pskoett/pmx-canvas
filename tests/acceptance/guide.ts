@@ -1411,6 +1411,7 @@ export const GUIDE: GuideRow[] = [
       'Bound MCP writes, nested batches and waits retain their target while the human navigates another board.',
       'Context preparation records no read; receipt records only delivered map entries and safe cursor progress.',
       'Uncertain steering is not automatically resent, and later instructions remain reachable behind pending ones.',
+      'A reopened Mac prompt keeps its edited instruction and retry ID until confirmed, then clears only on its own board.',
       'Active turns refuse binding drift; cancelled receipt calls cannot begin writes after discovery.',
       'Filtered workbenches can remove local cards and dissolve groups, but cannot remove private pins or either endpoint of a cross-board link.',
       'Jev ranking requires human opt-in per binding, only reorders optional summaries, and preserves deterministic context on failure without changing receipts.',
@@ -1422,6 +1423,7 @@ export const GUIDE: GuideRow[] = [
       'plugins/amp/**',
       'plugins/pi-roam/**',
       'scripts/mac/**',
+      'src/client/nodes/PromptNode.tsx',
       'src/server/board-local.ts',
       'src/server/canvas-state.ts',
       'src/server/canvas-operations.ts',
@@ -1444,6 +1446,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: ['bound board writes stay off the human view and appear when that board is opened'],
     unit: [
+      'tests/client/prompt-node.test.tsx',
       'tests/unit/amp-plugin.test.ts',
       'tests/unit/agent-plugin-mcp.test.ts',
       'tests/unit/amp-delivery.test.ts',

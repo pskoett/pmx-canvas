@@ -15,7 +15,12 @@ for (const surface of ['prompt', 'flow', 'command'])
     const { happyDOM } = window as typeof window & { happyDOM: { setURL(url: string): void } };
     const prior = activeBoardId.value;
     const ids: string[] = [];
-    const receive = (e: Event) => ids.push(JSON.parse((e as CustomEvent<string>).detail).id);
+    const messages: string[] = [];
+    const receive = (e: Event) => {
+      const request = JSON.parse((e as CustomEvent<string>).detail);
+      ids.push(request.id);
+      messages.push(request.message);
+    };
     const ack = (error: string) =>
       window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${ids.at(-1)}`, { detail: error }));
     try {
@@ -56,15 +61,20 @@ for (const surface of ['prompt', 'flow', 'command'])
             <CommandBar />
           ),
         );
-      const view = mount();
+      let view = mount();
       let input = view.getByRole('textbox');
-      fireEvent.input(input, { target: { value: 'Inspect approved files' } });
+      fireEvent.input(input, { target: { value: 'Inspect only page 2' } });
+      const remount = () => {
+        view.unmount();
+        view = mount();
+        input = view.getByRole('textbox');
+      };
       const submit = () => fireEvent.keyDown(input, { key: 'Enter', metaKey: surface === 'prompt' });
       submit();
       await waitFor(() => expect(ids).toHaveLength(1));
       if (surface === 'prompt') {
-        view.unmount();
-        input = mount().getByRole('textbox');
+        remount();
+        expect((input as HTMLTextAreaElement).value).toBe('Inspect only page 2');
       }
       submit();
       await act(async () => {});
@@ -75,13 +85,33 @@ for (const surface of ['prompt', 'flow', 'command'])
       await waitFor(() =>
         expect((input as HTMLInputElement).disabled || (input as HTMLInputElement).readOnly).toBe(false),
       );
+      if (surface === 'prompt') {
+        activeBoardId.value = 'control';
+        remount();
+        expect((input as HTMLTextAreaElement).value).toBe('Inspect approved files');
+        activeBoardId.value = 'orders';
+        remount();
+      }
       submit();
       await waitFor(() => expect(ids).toHaveLength(2));
+      expect(messages).toEqual(['Inspect only page 2', 'Inspect only page 2']);
       expect(ids).toEqual([ids[0], ids[0]]);
+      if (surface === 'prompt') remount();
       await act(async () => {
         ack('');
       });
       await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(''));
+      if (surface === 'prompt') {
+        remount();
+        expect((input as HTMLTextAreaElement).value).toBe('');
+        fireEvent.input(input, { target: { value: 'Inspect only page 2' } });
+        submit();
+        await waitFor(() => expect(ids).toHaveLength(3));
+        expect(ids[2]).not.toBe(ids[0]);
+        await act(async () => {
+          ack('');
+        });
+      }
       if (surface === 'flow') {
         const response = Promise.withResolvers<Response>();
         globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) => response.promise) as typeof fetch;
