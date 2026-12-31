@@ -192,6 +192,7 @@ For custom JavaScript, choose by where the frontend lives:
 Choose by what the human needs to do:
 
 - Explain or compare: `explainer` or `choice-grid`. Present slides with `presentation`; walk through existing cards with a tour.
+- Try numbers: build a calculator or what-if form with `json-render` when asked. Bind each input with `$bindState`, seed `state`, and nest `$math` (`add`, `subtract`, `multiply`, `divide`, `min`, `max`, `round`) over `$state` for live results. For example, a `Heading` with `"text": {"$format": "currency", "currency": "USD", "value": {"$math": "multiply", "a": {"$state": "/units"}, "b": {"$state": "/price"}}}`. Use a number `Input` for exact or large values and a `Slider` for ranges. Edits reset on reload, so save a chosen result in a note.
 - Plan without executing: status cards. Mirror one existing task with `workItemId`, or the whole queue with `canvas_render { action: "workboard" }`.
 - Let people create and manage tasks with `ax-board`. Use `ax-flow` for an ordered checklist with optional loops and materialization. Read [flow behavior](references/workbench-workflows.md#working-a-flow-keep-the-board-honest-as-you-go) before replacing steps.
 - When available, load `data-analysis` for interpretation, `tufte-viz` for chart selection, `json-render-mcp` for stateful forms, `frontend-design` for custom UI and `playwright-cli` for local browser checks. These skills do not grant tools or extend the viewer catalog.

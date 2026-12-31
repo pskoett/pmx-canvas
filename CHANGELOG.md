@@ -3,6 +3,16 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Ask your assistant for a calculator and it builds a JSON Render card with live results and typed numbers.
+
+### Breaking
+
+- Interactive cards no longer support calculators with several inputs. Existing ones stop working, so ask your assistant to rebuild them. Polls, votes and single shared values keep their answers.
+
 ## [0.15.1] - 2026-12-31
 
 ### Added

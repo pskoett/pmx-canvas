@@ -57,48 +57,6 @@ test('Roam resize and group drag exclude unrelated geometry', async () => {
   }
 });
 
-test('a write conflict survives saving a different field', async () => {
-  const fields = ['Trials', 'Price'].map((key) => ({
-    key,
-    prompt: key,
-    scope: 'shared' as const,
-    options: [`${key} up`, `${key} down`],
-  }));
-  const state = {
-    ok: true,
-    writable: true,
-    versions: [1],
-    results: [],
-    fields: fields.map(() => ({ revision: 1, value: 1, history: [] })),
-  };
-  let reject = true;
-  installWorkbenchTransport(async (_, init) => {
-    const { change } = JSON.parse(String(init?.body)).command;
-    if (change && reject) {
-      reject = false;
-      return Response.json({ ok: false });
-    }
-    if (change) state.fields[change.field === 'Trials' ? 0 : 1].value = change.value;
-    return Response.json(state);
-  });
-  const view = render(
-    <AppControls
-      spec={{ version: 1, key: 'scenario', scope: 'compose', fields, outputs: [], columns: 1, prompt: 'Scenario' }}
-      board="board"
-      revision={1}
-      card="card"
-    />,
-  );
-  fireEvent.click(await view.findByText('Trials up'));
-  await view.findByText(/Not saved/);
-  fireEvent.click(await view.findByText('Price up'));
-  await view.findByText('✓ Price up');
-  expect(view.getByRole('alert').textContent).toContain('Trials');
-  fireEvent.click(view.getByText('Trials up'));
-  await view.findByText('✓ Trials up');
-  expect(view.queryByRole('alert')).toBeNull();
-});
-
 test('ordinary MCP shows an unsupported interactive card without polling for answers', () => {
   const transport = mock(async () => new Response('{}'));
   installWorkbenchTransport(transport);

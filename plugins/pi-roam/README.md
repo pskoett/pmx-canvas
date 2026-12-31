@@ -57,14 +57,11 @@ Shared values span hosts. Sealed ballots are separate for Roam, hosted and stand
 
 Interactive cards and groups containing them cannot move between boards. Use **Reuse without answers** instead. Ordinary MCP App hosts can display the board but cannot submit interactive answers.
 
-### Compose a new interaction
+Pi can build a calculator or what-if form as a JSON Render card. Edits there stay in each person's tab.
 
-Use one object from [examples.json](examples.json) inside the tag above. The pilot simulator, priority matrix and blind check-in are data, not registered app types. To try another calculation, add `{"label":"After $100 costs","formula":["trials","rate","*",100,"/","price","*",100,"-"]}` to the simulator’s `outputs`, increment `version` and ask Pi to `revise` the same card. At 80 trials, 25% conversion and $38 per order this shows $660 after costs.
+The board, card, key, scope and options or slider maximum identify saved answers. The card lists recently used definition versions and the previous 20 shared values. This is not source control: use board Undo to restore a definition. Presence counts distinct connected identities on this host, expiring after five seconds without a watch.
 
-- `scope: "compose"` lays out 1–24 uniquely keyed `fields` in 1–4 `columns`. Each field takes a prompt, scope and either 2–16 choices or a slider maximum of 1–100. Changing one field checks its own revision. Different users can edit different fields without overwriting each other.
-- Each of up to 24 `outputs` has a label and a postfix formula of up to 64 tokens. Push numbers or shared field keys, then combine the last two numbers with `+`, `-`, `*`, `/`, `min` or `max`. Choices start at zero. Missing inputs and division by zero show **Unset**. No script runs. Calculations cannot read personal, sealed or poll fields.
-- The board, card, app key, field key, scope and value domain identify saved answers. Rearranging fields or changing a formula preserves compatible values. The card lists recently used definition versions and the previous 20 shared values per field. This is not source control: use board Undo to restore a definition. Presence counts distinct connected identities on this host, expiring after five seconds without a watch.
-- In the Coding side pane, **Review with agent** previews a server-generated snapshot. **Send to Pi** adds only shared input values, calculated results and a native card mention to this conversation. Pi rechecks the board grant and card visibility when expanding a mention. Standalone and hosted workbenches use the addressed agent composer where enabled. No answer is sent automatically.
+In the Coding side pane, **Review with agent** previews a server-generated snapshot. **Send to Pi** adds only the shared value and a native card mention to this conversation. Pi rechecks the board grant and card visibility when expanding a mention. Standalone and hosted workbenches use the addressed agent composer where enabled. No answer is sent automatically.
 
 For a live digest, use `{"version":1,"scope":"digest","prompt":"Latest decision"}` inside the same tag. Connect **from the digest** to local notes or tasks. It shows their titles, revisions and first 500 characters from the current view. Pi can refresh the sources with `revise`. The digest stores no copied text and does not run a model automatically.
 

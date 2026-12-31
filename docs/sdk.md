@@ -224,7 +224,7 @@ Keep the file in place. The SDK creates an `mcp-app` node with
 `node.add` or `pmx-canvas node add`. To store the document on the board instead,
 pass its contents to `canvas.addHtmlNode({ title, html })`.
 
-For a [poll or shared calculator](node-types.md#interactive-cards), use `canvas.addHtmlNode` with the complete definition in `html`. Canvas only recognises the definition on an HTML card.
+For an [interactive card](node-types.md#interactive-cards), use `canvas.addHtmlNode` with the complete definition in `html`. Canvas only recognises the definition on an HTML card.
 
 ## Canvas annotations
 

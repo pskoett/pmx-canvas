@@ -1649,68 +1649,17 @@ test('interactive cards isolate answers by board and person and recheck particip
     expect(() => guest.cardApp({ ...sealed, change: { value: 72, expected: 1 } })).toThrow('closed');
     expect(() => guest.cardApp({ ...sealed, change: { value: 73, expected: 1 } })).toThrow('closed');
     expect(owner.cardApp(add('personal', 'shared', 2)).value).toBeNull();
-    const inputs = ['visits', 'rate', 'private', 'blind'].map((key, i) => ({
-      key,
-      prompt: key,
-      max: 100,
-      scope: ['shared', 'shared', 'personal', 'sealed'][i],
-    }));
-    add('forecast', 'shared');
-    const publish = (version: number, formula: (string | number)[], fields = inputs) => {
-      const spec = {
-        version,
-        key: 'pilot',
-        scope: 'compose',
-        prompt: 'Forecast',
-        fields,
-        outputs: [{ label: 'Orders', formula }],
-      };
-      canvasState.updateNode('forecast', {
-        data: { html: `<script type="application/pmx+json">${JSON.stringify(spec)}</script>` },
-      });
-      return { card: 'forecast', revision: canvasState.getNode('forecast')!.contentRevision! };
-    };
-    const forecast = publish(1, ['visits', 'rate', '*', 100, '/']);
-    const update = (field: string, value: number, expected = 0) => ({
-      ...forecast,
-      change: { field, value, expected },
-    });
-    expect(guest.cardApp(update('visits', 60)).results).toEqual([null]);
-    expect(owner.cardApp(update('rate', 20)).results).toEqual([12]);
-    expect(() => owner.cardApp(update('visits', 50))).toThrow('changed');
-    expect(() => guest.cardApp(update('ghost', 1))).toThrow('Unknown field');
-    guest.cardApp(update('private', 77));
-    const mine = guest.cardApp(update('blind', 91));
-    expect(mine.report).toBe('{"shared":{"visits":60,"rate":20},"results":[["Orders",12]]}');
-    expect(
-      owner
-        .cardApp(forecast)
-        .fields?.slice(2)
-        .map((f) => [f.value, f.history]),
-    ).toEqual([
-      [null, []],
-      [null, []],
-    ]);
-    const revised = publish(2, ['visits', 'rate', '-'], [...inputs].reverse());
-    expect(guest.cardApp(revised)).toMatchObject({ versions: [2, 1], results: [40] });
-    expect(guest.cardApp(revised).fields?.map((f) => f.value)).toEqual([91, 77, 20, 60]);
-    expect(() => guest.cardApp(update('rate', 21, 1))).toThrow('App changed');
-    for (const formula of [['blind'], ['private'], ['visits', '+'], ['unknown']])
-      expect(() => guest.cardApp(publish(3, formula))).toThrow('Not an interactive card');
-    const restored = publish(4, ['rate', 'visits', '/']);
+    expect(JSON.parse(guest.cardApp(next).report)).toEqual({ shared: { rating: 12 } });
+    expect(JSON.parse(guest.cardApp(sealed).report)).toEqual({ shared: {} });
     grants.set('alex', scope, 'read');
     const reader = sharedBoard('alex', 'owner', grants, board);
     expect(() => reader.cardApp({ ...next, change })).toThrow('Participation');
-    expect(() => reader.cardApp({ ...restored, change: { field: 'rate', value: 5, expected: 1 } })).toThrow(
-      'Participation',
-    );
     grants.revoke('alex', scope);
     expect(() => reader.cardApp(next)).toThrow();
     canvasState.close();
     canvasState.setWorkspaceRoot(directory);
     canvasState.loadFromDisk({ clearExisting: true });
-    expect(owner.cardApp(next)).toMatchObject({ value: 12, history: [73] });
-    expect(owner.cardApp(restored)).toMatchObject({ versions: [4, 2, 1], results: [0.33] });
+    expect(owner.cardApp(next)).toMatchObject({ value: 12, history: [73], versions: [2, 1] });
     const second = canvasState.createBoard('Another workshop')!.id;
     canvasState.withBoard(second, () => {
       expect(sharedBoard('owner', 'owner', grants, second).cardApp(add('slider', 'shared', 2)).value).toBeNull();

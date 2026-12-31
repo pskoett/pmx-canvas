@@ -57,7 +57,7 @@ bun install --frozen-lockfile
 bun run build
 ```
 
-If guests will answer polls or use shared calculators, [enable interactive cards](#enable-interactive-cards) before starting either server.
+If guests will answer interactive cards, [enable interactive cards](#enable-interactive-cards) before starting either server.
 
 Stop any other Canvas process using this project. Replace the path below with the full path to the folder containing your `.pmx-canvas` directory. Leave this terminal open.
 
@@ -81,7 +81,7 @@ Check that `pskoett.pmx` is **on**. Keep the source folder in place. Open your o
 
 Skip this step for ordinary board sharing, edits, comments and votes in **Review**.
 
-For [polls and shared calculators](node-types.md#interactive-cards), Pi needs to tell Canvas who is answering and what they're allowed to do. Generate one random secret in a password manager. Keep it out of cards, chats and invitation links.
+For [interactive cards](node-types.md#interactive-cards), Pi needs to tell Canvas who is answering and what they're allowed to do. Generate one random secret in a password manager. Keep it out of cards, chats and invitation links.
 
 Set `PMX_ROAM_SECRET` to the same value in both terminals before starting Canvas and Pi Roam. Restart both if they're running. In Bash, run these commands in each terminal, pasting the same secret when asked:
 

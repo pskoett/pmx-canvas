@@ -1541,7 +1541,6 @@ const appOperation = defineOperation({
         roam.issued,
         command.card,
         command.revision,
-        command.change?.field,
         command.change?.expected,
         command.change?.value,
       ];

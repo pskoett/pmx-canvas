@@ -412,7 +412,7 @@ cancels work. See [live task cards](node-types.md#read-only-live-task-cards).
 
 ### Interactive card answers
 
-Create a [poll or calculator](node-types.md#interactive-cards) as an HTML node. People answer in the workbench. The local route requires the workbench's `x-pmx-workbench-token` even to read answers. An ordinary agent request returns `403`.
+Create an [interactive card](node-types.md#interactive-cards) as an HTML node. People answer in the workbench. The local route requires the workbench's `x-pmx-workbench-token` even to read answers. An ordinary agent request returns `403`.
 
 | Workbench | POST to | JSON body |
 | --- | --- | --- |
@@ -429,7 +429,7 @@ To read the current state, send a command with `card` set to the card ID and `re
 }
 ```
 
-`expected` is the answer's `revision` from the last read. Use a zero-based choice index or an integer slider value. For `scope: "compose"`, include the field's key in `change.field` and use that field's revision from `fields`. Only the owner can set `change.value` to `"reveal"` to close a sealed vote.
+`expected` is the answer's `revision` from the last read. Use a zero-based choice index or an integer slider value. Only the owner can set `change.value` to `"reveal"` to close a sealed vote.
 
 The response includes your own answer, any visible totals, shared values and their history. Viewers can't change answers (`403`). A stale card, conflicting answer or closed vote returns `409`. Read the current state before trying another change. The [Pi Roam plugin](pi-roam.md#enable-interactive-cards) signs each request on the guest's behalf.
 

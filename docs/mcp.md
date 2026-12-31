@@ -271,7 +271,7 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 
 For [image cards](node-types.md#image-nodes), pass the source in `content`, an accessible description in `data.alt` and the visible caption in `data.caption`.
 
-For a [poll or shared calculator](node-types.md#interactive-cards), pass the entire `application/pmx+json` script tag as `html`. People answer on the board. The card's HTML contains the definition, not their answers.
+For an [interactive card](node-types.md#interactive-cards), pass the entire `application/pmx+json` script tag as `html`. People answer on the board. The card's HTML contains the definition, not their answers.
 
 A local [Web App](node-types.md#web-app) also appears as `mcp-app`, with
 `data.viewerType: "web-artifact"`. Create it with the [SDK](sdk.md#opening-a-saved-app).

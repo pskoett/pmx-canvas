@@ -124,7 +124,7 @@ Run `pmx-canvas` in the same folder to return. Local boards work offline without
 - Look for patterns. Compare quotes from two suppliers or chart a year of energy bills.
 - Explain a choice. Link the option you picked to the evidence and the alternatives you considered.
 - Decide together. [Add a poll](../docs/node-types.md#interactive-cards) beside the cabin sketches and keep the totals hidden until voting closes.
-- Test an idea. Try a working prototype or [adjust a shared forecast](../docs/node-types.md#calculate-a-shared-result). Reopen the board to pick up with the same forecast values.
+- Test an idea. Try a working prototype, or ask your assistant to build a calculator for your numbers.
 
 If you’re building an integration, the [technical card reference](../docs/node-types.md#overview) lists the formats and fields.
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AppCommand, AppInput, AppView, CardApp, FieldView } from '../../shared/card-app.js';
+import type { AppCommand, AppView, CardApp } from '../../shared/card-app.js';
 import { requestJson } from '../state/intent-bridge';
 import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 import { handoffPlan } from '../state/session-store';
@@ -48,7 +48,7 @@ export function AppControls({
 }) {
   const [state, setState] = useState<AppView>();
   const [notice, setNotice] = useState('Connecting…');
-  const [unsaved, setUnsaved] = useState<string[]>([]);
+  const [unsaved, setUnsaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
   const generation = useRef(0);
@@ -68,13 +68,7 @@ export function AppControls({
     });
     if (stamp !== generation.current) return;
     writing.current = false;
-    if (change) {
-      const key = change.field ?? spec.key;
-      setUnsaved((keys) => {
-        const others = keys.filter((k) => k !== key);
-        return result?.ok ? others : [...others, key];
-      });
-    }
+    if (change) setUnsaved(!result?.ok);
     if (!result?.ok) {
       setState(undefined);
       setNotice('Reconnecting…');
@@ -97,7 +91,6 @@ export function AppControls({
       clearTimeout(timer);
     };
   }, [saving]);
-  const compose = spec.scope === 'compose';
   const roam = document.documentElement.hasAttribute('data-roam-send');
   const button = {
     display: 'block',
@@ -108,30 +101,29 @@ export function AppControls({
     background: 'transparent',
     border: '1px solid var(--c-line)',
   };
-  function controls(spec: AppInput, state: FieldView, writable: boolean) {
+  function controls(state: AppView) {
+    const { writable } = state;
     async function change(value: number | 'reveal') {
       if (!writable || saving) return;
       setSaving(true);
-      await sync({ field: compose ? spec.key : undefined, value, expected: state.revision });
+      await sync({ value, expected: state.revision });
       setSaving(false);
     }
     return (
-      <div key={spec.key} style={{ minWidth: 0 }}>
+      <div>
         <small style={{ opacity: 0.76 }}>
           {
             {
               shared: 'Shared',
               personal: 'Only you',
-              sealed: state?.revealed ? 'Revealed' : 'Sealed',
+              sealed: state.revealed ? 'Revealed' : 'Sealed',
               poll: 'Public totals',
             }[spec.scope]
           }
-          {!compose && ` · ${state.online} online`}
-          {state &&
-            ['poll', 'sealed'].includes(spec.scope) &&
-            ` · ${state.count} response${state.count === 1 ? '' : 's'}`}
+          {` · ${state.online} online`}
+          {['poll', 'sealed'].includes(spec.scope) && ` · ${state.count} response${state.count === 1 ? '' : 's'}`}
         </small>
-        {compose ? <div style={{ margin: '3px 0' }}>{spec.prompt}</div> : <h3>{spec.prompt}</h3>}
+        <h3>{spec.prompt}</h3>
         {spec.options ? (
           spec.options.map((label, i) => (
             <button
@@ -188,40 +180,11 @@ export function AppControls({
       }}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {unsaved.length > 0 && (
-        <p role="alert">
-          Not saved
-          {spec.scope === 'compose' &&
-            `: ${spec.fields
-              .filter((f) => unsaved.includes(f.key))
-              .map((f) => f.prompt)
-              .join(', ')}`}
-          . Check the latest values and try again.
-        </p>
-      )}
+      {unsaved && <p role="alert">Not saved. Check the latest values and try again.</p>}
       {notice && <p role="status">{notice}</p>}
       {state && (
         <>
-          {spec.scope === 'compose' ? (
-            <>
-              <small>
-                v{spec.version} · {state.online} online
-              </small>
-              <h3>{spec.prompt}</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${spec.columns},minmax(0,1fr))`, gap: 10 }}>
-                {spec.fields.map((f, i) => controls(f, state.fields![i], state.writable && !state.fields![i].revealed))}
-              </div>
-              {spec.outputs.map((o, i) => (
-                <p key={i}>
-                  <strong>
-                    {o.label}: {state.results[i] ?? 'Unset'}
-                  </strong>
-                </p>
-              ))}
-            </>
-          ) : (
-            controls(spec, state, state.writable)
-          )}
+          {controls(state)}
           {(roam || (!isHostedWorkbench() && (box || agentSessionsEnabled.value))) && (
             <button
               type="button"

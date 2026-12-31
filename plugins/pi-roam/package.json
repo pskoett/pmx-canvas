@@ -5,7 +5,6 @@
 		"*.tsx",
 		"*.module.css",
 		"plugin.json",
-		"examples.json",
 		"README.md",
 		"CHANGELOG.md"
 	],

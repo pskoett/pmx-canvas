@@ -16,7 +16,7 @@ Use the type name in the [CLI](cli.md#nodes-and-edges), [MCP tools](mcp.md#node-
 | [`group`](#groups) | Put related cards in a frame. |
 | [`board`](#board-links) | Link to another board with a thumbnail and README summary. |
 | [`json-render`](#json-render-nodes) | Build a table, form or dashboard from a JSON specification. |
-| [`html`](#html-nodes) | Run a [poll or shared calculator](#interactive-cards), or store a page and its JavaScript on the board. |
+| [`html`](#html-nodes) | Run a [poll](#interactive-cards), or store a page and its JavaScript on the board. |
 | [`mcp-app`](#mcp-app-nodes) | Open a tool such as Excalidraw or load a local [Web App](#web-app). |
 | `diff` | Compare changes by file and line in a unified diff. |
 | `context` | Show workspace context and token use. |
@@ -464,7 +464,7 @@ Use `canvas_render { action: "describe-schema" }` / `canvas_render { action:
 
 ## Interactive cards
 
-In PMX Canvas 0.15.1 or newer, you can collect votes or calculate a budget together without running a separate API. Canvas draws the controls and saves the answers. Custom JavaScript can't read them.
+In PMX Canvas 0.15.1 or newer, you can collect votes or share one value without running a separate API. Canvas draws the controls and saves the answers. Custom JavaScript can't read them.
 
 ### Try a sealed vote
 
@@ -506,16 +506,9 @@ Use `options` for 2 to 16 choices. For a slider, replace `options` with `"max": 
 
 Changing the prompt or `version` keeps the answers. Use a new `key` for another round. To use the card on a different board, choose **Reuse without answers** and copy the definition into a new HTML card. Answers stay on the original board and don't appear in HTML exports.
 
-### Calculate a shared result
+Where available, **Review with agent** prepares the shared value for you to send. It leaves out personal answers and votes.
 
-Create a new HTML card using the [same script tag as the poll](#try-a-sealed-vote). Replace the JSON between the tags with one object from the [examples file](https://github.com/pskoett/pmx-canvas/blob/v0.15.1/plugins/pi-roam/examples.json).
-
-- Forecast sales with the first example. Set **Trials** to 80, **Conversion** to 25% and **Price** to $38. You should see 20 orders and $760 in revenue.
-- Rank two features with the second example. Give **Search** and **Offline** an impact and an effort score. Compare the priority scores to see which feature offers more impact for the effort.
-
-Use `scope: "compose"` for several inputs. Give each entry in `fields` a unique `key`. Each result in `outputs` has a `label` and a `formula`. For example, `["trials", "rate", "*", 100, "/"]` multiplies trials by the conversion rate, then divides by 100.
-
-Formulas can use only `shared` fields. Choices count from zero. Missing inputs and division by zero show **Unset**. Where available, **Review with agent** prepares the shared values and calculated results for you to send. It leaves out personal answers and votes.
+For a calculator, ask your assistant to build a [`json-render`](#json-render-nodes) card.
 
 ## HTML nodes
 
