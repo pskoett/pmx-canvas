@@ -48,7 +48,7 @@ If you see the wrong boards, check `PMX_CANVAS_URL` first. It takes precedence o
 | `PMX_CANVAS_AUTO_INTENT` | server | `0` turns off the auto-ghost: agent mutations that arrive without an explicit `canvas_intent` signal stop synthesizing a short ghost cursor. Any other value (or unset) leaves it on. |
 | `PMX_CANVAS_DIST` | server | Explicit client bundle directory to serve instead of the packaged `dist/canvas`. |
 | `PMX_CANVAS_WEBVIEW_TIMEOUT_MS` | server | Startup timeout for the Bun.WebView automation session. |
-| `PMX_ROAM_SECRET` | local Canvas server, Pi Roam plugin | Set the same private value on both servers for [multiplayer card apps](https://github.com/pskoett/pmx-canvas/blob/main/plugins/pi-roam/README.md#install-the-local-package). Ordinary board sharing, comments and edits don't need it. Never give it to guests or agents. |
+| `PMX_ROAM_SECRET` | local Canvas server, Pi Roam plugin | Set the same private value on both servers for [polls and shared calculators in Pi](pi-roam.md#enable-interactive-cards). Sharing, edits and votes or comments in **Review** don't need it. Never give it to guests or agents. |
 
 ## MCP app host (security-relevant)
 

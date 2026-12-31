@@ -271,6 +271,8 @@ families. Read `mcp.nodeTypeRouting` from `canvas_render { action:
 
 For [image cards](node-types.md#image-nodes), pass the source in `content`, an accessible description in `data.alt` and the visible caption in `data.caption`.
 
+For a [poll or shared calculator](node-types.md#interactive-cards), pass the entire `application/pmx+json` script tag as `html`. People answer on the board. The card's HTML contains the definition, not their answers.
+
 A local [Web App](node-types.md#web-app) also appears as `mcp-app`, with
 `data.viewerType: "web-artifact"`. Create it with the [SDK](sdk.md#opening-a-saved-app).
 The current MCP server has no action for building or opening a workspace bundle.
@@ -865,6 +867,8 @@ live updates every two seconds. Local assets travel over MCP, not localhost URLs
 in the user's browser. Standalone Markdown edits carry captured board/content
 revisions; a refused save keeps the current editor draft. Copy that draft before
 closing the editor or switching boards; unsaved drafts do not survive remounts.
+
+To answer an [interactive card](node-types.md#interactive-cards), open the board in Canvas. The private MCP App preview can't submit answers.
 
 Knowledge review, categories, relation presets and board-copy forms handle saves
 in JavaScript, including Enter and input validation. They do not require the

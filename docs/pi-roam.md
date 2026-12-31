@@ -6,6 +6,8 @@ Keep Canvas and Pi Roam running on the same computer. If people need access whil
 
 First time sharing? [Install the plugin](#install-the-plugin). Already invited? [Join the board](#join-a-board).
 
+If the board already lives on a personal Amp Box, [connect Pi with the Box's MCP URL](personal-box.md#connect-from-a-shared-board-link). You don't need the local plugin.
+
 ## Open your board in Pi
 
 Start in a private project or session. In a shared one, existing members may already have access.
@@ -34,7 +36,9 @@ Open the invitation in your browser. Enter your name if asked and choose **Join*
 
 If the board opens in Pi's **Coding** view, choose **⋯ → Fit all** to see all the cards. For the full Canvas view, ask the owner to send you the link from **Share → Copy board link**. That link works after you join. It doesn't grant access.
 
-Participants and editors can select a card and open **Review** to post a comment or vote. Participants see **Commenter** here. Comments and votes stay in this Pi session.
+Participants and editors can select a card and open **Review** to post a comment or vote. Participants see **Commenter** here. Comments and votes in **Review** stay in this Pi session.
+
+If the owner has [enabled interactive cards](#enable-interactive-cards), participants and editors can also answer a poll directly on the card. Canvas saves those answers with the board.
 
 ## Stop sharing
 
@@ -42,15 +46,18 @@ In **Share**, revoke the invitation to stop new people joining. Select **Also re
 
 ## Install the plugin
 
-Only the owner needs to install the plugin. Use [Node.js](https://nodejs.org/) 26.15.1 or newer, [Bun](https://bun.sh/docs/installation) 1.4.4 or newer and Git. Build Canvas and the plugin together from source. Skip the first command if you already have Pi Roam 1.12.0.
+Only the owner needs the plugin. The `pmx-canvas` npm package doesn't include it. Build Canvas and the plugin from the same release using [Node.js](https://nodejs.org/) 26.15.1 or newer, [Bun](https://bun.sh/docs/installation) 1.4.4 or newer and Git. Skip the first command if you already have Pi Roam 1.12.0.
 
 ```sh
 npm install -g @earendil-works/pi-roam@1.12.0
 git clone https://github.com/pskoett/pmx-canvas.git
 cd pmx-canvas
+git switch --detach v0.15.1
 bun install --frozen-lockfile
 bun run build
 ```
+
+If guests will answer polls or use shared calculators, [enable interactive cards](#enable-interactive-cards) before starting either server.
 
 Stop any other Canvas process using this project. Replace the path below with the full path to the folder containing your `.pmx-canvas` directory. Leave this terminal open.
 
@@ -70,4 +77,17 @@ pi-roam plugin list
 
 Check that `pskoett.pmx` is **on**. Keep the source folder in place. Open your owner link and [choose your board](#open-your-board-in-pi).
 
-Only [multiplayer card apps](https://github.com/pskoett/pmx-canvas/blob/main/plugins/pi-roam/README.md#install-the-local-package) need the same private `PMX_ROAM_SECRET` on both servers. You can share, edit and comment without it.
+## Enable interactive cards
+
+Skip this step for ordinary board sharing, edits, comments and votes in **Review**.
+
+For [polls and shared calculators](node-types.md#interactive-cards), Pi needs to tell Canvas who is answering and what they're allowed to do. Generate one random secret in a password manager. Keep it out of cards, chats and invitation links.
+
+Set `PMX_ROAM_SECRET` to the same value in both terminals before starting Canvas and Pi Roam. Restart both if they're running. In Bash, run these commands in each terminal, pasting the same secret when asked:
+
+```bash
+export PMX_ROAM_SECRET
+read -rs -p 'Shared secret: ' PMX_ROAM_SECRET
+```
+
+To check, invite a **Participant** to answer the poll and reload the page. Their choice should still be selected. For a sealed poll, the owner must choose **Reveal totals** in Pi. Opening the same board in standalone Canvas shows a separate vote.

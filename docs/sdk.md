@@ -214,8 +214,8 @@ workspace root and run this in the SDK process that has the target board open:
 import { openWebArtifactInCanvas } from 'pmx-canvas';
 
 openWebArtifactInCanvas({
-  title: 'Platform poll',
-  filePath: '.pmx-canvas/artifacts/poll.html',
+  title: 'Cabin model',
+  filePath: '.pmx-canvas/artifacts/cabin.html',
 });
 ```
 
@@ -223,6 +223,8 @@ Keep the file in place. The SDK creates an `mcp-app` node with
 `data.viewerType: 'web-artifact'`. You can't pass `web-artifact` as the type to
 `node.add` or `pmx-canvas node add`. To store the document on the board instead,
 pass its contents to `canvas.addHtmlNode({ title, html })`.
+
+For a [poll or shared calculator](node-types.md#interactive-cards), use `canvas.addHtmlNode` with the complete definition in `html`. Canvas only recognises the definition on an HTML card.
 
 ## Canvas annotations
 

@@ -410,11 +410,32 @@ are derived from the existing task; progress is absent. Geometry and pins remain
 Use the existing AX work update endpoint to change the task. Deleting a presentation never
 cancels work. See [live task cards](node-types.md#read-only-live-task-cards).
 
+### Interactive card answers
+
+Create a [poll or calculator](node-types.md#interactive-cards) as an HTML node. People answer in the workbench. The local route requires the workbench's `x-pmx-workbench-token` even to read answers. An ordinary agent request returns `403`.
+
+| Workbench | POST to | JSON body |
+| --- | --- | --- |
+| Trusted local workbench | `/api/canvas/card-app` | `{targetBoardId, command}` |
+| Signed-in hosted board | `/shared/card-app?board=BOARD_ID` | The command itself, from the same origin |
+
+To read the current state, send a command with `card` set to the card ID and `revision` set to its `contentRevision`. To answer, add `change` to the command. For example, if the card is at revision 3 and you haven't voted yet, this command chooses the second option:
+
+```json
+{
+  "card": "CARD_ID",
+  "revision": 3,
+  "change": {"expected": 0, "value": 1}
+}
+```
+
+`expected` is the answer's `revision` from the last read. Use a zero-based choice index or an integer slider value. For `scope: "compose"`, include the field's key in `change.field` and use that field's revision from `fields`. Only the owner can set `change.value` to `"reveal"` to close a sealed vote.
+
+The response includes your own answer, any visible totals, shared values and their history. Viewers can't change answers (`403`). A stale card, conflicting answer or closed vote returns `409`. Read the current state before trying another change. The [Pi Roam plugin](pi-roam.md#enable-interactive-cards) signs each request on the guest's behalf.
+
 ### Refresh images and files
 
 `POST /api/canvas/node/:id/remove-local` is the trusted workbench's restricted alternative for a filtered local board. Supply `targetBoardId`, `expectedBoardId`, `expectedType` and numeric `expectedContentRevision`. It removes a card or dissolves a group without deleting its children. A stale card returns `409`. Private sources, protected groups, standalone pins and links crossing the board boundary return `403`. Hosts must not retry with unrestricted `DELETE`.
-
-`POST /api/canvas/card-app` requires a trusted local workbench and `{targetBoardId, command: {card, revision}}`. The revision is the displayed HTML card's content revision. To change an answer include `command.change: {expected, value}` with the answer revision and an integer (zero-based choice or slider value), or `"reveal"` for the facilitator. A conflicting change returns `409`. A Pi server must sign its short-lived identity delegation. Hosted clients use `/shared/card-app?board=…` with the command alone and a signed-in session. Read grants cannot change answers. Only the current person's answer, public totals and shared history are returned. [Card definitions and scope](https://github.com/pskoett/pmx-canvas/blob/main/plugins/pi-roam/README.md#make-a-reusable-app).
 
 For an image on the standalone server, set `data.alt` to an accessible description and `data.caption` to the text to display beneath the image. Set these on creation or PATCH them without replacing the image.
 
@@ -870,8 +891,9 @@ One self-contained, read-only HTML file of one board (pan, zoom, expand) that
 opens with no server or install. Cards render as escaped text; html cards,
 charts, diagrams and built apps run in sandboxed iframes, with viewer bundles
 stored once per file. Live MCP apps become placeholders; local file contents
-are left out unless `includeFiles` is true. In 0.15.0, the HTML shows only the
-names of linked files and missing images. Files are written to `exports/`
+are left out unless `includeFiles` is true. Exports omit answers to interactive cards.
+For linked files and missing images, Canvas uses filenames instead of full paths.
+Files are written to `exports/`
 beside the database. Built-app files are only embedded when they are regular,
 bounded-size files inside the board's owned `.pmx-canvas/artifacts/` directory.
 Exports retain saved card positions and sizes, heading display, and the board's

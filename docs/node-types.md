@@ -16,7 +16,7 @@ Use the type name in the [CLI](cli.md#nodes-and-edges), [MCP tools](mcp.md#node-
 | [`group`](#groups) | Put related cards in a frame. |
 | [`board`](#board-links) | Link to another board with a thumbnail and README summary. |
 | [`json-render`](#json-render-nodes) | Build a table, form or dashboard from a JSON specification. |
-| [`html`](#html-nodes) | Store an interactive page and its JavaScript on the board. |
+| [`html`](#html-nodes) | Run a [poll or shared calculator](#interactive-cards), or store a page and its JavaScript on the board. |
 | [`mcp-app`](#mcp-app-nodes) | Open a tool such as Excalidraw or load a local [Web App](#web-app). |
 | `diff` | Compare changes by file and line in a unified diff. |
 | `context` | Show workspace context and token use. |
@@ -462,9 +462,64 @@ through that callback.
 Use `canvas_render { action: "describe-schema" }` / `canvas_render { action:
 "validate" }` to introspect the component catalog before building a spec.
 
+## Interactive cards
+
+In PMX Canvas 0.15.1 or newer, you can collect votes or calculate a budget together without running a separate API. Canvas draws the controls and saves the answers. Custom JavaScript can't read them.
+
+### Try a sealed vote
+
+Ask your assistant to add an HTML card with the following contents. Use the entire block on its own, without a surrounding web page.
+
+```html
+<script type="application/pmx+json">
+{
+  "version": 1,
+  "key": "site",
+  "scope": "sealed",
+  "prompt": "Where should we build?",
+  "options": ["Flat ground", "Slope"]
+}
+</script>
+```
+
+Or save the block as `poll.html` and run this with a [local board open](cli.md#start-a-local-board):
+
+```sh
+pmx-canvas node add --type html \
+  --title "Cabin vote" --content ./poll.html
+```
+
+Choose **Slope**. You can change your vote while the poll is open. Everyone sees the response count. When the owner chooses **Reveal totals**, voting closes and everyone sees the totals for each option.
+
+Standalone Canvas counts all local tabs as one person. For separate votes, use a hosted board with **Can comment** or **Can edit**, or [enable interactive cards in Pi Roam](pi-roam.md#enable-interactive-cards). Viewers can see the card but can't answer. A sealed vote in Pi Roam is separate from the vote in standalone Canvas.
+
+### Choose what people see
+
+| `scope` | What happens when someone answers |
+| --- | --- |
+| `sealed` | Everyone sees how many people answered. The owner decides when to close voting and show totals. |
+| `poll` | Everyone sees the totals change as people vote. |
+| `personal` | Each person sees only their own answer. The server still stores it, so don't use it for secrets. |
+| `shared` | Everyone sees one value and up to 20 previous values. Anyone who can answer can change it. |
+
+Use `options` for 2 to 16 choices. For a slider, replace `options` with `"max": 100`. Set the maximum to a whole number from 1 to 100. The slider accepts values from zero to that maximum and shows **Unset** until someone answers.
+
+Changing the prompt or `version` keeps the answers. Use a new `key` for another round. To use the card on a different board, choose **Reuse without answers** and copy the definition into a new HTML card. Answers stay on the original board and don't appear in HTML exports.
+
+### Calculate a shared result
+
+Create a new HTML card using the [same script tag as the poll](#try-a-sealed-vote). Replace the JSON between the tags with one object from the [examples file](https://github.com/pskoett/pmx-canvas/blob/v0.15.1/plugins/pi-roam/examples.json).
+
+- Forecast sales with the first example. Set **Trials** to 80, **Conversion** to 25% and **Price** to $38. You should see 20 orders and $760 in revenue.
+- Rank two features with the second example. Give **Search** and **Offline** an impact and an effort score. Compare the priority scores to see which feature offers more impact for the effort.
+
+Use `scope: "compose"` for several inputs. Give each entry in `fields` a unique `key`. Each result in `outputs` has a `label` and a `formula`. For example, `["trials", "rate", "*", 100, "/"]` multiplies trials by the conversion rate, then divides by 100.
+
+Formulas can use only `shared` fields. Choices count from zero. Missing inputs and division by zero show **Unset**. Where available, **Review with agent** prepares the shared values and calculated results for you to send. It leaves out personal answers and votes.
+
 ## HTML nodes
 
-`html` nodes render a normal self-contained HTML/JS document in a sandboxed iframe.
+Except for [interactive card definitions](#interactive-cards), `html` nodes render a self-contained HTML/JS document in a sandboxed iframe.
 Use them for Chart.js, D3, custom widgets, or any HTML you can write or paste.
 
 The sandbox runs with `allow-scripts` only — no same-origin access, no
@@ -602,13 +657,12 @@ Use a **Web App** when a local build produces a single HTML file. Save it in
 The card stores a path. If you move the board, copy the file to the same relative
 path in the new workspace or the app won't load.
 
-Hosted Canvas can't serve workspace files. To share an interactive poll there,
-use an [HTML card](#html-nodes). With `canvas_edit_board`, use `operation: "node.add"`
-and `args: { type: "html", title: "Platform poll", html: "..." }`. Replace `...`
-with the document contents, not a file path.
+Hosted Canvas can't serve workspace files. Use an [HTML card](#html-nodes) instead.
+With `canvas_edit_board`, use `operation: "node.add"` and
+`args: { type: "html", title: "Cabin vote", html: "..." }`. Replace `...`
+with the [poll definition](#interactive-cards) or the document contents, not a file path.
 
-Both cards can call an API. For example, the poll can send votes to a separate
-service that stores the results. Canvas runs neither the API nor its database.
+If your own JavaScript needs to share data across browsers, supply an API for it.
 For hosted boards, use an HTTPS endpoint reachable from the viewer's browser.
 Check CORS and the host's content security policy. Sandboxed requests can send
 `Origin: null`, which doesn't identify the caller. Keep secrets on the server.
@@ -717,6 +771,9 @@ choose **Move and open**. Groups include all descendants. The source receives a 
 portal; the destination contains the same card identities, not copies. A late reply never
 overrides a newer board choice. If the reply is interrupted, **Retry move** reuses the same
 request without creating a duplicate destination.
+
+You can't move an [interactive card](#interactive-cards) or a group containing one.
+Choose **Reuse without answers** on the card to copy its definition instead.
 
 Save or cancel local drafts first. Runtime sessions, streams, authority-bearing controls,
 partial imports and unsupported cross-board references can refuse the whole move with a

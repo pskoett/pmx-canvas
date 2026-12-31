@@ -72,8 +72,14 @@ pmx-canvas external-app add --kind excalidraw --title "Diagram"
 pmx-canvas node update CARD_ID --width 840 --height 620
 ```
 
-`pmx-canvas node add --type html --title "Platform poll" --content ./poll.html`
-copies the document into the board. To load the file from disk instead, create a
+To [collect votes on a card](node-types.md#interactive-cards), save the example as `poll.html` and copy it into the open board:
+
+```bash
+pmx-canvas node add --type html \
+  --title "Cabin vote" --content ./poll.html
+```
+
+Canvas saves the answers separately from the HTML. To load a custom page from disk instead, create a
 [Web App with the local SDK](sdk.md#opening-a-saved-app). The CLI can find these
 cards with `pmx-canvas node list --type web-artifact --summary` but can't build them.
 
@@ -276,8 +282,9 @@ pmx-canvas export --board BOARD_ID --out ~/Desktop/budget.html
 
 Canvas omits local file contents and imported document text by default. Add `--include-files` for file contents or `--include-derived-text` for extracted text. Each flag includes only its own material. Unknown flags fail.
 
-In 0.15.0, the HTML shows only the names of linked files and missing images. Check any
-paths you typed into cards or included in file contents. Older exports from 0.14.1 can
+The HTML omits answers to interactive cards. For linked files and missing images, Canvas
+uses filenames instead of full paths. Check for paths in your notes and any files you include.
+Older exports from 0.14.1 can
 show full paths even without `--include-files`. Export again before sharing them.
 
 ## Backup and restore
@@ -302,7 +309,7 @@ pmx-canvas restore ~/Backups/pmx/canvas-20260927T090000000Z.db    # keeps canvas
 
 **The local workbench has no sign-in.** Keep its port private. To invite someone to an existing local board, [share it through Pi Roam](pi-roam.md).
 
-For a separate workspace with sign-in, [host from source](self-hosting.md) with Docker Compose or Bun. In 0.15.0, `serve --data-dir DIR --public-url HTTPS_ORIGIN` starts the hosted server with your configured sign-in provider. [Verify sign-in before sharing](self-hosting.md#3-start-privately-and-verify-sign-in).
+For a separate workspace with sign-in, [host from source](self-hosting.md) with Docker Compose or Bun. After you configure a sign-in provider, `serve --data-dir DIR --public-url HTTPS_ORIGIN` starts the hosted server. [Verify sign-in before sharing](self-hosting.md#3-start-privately-and-verify-sign-in).
 
 ```bash
 pmx-canvas                            # Start canvas, open browser
@@ -605,7 +612,7 @@ pmx-canvas ax host status
 
 ### AX interactions, delivery, elicitation, mode, commands & policy
 
-In 0.15.0, `ax delivery mark` requires the same nonblank `--consumer` you used for `list`. You can still pass the steering ID with `--id`. A missing or blank consumer exits 1 without changing any queue.
+`ax delivery mark` requires the same nonblank `--consumer` you used for `list`. Pass the steering ID with `--id`. A missing or blank consumer exits 1 without changing any queue.
 
 A broadcast stays pending for other agents. Only the addressed consumer can mark a direct message; another consumer gets `delivered: false`.
 

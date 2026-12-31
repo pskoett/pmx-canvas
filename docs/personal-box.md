@@ -23,7 +23,9 @@ Sign in with the Canvas account that has board access. If sign-in opened another
 
 You can also give the link to a connected agent directly. The `board` query parameter is the `boardId` for `canvas_get_layout`. A client fetching a board link without cookies or an HTML Accept header receives the public MCP address and that same ID, not board data. A personal OAuth connection works across the boards you can currently access. Creating or joining a task is optional.
 
-For interactive content, add an HTML card with the document contents. Hosted boards can't load a [Web App](node-types.md#web-app) from your local workspace. If viewers need shared state, run a separate API and check that the embedded card can reach it.
+For a [poll or shared calculator](node-types.md#interactive-cards), put the definition in an HTML card. Canvas saves answers from people with **Can comment** or **Can edit**. People with **Can view** can follow the results. Only the owner can close a sealed poll and reveal its totals.
+
+For custom HTML, put the document itself in the card. Hosted boards can't load a [Web App](node-types.md#web-app) from your computer. If your own JavaScript needs to share data across browsers, provide an API it can reach.
 
 Choose **More actions → Open in new tab**, or **Open in tab** in focus mode, to view a graph, JSON Render, HTML, Mermaid, MCP app or webpage card on its own. The link identifies the board and card; it grants no access. It also works for a signed-in reader of that board.
 

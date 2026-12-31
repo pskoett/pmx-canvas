@@ -42,7 +42,7 @@ Keeping the pine means building on the slope. Ask your assistant to check the co
 
 > Leave room beside Anna’s note for our decision. Add an interactive calculator below that row. The cabin and deck cost £39,000. Foundations cost £2,000 on flat ground or £6,000 on the slope. Outside boards cost £7,000 in cedar or £4,000 in larch. Let me switch site and wood. Show the total and how far it’s over or under £50,000.
 
-Choose the slope, then switch from cedar to larch. The calculator can reset when you reopen the board. Ask your assistant to save the decision:
+Choose the slope, then switch from cedar to larch. A custom calculator can reset when you reopen the board. To keep the reason for your choice next to the sketch, ask your assistant:
 
 > Beside Anna’s note, add a note called Our decision. Link it to her note and the hillside sketch. Write: Build on the slope to keep Grandpa’s pine. With larch, the cabin costs £49,000 including £6,000 for foundations. Our limit is £50,000.
 
@@ -103,6 +103,7 @@ Sign in to the board and choose **Connect agent**. To add another app, open **Ne
 | Claude | Choose **Connect in Claude** for the web or desktop app. |
 | Claude Code | Choose **Copy setup command** and run it in your project’s terminal. |
 | GitHub Copilot | Add the MCP URL in the Copilot app, or choose the VS Code or CLI instructions. |
+| Pi Roam | Choose **Copy MCP URL**. In Pi, open **Settings → New → MCP server → Web address**, paste the URL and sign in. You don't need the local plugin. |
 
 Check the account before you approve. The connection covers every board you can access on that Box, with your permissions on each. To tell your assistant which board to use, send the address of the open board. Keep invitation links private. [See the steps and requirements for each app](../docs/personal-box.md#connect-from-a-shared-board-link).
 
@@ -122,7 +123,8 @@ Run `pmx-canvas` in the same folder to return. Local boards work offline without
 - Gather your sources. Put photos, web pages, PDFs and spreadsheets next to your notes.
 - Look for patterns. Compare quotes from two suppliers or chart a year of energy bills.
 - Explain a choice. Link the option you picked to the evidence and the alternatives you considered.
-- Try something out. A card can hold a calculator, a working prototype or a link to another board.
+- Decide together. [Add a poll](../docs/node-types.md#interactive-cards) beside the cabin sketches and keep the totals hidden until voting closes.
+- Test an idea. Try a working prototype or [adjust a shared forecast](../docs/node-types.md#calculate-a-shared-result). Reopen the board to pick up with the same forecast values.
 
 If you’re building an integration, the [technical card reference](../docs/node-types.md#overview) lists the formats and fields.
 
@@ -132,7 +134,7 @@ If you’re building an integration, the [technical card reference](../docs/node
 
 **Send a copy.** Choose **Export**, review the contents, then choose **Export → Download**. Anyone can open or forward the HTML file. It won’t show later edits.
 
-In PMX Canvas 0.15.0, the preview shows where linked files are on your computer. The copy shows only their names. Check your notes and any file contents you included for private details before sending it.
+The preview lists full paths for linked files. The export uses filenames and leaves out file contents by default. Answers to interactive cards stay on the board. Check your notes and any files you include for private details before sending the copy.
 
 **Keep a board online when your computer is off.** Use a hosted board with sign-in. On your own server, start with [Docker Compose](../docs/self-hosting.md) or [run Bun directly](../docs/self-hosting.md#plain-bun-host). You can also use [a personal Amp Box](../docs/personal-box.md#set-up-the-deployment). Hosting starts with an empty workspace and leaves your local boards on your computer.
 
