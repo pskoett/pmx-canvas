@@ -195,6 +195,13 @@ type WorkspaceBridge = {
 		request: { action: "closeChat" } | { action: "saveChat"; key: string; workspace: WorkspaceId; previous: string },
 	): Promise<unknown>;
 	postMessage(request: { action: "local"; href: string; board?: string; workspace?: WorkspaceId }): Promise<unknown>;
+	postMessage(request: {
+		action: "binding";
+		workspace: WorkspaceId;
+		href: string;
+		board: string;
+		link: string;
+	}): Promise<void>;
 	postMessage(request: { action: "list" }): Promise<string[]>;
 	postMessage(request: { action: "boards"; origin: string }): Promise<Catalog>;
 	postMessage(request: { action: "authorize"; origin: string; project: WorkspaceId; href: string }): Promise<void>;
@@ -388,6 +395,31 @@ function LocalBoard({
 	const hold = useThing(BoardKind, workspace, row && idOf(BoardKind, row), [] as const);
 	const action = useAction();
 	const view = hold.kind === "ready" ? hold.held.can.view : undefined;
+	const links = useLinks();
+	const href = links.href({ kind: "workspace", workspace }, { kind: "app", app: PmxApp });
+	const link = row?.thing;
+	const { run } = action;
+	useEffect(() => {
+		const bridge = workspaceBridge();
+		if (!bridge || !view || !link) return;
+		let active = true;
+		const report = (board: string) =>
+			bridge.postMessage({
+				action: "binding",
+				workspace,
+				href: new URL(href, location.href).href,
+				board,
+				link,
+			});
+		void run(async (ctx) => {
+			const board = JSON.parse(await view.status({}, ctx)).boardId;
+			if (active) await report(board);
+		});
+		return () => {
+			active = false;
+			void report("");
+		};
+	}, [workspace, href, link, view, run]);
 	return (
 		<>
 			<button
@@ -469,7 +501,7 @@ function Welcome() {
 	const root = pi.kind === "ready" ? pi.held : undefined;
 	const create = root?.can.make;
 	const api = library.kind === "ready" ? library.held.plain : undefined;
-	if (remote && bridge) {
+	function chat(remote: HostedTarget, bridge: WorkspaceBridge) {
 		const close = () => void bridge.postMessage({ action: "closeChat" });
 		if (remote.workspace)
 			return <HostedChat key={remote.workspace} workspace={remote.workspace} remote={remote} close={close} />;
@@ -497,8 +529,9 @@ function Welcome() {
 		});
 		setDraft(undefined);
 	}
-	return (
-		<div className={styles.welcome}>
+	// Keep the board subscriptions alive while the native split displays Chat.
+	const welcome = (
+		<div className={styles.welcome} style={remote ? { display: "none" } : undefined}>
 			<main>
 				<div>
 					<PmxIcon size={44} />
@@ -586,6 +619,12 @@ function Welcome() {
 				/>
 			)}
 		</div>
+	);
+	return (
+		<>
+			{remote && bridge && chat(remote, bridge)}
+			{welcome}
+		</>
 	);
 }
 

@@ -75,6 +75,7 @@ export function BoardSwitcher({ fallbackName }: { fallbackName: string }) {
           ref={buttonRef}
           type="button"
           class="top-bar-title board-switcher-button"
+          data-current-board={boardsLoaded.value && !browsingMemory.value ? board?.id : undefined}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`Board: ${label}. Switch board`}

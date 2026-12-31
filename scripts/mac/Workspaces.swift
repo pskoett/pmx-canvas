@@ -34,7 +34,17 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     var localPort: Int?
     var canvasPort: Int?
     let sessionButton = NSMenuItem(title: "Pi session", action: #selector(openSession), keyEquivalent: "")
-    private var session: (workspace: String, url: URL, board: String)?
+    private struct LocalSession: Equatable {
+        let workspace: String
+        let url: URL
+        let board: String
+        let link: String
+    }
+    private var session: LocalSession?
+    private var localSessions: [String: LocalSession] = [:]
+    private var localBoard: String?
+    private var openPiWorkspace: String?
+    private var preferred: [String: String] = [:]
     private var checkingChat = false
     private weak var signingIn: WKWebView?
     private var approval: (page: WKWebView, origin: String, callback: URL, state: String, cookie: String)?
@@ -65,7 +75,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             menu.addItem(.separator())
             add("Remote access…", #selector(openSettings), radiusURL)
         }
-        if session != nil || destination != nil {
+        if localBoard != nil || destination != nil {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: destination == nil ? "On this Mac" : (page.url?.host ?? "")))
             add(destination == nil ? "Change display name…" : "Manage account…", #selector(canvasIdentity))
@@ -129,6 +139,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
           back.style.cssText = 'background:var(--c-panel-soft);color:var(--c-text);border:1px solid var(--c-line);border-radius:6px;padding:5px 9px;cursor:pointer';
           const place = location.protocol === 'https:' ? location.host : 'On this Mac';
           const param = location.protocol === 'https:' ? 'board' : 'visit';
+          let displayed;
           const update = () => {
             const home = document.querySelector('.rail-brand')?.closest('button');
             if (home && home.getAttribute('aria-label') !== 'Boards & connections') {
@@ -136,6 +147,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
               home.dataset.railHint = 'Boards & connections';
             }
             const title = document.querySelector('.board-switcher-button');
+            const board = title?.dataset.currentBoard || '';
+            if (param === 'visit' && displayed !== board) {
+              displayed = board;
+              window.webkit.messageHandlers.navigation.postMessage({board});
+            }
             if (title) {
               const library = !!document.querySelector('.home-shell');
               if (home && location.hash === '#pmx-home') {
@@ -165,9 +181,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             if (home && window.linked && home.nextElementSibling !== chat) home.after(chat);
             if (!window.linked) chat.remove();
           };
+          window.reportBoard = () => { displayed = undefined; update(); };
           window.setLinked = value => {
             window.linked = value;
-            document.documentElement.toggleAttribute('data-pmx-mac', param === 'visit' && value);
+            if (param === 'visit' && value && displayed) document.documentElement.dataset.pmxMac = displayed;
+            else delete document.documentElement.dataset.pmxMac;
             update();
           };
           if (param === 'visit') {
@@ -180,7 +198,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             window.addEventListener('pmx-agent-request', async event => {
               const item = JSON.parse(event.detail);
               let error = 'Reopen the linked board from Boards & connections and retry.';
-              if (window.linked && gesture > performance.now()) {
+              if (window.linked && displayed === item.board && gesture > performance.now()) {
                 gesture = 0;
                 try { error = await window.webkit.messageHandlers.navigation.postMessage(item); }
                 catch { error = 'Check Chat before retrying.'; }
@@ -199,7 +217,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
           };
           new MutationObserver(window.sendPalette).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
           window.webkit.messageHandlers.navigation.postMessage('ready');
-          new MutationObserver(update).observe(document.body, {childList:true, subtree:true});
+          new MutationObserver(update).observe(document.body, {childList:true, subtree:true, attributeFilter:['data-current-board']});
+          update();
           document.addEventListener('click', event => {
             if (!event.isTrusted) return;
             if (event.target.closest('.human-name-button')) {
@@ -213,7 +232,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             if (!onChat && !home?.contains(event.target) && !title) return;
             event.preventDefault(); event.stopImmediatePropagation();
             if (title) {
-              const previous = new URL(location.href).searchParams.get(param);
+              const previous = displayed || new URL(location.href).searchParams.get(param);
               if (previous) sessionStorage.setItem('pmx-return', previous);
               else sessionStorage.removeItem('pmx-return');
               home?.click(); return;
@@ -306,7 +325,29 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         return rows
     }
 
-    private func showLocal(_ board: String, workspace: String, sessionURL: URL) {
+    private func resolveLocal(_ page: WKWebView) {
+        guard current === page, destination == nil else { return }
+        guard let url = page.url, url.scheme == "http", url.host == "127.0.0.1", url.port == canvasPort, url.path == "/" else {
+            if session != nil { closeChat(); session = nil; sessionButton.isHidden = true }
+            localBoard = nil
+            return
+        }
+        let visits = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "visit" } ?? []
+        let matches = localSessions.values.filter {
+            $0.board == localBoard && (visits.isEmpty || (visits.count == 1 && visits[0].value == $0.board))
+        }
+        let next = matches.first { preferred[$0.board] == $0.workspace || (preferred[$0.board] == nil && matches.count == 1) }
+        if session != next { closeChat() }
+        session = next
+        sessionButton.isHidden = next == nil
+        if let next {
+            preferred[next.board] = next.workspace
+            UserDefaults.standard.set(["board": next.board, "workspace": next.workspace], forKey: "lastCanvas")
+        }
+        syncRail(page)
+    }
+
+    private func showLocal(_ board: String, workspace: String) {
         guard let canvasPort, let local else { return }
         let target = URL(string: "http://127.0.0.1:\(canvasPort)/?visit=\(board)")!
         let match = pages.first { $0.url == target }
@@ -315,25 +356,24 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         view.navigationDelegate = self
         view.uiDelegate = local.uiDelegate
         show(view, title: "PMX Canvas · On this Mac")
-        session = (workspace, sessionURL, board)
-        UserDefaults.standard.set(["board":board,"workspace":workspace,"path":sessionURL.path,"query":sessionURL.query ?? ""], forKey:"lastCanvas")
+        preferred[board] = workspace
         location = view.observe(\.url, options: [.initial, .new]) { [weak self] page, _ in
             Task { @MainActor in
                 guard let self, self.current === page else { return }
-                let away = page.url != target
-                if away { self.closeChat() }
-                self.sessionButton.isHidden = away
-                self.syncRail(page)
+                self.resolveLocal(page)
             }
         }
         if match == nil { pages.append(view); view.load(URLRequest(url: target)) }
+        else {
+            view.evaluateJavaScript("window.reportBoard?.()", in: nil, in: .defaultClient, completionHandler: nil)
+        }
     }
 
     private var started = false
     private func resumeBoard() async {
         defer { launchCover?.removeFromSuperview() }
         guard let last = UserDefaults.standard.dictionary(forKey: "lastCanvas") as? [String:String],
-              let board = last["board"], let local, let localPort, let canvasPort else { return }
+              let board = last["board"], let local, let canvasPort else { return }
         if let origin = last["origin"] {
             guard saved[origin] != nil else { return }
             let rows = try? await catalog(origin, store: store(origin))
@@ -343,15 +383,12 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             } else {
                 local.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-unavailable',{detail:origin}))",arguments:["origin":origin],in:nil,in:.page)
             }
-        } else if let workspace = last["workspace"], let path = last["path"],
+        } else if let workspace = last["workspace"],
                   board.range(of: "^[a-zA-Z0-9_-]+$", options: .regularExpression) != nil {
-            var url = URLComponents(string:"http://127.0.0.1:\(localPort)")!
-            url.path = path
-            url.percentEncodedQuery = last["query"]
-            guard let sessionURL = url.url, let (_,response) = try? await client.data(from:URL(string:"http://127.0.0.1:\(canvasPort)/api/canvas/boards/\(board)")!),
+            guard let (_,response) = try? await client.data(from:URL(string:"http://127.0.0.1:\(canvasPort)/api/canvas/boards/\(board)")!),
                   current === local, launchCover?.superview != nil else { return }
             if (response as? HTTPURLResponse)?.statusCode == 200 {
-                showLocal(board, workspace:workspace, sessionURL:sessionURL)
+                showLocal(board, workspace:workspace)
             } else if (response as? HTTPURLResponse)?.statusCode == 404 {
                 let view = preparedBoard ?? boardView(WKWebViewConfiguration(),origin:"http://127.0.0.1:\(canvasPort)")
                 preparedBoard = nil
@@ -371,7 +408,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             if var item = message.body as? [String:String], let id = item["id"] {
                 guard let local, let session, !sessionButton.isHidden,
                       source.protocol == "http", source.host == "127.0.0.1", source.port == canvasPort,
-                      page.url?.query == "visit=\(session.board)", item["board"] == session.board,
+                      page.url?.path == "/", page.url?.query == nil || page.url?.query == "visit=\(session.board)",
+                      localBoard == session.board, item["board"] == session.board,
                       id.count <= 150, let text = item["message"], text.utf8.count <= 64000 else {
                     replyHandler("Open the linked board and retry with a shorter message.", nil); return
                 }
@@ -389,7 +427,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     }
                 return
             }
-            if chatKey != nil, let palette = message.body as? [String:String] {
+            if source.protocol == "http", source.host == "127.0.0.1", source.port == canvasPort,
+               let board = (message.body as? [String:String])?["board"] {
+                localBoard = board.isEmpty ? nil : board
+                resolveLocal(page)
+            } else if chatKey != nil, let palette = message.body as? [String:String] {
                 local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
             }
             switch message.body as? String {
@@ -430,11 +472,32 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             UserDefaults.standard.set(chats, forKey: "hostedChats")
             replyHandler(true, nil); return
         }
+        if action == "binding", let workspace = body["workspace"], let board = body["board"], let link = body["link"],
+           let href = body["href"], let url = URL(string: href), url.scheme == "http", url.host == "127.0.0.1", url.port == localPort {
+            // A replacement link must not inherit the previous board's transcript.
+            let key = "localLink.\(workspace)"
+            let defaults = UserDefaults.standard
+            let identity = [board, link]
+            if !board.isEmpty && defaults.stringArray(forKey: key) == nil {
+                // Older installs only recorded the board of the last opened workspace.
+                let last = defaults.dictionary(forKey: "lastCanvas") as? [String: String]
+                let original = last?["workspace"] == workspace ? last?["board"] : nil
+                defaults.set([original ?? board, link], forKey: key)
+            }
+            if defaults.stringArray(forKey: key) == identity {
+                localSessions[workspace] = LocalSession(workspace: workspace, url: url, board: board, link: link)
+            } else {
+                localSessions.removeValue(forKey: workspace)
+                if openPiWorkspace == workspace { boards() }
+            }
+            if let page = current { resolveLocal(page) }
+            replyHandler(true, nil); return
+        }
         if action == "local", let href = body["href"], let url = URL(string: href),
            url.scheme == "http", url.host == "127.0.0.1", url.port == localPort, let local {
             if let board = body["board"], let workspace = body["workspace"],
                board.range(of: "^[a-zA-Z0-9_-]+$", options: .regularExpression) != nil {
-                showLocal(board, workspace:workspace, sessionURL:url)
+                showLocal(board, workspace:workspace)
             } else {
                 openPi(url, local: local)
             }
@@ -541,7 +604,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 
     @objc private func openSession() {
-        if let session, let local { openPi(session.url, local: local) }
+        if let session, let local {
+            openPi(session.url, local: local)
+            openPiWorkspace = session.workspace
+        }
     }
 
     @objc private func closeApproval() {
@@ -690,6 +756,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         closeChat()
         destination = nil
         session = nil
+        localBoard = nil
+        openPiWorkspace = nil
         sessionButton.isHidden = true
         signingIn = nil
         location = nil

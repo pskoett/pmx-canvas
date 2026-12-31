@@ -24,10 +24,11 @@ for (const surface of ['prompt', 'flow', 'command'])
     const ack = (error: string) =>
       window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${ids.at(-1)}`, { detail: error }));
     try {
-      happyDOM.setURL('http://localhost/?visit=orders');
+      // Opening via Home has no visit query; Return and the session chooser use a scoped visit.
+      happyDOM.setURL(surface === 'prompt' ? 'http://localhost/' : 'http://localhost/?visit=orders');
       bindPortalVisit();
       activeBoardId.value = 'orders';
-      document.documentElement.dataset.pmxMac = '';
+      document.documentElement.dataset.pmxMac = 'orders';
       window.addEventListener('pmx-agent-request', receive);
       globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
         Response.json({ ok: true })) as typeof fetch;

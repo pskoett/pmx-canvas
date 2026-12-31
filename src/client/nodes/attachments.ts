@@ -93,6 +93,7 @@ export async function changeImport(
   action: 'request' | 'cancel' | 'commit',
   requestId: string,
 ): Promise<DocumentImport | null> {
+  const direct = action === 'request' && hasBoardChat();
   const result = await requestJson<{ import?: DocumentImport } | null>(
     `import.${action}`,
     `/api/canvas/imports/${job.id}/${action}`,
@@ -102,13 +103,13 @@ export async function changeImport(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         consent: true,
-        ...(action === 'request' && hasBoardChat() ? { direct: true } : {}),
+        ...(direct ? { direct } : {}),
         ...(isBoxWorkbench() ? { requestId, expectedStatus: job.status } : {}),
       }),
     },
   );
   const next = result?.import ?? null;
-  if (action === 'request' && next?.status === 'requested' && hasBoardChat()) {
+  if (direct && next?.status === 'requested') {
     void askBoardChat('', next.boardId, next.id);
   }
   return next;

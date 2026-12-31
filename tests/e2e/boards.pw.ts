@@ -1710,12 +1710,14 @@ test('switch boards from the top bar, go Home, delete with a confirm, and reopen
   await page.goto('/workbench');
   const switcher = page.getByRole('button', { name: /^Board: E2E First/ });
   await expect(switcher).toBeVisible();
+  await expect(switcher).toHaveAttribute('data-current-board', first);
   await expect(page.locator('.canvas-node').filter({ hasText: 'First board note' })).toBeVisible();
 
   // Switch to the second board: the canvas is that board now.
   await switcher.click();
   await page.getByRole('menuitem', { name: /E2E Second/ }).click();
   await expect(page.getByRole('button', { name: /^Board: E2E Second/ })).toBeVisible();
+  await expect(page.locator('.board-switcher-button')).toHaveAttribute('data-current-board', second);
   await expect(page.locator('.canvas-node')).toHaveCount(0);
   await expect(page.getByTestId('empty-state')).toBeVisible();
   expect((await boards(request)).activeBoardId).toBe(second);
@@ -1731,6 +1733,7 @@ test('switch boards from the top bar, go Home, delete with a confirm, and reopen
   const home = page.getByTestId('home-view');
   await expect(home).toBeVisible();
   await expect(page.getByRole('button', { name: /^Board: Home/ })).toBeVisible();
+  await expect(page.locator('.board-switcher-button')).not.toHaveAttribute('data-current-board');
   const secondRow = home.getByTestId('home-board').filter({ hasText: 'E2E Second' });
   await expect(secondRow).toBeInViewport();
 

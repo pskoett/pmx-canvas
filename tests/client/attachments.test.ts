@@ -1,6 +1,45 @@
 import { expect, test } from 'bun:test';
-import { attachmentKind } from '../../src/client/nodes/attachments';
+import { attachmentKind, changeImport, readImport } from '../../src/client/nodes/attachments';
+import { activeBoardId } from '../../src/client/state/boards-store';
 import type { CanvasNodeState } from '../../src/client/types';
+
+test('an import chooses one delivery path even when Chat changes during the request', async () => {
+  const original = globalThis.fetch;
+  const board = activeBoardId.value;
+  const job = { id: 'job', attachmentId: 'file', boardId: 'orders', status: 'attached' };
+  const sends: string[] = [];
+  const receive = (event: Event) => {
+    const { id } = JSON.parse((event as CustomEvent<string>).detail);
+    sends.push(id);
+    window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${id}`, { detail: '' }));
+  };
+  window.addEventListener('pmx-agent-request', receive);
+  try {
+    activeBoardId.value = job.boardId;
+    const routes: boolean[] = [];
+    globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (!init?.body) return Response.json({ imports: [job] });
+      routes.push(!!JSON.parse(String(init.body)).direct);
+      if (routes.length === 2) delete document.documentElement.dataset.pmxMac;
+      else document.documentElement.dataset.pmxMac = job.boardId;
+      return Response.json({ import: { ...job, status: 'requested' } });
+    }) as typeof fetch;
+    const file = await readImport('file', job.boardId);
+    if (!file) throw new Error('Missing import');
+    await changeImport(file, 'request', 'connect');
+    await changeImport(file, 'request', 'disconnect');
+    expect(sends).toEqual([]);
+    document.documentElement.dataset.pmxMac = job.boardId;
+    await changeImport(file, 'request', 'linked');
+    expect(routes).toEqual([false, true, true]);
+    expect(sends).toEqual(['pmx-import:job']);
+  } finally {
+    globalThis.fetch = original;
+    activeBoardId.value = board;
+    delete document.documentElement.dataset.pmxMac;
+    window.removeEventListener('pmx-agent-request', receive);
+  }
+});
 
 const kind = (title: string, mime: string) =>
   attachmentKind({ type: 'file', data: { attachmentId: 'a', title, mime } } as unknown as CanvasNodeState);

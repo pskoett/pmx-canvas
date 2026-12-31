@@ -21,7 +21,8 @@ function logRequestError(action: string, error: unknown): void {
 
 /** Direct user actions only. Never call from layout reconciliation, steering playback or iframe messages. */
 export function hasBoardChat(): boolean {
-  return !!visitBoard && !tabAgentKey && document.documentElement.hasAttribute('data-pmx-mac');
+  const board = document.documentElement.dataset.pmxMac;
+  return !!board && !tabAgentKey && board === activeBoardId.value && (!visitBoard || board === visitBoard);
 }
 
 // A card may be expanded, collapsed or remounted while its delivery is still pending.
@@ -57,7 +58,7 @@ export async function askBoardChat(
   job?: string,
   requestId?: string,
 ): Promise<boolean> {
-  if (!hasBoardChat() || !board || board !== visitBoard || board !== activeBoardId.value) {
+  if (!hasBoardChat() || !board || board !== activeBoardId.value) {
     showToast('remove', 'Pi not started', 'Reopen the original board from Boards & connections.');
     return false;
   }
