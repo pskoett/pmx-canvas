@@ -3,7 +3,7 @@
 All notable changes to `pmx-canvas` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.15.1] - Unreleased
+## [0.15.1] - 2026-12-31
 
 ### Added
 

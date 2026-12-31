@@ -100,7 +100,11 @@ document.body.style.margin = '0';
 document.body.append(iframe);
 await bridge.connect(new PostMessageTransport(iframe.contentWindow!, iframe.contentWindow!));
 const html = await (await fetch('/test-resource')).text();
-iframe.srcdoc = html.replace(
+const sandboxedHtml = html.replace(
   '<head>',
   `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src ${params.has('localFrames') ? "'self' blob: data:" : "'none'"}">`,
 );
+// Playwright reads iframe attributes on each interaction. Keep the multi-MB app out of srcdoc.
+const appUrl = URL.createObjectURL(new Blob([sandboxedHtml], { type: 'text/html;charset=utf-8' }));
+iframe.addEventListener('load', () => URL.revokeObjectURL(appUrl), { once: true });
+iframe.src = appUrl;
