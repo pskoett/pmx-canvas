@@ -1,6 +1,19 @@
 import Cocoa
 import WebKit
 
+// WebKit gives Roam first refusal on shortcuts, even with a matching File menu item.
+final class RoamView: WKWebView {
+    var canSearchBoard = false
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.charactersIgnoringModifiers?.lowercased() == "k",
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     let server = Process()
     let input = Pipe()
@@ -23,10 +36,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         application.addItem(.separator())
         application.addItem(withTitle: "Quit PMX Canvas", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = submenu("File")
-        file.addItem(withTitle: "Boards & connections", action: #selector(boards), keyEquivalent: "b").target = self
-        file.addItem(withTitle: "Chat", action: #selector(Workspaces.toggleChat), keyEquivalent: "j").target = hosted
+        hosted.boardsButton.target = self
+        file.addItem(hosted.boardsButton)
+        hosted.chatButton.target = hosted
+        file.addItem(hosted.chatButton)
         hosted.sessionButton.target = hosted
         file.addItem(hosted.sessionButton)
+        file.addItem(withTitle: "Search & commands", action: #selector(Workspaces.search), keyEquivalent: "k").target = hosted
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         let edit = submenu("Edit")
         for (title, key, action) in [("Undo","z","undo:"),("Redo","Z","redo:"),("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),("Select All","a","selectAll:")] {
@@ -37,7 +53,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         config.applicationNameForUserAgent = "PMXDesktop/1"
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(hosted, contentWorld: .page, name: "pmxWorkspace")
-        web = WKWebView(frame: .zero, configuration: config)
+        web = RoamView(frame: .zero, configuration: config)
         hosted.local = web
         web.navigationDelegate = self
         web.uiDelegate = self

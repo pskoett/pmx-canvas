@@ -894,6 +894,7 @@ export const GUIDE: GuideRow[] = [
       'agent presence reaches the browser',
       'agent presence surfaces',
       'human presence: two tabs see each other',
+      'Mac board avatar and live cursor follow the app name instead of browser storage',
       'guest names survive reload and reconnect without merging visitors or changing access markers',
       'an external (sessionless) writer paints a dashed cursor',
       'polling collaborators follow cursor motion promptly',
@@ -1458,6 +1459,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/boards.test.ts',
     ],
     ownerChecks: [
+      'On a Mac board, hover below Account and compare the avatar, Your name hint and live cursor. With the automatic Pi profile, expect You, then change the local name and relaunch. Set a Pi profile name and check it replaces the fallback on open boards. Hosted boards keep their signed-in name.',
       'In the Mac app, open Account from the title bar, board avatar and Pi session username. Check Pi profile, Pi settings, Remote access and, on full boards only, Canvas settings and the original name or account action. Dismiss the sheets and verify the same board and open chat remain.',
       'On Mac, approve Pi once under the workspace. Open Chat below Home on two hosted boards. Ask each to read its own distinct card without another setup prompt. Insert board link must use the second board. Use the board name to return to the first and check its own conversation and the absence of hosted sessions in On this Mac.',
       'On Mac, use Boards and ⌘B to switch local → hosted → local in one window. Check the title identifies each location, the role is separate from the hosted board name, and the open note draft survives.',
@@ -1466,6 +1468,7 @@ export const GUIDE: GuideRow[] = [
       'Upgrade with a replaced link, a transcript older than that link and a different last-opened board. Home → Open board must not offer the previous conversation on the replacement board.',
       'On a disposable linked local board, ask Pi to read the guide, remove a shared item and check Undo. Reject a deletion as a guest, cancel as owner, then approve a clear and restore the snapshot. Check a changed board refuses stale approval.',
       'On Mac, reject insecure workspace URLs. Connect hosted PMX as an owner and a viewer, verify role-filtered boards after restart and check a saved edit appears to the viewer. Disconnect one workspace without removing local boards or the other connection.',
+      'On Mac, use File → Pi session, reveal the Pi header and open Chat. Compare the magnifier with ⌘K from the message field. Both must focus the same board-scoped PMX search, preserve the draft and never show Roam commands. Repeat in full-board Chat and check File → Search & commands.',
       'In a Pi Roam session, open Chat to the left of the PMX rail, create a card, pin it, ask Pi to read and revise it, then reload and compare the conversation in Coding. Check narrow screens overlay from the left, closing chat preserves selection, and a board-only editor sees the card without Chat.',
       'In the extracted Mac app, check Pi settings and Home, drop JPEG, PDF and DOCX from Finder, and verify a saved bar chart and JSON Render card paint in both the local workbench and Pi session. Check private documents stay local and run check:roam for board-specific agent guidance.',
       'On a linked local Mac board, attach XLSX without starting Pi. Request import with Chat closed, recover from a missing model, and check one draft with matching cells before adding it. Check pending discovery without a filename, cancellation, stale links and a second board with check:roam. Verify prompts, replies, steering, handoffs and recipe refresh reach the originating conversation once.',
@@ -1611,6 +1614,8 @@ export const GUIDE: GuideRow[] = [
     id: '34',
     title: 'Start a personal agent from the board',
     pass: [
+      'The Mac app uses board Chat for Pi. Only standalone browsers offer the CLI launcher on selections and in search.',
+      'Only the Mac app includes native actions in the existing palette. Search for connections selects Boards & connections.',
       'A connected hosted board opens a focused floating composer. The scope picker lists the editor’s personal pinned cards and submitting sends those card IDs. Session history and setup remain accessible without another task form.',
       'Selected cards and a task start Amp, Claude Code or GitHub Copilot locally. The hosted GitHub Copilot task opens in the app and uses one connection across the app, VS Code and CLI. ChatGPT can sign in and return directly to consent.',
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
@@ -1631,6 +1636,7 @@ export const GUIDE: GuideRow[] = [
     touches: [
       'src/server/agent-launch.ts',
       'src/client/canvas/start-agent.ts',
+      'scripts/mac/Workspaces.swift',
       'src/client/state/box-agents.ts',
       ...boxFixture,
       'src/client/canvas/SelectionBar.tsx',
@@ -1651,6 +1657,7 @@ export const GUIDE: GuideRow[] = [
       'tests/fixtures/offline-amp.ts',
     ],
     e2e: [
+      'only standalone browsers offer the CLI launcher on selections and in search',
       'launch passes selected cards and continues the same client on steer',
       'One hosted workbench for all four roles',
       'Hosted agent messages show only in the starter’s session details',

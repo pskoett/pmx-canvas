@@ -1,6 +1,7 @@
 import { type HumanPresence, type HumanPresenceSnapshot } from '../../shared/human-presence.js';
 export declare const humanClientId: string;
 export declare const accountName: string | undefined;
+export declare const isMacBoard: boolean;
 export declare const humanName: import("@preact/signals-core").Signal<string>;
 export declare const humans: import("@preact/signals-core").Signal<HumanPresence[]>;
 export declare const presenceId: import("@preact/signals-core").Signal<string>;

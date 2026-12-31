@@ -49,7 +49,19 @@ function resolveName(): string {
 }
 
 export const accountName = globalThis.document?.documentElement?.dataset?.accountName;
-export const humanName = signal<string>(accountName ?? resolveName());
+type MacBoard = Window & {
+  webkit?: { messageHandlers?: { pmxLocalName?: { postMessage(name: string | null): Promise<string> } } };
+};
+const macName =
+  accountName == null &&
+  globalThis.window?.top === globalThis.window &&
+  globalThis.location?.hostname === '127.0.0.1' &&
+  location.protocol === 'http:' &&
+  location.pathname === '/'
+    ? (window as MacBoard).webkit?.messageHandlers?.pmxLocalName
+    : undefined;
+export const isMacBoard = !!macName;
+export const humanName = signal<string>(accountName ?? (macName ? 'You' : resolveName()));
 export const humans = signal<HumanPresence[]>([]);
 export const presenceId = signal(humanClientId);
 export const otherHumans = computed(() => humans.value.filter((human) => human.clientId !== presenceId.value));
@@ -58,6 +70,10 @@ export const otherHumans = computed(() => humans.value.filter((human) => human.c
 export function setHumanName(name: string): void {
   const value = name.trim().slice(0, HUMAN_NAME_MAX_LENGTH);
   if (!value) return;
+  if (macName) {
+    void macName.postMessage(value);
+    return;
+  }
   humanName.value = value;
   try {
     window.localStorage.setItem('pmx-canvas-human-name', value);
@@ -88,6 +104,17 @@ let lastSentAt = 0;
 let pending: ReturnType<typeof setTimeout> | null = null;
 let socket: WebSocket | null = null;
 let disconnect: (() => void) | undefined;
+
+if (macName) {
+  const refresh = async () => {
+    const name = (await macName.postMessage(null)).slice(0, HUMAN_NAME_MAX_LENGTH);
+    if (humanName.value === name) return;
+    humanName.value = name;
+    if (heartbeat) post({ cursor: lastCursor, grabbingNodeId: grabbingNodeId.value });
+  };
+  window.addEventListener('pmx-name-changed', refresh);
+  void refresh();
+}
 
 export function socketActive() {
   return socket?.readyState === 1;

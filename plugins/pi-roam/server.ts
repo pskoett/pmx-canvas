@@ -968,6 +968,10 @@ export default defineFacet((host) => {
  return;
  }
  if(e.source!==parent)return;
+ if(e.data?.pmxSearch===true){
+ document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}));
+ return;
+ }
  if(typeof e.data?.hasChat==='boolean'){
  document.documentElement.style.setProperty('--roam-tools',e.data.hasChat?'96px':'52px');
  document.documentElement.toggleAttribute('data-roam-send',e.data.canSteer===true);

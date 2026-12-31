@@ -22,7 +22,7 @@ import { requestOk, createGroupFromClient, removeNodeFromClient } from '../state
 import { BarHint } from './BarHint';
 import { useChromeHeight } from './use-chrome-height';
 import { openBoardMove } from './BoardMoveDialog';
-import { startAmpAgent } from './start-agent';
+import { showAgentLauncher, startAmpAgent } from './start-agent';
 
 /**
  * Floating bottom-center bar for a multi-selection (rail-chrome-v2 phase 7,
@@ -257,15 +257,17 @@ export function SelectionBar({ onMore }: { onMore?: (e: MouseEvent, nodeId: stri
           Pin as context
         </button>
       </BarHint>
-      <BarHint label="Start an agent on these cards" side="up">
-        <button
-          type="button"
-          class="selection-bar-action"
-          onClick={() => void startAmpAgent(Array.from(selectedNodeIds.value))}
-        >
-          Start agent
-        </button>
-      </BarHint>
+      {showAgentLauncher && (
+        <BarHint label="Start an agent on these cards" side="up">
+          <button
+            type="button"
+            class="selection-bar-action"
+            onClick={() => void startAmpAgent(Array.from(selectedNodeIds.value))}
+          >
+            Start agent
+          </button>
+        </BarHint>
+      )}
       <span class="selection-bar-sep" />
       <BarHint label="Delete selection" side="up">
         <button type="button" class="selection-bar-icon is-danger" aria-label="Delete selection" onClick={handleDelete}>

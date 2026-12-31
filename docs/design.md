@@ -48,7 +48,11 @@ The [Mac Boards switcher](design/Mac.dc.html) groups boards under On this Mac an
 
 Show onboarding on first use, then restore the last linked board by location and ID. Missing local boards fall back to Home. Unverified hosted access returns to Boards & connections. The PMX logo, ⌘B and Settings (⌘,) open that same overview. The ‹ board name opens Home for this location. Home is a static heading with a return action when the prior board is visible. The native title names the current host or On this Mac. Hosted boards keep the server’s own theme and access controls. The workspace offers Pi sign-in beside its board list. Connection settings holds Open workspace and Disconnect.
 
+On Mac, File → Search & commands and ⌘K open the same PMX palette as the magnifier, including from the Chat message field. File → Pi session keeps search scoped to the embedded board. Full boards list Boards & connections once, alongside available Chat, Pi session and Account menu actions. Home stays separate from the overview.
+
 The Mac title bar’s Account button, board avatar and Pi session username open the same native menu. Pi profile, Pi settings and Remote access open Roam sheets. Remote access opens Radius without enabling it. Share stays on the board. Full boards add a section named On this Mac or the server hostname with the original identity control and Canvas settings. Other views omit this section.
+
+On local Mac boards the avatar and cursor use the name chosen in **Account → Pi profile**. The automatic login-based name, the Mac full name and the default Owner label don’t count as a choice. In that case the name starts as **You**. Use **Account → Change display name** to save a fallback across local boards and restarts. Hosted boards keep their signed-in identity. Neither name grants access.
 
 On linked local and hosted boards, Chat uses the Roam bubble directly below the Home logo on the rail. The local workbench keeps Home and file uploads. Leaving the linked board hides its session actions so chat cannot silently target a different board. File → Pi session opens the linked local session.
 

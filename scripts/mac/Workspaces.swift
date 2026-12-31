@@ -19,7 +19,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
-@MainActor final class Workspaces: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
+@MainActor final class Workspaces: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSMenuItemValidation {
     weak var local: WKWebView?
     weak var window: NSWindow?
     weak var launchCover: NSView?
@@ -33,6 +33,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
     var localPort: Int?
     var canvasPort: Int?
+    let boardsButton = NSMenuItem(title: "Boards & connections", action: #selector(App.boards), keyEquivalent: "b")
+    let chatButton = NSMenuItem(title: "Chat", action: #selector(toggleChat), keyEquivalent: "j")
     let sessionButton = NSMenuItem(title: "Pi session", action: #selector(openSession), keyEquivalent: "")
     private struct LocalSession: Equatable {
         let workspace: String
@@ -51,6 +53,15 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
     private var settingsURL: URL?
     private var radiusURL: URL?
+    private var profileName: String?
+    private var localName: String { profileName ?? UserDefaults.standard.string(forKey: "canvasDisplayName") ?? "You" }
+
+    private func refreshLocalNames() {
+        for page in pages where page.url?.port == canvasPort && page.url?.host == "127.0.0.1" {
+            page.evaluateJavaScript("window.dispatchEvent(new Event('pmx-name-changed'))")
+        }
+    }
+
     lazy var accountButton: NSButton = {
         let button = NSButton(title: "Account ▾", target: self, action: #selector(accountMenu))
         button.isBordered = false
@@ -61,6 +72,12 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
     @objc private func accountMenu() {
         guard let page = current, let settingsURL, window?.attachedSheet == nil else { return }
+        let menu = makeAccountMenu(page, settingsURL)
+        let anchor = NSPoint(x: accountButton.bounds.width - menu.size.width, y: accountButton.bounds.maxY)
+        menu.popUp(positioning: nil, at: anchor, in: accountButton)
+    }
+
+    private func makeAccountMenu(_ page: WKWebView, _ settingsURL: URL) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         func add(_ title: String, _ action: Selector, _ url: URL? = nil) {
@@ -78,11 +95,23 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if localBoard != nil || destination != nil {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: destination == nil ? "On this Mac" : (page.url?.host ?? "")))
-            add(destination == nil ? "Change display name…" : "Manage account…", #selector(canvasIdentity))
+            if destination != nil || profileName == nil {
+                add(destination == nil ? "Change display name…" : "Manage account…", #selector(canvasIdentity))
+            }
             add("Canvas settings…", #selector(canvasSettings))
         }
-        let anchor = NSPoint(x: accountButton.bounds.width - menu.size.width, y: accountButton.bounds.maxY)
-        menu.popUp(positioning: nil, at: anchor, in: accountButton)
+        return menu
+    }
+
+    private func paletteItems(_ page: WKWebView) -> [NSMenuItem] {
+        var items = [boardsButton]
+        if destination != nil || (session != nil && !sessionButton.isHidden) { items.append(chatButton) }
+        if session != nil && !sessionButton.isHidden { items.append(sessionButton) }
+        // Settings already opens Boards & connections. Omit separators and section titles too.
+        if let settingsURL {
+            items += makeAccountMenu(page, settingsURL).items.filter { $0.action != nil && $0.action != #selector(boards) }
+        }
+        return items
     }
 
     @objc private func canvasSettings() {
@@ -125,7 +154,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
     // Canvas and Roam never share a script bridge. Boards cannot supply settings URLs.
     private func boardView(_ config: WKWebViewConfiguration, origin: String) -> WKWebView {
+        config.applicationNameForUserAgent = "PMXDesktop/1"
         let controller = config.userContentController
+        if let canvasPort, origin == "http://127.0.0.1:\(canvasPort)" {
+            controller.addScriptMessageHandler(self, contentWorld: .page, name: "pmxLocalName")
+        }
         controller.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "navigation")
         let script = """
         if (location.origin === \(String(reflecting: origin)) && location.pathname === '/') {
@@ -219,8 +252,18 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
           window.webkit.messageHandlers.navigation.postMessage('ready');
           new MutationObserver(update).observe(document.body, {childList:true, subtree:true, attributeFilter:['data-current-board']});
           update();
+          // Keep the bridge isolated. Only real palette clicks and Enter can select a menu item.
+          const runCommand = row => {
+            if (row?.dataset.macCommand) window.webkit.messageHandlers.navigation.postMessage({command: row.dataset.macCommand});
+          };
+          document.addEventListener('keydown', event => {
+            if (event.isTrusted && event.key === 'Enter' && event.target.matches('.command-palette-input')) {
+              runCommand(event.target.closest('.command-palette').querySelector('.command-palette-item.selected'));
+            }
+          }, true);
           document.addEventListener('click', event => {
             if (!event.isTrusted) return;
+            runCommand(event.target.closest('.command-palette-item'));
             if (event.target.closest('.human-name-button')) {
               event.preventDefault(); event.stopImmediatePropagation();
               window.webkit.messageHandlers.navigation.postMessage('account');
@@ -246,8 +289,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 
     private func syncRail(_ page: WKWebView) {
-        let linked = destination != nil || (session != nil && !sessionButton.isHidden)
-        page.evaluateJavaScript("window.setLinked?.(\(linked))", in: nil, in: .defaultClient, completionHandler: nil)
+        let items = paletteItems(page)
+        page.callAsyncJavaScript("""
+            document.documentElement.dataset.macCommands = commands.join('|');
+            window.setLinked?.(linked);
+            """, arguments: ["commands": items.map(\.title), "linked": items.contains(chatButton)], in: nil, in: .defaultClient)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -404,6 +450,23 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let source = message.frameInfo.securityOrigin
+        if message.name == "pmxLocalName", message.frameInfo.isMainFrame,
+           source.protocol == "http", source.host == "127.0.0.1", source.port == canvasPort,
+           message.frameInfo.request.url?.path == "/", let page = message.webView, pages.contains(page) {
+            if page === current, profileName == nil, let raw = message.body as? String {
+                let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty && name.utf16.count <= 40 && name != localName {
+                    UserDefaults.standard.set(name, forKey: "canvasDisplayName")
+                    refreshLocalNames()
+                }
+            }
+            replyHandler(localName, nil); return
+        }
+        if message.name == "navigation", message.frameInfo.isMainFrame,
+           let page = message.webView as? RoamView, let enabled = message.body as? Bool {
+            page.canSearchBoard = enabled
+            replyHandler(true, nil); return
+        }
         if message.name == "navigation", let page = message.webView, page === current, message.frameInfo.isMainFrame {
             if var item = message.body as? [String:String], let id = item["id"] {
                 guard let local, let session, !sessionButton.isHidden,
@@ -431,6 +494,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                let board = (message.body as? [String:String])?["board"] {
                 localBoard = board.isEmpty ? nil : board
                 resolveLocal(page)
+            } else if let command = (message.body as? [String:String])?["command"] {
+                if let item = paletteItems(page).first(where: { $0.title == command }), let action = item.action {
+                    NSApp.sendAction(action, to: item.target, from: item)
+                }
             } else if chatKey != nil, let palette = message.body as? [String:String] {
                 local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
             }
@@ -449,6 +516,15 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             replyHandler(nil, "Unavailable outside PMX."); return
         }
         if action == "settingsLinks" {
+            // Roam seeds the owner with the capitalized login. Never use that as a cursor label.
+            let profile = body["profile"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let automatic = ["", "Owner", NSUserName(), NSFullUserName()].contains { $0.caseInsensitiveCompare(profile) == .orderedSame }
+            let chosen = automatic ? nil : profile
+            if profileName != chosen {
+                profileName = chosen
+                refreshLocalNames()
+                if let current, pages.contains(current) { syncRail(current) }
+            }
             func link(_ key: String) -> URL? {
                 guard let path = body[key], !path.isEmpty, let url = URL(string: path, relativeTo: local?.url)?.absoluteURL,
                       url.scheme == "http", url.host == "127.0.0.1", url.port == localPort else { return nil }
@@ -610,6 +686,28 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         }
     }
 
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action != #selector(search) { return true }
+        guard let current, current !== local, current !== signingIn, window?.attachedSheet == nil else { return false }
+        if let page = current as? RoamView { return page.canSearchBoard }
+        if let (origin, board) = destination {
+            return catalogs[origin]?.first(where: { $0["id"] == board })?["role"] == "edit"
+        }
+        return true
+    }
+
+    @objc func search() {
+        guard let page = current else { return }
+        // Chat may own keyboard focus in a separate web view or outside the sandboxed board.
+        window?.makeFirstResponder(page)
+        let script = page is RoamView ? """
+            const board = document.querySelector('iframe[title="PMX Canvas"]');
+            board?.focus();
+            board?.contentWindow.postMessage({pmxSearch: true}, '*');
+            """ : "document.dispatchEvent(new KeyboardEvent('keydown', {key:'k', metaKey:true, bubbles:true}));"
+        page.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient)
+    }
+
     @objc private func closeApproval() {
         guard let page = approval?.page, let sheet = page.window else { return }
         approval = nil
@@ -623,6 +721,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         // A Pi session has no access to the workspace management bridge.
         config.userContentController.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "navigation")
         config.userContentController.addUserScript(WKUserScript(source: """
+        let searchable;
+        new MutationObserver(() => {
+          const frame = document.querySelector('iframe[title="PMX Canvas"]');
+          const enabled = !!frame && frame.src.includes('#edit');
+          if (searchable === enabled) return;
+          searchable = enabled;
+          window.webkit.messageHandlers.navigation.postMessage(enabled);
+        }).observe(document, {childList:true, subtree:true, attributeFilter:['src']});
         document.addEventListener('click', event => {
           if (!event.isTrusted || !event.target.closest('[data-account]')) return;
           event.preventDefault(); event.stopImmediatePropagation();
@@ -635,7 +741,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             return current == url || (current.path.hasPrefix("/w/") && current.query == url.query &&
                 current.lastPathComponent == url.lastPathComponent)
         }
-        let view = match ?? WKWebView(frame: .zero, configuration: config)
+        let view = match ?? RoamView(frame: .zero, configuration: config)
         view.navigationDelegate = local.navigationDelegate
         view.uiDelegate = local.uiDelegate
         show(view, title: "PMX Canvas · On this Mac")

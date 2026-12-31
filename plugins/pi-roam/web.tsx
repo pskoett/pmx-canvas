@@ -189,7 +189,7 @@ type HostedTarget = {
 };
 type Catalog = { boards: RemoteBoard[]; key: string; project: WorkspaceId | ""; folder: string };
 type WorkspaceBridge = {
-	postMessage(request: { action: "settingsLinks"; settings: string; radius: string }): Promise<void>;
+	postMessage(request: { action: "settingsLinks"; settings: string; radius: string; profile: string }): Promise<void>;
 	postMessage(request: { action: "chats" }): Promise<string[]>;
 	postMessage(
 		request: { action: "closeChat" } | { action: "saveChat"; key: string; workspace: WorkspaceId; previous: string },
@@ -445,6 +445,8 @@ function workspaceBridge() {
 
 function Welcome() {
 	const bridge = workspaceBridge();
+	const me = useMe();
+	const profile = me?.kind === "person" && me.owner ? me.name : "";
 	const pi = useWorkspace(PI_WORKSPACE, ["info"]);
 	const places = useRolePlaces(PI_WORKSPACE, {});
 	const library = useHeld(Library, {}, [] as const);
@@ -461,8 +463,8 @@ function Welcome() {
 	const multiplayer =
 		workspace && account ? links.href({ kind: "thing", workspace, thing: account }, { kind: "settings" }) : "";
 	useEffect(() => {
-		void bridge?.postMessage({ action: "settingsLinks", settings, radius: multiplayer });
-	}, [bridge, settings, multiplayer]);
+		void bridge?.postMessage({ action: "settingsLinks", settings, radius: multiplayer, profile });
+	}, [bridge, settings, multiplayer, profile]);
 	const saved = providers.kind === "ready" ? [...new Set(providers.rows.map((row) => row.name))] : [];
 	const [unavailable, setUnavailable] = useState("");
 	const [remote, setRemote] = useState<HostedTarget>();
