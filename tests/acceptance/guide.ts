@@ -1421,6 +1421,7 @@ export const GUIDE: GuideRow[] = [
     touches: [
       'plugins/amp/**',
       'plugins/pi-roam/**',
+      'scripts/mac/**',
       'src/server/board-local.ts',
       'src/server/canvas-state.ts',
       'src/server/canvas-operations.ts',
@@ -1453,6 +1454,14 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/boards.test.ts',
     ],
     ownerChecks: [
+      'In the Mac app, open Account from the title bar, board avatar and Pi session username. Check Pi profile, Pi settings, Remote access and, on full boards only, Canvas settings and the original name or account action. Dismiss the sheets and verify the same board and open chat remain.',
+      'On Mac, approve Pi once under the workspace. Open Chat below Home on two hosted boards. Ask each to read its own distinct card without another setup prompt. Insert board link must use the second board. Use the board name to return to the first and check its own conversation and the absence of hosted sessions in On this Mac.',
+      'On Mac, use Boards and ⌘B to switch local → hosted → local in one window. Check the title identifies each location, the role is separate from the hosted board name, and the open note draft survives.',
+      'On Apple Silicon, extract the Mac ZIP, verify its signature and create a board without a model. Edit a note, quit and reopen directly to the same board. Check the board name opens Home, Return restores themed Chat, and the logo and ⌘, open Boards & connections. Check both local servers stop on quit.',
+      'On a disposable linked local board, ask Pi to read the guide, remove a shared item and check Undo. Reject a deletion as a guest, cancel as owner, then approve a clear and restore the snapshot. Check a changed board refuses stale approval.',
+      'On Mac, reject insecure workspace URLs. Connect hosted PMX as an owner and a viewer, verify role-filtered boards after restart and check a saved edit appears to the viewer. Disconnect one workspace without removing local boards or the other connection.',
+      'In a Pi Roam session, open Chat to the left of the PMX rail, create a card, pin it, ask Pi to read and revise it, then reload and compare the conversation in Coding. Check narrow screens overlay from the left, closing chat preserves selection, and a board-only editor sees the card without Chat.',
+      'In the extracted Mac app, check Pi settings and Home, drop JPEG, PDF and DOCX from Finder, and verify a saved bar chart and JSON Render card paint in both the local workbench and Pi session. Check private documents stay local and run check:roam for board-specific agent guidance.',
       'In Pi Roam, check the PMX logo in the app switcher. Reload the full app with no Pi header, toggle navigation with the logo by keyboard and pointer, then use Ctrl+K to return to Coding with chat and tabs visible.',
       'In Pi Roam, open a board in the app and Coding pane. Check both use Daylight after reload while standalone Canvas keeps its theme. Check Review overlays the board without moving it and only the owner sees Share. Pin privately, share context, update a linked note and check the live digest. Run check:roam for worker isolation and comment retries.',
       'Native Amp discovers the plugin, qualified skills and approved MCP tools in a clean consumer.',

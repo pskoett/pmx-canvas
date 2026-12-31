@@ -38,7 +38,21 @@ Reuse exposes the definition alone. A live digest shows each source title and re
 
 [Pi Roam](design/Roam.dc.html) opens boards in Daylight without changing the standalone Canvas theme. The full app hides Pi’s header. The 28 px plugin mark in a 44 px button at the start of the rail toggles Pi navigation. On touch screens up to 600 px wide the rail runs along the bottom. Coding keeps its own header and tabs. Review and owner-only Share sit in the Canvas toolbar. Review overlays the rightmost 360 px below the toolbar, capped at the pane width. It holds discussion, personal bookmarks, explicit Pi handoffs and board history without moving the board. Share opens Pi’s native sheet. Shared context pins stay on the workbench.
 
+In a Roam session, **Chat** sits just after the PMX mark in the rail. It opens the session’s own transcript and composer in a 400 px column to the left of the rail. Below 1024 px the column overlays the board from the left, capped at the window width. Its 48 px header names the audience (“Session chat”) and offers Close. The transcript, composer and model picker follow Roam’s theme. No chat appears for a board-only grant, a project without a session, or inside Coding.
+
 ## Home controls
+
+The [Mac launch view](design/Mac.dc.html#launch) centers the app mark, name and a native spinner on Daylight until Boards is ready. No minimum display time.
+
+The [Mac Boards switcher](design/Mac.dc.html) groups boards under On this Mac and each server hostname in one window. Board names align left. Hosted permissions align right in muted text. New board on this Mac, Connect workspace and Connect an AI are separate from board rows. A new board never requires a model.
+
+Show onboarding on first use, then restore the last linked board by location and ID. Missing local boards fall back to Home. Unverified hosted access returns to Boards & connections. The PMX logo, ⌘B and Settings (⌘,) open that same overview. The ‹ board name opens Home for this location. Home is a static heading with a return action when the prior board is visible. The native title names the current host or On this Mac. Hosted boards keep the server’s own theme and access controls. The workspace offers Pi sign-in beside its board list. Connection settings holds Open workspace and Disconnect.
+
+The Mac title bar’s Account button, board avatar and Pi session username open the same native menu. Pi profile, Pi settings and Remote access open Roam sheets. Remote access opens Radius without enabling it. Share stays on the board. Full boards add a section named On this Mac or the server hostname with the original identity control and Canvas settings. Other views omit this section.
+
+On linked local and hosted boards, Chat uses the Roam bubble directly below the Home logo on the rail. The local workbench keeps Home and file uploads. Leaving the linked board hides its session actions so chat cannot silently target a different board. File → Pi session opens the linked local session.
+
+Chat opens the same left-hand Roam panel. On Mac, the transcript and native composer follow the current board’s panel, ink, muted, accent and border colours. Owner approvals show the exact local board name and ID above the composer. Insert board link adds editable text without sending a message. Changing boards closes the panel.
 
 Hosted sign-in, invitations and MCP approvals share one navy card. The 32 px mark sits beside “PMX Canvas” without a divider. With both providers enabled, Amp and GitHub use equal-height buttons with a fixed logo column. MCP review and consent show the same client name and ID, signed-in account and provider. **Review access** leads to board scope and role limits. Only **Allow access** grants permission. **Decline** is available on both screens.
 

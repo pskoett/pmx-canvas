@@ -1,3 +1,92 @@
+.welcome {
+	flex: 1;
+	overflow: auto;
+	display: flex;
+	background: #f6f7f9;
+	color: #081524;
+	font: 15px system-ui;
+}
+.welcome main {
+	margin: auto;
+	padding: 32px;
+	width: 420px;
+}
+.welcome main button.row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.row span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.row small {
+	flex: none;
+	font-weight: 400;
+}
+.welcome h1 {
+	font-size: 32px;
+	letter-spacing: -1px;
+	margin: 20px 0 8px;
+}
+.welcome summary {
+	cursor: pointer;
+	font-size: 13px;
+	color: #526477;
+	padding: 10px 0;
+}
+.welcome section:last-of-type {
+	margin-bottom: 18px;
+}
+.welcome form {
+	margin-top: 24px;
+}
+.welcome h2 {
+	font-size: 14px;
+	color: #526477;
+	overflow-wrap: anywhere;
+	margin: 24px 0 4px;
+}
+.welcome main :is(input, button) {
+	box-sizing: border-box;
+	width: 100%;
+	height: 44px;
+	border: 1px solid #c9d1dc;
+	border-radius: 9px;
+	background: white;
+	color: inherit;
+	text-align: left;
+	font: inherit;
+	padding: 0 14px;
+	margin-top: 8px;
+}
+.welcome main button {
+	cursor: pointer;
+	text-align: center;
+	font-weight: 600;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.welcome main button.primary {
+	background: #081524;
+	color: white;
+}
+.welcome main button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.welcome main button:hover:enabled {
+	border-color: #1072bb;
+	box-shadow: 0 0 0 2px #1072bb30;
+}
+.welcome small {
+	display: block;
+	margin: 16px 0;
+	color: #526477;
+}
+
 .app {
 	position: relative;
 	flex: 1;
@@ -23,7 +112,8 @@
 	overflow: auto;
 }
 
-.navigation {
+.navigation,
+.chatToggle {
 	position: absolute;
 	z-index: 1;
 	top: 4px;
@@ -39,8 +129,99 @@
 	cursor: pointer;
 }
 
+.chatToggle {
+	top: 48px;
+	align-content: center;
+	gap: 2px;
+	font: 11px system-ui;
+	color: #31445a;
+}
+
+.chatToggle:is(:hover, :focus-visible, [aria-expanded="true"]),
 .navigation:is(:hover, :focus-visible) {
 	background: #edf1f6;
+}
+
+body:has(.chat[data-mac]),
+.chat[data-mac] {
+	--semantic-color-background-canvas: var(--pmx-panel, #fff);
+	--semantic-color-background-surface: var(--pmx-panel, #fff);
+	--semantic-color-background-fill-secondary: var(--pmx-panel-soft, #f2f4f7);
+	--semantic-color-background-fill-ghost-neutral-hover: var(--pmx-surface-hover, #edf1f6);
+	--semantic-color-background-fill-primary: var(--pmx-accent, #1a7abf);
+	--semantic-color-background-fill-primary-neutral: var(--pmx-text, #0b1726);
+	--semantic-color-border-primary: var(--pmx-line, #dde2e9);
+	--semantic-color-border-secondary: var(--pmx-line, #dde2e9);
+	--semantic-color-text-primary: var(--pmx-text, #0b1726);
+	--semantic-color-text-secondary: var(--pmx-muted, #55657a);
+	--semantic-color-icon-primary: var(--semantic-color-text-primary);
+	--semantic-color-icon-secondary: var(--semantic-color-text-secondary);
+	--semantic-color-focus-ring: var(--pmx-accent, #1a7abf);
+	--semantic-typography-ui-primary-font-family: system-ui;
+	--semantic-typography-prose-primary-font-family: system-ui;
+	color: var(--semantic-color-text-primary);
+}
+
+.chat[data-mac] .chatHeader button,
+.chat[data-mac] .approval button {
+	color: var(--pmx-text, #0b1726);
+	background: var(--pmx-panel-soft, #f2f4f7);
+	border-color: var(--pmx-line, #dde2e9);
+}
+
+.chat[data-mac] [data-composer-field] {
+	border-radius: 10px;
+	background: var(--pmx-panel-soft, #f2f4f7);
+	color: inherit;
+	font: 14px / 1.5 system-ui;
+}
+
+.chat {
+	box-sizing: border-box;
+	order: -1;
+	width: min(var(--chat-width, 400px), 100%);
+	display: flex;
+	flex-direction: column;
+	background: var(--semantic-color-background-canvas);
+	border-right: 1px solid var(--semantic-color-border-secondary);
+	min-width: 0;
+}
+
+@media (min-width: 1024px) {
+	.app:has(.chat) {
+		--chat-width: 400px;
+	}
+	.app:has(.chat) :is(.navigation, .chatToggle) {
+		left: calc(var(--chat-width) + 4px);
+	}
+}
+
+.approval {
+	display: grid;
+	gap: 8px;
+	padding: 12px;
+	overflow-wrap: anywhere;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 10px;
+	background: var(--semantic-color-background-canvas);
+}
+
+.chatHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 48px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	font-size: 14px;
+}
+
+@media (max-width: 1023px) {
+	.chat {
+		position: absolute;
+		inset: 0 auto 0 0;
+		z-index: 2;
+	}
 }
 
 .navigation:is(:hover, :focus-visible)::after {
@@ -57,6 +238,12 @@
 }
 
 @media (pointer: coarse) and (max-width: 600px) {
+	.chatToggle {
+		top: auto;
+		bottom: 4px;
+		left: 48px;
+	}
+
 	.app:has(iframe) .navigation {
 		top: auto;
 		bottom: 4px;

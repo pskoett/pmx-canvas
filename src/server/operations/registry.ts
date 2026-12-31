@@ -282,7 +282,14 @@ function heldByHuman(name: string, rawInput: unknown): { nodeId: string; name: s
     isString,
   );
   if (
-    ['canvas.apply-updates', 'node.update', 'edge.connect-selection', 'group.add', 'group.create'].includes(name) ||
+    [
+      'canvas.apply-updates',
+      'node.update',
+      'node.remove-shared',
+      'edge.connect-selection',
+      'group.add',
+      'group.create',
+    ].includes(name) ||
     (name === 'node.add' && input.type === 'group')
   ) {
     // Fence and lock targets must agree, including translated children and
@@ -298,7 +305,7 @@ function heldByHuman(name: string, rawInput: unknown): { nodeId: string; name: s
     const data = asRecord(input.data);
     if (Array.isArray(data.children)) ids.push(...data.children.filter(isString));
   }
-  if (name === 'node.remove' || name === 'group.remove') {
+  if (name === 'node.remove' || name === 'node.remove-shared' || name === 'group.remove') {
     // Removing a group dissolves it: every member changes hands too.
     for (const id of [...ids]) {
       const node = canvasState.getNode(id);
@@ -483,6 +490,8 @@ export function validateOperationTarget(name: string, input: Record<string, unkn
       'board.pin',
       'board.unpin',
       'board.delete',
+      'board.delete-confirmed',
+      'board.approval',
       'board.library',
       'backup.restore',
     ].includes(name) ||
@@ -580,6 +589,9 @@ async function executeOnCurrentBoard(name: string, rawInput: unknown, meta: Exec
 const HUMAN_ONLY_OPS = new Set(['settings.set', 'board.delete', 'import.request', 'import.cancel', 'import.commit']);
 const TRUSTED_HUMAN_ONLY_OPS = new Set([
   'board.delete',
+  'board.delete-confirmed',
+  'board.approval',
+  'canvas.clear-with-snapshot',
   'node.remove-local',
   'node.app',
   'import.request',

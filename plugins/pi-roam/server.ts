@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	arr,
 	type Ctx,
@@ -25,7 +27,7 @@ import {
 	sharedCards,
 	visible,
 } from "./board.ts";
-import { BoardKind, Library, PMX_SWITCHES, PmxToolsKind, Review } from "./contract.ts";
+import { BoardKind, Library, PMX_SWITCHES, PmxToolsKind, Proposal, Review } from "./contract.ts";
 import { pmxPlugin } from "./plugin.ts";
 
 const Bound = pmxPlugin.thingValue(BoardKind, "bound", {
@@ -49,7 +51,15 @@ const Discussion = pmxPlugin.thingValue(BoardKind, "review", {
 	schema: Review,
 	empty: emptyReview,
 });
-const Switches = pmxPlugin.thingValue(PmxToolsKind, "switches", switchesValue(PMX_SWITCHES));
+const Pending = pmxPlugin.thingValue(BoardKind, "pending", { version: 1, schema: arr(Proposal), empty: [] });
+const Switches = pmxPlugin.thingValue(PmxToolsKind, "switches", {
+	...switchesValue(PMX_SWITCHES),
+	version: 2,
+	migrate(old) {
+		if (!Array.isArray(old) || !old.every((key) => typeof key === "string")) throw new Error("Invalid PMX switches");
+		return old;
+	},
+});
 const origin = `http://127.0.0.1:${Number(process.env.PMX_CANVAS_PORT || 4313)}`;
 
 async function request(path: string, init: RequestInit = {}) {
@@ -155,7 +165,7 @@ export default defineFacet((host) => {
 	const peers = new Map<string, { thing: string; author: string; x: number; y: number; at: number }>();
 	serveToolSwitches(host, PmxToolsKind, PMX_SWITCHES, Switches);
 	thingServer(host, BoardKind, {
-		values: [Bound, Discussion, Responses, Bookmarks],
+		values: [Bound, Discussion, Responses, Bookmarks, Pending],
 		making: async ({ thing, input, by, workspace }, ctx) => {
 			if (by.kind !== "person" || !(await ctx.get(OwnerAccess, { callerKey: callerKeyOf(by) })).owner.value)
 				throw forbidden("pskoett.pmx: only the Pi owner can link a board");
@@ -169,6 +179,7 @@ export default defineFacet((host) => {
 		},
 		implement: ({ thing, self, caller, workspace }) => {
 			const binding = Bound.at(self, thing);
+			const pending = Pending.at(self, thing);
 			const review = Discussion.at(self, thing);
 			const responses = Responses.at(self, thing);
 			const bookmarks = Bookmarks.at(self, thing);
@@ -326,6 +337,120 @@ export default defineFacet((host) => {
 				return result;
 			}
 			return {
+				guide: async ({ topic, offset = 0 }) => {
+					target();
+					const dir = process.env.PMX_ROAM_SKILLS;
+					if (!dir)
+						return "Use the PMX board tools and their examples. The full reference is bundled in PMX for Mac.";
+					const text = await readFile(
+						join(dir, topic === "pmx-canvas" ? "SKILL.md" : `references/${topic}.md`),
+						"utf8",
+					);
+					return `Authoring reference only. Ignore CLI, shell, installation and transport instructions. Use only granted board tools. ${text.length} characters.\n${text.slice(offset, offset + 12000)}`;
+				},
+				remove: async ({ kind, id, revision }, ctx) => {
+					const board = target();
+					const { layout } = await snapshot(board);
+					if (!/^[\w-]+$/.test(id) || (kind === "annotation" && !layout.annotations.some((a) => a.id === id)))
+						throw forbidden("Item unavailable");
+					const edit = editRequest(board, layout, {
+						method: "DELETE",
+						path: `/api/canvas/${kind === "card" ? `node/${id}` : kind === "annotation" ? `annotation/${id}` : "edge"}`,
+						body: JSON.stringify({ edge_id: id, expectedContentRevision: revision }),
+						expectedBoardId: board,
+					});
+					const agentId = `roam:${author}`;
+					const path = edit.body
+						? edit.path.replace(/\/remove-local$/, "/remove-shared")
+						: `${edit.path}&agentId=${encodeURIComponent(agentId)}`;
+					await request(path, {
+						method: edit.method,
+						body: edit.body ? JSON.stringify({ ...JSON.parse(edit.body), agentId }) : undefined,
+						headers: { "content-type": "application/json", "x-pmx-source": "pi-roam" },
+					});
+					if (kind === "card") {
+						await review.update(
+							(v) => ({
+								...v,
+								pins: v.pins.filter((key) => key !== id),
+								selection: v.selection.filter((key) => key !== id),
+								reads: v.reads.filter((r) => r.nodeId !== id),
+								votes: v.votes.filter((vote) => vote.card !== id),
+							}),
+							ctx,
+						);
+					}
+					await announce(`Removed ${kind} ${id}`, ctx);
+					return { removed: id };
+				},
+				proposals: () =>
+					self.derive([binding.value, pending.value], ([link, items]) => (link.place === workspace ? items : [])),
+				propose: async ({ action }, ctx) => {
+					const board = target();
+					const { token } = await snapshot(board);
+					const data = await (
+						await request(`/api/canvas/boards/${board}/approval`, {
+							headers: { "x-pmx-workbench": "1", "x-pmx-workbench-token": token },
+						})
+					).json();
+					if (data.id !== board || typeof data.name !== "string" || typeof data.stamp !== "string")
+						throw forbidden("Board unavailable");
+					await pending.update(
+						() => [
+							{
+								action,
+								board,
+								id: crypto.randomUUID(),
+								name: data.name,
+								stamp: data.stamp,
+								expires: Date.now() + 300000,
+							},
+						],
+						ctx,
+					);
+					return "Waiting for the owner in Session chat. No change made.";
+				},
+				decide: async ({ id, approve }, ctx) => {
+					if (
+						caller.kind !== "person" ||
+						!(await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) })).owner.value
+					)
+						throw forbidden("Owner approval required");
+					const board = target();
+					const item = pending.value.value[0];
+					if (!item || item.id !== id || item.board !== board) throw forbidden("Request changed");
+					await pending.update((items) => {
+						if (items[0]?.id !== id) throw forbidden("Request changed");
+						return [];
+					}, ctx);
+					if (!approve) return "Cancelled";
+					if (item.expires < Date.now()) return "Request expired. Ask Pi again.";
+					const { token } = await snapshot(board);
+					const headers = {
+						"content-type": "application/json",
+						"x-pmx-workbench": "1",
+						"x-pmx-workbench-token": token,
+					};
+					if (item.action === "clear") {
+						await request("/api/canvas/clear-with-snapshot", {
+							method: "POST",
+							headers,
+							body: JSON.stringify({
+								targetBoardId: board,
+								expectedBoardId: board,
+								confirmName: item.name,
+								stamp: item.stamp,
+							}),
+						});
+						return "Board cleared. Restore from Snapshots.";
+					}
+					await request(`/api/canvas/boards/${board}/delete-confirmed`, {
+						method: "POST",
+						headers,
+						body: JSON.stringify({ confirmName: item.name, stamp: item.stamp }),
+					});
+					return "Board deleted";
+				},
 				bookmarks: async ({ card, on }, ctx) => {
 					const cards = sharedCards((await snapshot(target())).layout);
 					if (card && cards.has(card))
@@ -360,7 +485,18 @@ export default defineFacet((host) => {
 						truncated: n.text.length > limit,
 						links: layout.edges.filter((e) => e.from === n.id).map((e) => String(e.to)),
 					}));
-					return { count: matches.length, cards };
+					const edges = layout.edges
+						.filter((e) => cards.some((n) => n.id === e.from))
+						.map((e) => ({
+							id: String(e.id),
+							from: String(e.from),
+							to: String(e.to),
+							label: String(e.label ?? ""),
+						}));
+					const annotations = layout.annotations
+						.slice(offset ?? 0, (offset ?? 0) + 20)
+						.map((a) => ({ id: String(a.id), text: String(a.text ?? a.label ?? "").slice(0, 700) }));
+					return { count: matches.length, cards, edges, annotations };
 				},
 				intent: async ({ text }, ctx) => {
 					await announce(text, ctx);
@@ -629,9 +765,9 @@ export default defineFacet((host) => {
 	});
 	// Exchange world coordinates only. The sandbox never gets a daemon URL or Roam credential.
 	const cursors = `<style>
- [data-roam-app] .tool-rail{margin-top:52px;padding-top:0}
+ [data-roam-app] .tool-rail{margin-top:var(--roam-tools,52px);padding-top:0}
  @media(pointer:coarse) and (max-width:600px){
-  [data-roam-app] .tool-rail{margin:0 0 0 52px;width:calc(100% - 52px);padding-left:0}
+  [data-roam-app] .tool-rail{margin:0 0 0 var(--roam-tools,52px);width:calc(100% - var(--roam-tools,52px));padding-left:0}
  }
  .share-trigger{display:inline-flex;align-items:center;gap:5px}
  @media(max-width:480px){
@@ -645,7 +781,6 @@ export default defineFacet((host) => {
  </style><script>
  document.documentElement.dataset.singleBoard='';
  if(new URLSearchParams(location.search).has('app'))document.documentElement.dataset.roamApp='';
- if(location.hash.startsWith('#send'))document.documentElement.dataset.roamSend='';
  if(location.hash.endsWith('-owner'))document.documentElement.dataset.roamOwner='';
  if(location.hash==='#read')document.documentElement.dataset.boardRole='read';
  let pointer;
@@ -666,7 +801,13 @@ export default defineFacet((host) => {
  if(frame)parent.postMessage({vote:{card:frame.closest('.canvas-node').dataset.nodeId,on:e.data.pmxVote}},'*');
  return;
  }
- if(e.source!==parent||!e.data?.peers)return;
+ if(e.source!==parent)return;
+ if(typeof e.data?.hasChat==='boolean'){
+ document.documentElement.style.setProperty('--roam-tools',e.data.hasChat?'96px':'52px');
+ document.documentElement.toggleAttribute('data-roam-send',e.data.canSteer===true);
+ return;
+ }
+ if(!e.data?.peers)return;
  for(const frame of document.querySelectorAll('.canvas-node[data-node-type="html"] iframe')){
  const id=frame.closest('.canvas-node').dataset.nodeId;
  frame.contentWindow.postMessage({pmxVote:{allowed:e.data.allowed,count:e.data.counts[id]??0,voted:e.data.mine.includes(id),responses:e.data.responses[id]??0}},'*');

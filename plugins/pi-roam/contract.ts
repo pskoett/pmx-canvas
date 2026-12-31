@@ -57,10 +57,30 @@ const requestId = str({ min: 1, max: 100 });
 export const Query = { query: opt(str({ max: 200 })), card: opt(str()), offset: opt(int({ min: 0 })) };
 export const Results = obj({
 	count: int(),
+	edges: arr(obj({ id: str(), from: str(), to: str(), label: str() })),
+	annotations: arr(obj({ id: str(), text: str() })),
 	cards: arr(
 		obj({ id: str(), type: str(), title: str(), text: str(), truncated: bool(), revision: int(), links: arr(str()) }),
 	),
 });
+export const Removal = {
+	kind: oneOf("card", "edge", "annotation"),
+	id: str({ min: 1 }),
+	revision: opt(int({ min: 0 })),
+};
+export const BoardAction = { action: oneOf("clear", "delete") };
+export const Proposal = obj({ ...BoardAction, id: str(), name: str(), board: str(), stamp: str(), expires: int() });
+export const Guide = {
+	topic: oneOf(
+		"pmx-canvas",
+		"workbench-workflows",
+		"html-primitives",
+		"ax-html-control-surface",
+		"full-reference",
+		"excalidraw-diagram-authoring",
+	),
+	offset: opt(int({ min: 0 })),
+};
 export const Revision = {
 	card: str(),
 	revision: int({ min: 0 }),
@@ -85,8 +105,12 @@ export const BoardKind = pmxPlugin.thing("board", {
 	// People choose which local board a place may reach; agents get no make.
 	make: { atLeast: editor, for: "people" },
 	input: obj({ board: str({ min: 1, max: 200 }) }),
-	state: { review: Review },
+	state: { review: Review, proposals: arr(Proposal) },
 	methods: {
+		guide: method(obj(Guide), str()),
+		remove: method(obj(Removal), obj({ removed: str() })),
+		propose: method(obj(BoardAction), str()),
+		decide: method(obj({ id: str(), approve: bool() }), str()),
 		bookmarks: method(obj({ card: opt(str()), on: opt(bool()) }), arr(Summary)),
 		watchApp: method(obj({ command: str({ max: 2048 }) }), str()),
 		changeApp: method(obj({ command: str({ max: 2048 }) }), str()),
@@ -117,7 +141,11 @@ export const BoardKind = pmxPlugin.thing("board", {
 		pinnedContext: method(obj({}), PinnedContext),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["pinnedContext", "selection", "search"], atLeast: viewer },
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["pinnedContext", "selection", "search", "guide"],
+			atLeast: viewer,
+		},
 		view: {
 			label: messages.message("view"),
 			gives: ["poll", "render", "status", "surface", "point", "review", "watchApp", "bookmarks"],
@@ -132,13 +160,13 @@ export const BoardKind = pmxPlugin.thing("board", {
 		},
 		curate: {
 			label: messages.message("tickPin"),
-			gives: ["edit", "shareSelection", "history"],
+			gives: ["edit", "shareSelection", "history", "proposals", "decide"],
 			for: "people",
 			atLeast: editor,
 		},
 		write: {
 			label: messages.message("tickWrite"),
-			gives: ["read", "addCard", "revise", "connect", "group", "arrange", "intent"],
+			gives: ["read", "addCard", "revise", "connect", "group", "arrange", "intent", "remove", "propose"],
 			atLeast: editor,
 		},
 	},
@@ -163,6 +191,9 @@ export const PMX_SWITCHES = [
 	"group",
 	"arrange",
 	"intent",
+	"remove",
+	"propose",
+	"guide",
 ] as const;
 
 /** The PMX tools: which a place's agents have. Which boards they reach is each board thing's Read and Write. */

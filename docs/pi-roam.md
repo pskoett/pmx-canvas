@@ -6,6 +6,38 @@ Keep Canvas and Pi Roam running on the same computer. If people need access whil
 
 First time sharing? [Install the plugin](#install-the-plugin). Already invited? [Join the board](#join-a-board).
 
+## Try the Mac prototype
+
+PMX Canvas is an open-source Pi Roam app. The Apple Silicon prototype requires macOS 26.2 or later. It includes [Pi Roam 1.12.0](https://github.com/earendil-works/pi/tree/v1.12.0/apps/roam), Canvas, Node and Bun. Earendil's [MIT notice](https://github.com/earendil-works/pi/blob/v1.12.0/LICENSE) is in `Contents/Resources/Pi-LICENSE`. Unzip it, move **PMX Canvas** to Applications and open it. The build is ad hoc signed, not notarized. If macOS blocks it, verify the download before choosing **System Settings → Privacy & Security → Open Anyway**.
+
+**Connect to server…** takes the HTTPS root address of a trusted PMX server. Verify the sign-in host in the window title before continuing. Press **⌘B** to switch boards in the same window. The title shows **On this Mac** or the server name. Hosted edits go directly to that server. If sign-in expires, choose **Connection settings → Open workspace**. Save drafts before **Disconnect** closes that server’s boards and clears its browser sign-in. It doesn't delete boards, revoke agent connections or sign you out on other devices.
+
+After workspace login, choose **Sign in for Pi** under the server name. Review the server and approve access inside PMX using your workspace sign-in. The sheet closes and Boards shows **Pi connected**. PMX sets up the MCP connection once for the workspace, without a chat request or manual server configuration. Model sign-in is separate under **Connect an AI**.
+
+Open a linked board once. The next launch returns to it. A missing local board opens Home. If PMX cannot verify your hosted board and account, it shows **Boards & connections** instead. The PMX logo, **⌘B** and **Settings** (⌘,) open this overview. Click **‹ board name** for folders and boards at the current location. Choose **Return to** to reopen the linked board.
+
+Choose the chat bubble below the logo or press **⌘J** to open Pi on the left. **Insert board link** adds the current board’s address without sending it. **File → Pi session** opens a linked local board’s Roam session. This app has its own Roam profile, separate from a standalone Pi install. The built-in chat uses Pi’s model picker. Other compatible agents can connect independently to a [self-hosted server](self-hosting.md) through MCP. They do not replace Pi inside the app.
+
+Open **Account** in the Mac title bar, click your board avatar or choose your name in the Pi session header. **Pi profile** opens personal preferences. **Pi settings** opens Global settings. **Remote access** opens Radius for this Mac’s bundled Pi. You can use your existing Radius account, but you must authorize this Pi separately. Remote access stays off until you enable it. Choose **Done** to return to your board.
+
+On a full board, look under **On this Mac** or the server name for **Canvas settings**, including themes, and **Change display name** or **Manage account**. Use **Share** on the board for invitations.
+
+Each hosted board has its own conversation on this Mac. Switching boards closes chat. A new workspace connection starts fresh conversations. An authorized MCP connection can reach every board the approving account can access, subject to its role. Disconnecting the workspace leaves the local conversation and agent credentials in Roam. Revoke agent access under **Connections** on the server.
+
+AI provider terms are separate from Pi's license. Use your own API keys for testing. Don't use Pi's Google AI Ultra client or Claude subscription login in this prototype.
+
+Choose **New board on this Mac** to work locally without an account. Use **⌘B** to reopen a board or choose **Connect an AI**. Open **Chat** in a board to select a model. Messages and board content used by the agent go to the provider. If setup stopped before linking a board, reopen that session and choose the existing local board.
+
+After signing in, choose **Make** to save the provider. Open **Pi settings** from Boards to manage it. Local boards open in the full Canvas workbench. Use the upload arrow for files or drop them from Finder. PDF and DOCX cards retain the original file. Attaching a document does not give Pi its contents.
+
+Pi can consult the bundled PMX authoring guide and remove individual shared items on a linked local board. Use Undo to reverse a removal. Clearing or permanently deleting the board requires its owner to confirm the named board in Session chat within five minutes. A change to board content invalidates approval. Clearing saves a recovery snapshot. Permanent deletion does not.
+
+Choose **Pi session** for shared context, Review and Share. Local-only pins are separate. Return through **⌘B** to reopen a linked board with its chat. Pi gets board-specific instructions and examples directly in its session, without installing global skills or starting another Canvas server.
+
+Use the sliders at the bottom left of a local board for **Settings → Theme**. The local workspace saves your selection. The shared Pi session still opens in Daylight.
+
+The prototype uses its own `~/Library/Application Support/PMX Canvas Prototype` folder. Quit the app before copying it. To build from source on Apple Silicon with Xcode, Bun and npm, run `bash scripts/mac/build.sh` from the repository root. The last line gives the ZIP path.
+
 ## Open your board in Pi
 
 Start in a private project or session. In a shared one, existing members may already have access.
@@ -14,7 +46,9 @@ Start in a private project or session. In a shared one, existing members may alr
 2. Press `Ctrl+K` and choose **Switch app… → PMX Canvas**.
 3. Under **Choose a local board**, select your board and choose **Open**. To start a new one, enter a name and choose **Create board**, then **Open**.
 
-Canvas hides Pi’s navigation by default. Click the **PMX logo** to bring it back, then press `Ctrl+K` and choose **Switch app… → Coding** to chat with Pi. Click the logo again to hide navigation. The Coding pane keeps Pi’s tabs and chat visible.
+In a session, choose **Chat** beside the PMX logo to open the same conversation you see in Coding. Ask Pi to add a checklist, choose **Add to context** on the card, then ask Pi to revise it. Choose **Close** to return to the full board. Pi Roam handles model selection and sign-in.
+
+Chat requires access to the session’s conversation. A board invitation alone doesn’t grant it. If you opened a project without a session, start a session there first. Click the **PMX logo** to bring back Pi’s navigation and `Ctrl+K`.
 
 **Check the board before sharing.** Guests see the cards and annotations shown in Pi, including later edits. The plugin hides linked files, uploads and groups containing them. Pi can search all shared cards, even ones you haven't pinned.
 

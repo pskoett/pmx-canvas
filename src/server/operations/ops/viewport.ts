@@ -20,6 +20,7 @@ import {
   clearCanvas,
   fitCanvasView,
   getClientViewportSize,
+  saveCanvasSnapshotWithReuse,
   setClientViewportSize,
 } from '../../canvas-operations.js';
 import { validateCanvasLayout } from '../../canvas-validation.js';
@@ -32,6 +33,7 @@ import {
   type OperationContext,
 } from '../types.js';
 import { closeNodeAppSession, isRecord } from './nodes.js';
+import { boardApproval } from './boards.js';
 
 // ── arrange ───────────────────────────────────────────────────
 
@@ -213,6 +215,33 @@ const fitOperation = defineOperation<z.infer<typeof fitSchema>, Record<string, u
 
 // ── canvas.clear ──────────────────────────────────────────────
 
+function clearBoard() {
+  for (const node of canvasState.getLayout().nodes) closeNodeAppSession(node);
+  clearCanvas();
+  return { ok: true };
+}
+
+const confirmedClear = z.object({
+  targetBoardId: z.string(),
+  confirmName: z.string(),
+  stamp: z.string(),
+});
+const clearWithSnapshot = defineOperation({
+  name: 'canvas.clear-with-snapshot',
+  mutates: true,
+  input: confirmedClear,
+  inputShape: confirmedClear.shape,
+  http: { method: 'POST', path: '/api/canvas/clear-with-snapshot' },
+  handler: ({ targetBoardId, confirmName, stamp }) => {
+    const board = boardApproval(targetBoardId);
+    if (board.name !== confirmName || canvasState.activeBoardId !== targetBoardId || board.stamp !== stamp)
+      throw new OperationError('Board changed. Request approval again.', 409);
+    const { snapshot } = saveCanvasSnapshotWithReuse(`Before clearing ${board.name}`);
+    if (!snapshot) throw new OperationError('Failed to save snapshot');
+    return { ...clearBoard(), snapshot: snapshot.id };
+  },
+});
+
 const clearShape = {};
 
 const clearSchema = z.looseObject(clearShape);
@@ -233,13 +262,7 @@ const clearOperation = defineOperation<z.infer<typeof clearSchema>, Record<strin
       content: [{ type: 'text' as const, text: JSON.stringify({ ok: true, cleared: true }) }],
     }),
   },
-  handler: () => {
-    for (const node of canvasState.getLayout().nodes) {
-      closeNodeAppSession(node);
-    }
-    clearCanvas();
-    return { ok: true };
-  },
+  handler: clearBoard,
 });
 
 // ── viewport.set (plan-009 C1 slice 3) ────────────────────────
@@ -440,5 +463,6 @@ export const viewportOperations: Operation[] = [
   focusOperation,
   fitOperation,
   clearOperation,
+  clearWithSnapshot,
   viewportSetOperation,
 ];

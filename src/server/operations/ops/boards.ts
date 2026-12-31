@@ -12,7 +12,9 @@
  *
  * This module must never import server.ts or index.ts.
  */
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { snapshotContent } from '../../mutation-history.js';
 import { normalizeBoardFolder } from '../../../shared/boards.js';
 import { relationVocabularySchema } from '../../../shared/relations.js';
 import { boardCatalogEpoch, canvasState, type CanvasLayout } from '../../canvas-state.js';
@@ -534,6 +536,38 @@ const boardDeleteOperation = defineOperation<z.infer<typeof deleteSchema>, Recor
   },
 });
 
+export function boardApproval(id: string) {
+  const current = canvasState.readBoard(id, false);
+  if (!current) throw new OperationError('Board unavailable', 404);
+  const stamp = createHash('sha256').update(snapshotContent(current.state)).digest('hex');
+  return { id, name: current.board.name, stamp };
+}
+
+const approvalInput = z.object({ id: z.string() });
+const approvalOperation = defineOperation({
+  name: 'board.approval',
+  mutates: false,
+  input: approvalInput,
+  inputShape: approvalInput.shape,
+  http: { method: 'GET', path: '/api/canvas/boards/:id/approval' },
+  handler: ({ id }) => boardApproval(id),
+});
+const confirmedDelete = approvalInput.extend({ confirmName: z.string(), stamp: z.string() });
+const confirmedDeleteOperation = defineOperation({
+  name: 'board.delete-confirmed',
+  mutates: false,
+  input: confirmedDelete,
+  inputShape: confirmedDelete.shape,
+  http: { method: 'POST', path: '/api/canvas/boards/:id/delete-confirmed' },
+  handler: ({ id, confirmName, stamp }, ctx) => {
+    const current = boardApproval(id);
+    if (current.name !== confirmName || current.stamp !== stamp)
+      throw new OperationError('Board changed. Request approval again.', 409);
+    deleteLibraryBoard(id);
+    return { ok: true, ...emitBoardsChanged(ctx) };
+  },
+});
+
 export const libraryInput = z.object({
   operation: z.enum([
     'list',
@@ -650,4 +684,6 @@ export const boardOperations: Operation[] = [
   boardPinOperation,
   boardUnpinOperation,
   boardDeleteOperation,
+  approvalOperation,
+  confirmedDeleteOperation,
 ];

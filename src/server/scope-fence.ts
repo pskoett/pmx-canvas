@@ -208,6 +208,11 @@ export function describeOpTarget(op: Operation, rawInput: unknown): FenceTarget 
         nodeIds: [...(target.nodeIds ?? []), ...membershipTargets(children ?? [], id, !!children)],
       };
     }
+    case 'node.remove-shared': {
+      const id = str(input.id);
+      const endpoints = canvasState.getEdgesForNode(id).flatMap((edge) => [edge.from, edge.to]);
+      return { nodeIds: [...membershipTargets([id], id, true), ...endpoints] };
+    }
     case 'node.remove':
       return { nodeIds: [str(input.id)] };
     case 'snapshot.restore-node':

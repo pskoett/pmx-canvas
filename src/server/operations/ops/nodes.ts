@@ -1565,19 +1565,21 @@ const localRemoval = z.object({
   expectedType: z.string(),
   expectedContentRevision: z.number().int().nonnegative(),
 });
-const localRemovalOperation = defineOperation({
-  name: 'node.remove-local',
-  mutates: true,
-  input: localRemoval,
-  inputShape: localRemoval.shape,
-  http: { method: 'POST', path: '/api/canvas/node/:id/remove-local' },
-  handler: ({ id, expectedType, expectedContentRevision }) => {
-    if (nodeForRemoval(id, expectedContentRevision).type !== expectedType)
-      throw new OperationError('Card type changed.', 409);
-    canvasState.removeLocalNode(id);
-    return { ok: true, removed: id };
-  },
-});
+const localRemovalOperations = (['remove-local', 'remove-shared'] as const).map((action) =>
+  defineOperation({
+    name: `node.${action}`,
+    mutates: true,
+    input: localRemoval,
+    inputShape: localRemoval.shape,
+    http: { method: 'POST', path: `/api/canvas/node/:id/${action}` },
+    handler: ({ id, expectedType, expectedContentRevision }) => {
+      if (nodeForRemoval(id, expectedContentRevision).type !== expectedType)
+        throw new OperationError('Card type changed.', 409);
+      canvasState.removeLocalNode(id);
+      return { ok: true, removed: id };
+    },
+  }),
+);
 
 // ── layout.get ────────────────────────────────────────────────
 
@@ -1699,7 +1701,7 @@ export const nodeOperations: Operation[] = [
   nodeGetOperation,
   nodeUpdateOperation,
   nodeRemoveOperation,
-  localRemovalOperation,
+  ...localRemovalOperations,
   appOperation,
   layoutGetOperation,
   nodeRefreshOperation,
