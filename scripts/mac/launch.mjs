@@ -54,6 +54,9 @@ try {
   process.env.PMX_ROAM_SECRET = randomBytes(32).toString('hex');
   process.env.PMX_CANVAS_PORT = String(canvas);
   process.env.PMX_ROAM_SKILLS = join(resources, 'node_modules/pmx-canvas/skills/pmx-canvas');
+  process.env.PMX_ROAM_EXTRACT = join(resources, 'extraction/extract.mjs');
+  process.env.PMX_ROAM_LINKS = join(data, 'BoardLinks');
+  mkdirSync(process.env.PMX_ROAM_LINKS, { recursive: true });
   process.env.PMX_CANVAS_WORKSPACE_ROOT = boards;
   start(join(resources, 'bun'), [join(resources, 'node_modules/pmx-canvas/src/cli/index.ts'), '--no-open', '--theme=daylight', `--port=${canvas}`]);
   let roam = await port();

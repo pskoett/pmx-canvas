@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { IconClose } from '../icons';
 import { activeBoardId } from '../state/boards-store';
 import { nodes, updateNodeData } from '../state/canvas-store';
-import { fetchSlashCommands, renderMarkdown, submitCanvasPrompt, submitThreadReply } from '../state/intent-bridge';
+import {
+  askBoardChat,
+  boardAction,
+  hasBoardChat,
+  fetchSlashCommands,
+  renderMarkdown,
+  submitCanvasPrompt,
+  submitThreadReply,
+} from '../state/intent-bridge';
 import type { CanvasNodeState } from '../types';
 import { sanitizeMarkdownHtml } from './markdown-sanitize';
 
@@ -241,11 +249,21 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
     };
   }, [turns]);
 
+  const action = useMemo(() => boardAction('prompt', node.id), [boardId, node.id]);
+  const sending = action.pending;
+  const sendDirect = useCallback(
+    (message: string) => action.send(message, (id) => askBoardChat(message, boardId, undefined, id)),
+    [action, boardId],
+  );
   const handleSubmit = useCallback(async () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
     const savedDraft = draft;
     setError(null);
+    if (hasBoardChat()) {
+      if (await sendDirect(trimmed)) setDraft('');
+      return;
+    }
     // Transition to turns-based model on first submit
     updateNodeData(node.id, {
       turns: [{ role: 'user', text: trimmed, status: 'pending' }],
@@ -260,13 +278,17 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
       setDraft(savedDraft);
       setError('Failed to send prompt. Your draft has been restored.');
     }
-  }, [draft, node.id, node.position, node.data.contextNodeIds]);
+  }, [draft, node.id, node.position, node.data.contextNodeIds, sendDirect]);
 
   const handleReplySubmit = useCallback(async () => {
     const trimmed = replyDraft.trim();
     if (!trimmed) return;
     const savedReply = replyDraft;
     setError(null);
+    if (hasBoardChat()) {
+      if (await sendDirect(trimmed)) setReplyDraft('');
+      return;
+    }
     // Optimistically add user turn
     const currentTurns = Array.isArray(node.data.turns) ? (node.data.turns as ThreadTurn[]) : [];
     updateNodeData(node.id, {
@@ -291,7 +313,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
       setReplyDraft(savedReply);
       setError('Failed to send reply. Your draft has been restored.');
     }
-  }, [replyDraft, node.id, node.data.turns]);
+  }, [replyDraft, node.id, node.data.turns, sendDirect]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -347,6 +369,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
         <textarea
           ref={textareaRef}
           value={draft}
+          readOnly={sending}
           onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
           onKeyDown={handleKeyDown}
           placeholder="Ask the agent something…"
@@ -370,7 +393,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={!draft.trim()}
+            disabled={sending || !draft.trim()}
             style={{
               padding: '5px 14px',
               fontSize: '12px',
@@ -545,6 +568,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
           <div class="thread-reply-area">
             <textarea
               value={replyDraft}
+              readOnly={sending}
               onInput={(e) => setReplyDraft((e.target as HTMLTextAreaElement).value)}
               onKeyDown={handleReplyKeyDown}
               placeholder="Reply…"
@@ -576,7 +600,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
               <button
                 type="button"
                 onClick={handleReplySubmit}
-                disabled={!replyDraft.trim()}
+                disabled={sending || !replyDraft.trim()}
                 style={{
                   padding: '3px 10px',
                   fontSize: '11px',

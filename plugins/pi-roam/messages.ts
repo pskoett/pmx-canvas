@@ -14,6 +14,7 @@ export const messages = pmxPlugin.messages({
 		tickWrite: "Edit shared cards and connections",
 		search: "Search and read shared cards",
 		guide: "Read PMX authoring guides",
+		documents: "Process requested document imports",
 		propose: "Request owner approval to clear or delete a board",
 		remove: "Remove shared items",
 		revise: "Revise a card",

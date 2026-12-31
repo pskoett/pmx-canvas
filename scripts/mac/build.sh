@@ -30,12 +30,14 @@ for n in 16 32 128 256 512; do
   done
 done
 iconutil -c icns "$out/PMX.iconset" -o "$r/PMX.icns"
-cp scripts/mac/launch.mjs LICENSE "$r/"
+cp scripts/mac/{launch,extract}.mjs LICENSE "$r/"
 cp -R hosted/skills/working-on-canvas "$r/"
 cp plugins/pi-roam/*.{ts,tsx,css} plugins/pi-roam/{package.json,plugin.json,tsconfig.json,README.md,examples.json} "$r/plugin/"
 cp src/shared/canvas-node-kind.ts "$r/plugin/"
 archive=$(npm pack --silent --ignore-scripts --pack-destination "$out")
 npm install --prefix "$r" --ignore-scripts --no-audit --no-fund @earendil-works/pi-roam@1.12.0 "$out/$archive"
+npm install --prefix "$r/extraction" --ignore-scripts --no-audit --no-fund @e965/xlsx@0.20.3 mammoth@1.11.0 pdfjs-dist@5.4.624
+mv "$r/extract.mjs" "$r/extraction/"
 mkdir -p "$r/node_modules/pmx-canvas/skills/pmx-canvas"
 cp -R skills/pmx-canvas/{SKILL.md,references} "$r/node_modules/pmx-canvas/skills/pmx-canvas/"
 test -s "$r/node_modules/pmx-canvas/skills/pmx-canvas/SKILL.md"

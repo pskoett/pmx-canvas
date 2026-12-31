@@ -1,4 +1,5 @@
-import { submitAxInteractionFromClient } from '../state/intent-bridge';
+import { askBoardChat, hasBoardChat, submitAxInteractionFromClient } from '../state/intent-bridge';
+import { activeBoardId } from '../state/boards-store';
 import { showToast } from '../state/attention-bridge';
 import type { CanvasNodeState } from '../types';
 
@@ -12,14 +13,19 @@ export async function runNodeAxInteraction(
   type: string,
   payload: Record<string, unknown> | undefined,
   successTitle: string,
+  requestId?: string,
 ): Promise<boolean> {
+  const board = activeBoardId.value;
+  const direct = type === 'ax.steer' && hasBoardChat();
   const res = await submitAxInteractionFromClient({
     type,
     sourceNodeId: node.id,
     sourceSurface: 'native-node',
-    ...(payload ? { payload } : {}),
+    ...(payload ? { payload: direct ? { ...payload, direct } : payload } : {}),
   });
   // A refusal is toasted by the bridge with the server's reason.
+  if (res.ok && direct && typeof payload?.message === 'string')
+    return askBoardChat(payload.message, board, undefined, requestId);
   if (res.ok) showToast('context', successTitle, '', [node.id]);
   return res.ok;
 }

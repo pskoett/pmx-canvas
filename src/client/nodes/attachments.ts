@@ -1,7 +1,7 @@
 import type { DocumentImport } from '../../server/document-import';
 import { showToast } from '../state/attention-bridge';
 import { activeBoardId } from '../state/boards-store';
-import { requestJson } from '../state/intent-bridge';
+import { askBoardChat, hasBoardChat, requestJson } from '../state/intent-bridge';
 import { downloadThroughHost, isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 import { readDataUrl, usesHostTransport } from './use-workbench-asset';
@@ -100,10 +100,18 @@ export async function changeImport(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ consent: true, ...(isBoxWorkbench() ? { requestId, expectedStatus: job.status } : {}) }),
+      body: JSON.stringify({
+        consent: true,
+        ...(action === 'request' && hasBoardChat() ? { direct: true } : {}),
+        ...(isBoxWorkbench() ? { requestId, expectedStatus: job.status } : {}),
+      }),
     },
   );
-  return result?.import ?? null;
+  const next = result?.import ?? null;
+  if (action === 'request' && next?.status === 'requested' && hasBoardChat()) {
+    void askBoardChat('', next.boardId, next.id);
+  }
+  return next;
 }
 
 /** The card menu's import request. The card itself then shows its progress. */

@@ -293,7 +293,7 @@ const PAYLOAD_SCHEMAS: Record<string, z.ZodType> = {
     nodeIds: z.array(z.string()).optional(),
     data: z.record(z.string(), z.unknown()).nullish(),
   }),
-  'ax.steer': z.object({ message: z.string().min(1) }),
+  'ax.steer': z.object({ message: z.string().min(1), direct: z.boolean().optional() }),
   'ax.work.create': z.object({
     title: z.string().min(1),
     status: z.enum(WORK_STATUSES).optional(),
@@ -836,7 +836,13 @@ export function applyAxInteraction(
       return accept(type, sourceNodeId, event, 'ax-event-created', { event });
     }
     case 'ax.steer': {
-      const p = payloadParsed.data as { message: string };
+      const p = payloadParsed.data as { message: string; direct?: boolean };
+      if (p.direct && interaction.sourceSurface === 'native-node') {
+        return {
+          result: { ok: true, type, sourceNodeId, primitive: null },
+          events: [outcomeEvent({ ok: true, type, sourceNodeId })],
+        };
+      }
       const steering = manager.recordSteeringMessage(p.message, opts);
       return accept(type, sourceNodeId, steering, 'ax-event-created', { steering });
     }

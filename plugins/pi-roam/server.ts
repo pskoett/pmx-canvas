@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	arr,
 	type Ctx,
@@ -13,10 +15,18 @@ import {
 	type PiRoamPrincipal,
 	sessionOf,
 	str,
+	ThingsList,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { admitOwner, Http, OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, Http, makeWorkspace, OwnerAccess, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import {
+	AgentConversation,
+	ROOT_MAIN,
+	type SessionSummary,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
 import {
 	createFields,
 	editRequest,
@@ -54,7 +64,7 @@ const Discussion = pmxPlugin.thingValue(BoardKind, "review", {
 const Pending = pmxPlugin.thingValue(BoardKind, "pending", { version: 1, schema: arr(Proposal), empty: [] });
 const Switches = pmxPlugin.thingValue(PmxToolsKind, "switches", {
 	...switchesValue(PMX_SWITCHES),
-	version: 2,
+	version: 3,
 	migrate(old) {
 		if (!Array.isArray(old) || !old.every((key) => typeof key === "string")) throw new Error("Invalid PMX switches");
 		return old;
@@ -140,9 +150,67 @@ async function poll(board: string, since: string, session: string, pins: readonl
 }
 
 export default defineFacet((host) => {
+	// A conversation outlives the removable board thing. Never reuse its history for a replacement.
+	const links = process.env.PMX_ROAM_LINKS;
+	// A missing file also describes a pre-upgrade conversation. Only sessions minted here may bind a new thing.
+	const fresh = new Set<string>();
+	async function verifyExisting(workspace: WorkspaceId, thing: string, ctx: Ctx<PiRoamPrincipal>) {
+		if (!links) return;
+		if (!existsSync(join(links, encodeURIComponent(workspace)))) {
+			// On upgrade the board may already have been replaced. Never adopt older conversation history.
+			const list = await ctx.get(ThingsList, { workspace, kind: BoardKind.name, from: "here" });
+			const rows = await list.list.watch(ctx);
+			const row = rows.value.rows.length === 1 ? rows.value.rows[0] : undefined;
+			await rows.stop();
+			if (!row || row.thing !== thing) throw forbidden("Open a session with one board.");
+			// ThingsList omits madeAt. Roam mints the thing ID on the server as a UUIDv7 (48-bit Unix ms).
+			if (!/^[a-f0-9]{8}-[a-f0-9]{4}-7/.test(thing)) throw forbidden("Cannot verify this board link.");
+			const madeAt = Number.parseInt(thing.slice(0, 13).replace("-", ""), 16);
+			const things = await ctx.get(Things, {});
+			const [facts] = await things.factsOf({ rows: [workspace] }, ctx);
+			if (!facts) throw forbidden("Cannot verify this session.");
+			const summary = facts.summary as SessionSummary | null;
+			for (const conversation of new Set([ROOT_MAIN, summary?.main ?? ROOT_MAIN])) {
+				const chat = await ctx.get(AgentConversation, { session: sessionOf(workspace), conversation });
+				if (!chat.entries) throw forbidden("Check your chat access in Boards & connections.");
+				const { items } = await chat.entries({ order: "ascending", limit: 1 }, ctx);
+				const first = items[0] as { model?: { timestamp?: number }[] } | undefined;
+				const at = first?.model?.[0]?.timestamp;
+				if (items.length && (typeof at !== "number" || at <= madeAt))
+					throw forbidden("This chat predates the board link. Start a new session for this board.");
+			}
+		}
+		verifyLink(workspace, thing, true);
+	}
+	function verifyLink(workspace: string, thing: string, create = false) {
+		if (!links) return;
+		const file = join(links, encodeURIComponent(workspace));
+		if (create && !existsSync(file)) writeFileSync(file, thing, { flag: "wx", mode: 0o600 });
+		if (!existsSync(file) || readFileSync(file, "utf8") !== thing)
+			throw forbidden("The board link changed. Start a new session for this board.");
+	}
+	// Only the owner opening a matching Mac chat can associate its agent with requested imports.
+	const linked = new Map<string, string>();
 	host.serve(
 		Library,
-		() => ({
+		(_, owner) => ({
+			newSession: async ({ name }, ctx) => {
+				if (!links || owner.kind !== "person") throw forbidden("Create a session from PMX for Mac.");
+				const things = await ctx.get(Things, {});
+				const { workspace } = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: await things.pi({}, ctx),
+						name,
+						input: { shared: false, location: null },
+						by: { kind: "person", person: owner.person },
+					},
+					ctx,
+				);
+				fresh.add(workspace);
+				return workspace;
+			},
 			list: async () => {
 				const { boards }: { boards: Summary[] } = await (await request("/api/canvas/boards")).json();
 				return boards.map(({ id, name }) => ({ id, name }));
@@ -172,6 +240,8 @@ export default defineFacet((host) => {
 			if (!/^[\w-]+$/.test(input.board)) throw invalid("args", "pskoett.pmx: enter the local board ID");
 			const result = await (await request(`/api/canvas/boards/${input.board}`)).json();
 			if (result.board?.id !== input.board) throw invalid("args", "pskoett.pmx: unknown board");
+			if (links && !fresh.delete(workspace)) throw forbidden("Start a new session from Boards & connections.");
+			verifyLink(workspace, thing, true);
 			await Bound.start(thing, { board: input.board, place: workspace }, ctx);
 			await Discussion.start(thing, emptyReview, ctx);
 			await Responses.start(thing, [], ctx);
@@ -186,6 +256,7 @@ export default defineFacet((host) => {
 			const author = caller.kind === "person" ? caller.person : callerKeyOf(caller);
 			function target() {
 				const { board, place } = binding.value.value;
+				if (caller.kind === "agent") verifyLink(workspace, thing);
 				if (!board || place !== workspace || (caller.kind === "agent" && caller.session !== sessionOf(workspace)))
 					throw forbidden("pskoett.pmx: use a board in this session");
 				return board;
@@ -336,7 +407,93 @@ export default defineFacet((host) => {
 					}, ctx);
 				return result;
 			}
+			async function pendingJob(id: string) {
+				if (!/^[\w-]+$/.test(id)) throw forbidden("Invalid import");
+				const board = target();
+				const data = await (
+					await request(`/api/canvas/imports/${id}`, { headers: { "x-pmx-visit": board } })
+				).json();
+				if (
+					data.import?.id !== id ||
+					data.import.boardId !== board ||
+					data.import.status !== "requested" ||
+					data.attachment?.boardId !== board ||
+					data.attachment.id !== data.import.attachmentId ||
+					!/^[\w-]+$/.test(data.attachment.id)
+				)
+					throw forbidden("Import is no longer pending on this board. Stop without creating cards.");
+				return data.attachment as { id: string; name: string };
+			}
 			return {
+				linkChat: async ({ board, job }, ctx) => {
+					if (
+						caller.kind !== "person" ||
+						!(await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) })).owner.value ||
+						board !== target()
+					)
+						throw forbidden("Board link changed. Reopen the board from Boards & connections.");
+					if (job) await pendingJob(job);
+					await verifyExisting(workspace, thing, ctx);
+					linked.set(workspace, thing);
+					return thing;
+				},
+				documents: async ({ action, id, offset = 0, sections, reason }) => {
+					const board = target();
+					const reader = process.env.PMX_ROAM_EXTRACT;
+					if (!reader || caller.kind !== "agent" || linked.get(workspace) !== thing)
+						throw forbidden("Open Chat on this board in PMX for Mac first.");
+					const headers = { "x-pmx-visit": board, "content-type": "application/json", "x-pmx-source": "pi-roam" };
+					if (action === "list") {
+						const { imports }: { imports: { id: string; boardId: string; status: string }[] } = await (
+							await request(`/api/canvas/imports?boardId=${encodeURIComponent(board)}`, { headers })
+						).json();
+						return JSON.stringify(
+							imports.filter((j) => j.boardId === board && j.status === "requested").map((j) => ({ id: j.id })),
+						);
+					}
+					if (!id) throw invalid("args", "Use list to get the import id.");
+					const file = await pendingJob(id);
+					if (action === "read") {
+						const bytes = await (
+							await request(`/api/canvas/attachments/${file.id}/bytes`, { headers })
+						).arrayBuffer();
+						const format = file.name.split(".").pop()?.toLowerCase();
+						const page = await new Promise<string>((resolve) => {
+							const child = execFile(
+								process.execPath,
+								[
+									"--permission",
+									"--allow-fs-read=.",
+									"--allow-addons",
+									"--max-old-space-size=512",
+									"extract.mjs",
+									format ?? "",
+									String(offset),
+								],
+								{ cwd: dirname(reader), env: {}, timeout: 20000, maxBuffer: 200000 },
+								(error, stdout) => resolve(error ? "" : stdout),
+							);
+							child.stdin?.on("error", () => {}).end(Buffer.from(bytes));
+						});
+						await pendingJob(id);
+						if (linked.get(workspace) !== thing) throw forbidden("Board link changed");
+						if (page) return JSON.stringify({ name: file.name, ...JSON.parse(page) });
+						reason = "Could not extract text. Try an unlocked document, a smaller workbook or a CSV export.";
+						action = "unavailable";
+					}
+					if (linked.get(workspace) !== thing) throw forbidden("Board link changed");
+					await request(`/api/canvas/imports/${id}/${action}`, {
+						method: "POST",
+						headers,
+						body: JSON.stringify({
+							expectedBoardId: board,
+							sections,
+							reason,
+							agentDescription: "Pi Roam · PMX document reader",
+						}),
+					});
+					return action === "submit" ? "Draft ready for human review" : `Import unavailable: ${reason}`;
+				},
 				guide: async ({ topic, offset = 0 }) => {
 					target();
 					const dir = process.env.PMX_ROAM_SKILLS;
@@ -416,6 +573,7 @@ export default defineFacet((host) => {
 						!(await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) })).owner.value
 					)
 						throw forbidden("Owner approval required");
+					verifyLink(workspace, thing);
 					const board = target();
 					const item = pending.value.value[0];
 					if (!item || item.id !== id || item.board !== board) throw forbidden("Request changed");
@@ -657,15 +815,23 @@ export default defineFacet((host) => {
 					).text();
 				},
 				poll: ({ since, session }) => poll(target(), since, session, review.value.value.pins),
-				status: async () =>
-					JSON.stringify({
+				status: async (_, ctx) => {
+					const boardId = target();
+					if (
+						links &&
+						caller.kind === "person" &&
+						(await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) })).owner.value
+					)
+						await verifyExisting(workspace, thing, ctx);
+					return JSON.stringify({
 						ok: true,
-						boardId: target(),
+						boardId,
 						board: null,
 						nodes: review.value.value.reads.map((r) => ({ ...r, lastReadBy: "Pi Roam" })),
 						links: {},
 						pins: {},
-					}),
+					});
+				},
 				render: async ({ markdown }) => {
 					target();
 					// Never let a preview look up a node or resolve wiki titles in the daemon's library.

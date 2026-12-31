@@ -16,6 +16,7 @@ import {
 	Server,
 	str,
 	viewer,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
@@ -41,7 +42,11 @@ export const Library = pmxPlugin.remote("library", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {},
-	methods: { list: method(obj({}), arr(Summary)), create: method(obj({ name: str({ min: 1, max: 120 }) }), Summary) },
+	methods: {
+		list: method(obj({}), arr(Summary)),
+		create: method(obj({ name: str({ min: 1, max: 120 }) }), Summary),
+		newSession: method(obj({ name: str({ min: 1, max: 120 }) }), WorkspaceId),
+	},
 });
 export const Review = obj({
 	activity: arr(obj({ author: str(), text: str() })),
@@ -69,6 +74,13 @@ export const Removal = {
 	revision: opt(int({ min: 0 })),
 };
 export const BoardAction = { action: oneOf("clear", "delete") };
+export const Documents = {
+	action: oneOf("list", "read", "submit", "unavailable"),
+	id: opt(str({ min: 1, max: 100 })),
+	offset: opt(int({ min: 0 })),
+	sections: opt(arr(obj({ title: str(), markdown: str(), reference: opt(str()) }), { min: 1, max: 32 })),
+	reason: opt(str({ min: 1, max: 4000 })),
+};
 export const Proposal = obj({ ...BoardAction, id: str(), name: str(), board: str(), stamp: str(), expires: int() });
 export const Guide = {
 	topic: oneOf(
@@ -107,6 +119,8 @@ export const BoardKind = pmxPlugin.thing("board", {
 	input: obj({ board: str({ min: 1, max: 200 }) }),
 	state: { review: Review, proposals: arr(Proposal) },
 	methods: {
+		linkChat: method(obj({ board: str(), job: opt(str()) }), str()),
+		documents: method(obj(Documents), str()),
 		guide: method(obj(Guide), str()),
 		remove: method(obj(Removal), obj({ removed: str() })),
 		propose: method(obj(BoardAction), str()),
@@ -160,13 +174,24 @@ export const BoardKind = pmxPlugin.thing("board", {
 		},
 		curate: {
 			label: messages.message("tickPin"),
-			gives: ["edit", "shareSelection", "history", "proposals", "decide"],
+			gives: ["edit", "shareSelection", "history", "proposals", "decide", "linkChat"],
 			for: "people",
 			atLeast: editor,
 		},
 		write: {
 			label: messages.message("tickWrite"),
-			gives: ["read", "addCard", "revise", "connect", "group", "arrange", "intent", "remove", "propose"],
+			gives: [
+				"read",
+				"addCard",
+				"revise",
+				"connect",
+				"group",
+				"arrange",
+				"intent",
+				"remove",
+				"propose",
+				"documents",
+			],
 			atLeast: editor,
 		},
 	},
@@ -193,6 +218,7 @@ export const PMX_SWITCHES = [
 	"intent",
 	"remove",
 	"propose",
+	"documents",
 	"guide",
 ] as const;
 

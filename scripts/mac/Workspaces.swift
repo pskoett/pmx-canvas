@@ -34,7 +34,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     var localPort: Int?
     var canvasPort: Int?
     let sessionButton = NSMenuItem(title: "Pi session", action: #selector(openSession), keyEquivalent: "")
-    private var session: (workspace: String, url: URL)?
+    private var session: (workspace: String, url: URL, board: String)?
     private var checkingChat = false
     private weak var signingIn: WKWebView?
     private var approval: (page: WKWebView, origin: String, callback: URL, state: String, cookie: String)?
@@ -165,7 +165,29 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             if (home && window.linked && home.nextElementSibling !== chat) home.after(chat);
             if (!window.linked) chat.remove();
           };
-          window.setLinked = value => { window.linked = value; update(); };
+          window.setLinked = value => {
+            window.linked = value;
+            document.documentElement.toggleAttribute('data-pmx-mac', param === 'visit' && value);
+            update();
+          };
+          if (param === 'visit') {
+            // Only a foreground user gesture in the bundled workbench can dispatch once.
+            // Neither SSE updates nor messages from embedded cards count as gestures.
+            let gesture = 0;
+            for (const type of ['click','keydown']) document.addEventListener(type, event => {
+              if (event.isTrusted && window.linked) gesture = performance.now() + 5000;
+            }, true);
+            window.addEventListener('pmx-agent-request', async event => {
+              const item = JSON.parse(event.detail);
+              let error = 'Reopen the linked board from Boards & connections and retry.';
+              if (window.linked && gesture > performance.now()) {
+                gesture = 0;
+                try { error = await window.webkit.messageHandlers.navigation.postMessage(item); }
+                catch { error = 'Check Chat before retrying.'; }
+              }
+              window.dispatchEvent(new CustomEvent('pmx-agent-reply-' + item.id, {detail:error}));
+            });
+          }
           window.sendPalette = () => {
             const style = getComputedStyle(document.documentElement);
             const palette = {};
@@ -293,7 +315,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         view.navigationDelegate = self
         view.uiDelegate = local.uiDelegate
         show(view, title: "PMX Canvas · On this Mac")
-        session = (workspace, sessionURL)
+        session = (workspace, sessionURL, board)
         UserDefaults.standard.set(["board":board,"workspace":workspace,"path":sessionURL.path,"query":sessionURL.query ?? ""], forKey:"lastCanvas")
         location = view.observe(\.url, options: [.initial, .new]) { [weak self] page, _ in
             Task { @MainActor in
@@ -346,6 +368,27 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let source = message.frameInfo.securityOrigin
         if message.name == "navigation", let page = message.webView, page === current, message.frameInfo.isMainFrame {
+            if var item = message.body as? [String:String], let id = item["id"] {
+                guard let local, let session, !sessionButton.isHidden,
+                      source.protocol == "http", source.host == "127.0.0.1", source.port == canvasPort,
+                      page.url?.query == "visit=\(session.board)", item["board"] == session.board,
+                      id.count <= 150, let text = item["message"], text.utf8.count <= 64000 else {
+                    replyHandler("Open the linked board and retry with a shorter message.", nil); return
+                }
+                item["workspace"] = session.workspace
+                if chatKey == nil { toggleChat() }
+                local.callAsyncJavaScript("""
+                    return await new Promise(resolve => {
+                      const controller = new AbortController();
+                      const timeout = setTimeout(() => { controller.abort(); resolve('Check Chat before retrying.'); }, 15000);
+                      const finish = error => { clearTimeout(timeout); resolve(error); };
+                      window.dispatchEvent(new CustomEvent('pmx-send', { detail: {...item, finish, signal:controller.signal} }));
+                    });
+                    """, arguments: ["item":item], in:nil, in:.page) { result in
+                        replyHandler((try? result.get()) as? String ?? "Check Chat before retrying.",nil)
+                    }
+                return
+            }
             if chatKey != nil, let palette = message.body as? [String:String] {
                 local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
             }
@@ -594,7 +637,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if chatKey != nil { closeChat(); return }
         guard let view = current else { return }
         if let session, !sessionButton.isHidden {
-            presentChat(view, key: session.workspace, origin: "", board: "", workspace: session.workspace)
+            presentChat(view, key: session.workspace, origin: "", board: session.board, workspace: session.workspace)
             return
         }
         guard let (origin, board) = destination, !checkingChat else { return }

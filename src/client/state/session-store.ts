@@ -4,7 +4,7 @@ import { computed, signal } from '@preact/signals';
 import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../../shared/ax-kinds.js';
 import { HUMAN_STARTED_SESSION_LABEL } from '../../shared/agent-presence.js';
 import { axSurfaceState, nodes } from './canvas-store';
-import { requestBestEffort, requestJson, requestOk } from './intent-bridge';
+import { askBoardChat, hasBoardChat, requestBestEffort, requestJson, requestOk } from './intent-bridge';
 import { agentActivity, agentPresences } from './presence-store';
 import { activeBoardId, boardIncarnation } from './boards-store';
 import { agentSessionsEnabled } from './workspace-settings';
@@ -422,6 +422,7 @@ export async function sendSteering(
   target?: string | null,
   expectedBoardId?: string,
 ): Promise<boolean> {
+  if (hasBoardChat() && (!target || target === 'pmx:board-chat')) return askBoardChat(message, expectedBoardId);
   const result = await requestOk('sendSteering', '/api/canvas/ax/steer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

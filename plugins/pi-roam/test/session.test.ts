@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -166,7 +166,27 @@ it("keeps both sessions on their original boards and rejects the other session's
 	const pinWrites: string[] = [];
 	const daemon = createServer(async (req, res) => {
 		const url = new URL(req.url!, "http://localhost");
-		if (url.pathname === "/api/canvas/node") {
+		if (url.pathname === "/api/canvas/imports") {
+			assert.equal(url.searchParams.get("boardId"), "alpha");
+			res.end(
+				JSON.stringify({
+					imports: [
+						{ id: "approved", boardId: "alpha", status: "requested" },
+						{ id: "private", boardId: "alpha", status: "attached" },
+						{ id: "other", boardId: "beta", status: "requested" },
+					],
+				}),
+			);
+		} else if (url.pathname.startsWith("/api/canvas/imports/")) {
+			const id = url.pathname.split("/").at(-1);
+			const boardId = id === "other" ? "beta" : "alpha";
+			res.end(
+				JSON.stringify({
+					import: { id, boardId, attachmentId: "file", status: id === "cancelled" ? "cancelled" : "requested" },
+					attachment: { id: "file", boardId, name: "orders.xlsx" },
+				}),
+			);
+		} else if (url.pathname === "/api/canvas/node") {
 			let body = "";
 			for await (const chunk of req) body += chunk;
 			writes.push(JSON.parse(body).targetBoardId);
@@ -253,9 +273,11 @@ it("keeps both sessions on their original boards and rejects the other session's
 	const address = daemon.address();
 	assert.ok(address && typeof address !== "string");
 	process.env.PMX_CANVAS_PORT = String(address.port);
+	process.env.PMX_ROAM_EXTRACT = join(source, "../../scripts/mac/extract.mjs");
 	process.env.PMX_ROAM_SKILLS = join(source, "../../skills/pmx-canvas");
 	// Load the real npm payload without the checkout's dev dependencies.
 	const root = await mkdtemp(join(tmpdir(), "pmx-plugin-"));
+	delete process.env.PMX_ROAM_LINKS;
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const archive = execFileSync("npm", ["pack", "--silent", "--pack-destination", root], {
 		cwd: source,
@@ -263,7 +285,7 @@ it("keeps both sessions on their original boards and rejects the other session's
 	}).trim();
 	execFileSync("tar", ["-xzf", join(root, archive), "-C", root]);
 	const packed = join(root, "package");
-	const server = await testServer({ plugins: [packed, TEST_MODEL_PROVIDER] }, context);
+	let server = await testServer({ plugins: [packed, TEST_MODEL_PROVIDER] }, context);
 	const principal = await owner(server, context);
 	const { person } = principal;
 	const sessions: TestHarness[] = [];
@@ -355,6 +377,19 @@ it("keeps both sessions on their original boards and rejects the other session's
 	assert.deepEqual(a.h.errors, []);
 	assert.match((await call(a.h, read(a.id))).text, /"count":0/);
 	const params = { workspace: a.h.workspace, thing: a.id };
+	assert.equal((await run("documents", 'action:"list"')).isError, true);
+	await (await server.client(principal, context)).root(async (ctx) => {
+		const ref = await ctx.get(BoardKind.contract, params);
+		await assert.rejects(ref.linkChat!({ board: "beta" }, ctx), { code: "forbidden" });
+		await assert.rejects(ref.linkChat!({ board: "alpha", job: "other" }, ctx), { code: "forbidden" });
+		await assert.rejects(ref.linkChat!({ board: "alpha", job: "cancelled" }, ctx), { code: "forbidden" });
+		assert.equal(await ref.linkChat!({ board: "alpha", job: "approved" }, ctx), a.id);
+	}, context);
+	const pending = await run("documents", 'action:"list"');
+	assert.match(pending.text, /approved/);
+	assert.doesNotMatch(pending.text, /private|other/);
+	assert.equal((await run("documents", 'action:"read",id:"other"')).isError, true);
+	assert.equal((await run("documents", 'action:"submit",id:"cancelled"')).isError, true);
 	const chat = { session: a.h.session, conversation: conversationKey(ROOT_CONVERSATION_ID) };
 	const store = await thingsStore(server.host, context);
 	for (const role of ["viewer", "participant", "editor"] as const) {
@@ -373,6 +408,7 @@ it("keeps both sessions on their original boards and rejects the other session's
 			const ref = await ctx.get(BoardKind.contract, params);
 			assert.equal(typeof ref.poll, "function");
 			if (role === "editor") {
+				await assert.rejects(ref.linkChat!({ board: "alpha" }, ctx), { code: "forbidden" });
 				const request = ref.proposals!.value[0];
 				await assert.rejects(ref.decide!({ id: request.id, approve: true }, ctx), { code: "forbidden" });
 			} else assert.equal(ref.decide, undefined);
@@ -459,4 +495,33 @@ it("keeps both sessions on their original boards and rejects the other session's
 	assert.match(result.text, /"text":"Shared note"/);
 	assert.match(result.text, /todo: Review draft/);
 	assert.doesNotMatch(result.text, /private/);
+	// Upgrade with existing conversations, before the owner opens either board.
+	for (const h of sessions.splice(0)) await h.close(context);
+	process.env.PMX_ROAM_LINKS = root;
+	server = await server.restart(context);
+	await server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		await things.remove({ thing: b.id }, ctx);
+		await assert.rejects(
+			makeThing(
+				things,
+				BoardKind,
+				{
+					workspace: b.h.workspace,
+					name: "replacement",
+					input: { board: "alpha" },
+					by: { kind: "person", person },
+				},
+				ctx,
+			),
+			{ code: "forbidden" },
+		);
+	}, context);
+	await (await server.client(principal, context)).root(async (ctx) => {
+		const ref = await ctx.get(BoardKind.contract, params);
+		assert.equal(await ref.linkChat!({ board: "alpha" }, ctx), a.id);
+		await writeFile(join(root, a.h.workspace), "previous-thing");
+		await assert.rejects(ref.linkChat!({ board: "alpha" }, ctx), { code: "forbidden" });
+		await assert.rejects(ref.status!({}, ctx), { code: "forbidden" });
+	}, context);
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DocumentImport } from '../../server/document-import';
 import type { CanvasNodeState } from '../types';
 import { activeBoardId } from '../state/boards-store';
+import { askBoardChat, hasBoardChat } from '../state/intent-bridge';
 import { expandNode, collapseExpandedNode } from '../state/canvas-store';
 import { AttachmentPreview } from './AttachmentPreview';
 import {
@@ -115,7 +116,24 @@ export function AttachmentNode({
           </button>
         </>
       )}
-      {job?.status === 'requested' && (
+      {job?.status === 'requested' && hasBoardChat() && (
+        <>
+          <p>Check Chat for progress. If Pi didn’t start, choose a model and retry.</p>
+          <button
+            type="button"
+            class="attachment-button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await askBoardChat('', job.boardId, job.id);
+              setBusy(false);
+            }}
+          >
+            Send request to Pi
+          </button>
+        </>
+      )}
+      {job?.status === 'requested' && !hasBoardChat() && (
         <p>
           No automatic extraction. Ask your connected agent to{' '}
           {document.documentElement.hasAttribute('data-personal-box')

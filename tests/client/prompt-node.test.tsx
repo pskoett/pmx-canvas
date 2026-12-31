@@ -1,10 +1,109 @@
 import { afterEach, expect, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { PromptNode } from '../../src/client/nodes/PromptNode.tsx';
+import { CommandBar } from '../../src/client/canvas/CommandBar.tsx';
+import { AxStepControls } from '../../src/client/nodes/AxStepControls.tsx';
 import { nodes, updateNodeData } from '../../src/client/state/canvas-store.ts';
+import { activeBoardId } from '../../src/client/state/boards-store.ts';
+import { bindPortalVisit } from '../../src/client/state/workbench-transport.ts';
 import type { CanvasNodeState } from '../../src/client/types.ts';
 
 const originalFetch = globalThis.fetch;
+for (const surface of ['prompt', 'flow', 'command'])
+  test(`linked ${surface} sends once and retries the same request`, async () => {
+    const original = location.href;
+    const { happyDOM } = window as typeof window & { happyDOM: { setURL(url: string): void } };
+    const prior = activeBoardId.value;
+    const ids: string[] = [];
+    const receive = (e: Event) => ids.push(JSON.parse((e as CustomEvent<string>).detail).id);
+    const ack = (error: string) =>
+      window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${ids.at(-1)}`, { detail: error }));
+    try {
+      happyDOM.setURL('http://localhost/?visit=orders');
+      bindPortalVisit();
+      activeBoardId.value = 'orders';
+      document.documentElement.dataset.pmxMac = '';
+      window.addEventListener('pmx-agent-request', receive);
+      globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        Response.json({ ok: true })) as typeof fetch;
+      const node: CanvasNodeState = {
+        id: 'question',
+        type: 'prompt',
+        position: { x: 0, y: 0 },
+        size: { width: 400, height: 200 },
+        zIndex: 1,
+        collapsed: false,
+        pinned: false,
+        data: {
+          status: 'draft',
+          content: 'Inspect approved files',
+          axStep: { flowId: 'f', index: 1, total: 1, workItemId: 'one' },
+          axFlow: {
+            flowId: 'f',
+            title: 'Check',
+            steps: [{ index: 1, nodeId: 'question', workItemId: 'one', title: 'Check' }],
+            loop: { running: false, run: 0, maxRuns: 3 },
+          },
+        },
+      };
+      const mount = () =>
+        render(
+          surface === 'prompt' ? (
+            <PromptNode node={node} />
+          ) : surface === 'flow' ? (
+            <AxStepControls node={node} />
+          ) : (
+            <CommandBar />
+          ),
+        );
+      const view = mount();
+      let input = view.getByRole('textbox');
+      fireEvent.input(input, { target: { value: 'Inspect approved files' } });
+      const submit = () => fireEvent.keyDown(input, { key: 'Enter', metaKey: surface === 'prompt' });
+      submit();
+      await waitFor(() => expect(ids).toHaveLength(1));
+      if (surface === 'prompt') {
+        view.unmount();
+        input = mount().getByRole('textbox');
+      }
+      submit();
+      await act(async () => {});
+      expect(ids).toHaveLength(1);
+      await act(async () => {
+        ack('Check Chat');
+      });
+      await waitFor(() =>
+        expect((input as HTMLInputElement).disabled || (input as HTMLInputElement).readOnly).toBe(false),
+      );
+      submit();
+      await waitFor(() => expect(ids).toHaveLength(2));
+      expect(ids).toEqual([ids[0], ids[0]]);
+      await act(async () => {
+        ack('');
+      });
+      await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(''));
+      if (surface === 'flow') {
+        const response = Promise.withResolvers<Response>();
+        globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) => response.promise) as typeof fetch;
+        fireEvent.input(input, { target: { value: 'Stay on Orders' } });
+        submit();
+        happyDOM.setURL('http://localhost/?visit=control');
+        bindPortalVisit();
+        activeBoardId.value = 'control';
+        response.resolve(Response.json({ ok: true }));
+        await act(async () => {
+          await response.promise;
+        });
+        expect(ids).toHaveLength(2);
+      }
+    } finally {
+      window.removeEventListener('pmx-agent-request', receive);
+      delete document.documentElement.dataset.pmxMac;
+      happyDOM.setURL(original);
+      bindPortalVisit();
+      activeBoardId.value = prior;
+    }
+  });
 afterEach(() => {
   cleanup();
   globalThis.fetch = originalFetch;

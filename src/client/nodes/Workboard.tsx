@@ -4,7 +4,7 @@ import { relationKind } from '../../shared/relations.js';
 import { useNow } from '../canvas/use-now';
 import { activeBoardId } from '../state/boards-store';
 import { axSurfaceState, collapseExpandedNode, edges, expandNode, nodes } from '../state/canvas-store';
-import { createNodeFromClient, requestOk } from '../state/intent-bridge';
+import { createNodeFromClient, hasBoardChat, requestOk } from '../state/intent-bridge';
 import { relativeAge } from '../state/presence-store';
 import {
   createOverviewDraft,
@@ -362,7 +362,7 @@ function Overview({
               Planned work <small>{plans.length}</small>
             </h3>
             <small>
-              {writable && !agentSessionsEnabled.value && !isBoxWorkbench()
+              {writable && !agentSessionsEnabled.value && !isBoxWorkbench() && !hasBoardChat()
                 ? 'Enable Agent sessions in workspace settings to prepare a handoff.'
                 : 'Saving a plan sends nothing.'}
             </small>
@@ -373,7 +373,7 @@ function Overview({
                   <summary>{title(n)}</summary>
                   <p>{String(n.data.detail || 'No detail added.')}</p>
                 </details>
-                {writable && (agentSessionsEnabled.value || isBoxWorkbench()) && (
+                {writable && (agentSessionsEnabled.value || isBoxWorkbench() || hasBoardChat()) && (
                   <button
                     type="button"
                     disabled={!!handoffPlan.value}

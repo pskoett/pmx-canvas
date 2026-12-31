@@ -26,7 +26,11 @@ Each hosted board has its own conversation on this Mac. Switching boards closes 
 
 AI provider terms are separate from Pi's license. Use your own API keys for testing. Don't use Pi's Google AI Ultra client or Claude subscription login in this prototype.
 
-Choose **New board on this Mac** to work locally without an account. Use **⌘B** to reopen a board or choose **Connect an AI**. Open **Chat** in a board to select a model. Messages and board content used by the agent go to the provider. If setup stopped before linking a board, reopen that session and choose the existing local board.
+Choose **New board on this Mac** to work locally without an account. Use **⌘B** to reopen a board or choose **Connect an AI**. Open **Chat** in a board to select a model. Messages and board content used by the agent go to the provider. If setup stopped before linking a board, finish linking during the same launch. After restarting, open the existing board in a new session instead.
+
+On a linked local board, attaching a document alone does not start Pi. **Ask agent to import** authorizes processing and opens the board’s chat. If no model was selected, choose one and use **Send request to Pi** on the same attachment. You can also ask Chat for pending imports without naming the file. The Mac reader extracts text from XLSX, DOCX, text PDFs and UTF-8 files in pages. It does not perform OCR or evaluate spreadsheet formulas. Check the Markdown draft before choosing **Add to board**. Cancellation prevents a later draft from being accepted but cannot recall data already sent to a provider.
+
+Prompt cards, replies, recipe refreshes and steering use the linked conversation. Explicitly addressed external agents still use their own inboxes. A mismatched board link blocks Chat and direct requests. Return to **Boards & connections** and open the session linked to the intended board. Hosted boards use their server’s existing MCP workflow.
 
 After signing in, choose **Make** to save the provider. Open **Pi settings** from Boards to manage it. Local boards open in the full Canvas workbench. Use the upload arrow for files or drop them from Finder. PDF and DOCX cards retain the original file. Attaching a document does not give Pi its contents.
 
