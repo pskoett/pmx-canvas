@@ -629,6 +629,13 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       });
     // A queued write from the owner's page now carries the guest's cookie.
     expect((await guestPins('set', [note.id], await pageAccount(cookie))).status).toBe(409);
+    const staleAccess = await request('/access', {
+      method: 'POST',
+      headers: { cookie: guestCookie, 'content-type': 'application/json', 'x-pmx-account': await pageAccount(cookie) },
+      body: JSON.stringify({ action: 'request', board: boardId, level: '', agents: 'yes' }),
+    });
+    expect(staleAccess.status).toBe(409);
+    expect(await staleAccess.json()).toEqual({ error: 'Account changed. Reload before saving.' });
     expect((await guestPins('set', [note.id])).ok).toBe(true);
     expect((await guestPins('remove', [note.id])).ok).toBe(true);
     expect((await guestPins('add', [nodeId])).ok).toBe(true);

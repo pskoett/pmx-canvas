@@ -374,7 +374,10 @@ describe('board switch client state', () => {
       await workbenchFetch('/agent/sessions/active/steer', { method: 'POST' });
       await workbenchFetch('/agent/sessions?board=same');
       await workbenchFetch('/access?format=json');
-      expect(sent.slice(2).map((h) => h.get('x-pmx-account'))).toEqual(['replacement', 'replacement', 'replacement']);
+      await workbenchFetch('/access', { method: 'POST' });
+      await workbenchFetch('/owner/access', { method: 'POST' });
+      await workbenchFetch('/shared/comment?board=same', { method: 'POST' });
+      expect(sent.slice(2).map((h) => h.get('x-pmx-account'))).toEqual(Array(6).fill('replacement'));
     } finally {
       delete dataset.workbenchAccount;
       delete dataset.personalBox;

@@ -88,7 +88,10 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
   if (hostFetch) return hostFetch(input, init);
   if (
     typeof input === 'string' &&
-    (input.startsWith('/api/') || input.startsWith('/agent/sessions') || input.startsWith('/access?'))
+    (input.startsWith('/api/') ||
+      input.startsWith('/agent/sessions') ||
+      input.startsWith('/shared/') ||
+      /^\/(owner\/)?access(\?|$)/.test(input))
   ) {
     const account = globalThis.document?.documentElement.dataset.workbenchAccount;
     if (account) {

@@ -1662,6 +1662,28 @@ describe('canvas server HTTP API: surfaces', () => {
     }
   });
 
+  test('a visited board receives workspace theme changes without the other board ID', async () => {
+    const board = canvasState.createBoard('Theme visit');
+    if (!board) throw new Error('Missing visit board');
+    const headers = { 'x-pmx-visit': board.id };
+    const { seq } = await jsonRequest<{ seq: number }>('/api/workbench/poll', { headers });
+    const original = canvasState.theme;
+    try {
+      await jsonRequest('/api/canvas/theme', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: 'midnight' }),
+      });
+      const { events } = await jsonRequest<{ events: { event: string; payload: unknown }[] }>(
+        `/api/workbench/poll?since=${seq}`,
+        { headers },
+      );
+      expect(events.find((e) => e.event === 'theme-changed')?.payload).toEqual({ theme: 'midnight' });
+    } finally {
+      canvasState.setTheme(original);
+    }
+  });
+
   test('Open in tab keeps a visited graph through the viewer redirect without changing boards', async () => {
     const visible = canvasState.visibleBoardId;
     const board = canvasState.createBoard('Graph visit');
