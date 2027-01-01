@@ -414,15 +414,39 @@ test(
         await say(kim, 'read before the end');
         expect(await claim(kimPi, restarted)).toEqual(['read before the end']);
         await say(kim, 'unread at the end');
-        expect((await kimPi.call('canvas_session', { sessionId: restarted, action: 'end' })).data.ok).toBe(true);
+        // An agent that finishes just as a message arrives keeps its session and is told about it, on every reply.
+        const finishing = await kimPi.call('canvas_session', { sessionId: restarted, action: 'end' });
+        expect(finishing.data).toMatchObject({ ok: false, waiting: 1 });
+        const notices = async (agent: Agent, args: object) =>
+          JSON.stringify(
+            (await (await agent.rpc('tools/call', { name: 'canvas_get_layout', arguments: args })).json()).result,
+          );
+        expect(await notices(kimPi, { sessionId: restarted })).toContain('1 new instruction from the board');
+        expect(await notices(kimPi, { sessionId: elsewhere })).not.toContain('from the board');
+        expect(await notices(noorPi, { sessionId: noors })).not.toContain('from the board');
+        // Its person can still end it at once.
+        expect((await kim(`/agent/sessions/${restarted}/end`, {})).status).toBe(200);
         expect(await others()).toEqual([[], [], []]);
         expect(await claim(kimPi, newer)).toEqual(['unread at the end']);
+        expect((await kimPi.call('canvas_session', { sessionId: newer, action: 'end' })).data.ok).toBe(true);
+        expect((await kimPi.call('canvas_session', { sessionId: older, action: 'end' })).data.ok).toBe(true);
+
+        // A new conversation that only knows the board claims what the last session never read.
+        const last = await open(kimPi, first);
+        await say(kim, 'for the next conversation');
+        quiet(last, 120);
+        expect((await noorPi.call('canvas_steering', { boardId: first, action: 'claim' })).data).toEqual([]);
+        expect(
+          (await kimPi.call('canvas_steering', { boardId: first, action: 'claim' })).data.map(
+            (m: { message: string }) => m.message,
+          ),
+        ).toEqual(['for the next conversation']);
 
         // Boards and people: each name reaches only that person's agent on the board it was sent from.
         await say(kim, 'on the second board', { boardId: second });
         await say(noor, 'from Noor');
         await say(kim, 'for Amp', { provider: 'Amp' });
-        expect(await claim(kimPi, newer)).toEqual([]);
+        expect(await claim(kimPi, last)).toEqual([]);
         expect(await others()).toEqual([['on the second board'], ['for Amp'], ['from Noor']]);
         expect((await say(noor, 'not mine', { provider: 'Amp' })).status).toBe(403);
         expect((await say(owner, 'not mine either')).status).toBe(403);
@@ -840,7 +864,7 @@ test(
       expect(handoff.prompt).not.toContain(body.instruction);
       expect(handoff.prompt).toContain(skillUri);
       expect(handshake.result.instructions).toContain(skillUri);
-      expect(handoff.prompt).toContain('canvas_session with action end');
+      expect(handoff.prompt).toContain('leave the session open');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
       const web = await connect('Alex', claudeWeb),
@@ -922,7 +946,7 @@ test(
       };
       const sendInstruction = async () => (await alex('/agent/steer', instruction)).json();
       const steer = await sendInstruction();
-      expect(steer).toMatchObject({ state: 'queued', idle: false });
+      expect(steer).toMatchObject({ state: 'queued' });
       expect((await claude.call('canvas_steering', { sessionId, action: 'claim' })).data[0].id).toBe(steer.messageId);
       expect(
         (await claude.call('canvas_steering', { sessionId, action: 'mark', id: steer.messageId })).data.acknowledged,
@@ -938,7 +962,11 @@ test(
           expect.objectContaining({ kind: 'comment', title: 'Board' }),
         ]),
       );
-      expect(afterComment.steering).toEqual({ queued: 0, received: 1 });
+      expect(afterComment.steering).toEqual({
+        queued: 0,
+        received: 1,
+        latest: [{ id: steer.messageId, message: 'Read the brief', state: 'received' }],
+      });
       grants.set('Alex', `board:${a}`, 'read');
       expect((await claude.call('canvas_comment', comment)).text).toContain('You can only view this board');
       const second = await (await alex('/agent/sessions', { ...body, requestId: crypto.randomUUID() })).json();

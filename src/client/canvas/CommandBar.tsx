@@ -45,6 +45,7 @@ export function CommandBar() {
   const [sending, setSending] = useState(false);
   const [ordinaryStatus, setOrdinaryStatus] = useState('');
   const status = handoff ? handoff.status : ordinaryStatus;
+  const [sent, setSent] = useState<{ id: string; agent: string } | null>(null);
   const attempt = useRef<{ target: string; message: string; requestId: string }>();
   // Addressed steering: the picker lists each CONNECTED agent once, by name, and shows only when
   // there is a real choice. Which of its sessions gets the steer is decided on send. A picked agent
@@ -105,7 +106,7 @@ export function CommandBar() {
       const target = `${activeBoardId.value}:${effectiveTarget}`;
       if (attempt.current?.target !== target || attempt.current.message !== message)
         attempt.current = { target, message, requestId: crypto.randomUUID() };
-      const result = await requestJson<{ state: 'queued' | 'received'; idle: boolean } | null>(
+      const result = await requestJson<{ messageId: string; state: 'queued' | 'received' } | null>(
         'sendSteering',
         '/agent/steer',
         null,
@@ -121,10 +122,10 @@ export function CommandBar() {
         },
       );
       ok = result?.state === 'queued' || result?.state === 'received';
-      if (result?.state === 'queued') receipt = result.idle ? 'Queued for next turn.' : 'Added to the agent’s queue.';
-      else if (result?.state === 'received') receipt = 'Received by the agent.';
-      else receipt = 'Not confirmed. Check your connection and try again.';
-      if (ok) attempt.current = undefined;
+      if (ok) {
+        setSent({ id: result!.messageId, agent: effectiveTarget });
+        attempt.current = undefined;
+      } else receipt = 'Not confirmed. Check your connection and try again.';
     } else if (effectiveTarget === 'pmx:board-chat') {
       ok = await boardAction('command', handoff?.id ?? '').send(message, (id) =>
         askBoardChat(message, handoff?.board, undefined, id),
@@ -290,11 +291,50 @@ export function CommandBar() {
           {sending ? 'Sending…' : handoff && effective ? `Send to ${effective.label}` : 'Send'}
         </button>
       </div>
-      {status && (
+      {status ? (
         <span class="command-bar-chips-note" role="status">
           {status}
         </span>
+      ) : (
+        box && !handoff && <SteerProgress target={effectiveTarget} sent={sent} />
       )}
     </div>
+  );
+}
+
+/** Whether the agent has read what its person sent, and what gets a waiting message read. */
+function SteerProgress({ target, sent }: { target: string | null; sent: { id: string; agent: string } | null }) {
+  const [copied, setCopied] = useState('');
+  const agents = myBoxAgents.value;
+  const waiting = agents.find((a) => a.value === target && a.followUp && a.pendingSteers);
+  const recipient = agents.find((a) => a.value === sent?.agent && a.latest);
+  const state = recipient?.latest?.find((m) => m.id === sent?.id)?.state;
+  const count = waiting?.pendingSteers ?? 0;
+  const text = waiting
+    ? waiting.idle
+      ? `${count === 1 ? 'Your message is' : `${count} messages are`} waiting. ${waiting.label} is idle and Canvas cannot wake it. Paste this prompt into ${waiting.label}:`
+      : `Waiting for ${waiting.label} to read ${count === 1 ? 'your message' : `${count} messages`} at its next step.`
+    : recipient &&
+      (state && state !== 'waiting' ? `${recipient.label} has read your message.` : `Queued for ${recipient.label}.`);
+  if (!text) return null;
+  return (
+    <span class={`command-bar-chips-note${waiting ? ' is-waiting' : ''}`} role="status">
+      {text}
+      {waiting?.idle && (
+        <button
+          type="button"
+          class="command-bar-copy"
+          onClick={() =>
+            void navigator.clipboard.writeText(waiting.followUp!).then(
+              () => setCopied('Copied'),
+              () => setCopied('Copy failed'),
+            )
+          }
+          onBlur={() => setCopied('')}
+        >
+          {copied || 'Copy prompt'}
+        </button>
+      )}
+    </span>
   );
 }

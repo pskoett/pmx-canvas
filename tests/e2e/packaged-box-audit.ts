@@ -133,6 +133,14 @@ const browser = await chromium.launch({ headless: false, executablePath: process
 const callback = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('Client connected.') });
 const redirect = new URL('/oauth/callback', callback.url).href;
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+/** End the person's one session of an agent from its details, after the preview. */
+async function endSession(page: Page) {
+  const row = page.locator('.session-panel-body > article.task-row').filter({ hasText: 'Started by you' });
+  const toggle = row.getByRole('button', { name: 'Details and End' });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await row.getByRole('button', { name: /^(End|Cancel): / }).click();
+  await row.getByRole('button', { name: /^(End 1 session|Cancel 1 task)$/ }).click();
+}
 // Copy buttons write asynchronously, so a read straight after the click can return the previous text.
 const clipboard = (p: Page) => expect.poll(() => p.evaluate(() => navigator.clipboard.readText()));
 async function open(who: string, phone = false) {
@@ -829,7 +837,9 @@ try {
   await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
   await guest.getByLabel('Steer the agent').fill('Private guest instruction');
   await guest.getByLabel('Steer the agent').press('Enter');
-  await expect(guest.getByText('Added to the agent’s queue.', { exact: true })).toBeVisible();
+  await expect(
+    guest.getByText('Waiting for Amp to read your message at its next step.', { exact: true }),
+  ).toBeVisible();
   const projected = await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json();
   expect(projected.sessions[0]).toMatchObject({ mine: false, canSteer: false });
   expect(projected.sessions[0]).not.toHaveProperty('instruction');
@@ -846,7 +856,7 @@ try {
   await guest.locator('.task-chip').tap();
   await button(guest, 'Sessions & setup').tap();
   await expect(guest.getByText(/Started by you/)).toBeVisible();
-  await button(guest, 'End session').tap();
+  await endSession(guest);
   await guest.getByText('Past sessions (1)', { exact: true }).tap();
   await guest.getByText('Session receipt · 1 touch', { exact: true }).click();
   await expect(guest.locator('article details p')).toHaveText(['Read · Field notes']);
@@ -916,7 +926,7 @@ try {
     (async () => {
       await steer.fill('Add the second observation');
       await button(owner, 'Send').click();
-      await expect(owner.getByText('Added to the agent’s queue.', { exact: true })).toBeVisible();
+      await expect(owner.getByText('Amp has read your message.', { exact: true })).toBeVisible();
       await capture(owner, 'steer-active');
     })(),
   ]);
@@ -942,7 +952,8 @@ try {
   await owner.setViewportSize({ width: 2560, height: 1000 });
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
-  await expect(owner.getByText('Instructions: 0 queued · 1 received')).toBeVisible();
+  await button(owner, 'Details and End').click();
+  await expect(panel.getByText('Read: “Add the second observation”', { exact: true })).toBeVisible();
   await expect(panel.getByText('Past sessions (1)', { exact: true })).toBeVisible();
   await expect(panel.getByText('Session receipt', { exact: false })).toBeHidden();
   await capture(owner, 'editing-panel-open');
@@ -950,8 +961,11 @@ try {
   await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
   await steer.fill('Review this on your next turn');
   await button(owner, 'Send').click();
-  await expect(owner.getByText('Queued for next turn.', { exact: true })).toBeVisible();
-  await expect(owner.getByText('Instructions: 1 queued · 1 received')).toBeVisible();
+  await expect(owner.getByText(/^Your message is waiting\. Amp is idle and Canvas cannot wake it\./)).toBeVisible();
+  await expect(panel.getByText('Not read yet: “Review this on your next turn”', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
+  // An idle agent stays in the top bar, so its person can find and end it.
+  await expect(owner.locator('.top-bar .agent-chip')).toContainText('Idle');
   await capture(owner, 'steer-idle');
   await capture(owner, 'ultrawide-sessions');
   for (const pill of await owner.locator('.task-state:visible').all())
@@ -961,7 +975,7 @@ try {
         return e.contains(document.elementFromPoint(b.right - 1, b.top + b.height / 2));
       }),
     ).toBe(true);
-  await button(owner, 'End session').click();
+  await endSession(owner);
   await panel.getByText('Past sessions (2)', { exact: true }).click();
   const row = owner.locator('article').filter({ hasText: 'Started by you' });
   await expect(panel.locator('details article').first()).toContainText('Review this note privately');
@@ -987,12 +1001,14 @@ try {
   await expect(picker.locator('option:checked')).toHaveText('App or CLI');
   await button(owner, 'Start task in Amp').click();
   await button(owner, 'Sessions & setup').click();
+  // The Amp row is still open from the session ended above.
   const recover = owner.getByRole('link', { name: 'Open Amp' });
   await expect(recover).toBeVisible();
   const original = await recover.getAttribute('href');
   await owner.reload();
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
+  await button(owner, 'Details and End').click();
   await owner.getByLabel('Client', { exact: true }).selectOption('Claude Code');
   await expect(recover).toHaveAttribute('href', original!);
   await owner.getByLabel('Client', { exact: true }).selectOption('Amp');
@@ -1005,7 +1021,7 @@ try {
   const joined = await otherAmp('canvas_session', { sessionId: recoveredId, action: 'join' });
   expect(joined.data, joined.error).toMatchObject({ instruction: 'Recover this handoff' });
   expect(await sessions()).toHaveLength(priorCount + 1);
-  await button(owner, 'End session').click();
+  await endSession(owner);
   console.log('Recovered the original task after blocked popup, lost response, reload and client switch');
   await button(owner, 'Close sessions').click();
   console.log('Selected-card task, active steer, resulting edit, acknowledgement and receipt passed');
@@ -1209,7 +1225,7 @@ try {
   await expect(directCard).toHaveAttribute('data-task-focus', 'Amp · Editing');
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
-  await button(owner, 'End session').click();
+  await endSession(owner);
   const direct = owner.locator('article').filter({ hasText: 'Direct client result' });
   await owner.getByText(/^Past sessions \(/).click();
   await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Owner' })).toHaveCount(0);
@@ -1705,6 +1721,7 @@ try {
       await owner.bringToFront();
       await button(owner, 'New task').click();
       await button(owner, 'Sessions & setup').click();
+      await button(owner, 'Details and End').click();
     }
     await button(owner, 'Copy handoff').click();
     if (provider !== 'GitHub Copilot') {

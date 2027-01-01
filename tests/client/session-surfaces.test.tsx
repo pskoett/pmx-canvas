@@ -352,6 +352,60 @@ describe('command bar', () => {
     }
   });
 
+  test('a hosted message shows whether the agent has read it, and how to get a waiting one read', async () => {
+    document.documentElement.setAttribute('data-personal-box', '');
+    try {
+      const amp = (state: 'waiting' | 'received' | null, idle: boolean) => [
+        {
+          value: 'Amp',
+          label: 'Amp',
+          attached: true,
+          steerable: true,
+          pendingSteers: state === 'waiting' ? 1 : 0,
+          polling: false,
+          idle,
+          latest: state ? [{ id: 'm1', state }] : [],
+          followUp: 'Read my messages',
+        },
+      ];
+      myBoxAgents.value = amp(null, false);
+      respond = () => Response.json({ messageId: 'm1', state: 'queued' });
+      const { getByLabelText, getByRole, queryByRole } = render(<CommandBar />);
+      // A page never changes this. Set before the first render, it would stay cached for the tests after this one.
+      document.documentElement.setAttribute('data-task-sessions', '');
+      const input = getByLabelText('Steer the agent') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: 'Use short titles' } });
+      await act(async () => {
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await Bun.sleep(20);
+      });
+      expect(input.value).toBe('');
+      expect(getByRole('status').textContent).toBe('Queued for Amp.');
+      act(() => {
+        myBoxAgents.value = amp('waiting', false);
+      });
+      expect(getByRole('status').textContent).toBe('Waiting for Amp to read your message at its next step.');
+      expect(queryByRole('button', { name: 'Copy prompt' })).toBeNull();
+      act(() => {
+        myBoxAgents.value = amp('waiting', true);
+      });
+      expect(getByRole('status').textContent).toContain('Amp is idle and Canvas cannot wake it.');
+      expect(getByRole('button', { name: 'Copy prompt' })).toBeTruthy();
+      act(() => {
+        myBoxAgents.value = amp('received', false);
+      });
+      expect(getByRole('status').textContent).toBe('Amp has read your message.');
+      act(() => {
+        myBoxAgents.value = [];
+      });
+      expect(queryByRole('status')).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-personal-box');
+      document.documentElement.removeAttribute('data-task-sessions');
+      myBoxAgents.value = [];
+    }
+  });
+
   test('several sessions of one agent are one choice, routed to this board, with broadcast still explicit', async () => {
     const launch = (id: string, onBoard: boolean) => ({
       ...presence(`amp-${id}`, true),

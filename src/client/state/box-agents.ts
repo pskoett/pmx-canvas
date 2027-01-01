@@ -7,7 +7,19 @@ import { boxBoard } from './workbench-transport';
  * On a Box the composer may steer only its sender's own agents, so its roster is theirs, not
  * presence. With personal connections the server picks the session, and there is no `target`.
  */
-export const myBoxAgents = signal<Array<Omit<SteerableAgent, 'target'> & { target?: string }>>([]);
+export const myBoxAgents = signal<
+  Array<
+    Omit<SteerableAgent, 'target'> & {
+      target?: string;
+      /** Personal connections only: who runs it, its sessions here, and where each instruction stands. */
+      owner?: string;
+      idle?: boolean;
+      sessions?: string[];
+      latest?: Array<{ id: string; state: 'waiting' | 'claimed' | 'received' }>;
+      followUp?: string;
+    }
+  >
+>([]);
 
 export const boardCursors = signal<BoardCursor[]>([]);
 export const boardFocus = computed(() => {

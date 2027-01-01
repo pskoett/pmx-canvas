@@ -854,12 +854,13 @@ for (const width of [1440, 2560, 390])
         await sessions.getByText('Session receipt · 1 touch', { exact: true }).click();
         await expect(sessions.getByText('Read · Reference', { exact: true })).toBeVisible();
         if (role === 'owner') {
+          await sessions.getByRole('button', { name: 'Details and End' }).click();
           await expect(sessions.getByText('Private fixture instruction')).toBeVisible();
           await sessions.getByRole('button', { name: 'Close sessions' }).click();
           const steer = page.getByRole('textbox', { name: 'Steer the agent' });
           await steer.fill('Review this reference');
           await steer.press('Enter');
-          await expect(page.getByText('Added to the agent’s queue.')).toBeVisible();
+          await expect(page.getByText('Waiting for Amp to read your message at its next step.')).toBeVisible();
         } else {
           await expect(sessions).not.toContainText('Private fixture instruction');
           await expect(page.locator('.command-bar')).toHaveCount(0);
@@ -911,7 +912,10 @@ for (const width of [1440, 2560, 390])
           await expect(sessions).toHaveCount(0);
           await page.getByRole('button', { name: 'New task', exact: true }).click();
           await composer.getByRole('button', { name: 'Sessions & setup' }).click();
-          await expect(sessions.getByText('Continue in Amp')).toBeVisible();
+          await expect(sessions.getByText('A task has not started yet.')).toBeVisible();
+          await sessions.getByRole('button', { name: 'Details and End' }).click();
+          await expect(sessions.getByText(/^Send the prepared prompt in Amp to start this task\./)).toBeVisible();
+          await expect(sessions.getByRole('link', { name: 'Open Amp ↗' })).toBeVisible();
         }
         if (role === 'commenter') await expect(sessions.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
         if (role === 'viewer') {
@@ -1057,16 +1061,17 @@ test('Hosted agent messages show only in the starter’s session details', async
       const sessions = await open(page);
       // One person's two sessions of an agent are one entry in the top bar, apart from another person's.
       await expect(page.locator('.top-bar .agent-chip')).toHaveCount(2);
-      await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
-      await expect(page.locator('.agent-session-popover-head')).toHaveText(/^Amp · River Lin · 2 sessions · /);
-      await page.keyboard.press('Escape');
-      // So are they here, with both tasks, each exchange once and one End button.
-      const agent = sessions.locator('article.task-row').filter({ hasText: 'Started by you · 2 sessions' });
+      // So are they here. The row stays quiet about sessions until its details open from the top bar.
+      const agent = sessions.locator('.session-panel-body > article').filter({ hasText: 'Started by you' });
       await expect(agent).toHaveCount(1);
       await expect(agent.locator('.task-byline b')).toHaveText('Amp');
+      await expect(agent).not.toContainText('2 sessions');
+      await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
+      await expect(agent).toContainText('2 sessions on this board');
+      // A second press keeps them open.
+      await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
       await expect(agent).toContainText('Browser check');
       await expect(agent).toContainText('Private fixture instruction');
-      await expect(agent.getByRole('button', { name: /^End/ })).toHaveText('End 2 sessions');
       const messages = agent.getByRole('region', { name: 'Agent messages' });
       await expect(messages.getByRole('heading', { name: 'Agent messages' })).toBeVisible();
       await expect(messages.locator('.task-message small:first-child')).toHaveText([
@@ -1098,6 +1103,13 @@ test('Hosted agent messages show only in the starter’s session details', async
       const editor = await other.newPage();
       const theirs = await open(editor);
       // The editor reads only their own agent's exchange, never the owner's agents talking to each other.
+      await theirs.getByRole('button', { name: 'Details', exact: true }).click();
+      await expect(
+        theirs
+          .getByText('Only the owner can see its tasks or end it.')
+          .or(theirs.getByText('Only River Lin can see its tasks or end it.')),
+      ).toBeVisible();
+      await theirs.getByRole('button', { name: 'Details and End' }).click();
       const own = theirs.getByRole('region', { name: 'Agent messages' });
       await expect(own).toHaveCount(1);
       await expect(own.getByText('Amp → Amp (River Lin) · expired', { exact: true })).toBeVisible();
@@ -1107,13 +1119,28 @@ test('Hosted agent messages show only in the starter’s session details', async
       await own.scrollIntoViewIfNeeded();
       await editor.screenshot({ path: test.info().outputPath('agent-messages-editor.png'), animations: 'disabled' });
 
-      // Ending the agent ends both of its sessions and leaves the other person's alone.
-      await agent.getByRole('button', { name: 'End 2 sessions' }).click();
-      await expect(sessions.getByText('2 sessions ended.', { exact: false })).toBeVisible();
+      // The preview names what ends and what does not. Ending one leaves the other, then all ends the rest.
+      await agent.getByRole('button', { name: 'End: Browser check' }).click();
+      const preview = agent.getByRole('group', { name: 'End this Amp session?' });
+      await expect(preview.locator('.agent-keep')).toContainText('Private fixture instruction');
+      await expect(preview.locator('.agent-keep')).toContainText('Morgan Lee’s Amp');
+      await page.keyboard.press('Escape');
+      await expect(agent.getByRole('button', { name: 'End: Browser check' })).toBeFocused();
+      await agent.getByRole('button', { name: 'End all…' }).click();
+      const all = agent.getByRole('group', { name: 'End all your Amp sessions on Research?' });
+      await expect(all.locator('ul').first().getByRole('listitem')).toHaveCount(2);
+      await page.screenshot({ path: test.info().outputPath('end-all-preview.png'), animations: 'disabled' });
+      await all.getByRole('button', { name: 'Keep them' }).click();
+      await agent.getByRole('button', { name: 'End: Browser check' }).click();
+      await preview.getByRole('button', { name: 'End 1 session' }).click();
+      await expect(sessions.getByText('1 session ended. Your Amp connection still works.')).toBeVisible();
+      await expect(agent).toContainText('1 session on this board');
+      await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
+      await preview.getByRole('button', { name: 'End 1 session' }).click();
       await expect(agent).toHaveCount(0);
       await expect(sessions.getByText('Past sessions (3)', { exact: true })).toBeVisible();
       await expect(sessions.locator('article.task-row').filter({ hasText: 'Started by Morgan Lee' })).toBeVisible();
-      await expect(theirs.getByRole('button', { name: 'End session' })).toBeVisible();
+      await expect(theirs.getByRole('button', { name: /^End: / })).toBeVisible();
     } finally {
       await other.close();
     }

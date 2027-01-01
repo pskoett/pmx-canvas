@@ -1,42 +1,18 @@
-import { Fragment, render } from 'preact';
+import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { clients, copilotId, copilotLauncher, isClaude } from './oauth/clients.js';
+import {
+  AgentRow,
+  followUpPrompt,
+  groupAgents,
+  isPast,
+  label,
+  MessageList,
+  request,
+  type Row,
+} from './agent-sessions.js';
 
-type Row = {
-  sessionId: string;
-  provider: string;
-  starterLabel: string;
-  mine: boolean;
-  state: string;
-  activity: 'edit' | 'read' | 'comment' | 'delete' | null;
-  focusTitle: string | null;
-  canEnd: boolean;
-  canSteer: boolean;
-  visibleTouches: { node: string; kind: string; title: string }[];
-  instruction?: string;
-  handoff?: { prompt: string; url?: string };
-  steering?: { queued: number; received: number };
-  messages?: { mode: Mode; canShare: boolean; messages: PeerMessage[] };
-};
-type Mode = 'off' | 'own' | 'shared';
-type Peer = { label: string; starterLabel?: string };
-type PeerMessage = {
-  id: string;
-  from: Peer;
-  to: Peer;
-  message: string;
-  cardTitle?: string;
-  createdAt: number;
-  status: 'queued' | 'received' | 'expired';
-};
-// Another person's agent carries its starter.
-const peer = (p: Peer) => `${p.label}${p.starterLabel ? ` (${p.starterLabel})` : ''}`;
-const audience: Record<Mode, string> = {
-  off: 'Off. Other agents cannot message this agent.',
-  own: 'Your other agents on this board can message it. Only you and those agents can read the exchange.',
-  shared: 'Both editors must opt in. Only the two agents and the people who started them can see each exchange.',
-};
 type Access = {
   manage: boolean;
   myAgentPolicy: { enabled: boolean };
@@ -71,30 +47,6 @@ function connectionName(c: Access['connections'][number], all: Access['connectio
   });
   return `${name(c)} · ${connected}`;
 }
-const label = (r: Row) =>
-  r.state === 'connected'
-    ? r.activity
-      ? { read: 'Reading', edit: 'Editing', comment: 'Commenting', delete: 'Deleting' }[r.activity]
-      : 'Connected'
-    : ({ waiting: 'Waiting for client', idle: 'Idle', ended: 'Ended', expired: 'Expired', revoked: 'Access revoked' }[
-        r.state
-      ] ?? r.state);
-async function request<T>(url: string, body?: object): Promise<T> {
-  const res = await fetch(url, {
-    method: body ? 'POST' : 'GET',
-    cache: 'no-store',
-    headers: body ? { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 409 && url === '/agent/sessions') throw Error((await res.json()).error);
-  if (!res.ok)
-    throw Error(
-      res.status === 403
-        ? 'Access changed. Reopen the board to check your permissions.'
-        : `Request unavailable (${res.status}).`,
-    );
-  return res.json();
-}
 type TaskCard = { id: string; title: string; pinned: boolean };
 type TaskSlot = HTMLElement & { readTaskCards?: () => TaskCard[] };
 function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
@@ -113,7 +65,8 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     [handoff, setHandoff] = useState<Row['handoff']>(),
     [msg, say] = useState(''),
     [busy, lock] = useState(false),
-    [newTask, compose] = useState(false);
+    [newTask, compose] = useState(false),
+    [details, setDetails] = useState<string | null>(null);
   const startKey = useRef(crypto.randomUUID());
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -196,21 +149,40 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   }, [draft]);
   useEffect(() => {
     // One entry per agent, however many sessions it has here. The server picks the session.
-    const queued = new Map<string, number>();
-    for (const r of rows)
-      if (r.canSteer) queued.set(r.provider, (queued.get(r.provider) ?? 0) + (r.steering?.queued ?? 0));
-    const agents = [...queued]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([provider, pendingSteers]) => ({
-        value: provider,
-        label: provider,
-        attached: true,
-        steerable: true,
-        pendingSteers,
-        polling: false,
-      }));
+    const agents = groupAgents(rows.filter((r) => r.canSteer))
+      .map(([, sessions]) => {
+        const latest = sessions.flatMap((r) => r.steering?.latest ?? []);
+        const { provider, ownerLabel } = sessions[0]!;
+        return {
+          value: provider,
+          label: provider,
+          attached: true,
+          steerable: true,
+          pendingSteers: latest.filter((m) => m.state === 'waiting').length,
+          polling: false,
+          owner: ownerLabel,
+          idle: sessions.every((r) => r.state === 'idle'),
+          sessions: sessions.map((r) => r.sessionId),
+          latest,
+          followUp: followUpPrompt(board),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
     window.dispatchEvent(new CustomEvent('pmx-personal-agents', { detail: { board, agents } }));
   }, [board, rows]);
+  useEffect(() => {
+    // The top bar opens an agent here, whether or not the panel already shows another.
+    const onAgent = (e: Event) => {
+      const { sessionId } = (e as CustomEvent<{ sessionId: string | null }>).detail;
+      const agent = groupAgents(rows).find(([, sessions]) => sessions.some((r) => r.sessionId === sessionId));
+      setDetails(agent?.[0] ?? null);
+      say('');
+      compose(false);
+      show(true);
+    };
+    window.addEventListener('pmx-agent-details', onAgent);
+    return () => window.removeEventListener('pmx-agent-details', onAgent);
+  }, [rows]);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     lock(true);
@@ -225,15 +197,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   };
   const title = access?.boards.find((b) => b.id === board)?.name ?? 'This board';
   const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
-  const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
   const past = rows.filter(isPast);
-  // One entry per person and agent, as in the steering picker and the top bar.
-  const current = new Map<string, Row[]>();
-  for (const r of rows)
-    if (!isPast(r)) {
-      const key = JSON.stringify([r.provider, r.mine, r.starterLabel]);
-      current.set(key, [...(current.get(key) ?? []), r]);
-    }
   const client =
     preferred ??
     clients.find((c) => access?.connections.some((p) => p.mine && p.state === 'active' && p.clientLabel === c.name))
@@ -765,11 +729,23 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                       New task
                     </button>
                   )}
-                  {[...current].map(([key, sessions]) => renderAgent(key, sessions))}
+                  {groupAgents(rows).map(([key, sessions]) => (
+                    <AgentRow
+                      key={key}
+                      {...{ board, busy, run, say, setRows, sessions }}
+                      boardName={title}
+                      others={rows.filter((r) => !isPast(r) && !sessions.includes(r))}
+                      open={details === key}
+                      onToggle={() => {
+                        say('');
+                        setDetails(details === key ? null : key);
+                      }}
+                    />
+                  ))}
                   {past.length > 0 && (
                     <details>
                       <summary>Past sessions ({past.length})</summary>
-                      {past.map((r) => renderAgent(r.sessionId, [r]))}
+                      {past.map(renderPast)}
                     </details>
                   )}
                   {board && !allowed && (
@@ -797,7 +773,11 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                   )}
                 </>
               )}
-              {msg && <p role="status">{msg}</p>}
+              {msg && (
+                <p role="status" class="task-note" tabIndex={-1}>
+                  {msg}
+                </p>
+              )}
             </div>
           </aside>,
           document.querySelector('.app-shell') ?? document.body,
@@ -805,150 +785,39 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     </>
   );
 
-  /** One person's sessions of one agent, or a single past session with its receipt. */
-  function renderAgent(key: string, sessions: Row[]) {
-    const r =
-      sessions.find((x) => x.activity) ??
-      sessions.find((x) => x.state === 'connected') ??
-      sessions.find((x) => x.state === 'idle') ??
-      sessions[0]!;
-    const sum = (k: 'queued' | 'received') => sessions.reduce((n, x) => n + (x.steering?.[k] ?? 0), 0);
-    const live = sessions.filter((x) => x.canSteer && x.messages);
-    const modes = new Set(live.map((x) => x.messages!.mode));
-    const mode = modes.size === 1 ? [...modes][0]! : null;
-    // An exchange between two of these sessions is in both of their histories.
-    const messages = [
-      ...new Map(sessions.flatMap((x) => x.messages?.messages ?? []).map((m) => [m.id, m])).values(),
-    ].sort((a, b) => a.createdAt - b.createdAt);
-    const ending = sessions.filter((x) => x.canEnd);
+  /** A finished session with its receipt. */
+  function renderPast(r: Row) {
+    const messages = r.messages?.messages ?? [];
     return (
-      <article key={key} class="task-row">
+      <article key={r.sessionId} class="task-row">
         <div class="task-byline">
           <b>{r.provider}</b>
           <span class="task-state">✦ {label(r)}</span>
         </div>
-        <small>
-          Started by {r.starterLabel}
-          {sessions.length > 1 ? ` · ${sessions.length} sessions` : ''}
-          {r.activity && r.focusTitle ? ` · ${r.focusTitle}` : ''}
-        </small>
-        {sessions.map((x) => (
-          <Fragment key={x.sessionId}>
-            {x.instruction && <p>{x.instruction}</p>}
-            {x.handoff && (
-              <>
-                <h3>Continue in {x.provider}</h3>
-                {x.handoff.url ? (
-                  <>
-                    <p>Send the prompt in {x.provider} to start the task.</p>
-                    <a class="task-action" href={x.handoff.url} target="_blank" rel="noreferrer">
-                      Open {x.provider} ↗
-                    </a>
-                  </>
-                ) : (
-                  <p>Paste the handoff into {x.provider} to start the task.</p>
-                )}
-                <button
-                  onClick={() =>
-                    void run(async () => {
-                      await navigator.clipboard.writeText(x.handoff!.prompt);
-                      say('Handoff copied.');
-                    })
-                  }
-                >
-                  Copy handoff
-                </button>
-              </>
-            )}
-          </Fragment>
-        ))}
-        {sum('queued') + sum('received') > 0 && (
+        <small>Started by {r.starterLabel}</small>
+        {r.instruction && <p>{r.instruction}</p>}
+        {r.steering && r.steering.queued + r.steering.received > 0 && (
           <small>
-            Instructions: {sum('queued')} queued · {sum('received')} received
+            Instructions: {r.steering.queued} queued · {r.steering.received} received
           </small>
         )}
-        {(live.length > 0 || messages.length > 0) && (
+        {messages.length > 0 && (
           <section class="task-messages" aria-label="Agent messages">
             <h3>Agent messages</h3>
-            {live.length > 0 && (
-              <select
-                aria-label="Who can message this agent"
-                value={mode ?? 'mixed'}
-                disabled={busy}
-                onChange={(e) => {
-                  const mode = e.currentTarget.value as Mode;
-                  void run(async () => {
-                    await Promise.all(
-                      live.map(async ({ sessionId }) => {
-                        await request(`/agent/sessions/${sessionId}/messages`, { mode });
-                        setRows((all) =>
-                          all.map((x) =>
-                            x.sessionId === sessionId && x.messages ? { ...x, messages: { ...x.messages, mode } } : x,
-                          ),
-                        );
-                      }),
-                    );
-                  });
-                }}
-              >
-                {!mode && (
-                  <option value="mixed" disabled>
-                    Mixed
-                  </option>
-                )}
-                <option value="off">Off</option>
-                <option value="own">My agents</option>
-                <option value="shared" disabled={!live.every((x) => x.messages!.canShare)}>
-                  Other people’s agents
-                </option>
-              </select>
-            )}
-            <small>
-              {!live.length
-                ? 'Only the two agents and the people who started them can see each exchange.'
-                : mode
-                  ? audience[mode]
-                  : 'This agent’s sessions have different settings. Choose one to use it for all of them.'}
-            </small>
-            {messages.map((m) => (
-              <div key={m.id} class="task-message">
-                <small>
-                  {peer(m.from)} → {peer(m.to)} · {m.status}
-                </small>
-                <p>{m.message}</p>
-                {m.cardTitle && <small>Card: {m.cardTitle}</small>}
-              </div>
-            ))}
+            <small>Only the two agents and the people who started them can see each exchange.</small>
+            <MessageList messages={messages} />
           </section>
         )}
-        {isPast(r) && (
-          <details>
-            <summary>
-              Session receipt · {r.visibleTouches.length} {r.visibleTouches.length === 1 ? 'touch' : 'touches'}
-            </summary>
-            {r.visibleTouches.map((t) => (
-              <p key={`${t.kind}:${t.node}`}>
-                {{ read: 'Read', edit: 'Edited', comment: 'Commented', delete: 'Deleted' }[t.kind]} · {t.title}
-              </p>
-            ))}
-          </details>
-        )}
-        {ending.length > 0 && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await Promise.all(ending.map((x) => request(`/agent/sessions/${x.sessionId}/end`, {})));
-                say(
-                  `${ending.length > 1 ? `${ending.length} sessions` : 'Session'} ended. Your personal connection is still available.`,
-                );
-              })
-            }
-          >
-            {ending.length > 1 ? `End ${ending.length} sessions` : 'End session'}
-          </button>
-        )}
+        <details>
+          <summary>
+            Session receipt · {r.visibleTouches.length} {r.visibleTouches.length === 1 ? 'touch' : 'touches'}
+          </summary>
+          {r.visibleTouches.map((t) => (
+            <p key={`${t.kind}:${t.node}`}>
+              {{ read: 'Read', edit: 'Edited', comment: 'Commented', delete: 'Deleted' }[t.kind]} · {t.title}
+            </p>
+          ))}
+        </details>
       </article>
     );
   }

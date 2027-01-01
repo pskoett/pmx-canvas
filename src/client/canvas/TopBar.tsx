@@ -31,7 +31,7 @@ import { ExternalWriterIndicator } from './ExternalWriters';
 import { useNow } from './use-now';
 import { type AgentPresence, agentPhaseLabel } from '../../shared/agent-presence.js';
 import { activeSession, agentPresences, attachedSessions, writerColor, writerInitial } from '../state/presence-store';
-import { boardCursors } from '../state/box-agents';
+import { boardCursors, myBoxAgents } from '../state/box-agents';
 import {
   activityLens,
   endSession,
@@ -119,10 +119,21 @@ function AgentChip() {
   const box = isBoxWorkbench();
   const allSessions = attachedSessions.value;
   const cursors = boardCursors.value;
+  // With personal connections the agent panel lists every session, so an agent opens there.
+  const personal = box && document.documentElement.hasAttribute('data-task-sessions');
+  // A person's own agents stay here while idle, so they can be found, steered and ended.
+  const resting = myBoxAgents.value.filter(
+    (a) => a.sessions && !cursors.some((c) => a.sessions!.includes(c.sessionId)),
+  );
   useEffect(() => {
     if (opened && !opened.button.isConnected) setOpened(null);
   }, [allSessions, cursors, opened]);
-  if (box ? browsingMemory.value || !cursors.length : !agentSessionsEnabled.value || !allSessions.length) return null;
+  if (
+    box
+      ? browsingMemory.value || !(cursors.length + resting.length)
+      : !agentSessionsEnabled.value || !allSessions.length
+  )
+    return null;
   // Attached workers are represented by their orchestrator's roll-up, not a
   // second top-level chip of their own. Orphans remain visible.
   const sessions = allSessions.filter(
@@ -143,23 +154,36 @@ function AgentChip() {
       byAgent.set(label, [...(byAgent.get(label) ?? []), c]);
     }
   const roster = box
-    ? [...byAgent].map(([label, group]) => {
-        const { action } = group.find((c) => c.action !== 'Connected') ?? group[0]!;
-        return {
-          sessionId: label,
-          label,
-          count: group.length,
-          phase: action === 'Connected' ? 'idle' : 'tooling',
-          activity: action,
+    ? [
+        ...[...byAgent].map(([label, group]) => {
+          const { action } = group.find((c) => c.action !== 'Connected') ?? group[0]!;
+          return {
+            sessionId: label,
+            label,
+            count: group.length,
+            phase: action === 'Connected' ? 'idle' : 'tooling',
+            activity: action as string,
+            panelId: group[0]!.sessionId,
+            local: undefined,
+          };
+        }),
+        ...resting.map((a) => ({
+          sessionId: `${a.label} · ${a.owner}`,
+          label: `${a.label} · ${a.owner}`,
+          count: a.sessions!.length,
+          phase: 'idle',
+          activity: 'Idle',
+          panelId: a.sessions![0],
           local: undefined,
-        };
-      })
+        })),
+      ]
     : sessions.map((s) => ({
         sessionId: s.sessionId,
         label: s.label,
         count: 1,
         phase: s.phase,
         activity: agentPhaseLabel(s),
+        panelId: undefined,
         local: s,
       }));
   const ranked = roster.sort((a, b) => (AGENT_PHASE_RANK[a.phase] ?? 4) - (AGENT_PHASE_RANK[b.phase] ?? 4));
@@ -167,6 +191,10 @@ function AgentChip() {
   const visible = ranked.slice(0, limit);
   const overflow = ranked.slice(limit);
   const toggle = (id: string | null, button: HTMLButtonElement) => setOpened(opened?.id === id ? null : { id, button });
+  const openPanel = (sessionId: string | null) => {
+    setOpened(null);
+    window.dispatchEvent(new CustomEvent('pmx-agent-details', { detail: { sessionId } }));
+  };
   const showAll = opened?.id === null;
   const details = showAll ? ranked : ranked.filter((s) => s.sessionId === opened?.id);
   return (
@@ -210,11 +238,12 @@ function AgentChip() {
                   type="button"
                   class="agent-chip-initial"
                   aria-label={`${session.label} session details`}
-                  aria-expanded={opened?.id === session.sessionId}
-                  aria-haspopup="dialog"
+                  aria-expanded={personal ? undefined : opened?.id === session.sessionId}
+                  aria-haspopup={personal ? undefined : 'dialog'}
                   onClick={(event) => {
                     event.stopPropagation();
-                    toggle(session.sessionId, event.currentTarget);
+                    if (personal) openPanel(session.panelId!);
+                    else toggle(session.sessionId, event.currentTarget);
                   }}
                 >
                   {writerInitial(session.label)}
@@ -285,6 +314,11 @@ function AgentChip() {
                 </strong>
               </div>
             ))}
+            {personal && (
+              <button type="button" class="session-receipt-link" onClick={() => openPanel(null)}>
+                Details and End
+              </button>
+            )}
             {!showAll && details[0]!.local && (
               <>
                 <SessionTouches session={details[0]!.local} popover />
