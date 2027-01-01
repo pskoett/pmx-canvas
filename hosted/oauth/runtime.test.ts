@@ -737,6 +737,10 @@ test(
       });
       const file = (await (await claude.modern('resources/read', { uri: skillUri })).json()).result.contents[0];
       expect(file.text).toContain('canvas_steering');
+      expect(file.text).toContain('leave the OAuth session open for follow-ups');
+      expect(file.text).toContain('`action: end` only when the person asks');
+      expect(file.text).toContain('24 hours of inactivity');
+      expect(file.text).toContain('access is revoked, stop using that session');
       expect(fetched.result.skill.resources).toEqual([
         {
           uri: skillUri,
