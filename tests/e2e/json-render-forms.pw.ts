@@ -15,6 +15,92 @@ test.afterEach(async ({ request }) => {
   ownedBoardId = null;
 });
 
+test('linked polls share one ballot across sandboxed viewers and reload', async ({ page, request }) => {
+  const poll = await (
+    await request.post('/api/canvas/node', {
+      data: {
+        type: 'html',
+        title: 'Vote',
+        x: 50,
+        y: 680,
+        html: '<script type="application/pmx+json">{"version":1,"key":"site","scope":"poll","prompt":"Site?","options":["Hill","Lake"]}</script>',
+      },
+    })
+  ).json();
+  const viewers = [
+    ['json-render', { spec: { root: 'name', elements: { name: { type: 'Input', props: { label: 'Draft' } } } } }],
+    ['node', { type: 'mcp-app', data: { mode: 'ext-app', html: '<p>Site preview</p>', sessionStatus: 'ready' } }],
+    ['node', { type: 'html', html: '<p>Site details</p>' }],
+    [
+      'graph',
+      {
+        graphType: 'bar',
+        data: [
+          { site: 'Hill', cost: 3 },
+          { site: 'Lake', cost: 5 },
+        ],
+        xKey: 'site',
+        yKey: 'cost',
+        height: 160,
+      },
+    ],
+  ] as const;
+  let panelLink = '';
+  for (const [index, [route, data]] of viewers.entries()) {
+    const result = await request.post(`/api/canvas/${route}`, {
+      data: {
+        ...data,
+        x: 50 + index * 420,
+        y: 60,
+        width: 390,
+        nodeHeight: 560,
+        strictSize: true,
+        ...(route === 'node' ? { height: 560 } : {}),
+      },
+    });
+    expect(result.ok(), await result.text()).toBe(true);
+    const { id } = await result.json();
+    const link = await request.post('/api/canvas/edge', {
+      data: { from: id, to: poll.id, type: 'references', label: 'embed-poll' },
+    });
+    expect(link.ok(), await link.text()).toBe(true);
+    if (route === 'json-render') panelLink = (await link.json()).id;
+  }
+  await request.post('/api/canvas/viewport', { data: { x: 0, y: 0, scale: 0.72 } });
+  await page.goto('/workbench');
+  const apps = page.locator('[data-card-app]');
+  const draft = page.frameLocator('[data-node-type="json-render"] iframe:not([inert])').getByLabel('Draft');
+  await draft.fill('Keep me');
+  await expect(apps.getByRole('button', { name: 'Lake · 0' })).toHaveCount(5);
+  // Switch cards before the next background read. Each write must use the last acknowledgement.
+  await page.route('**/api/canvas/card-app', (route) => {
+    if (route.request().postDataJSON().command.change) return route.continue();
+    return new Promise<void>((resolve) => setTimeout(resolve, 4000)).then(() => route.continue());
+  });
+  for (const [index, type] of ['json-render', 'mcp-app', 'html', 'graph'].entries()) {
+    const host = page.locator(`[data-node-type="${type}"]`).filter({ has: page.locator('.linked-poll') });
+    const frame = host.locator('iframe:not([inert])');
+    await expect(frame).toBeVisible();
+    expect(await frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    const choice = index % 2 ? 'Hill' : 'Lake';
+    await host.getByRole('button', { name: new RegExp(choice) }).click();
+    await expect(host.getByRole('button', { name: `✓ ${choice} · 1` })).toBeVisible({ timeout: 2500 });
+  }
+  await expect(apps.getByRole('button', { name: '✓ Hill · 1' })).toHaveCount(5);
+  await page.unroute('**/api/canvas/card-app');
+  await expect(draft).toHaveValue('Keep me');
+  const panel = page.locator('[data-node-type="json-render"] [data-card-app]');
+  for (const label of ['related', 'embed-poll']) {
+    const update = await request.patch(`/api/canvas/edge/${panelLink}`, { data: { label } });
+    expect(update.ok(), await update.text()).toBe(true);
+    await expect(panel).toHaveCount(label === 'related' ? 0 : 1);
+    await expect(draft).toHaveValue('Keep me');
+  }
+  await page.reload();
+  await expect(apps.getByRole('button', { name: '✓ Hill · 1' })).toHaveCount(5);
+  await expect(apps.getByRole('button', { name: 'Lake · 0' })).toHaveCount(5);
+});
+
 for (const theme of ['harbor', 'daylight']) {
   for (const mode of ['src', 'srcdoc']) {
     test(`embedded JSON controls load bundled Plex (${theme}, ${mode})`, async ({ page, request }, info) => {

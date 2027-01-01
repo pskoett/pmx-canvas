@@ -1,6 +1,7 @@
+import { computed } from '@preact/signals';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { HTML_SURFACE_PUSH_SOURCE } from '../../shared/ax-surface-protocol.js';
-import { axSurfaceState, canvasTheme } from '../state/canvas-store';
+import { axSurfaceState, canvasTheme, edges, nodes } from '../state/canvas-store';
 import type { CanvasNodeState } from '../types';
 import { nodeSurfaceUrl, surfaceContentHash } from './surface-url';
 import { RefreshingViewerFrame, waitForViewerPaint } from './ViewerFrame';
@@ -8,7 +9,7 @@ import { useAxSurfaceBridge } from './use-ax-surface-bridge';
 import { useIframeContentHeight } from './use-iframe-content-height';
 import { useSurfaceFrame } from './use-surface-frame';
 import { usePrimitiveJson } from './primitive-copy';
-import { cardApp } from '../../shared/card-app.js';
+import { cardApp, type CardApp } from '../../shared/card-app.js';
 import { activeBoardId } from '../state/boards-store';
 import { isHostedWorkbench } from '../state/workbench-transport';
 import { AppControls, LinkedDigest } from './CardApp';
@@ -28,8 +29,43 @@ export function htmlAxCapabilitySignature(value: unknown): string {
 export function HtmlNode(props: Parameters<typeof HtmlFrame>[0]) {
   const { node } = props;
   const spec = cardApp(String(node.data.html ?? node.data.content ?? ''));
-  if (!spec) return <HtmlFrame {...props} />;
+  if (!spec)
+    return (
+      <>
+        <HtmlFrame {...props} />
+        {!props.presentation && <LinkedPoll from={node.id} />}
+      </>
+    );
   if (spec.scope === 'digest') return <LinkedDigest card={node.id} prompt={spec.prompt} />;
+  return <NativeApp node={node} spec={spec} />;
+}
+
+// Index once per link change. Never choose between competing ballots by insertion order.
+const pollTargets = computed(() => {
+  const targets = new Map<string, string | null>();
+  for (const edge of edges.value.values()) {
+    if (edge.toBoardId || edge.label !== 'embed-poll') continue;
+    targets.set(edge.from, targets.has(edge.from) ? null : edge.to);
+  }
+  return targets;
+});
+
+// Resolve only visible, same-board targets. The frame never handles poll data or commands.
+export function LinkedPoll({ from }: { from: string }) {
+  const target = pollTargets.value.get(from);
+  if (!target) return null;
+  const node = nodes.value.get(target);
+  if (node?.type !== 'html') return null;
+  const spec = cardApp(String(node.data.html ?? node.data.content ?? ''));
+  if (spec?.scope !== 'poll' && spec?.scope !== 'sealed') return null;
+  return (
+    <div class="linked-poll">
+      <NativeApp node={node} spec={spec} />
+    </div>
+  );
+}
+
+function NativeApp({ node, spec }: { node: CanvasNodeState; spec: CardApp }) {
   if (isHostedWorkbench() && !document.documentElement.hasAttribute('data-single-board'))
     return (
       <p style={{ padding: 20 }}>Interactive answers are unavailable in this MCP App. Open the board in Canvas.</p>

@@ -16,6 +16,8 @@ needing a separate sidecar server.
 
 ## PMX Canvas workflow (json-render 0.24)
 
+For saved votes in a PMX Canvas panel, link the panel to one native HTML poll on the same board. Call `canvas_edge {action:"add", from:panelId, to:pollId, type:"references", label:"embed-poll"}` locally, or `edge.add` on a hosted board. Canvas renders the ballot below the viewer. Keep answers out of spec state and AX actions. See the `pmx-canvas` skill for the poll definition.
+
 1. Read `canvas://schema` (or use `canvas_render { action: "describe-schema" }`) for
    the installed component catalog. PMX includes shadcn components and its own charts;
    do not assume every component or action from an upstream example is registered.

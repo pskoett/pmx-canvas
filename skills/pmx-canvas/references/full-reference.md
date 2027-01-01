@@ -230,7 +230,25 @@ openWebArtifactInCanvas({ title: 'Platform poll', filePath: '.pmx-canvas/artifac
 
 Keep the file with the workspace. The card stores its path as an `mcp-app` with `data.viewerType: 'web-artifact'`. Use `web-artifact` to filter `node list`, never as a `node.add` type. Since 0.15.0 there is no CLI or MCP builder. If you only have MCP, offer an HTML card that stores the document instead. Hosted boards can't serve the workspace file.
 
-Either card can call a separately operated API. For a shared poll, store votes in that service and keep credentials there. Check browser reachability, CORS and content security policy in the target view. A sandboxed `Origin: null` doesn't authenticate a user.
+Either card can call a separately operated API for custom state. Keep credentials there. Check browser reachability, CORS and content security policy in the target view. A sandboxed `Origin: null` doesn't authenticate a user.
+
+### Show one poll in several cards
+
+Reuse the existing native poll ID, or create one HTML card with this whole document:
+
+```json
+{"action":"add","type":"html","title":"Site vote","html":"<script type=\"application/pmx+json\">{\"version\":1,\"key\":\"site\",\"scope\":\"poll\",\"prompt\":\"Where should we build?\",\"options\":[\"Hill\",\"Lake\"]}</script>"}
+```
+
+Pass that to `canvas_node`. Use `sealed` instead of `poll` to hide totals until the facilitator closes voting. For each viewer, call `canvas_edge` with its actual ID and the same poll ID. Examples:
+
+```jsonl
+{"action":"add","from":"json-panel-id","to":"vote-id","type":"references","label":"embed-poll"}
+{"action":"add","from":"mcp-app-id","to":"vote-id","type":"references","label":"embed-poll"}
+{"action":"add","from":"html-page-id","to":"vote-id","type":"references","label":"embed-poll"}
+```
+
+Graph cards use the same link. Keep exactly one outgoing `embed-poll` link per viewer on the same board. Give the card room for up to 260 px of controls below the viewer. Check that Canvas shows the question and totals or sealed count. The iframe receives no answers and cannot vote. Copying the HTML creates a separate ballot. Standalone tabs share one voter; use a hosted board for distinct voters.
 
 ### Known limitations & host differences
 

@@ -2334,6 +2334,58 @@ test('renders webpage node preview content from cached server fetch data', async
   await expect(webpageNode.getByRole('button', { name: 'Refresh' })).toBeVisible();
 });
 
+test('interactive card sliders keep focus and save the final drag position', async ({ page, request }) => {
+  await request.post('/api/canvas/node', {
+    data: {
+      type: 'html',
+      title: 'Team vote',
+      content:
+        '<script type="application/pmx+json">{"version":1,"key":"rating","scope":"poll","prompt":"Confidence","max":100}</script>',
+      x: 120,
+      y: 100,
+    },
+  });
+  await page.goto('/workbench');
+  const slider = page.getByRole('slider', { name: 'Confidence' });
+  await slider.focus();
+  for (const [action, value] of Object.entries({ keys: 5, drag: 50, click: 100 })) {
+    // Hold the first write until the gesture finishes, regardless of server speed.
+    const pending = Promise.withResolvers<void>();
+    await page.route('**/api/canvas/card-app', async (route) => {
+      if (route.request().postDataJSON().command.change) await pending.promise;
+      await route.continue();
+    });
+    if (action === 'keys') {
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+    } else {
+      const { x, y, width, height } = (await slider.boundingBox())!;
+      const middle = y + height / 2;
+      if (action === 'drag') {
+        await slider.press('Home');
+        await expect(slider).toHaveValue('0');
+        await page.mouse.move(x + 8, middle);
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2, middle, { steps: 20 });
+        await page.mouse.up();
+      } else await page.mouse.click(x + width - 2, middle);
+    }
+    await expect(slider).toBeFocused();
+    await expect(slider).toHaveValue(String(value));
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/canvas/card-app') &&
+        response.request().postDataJSON().command.change?.value === value &&
+        response.ok(),
+    );
+    pending.resolve();
+    await saved;
+    await page.unroute('**/api/canvas/card-app');
+    await page.reload();
+    await expect(slider).toHaveValue(String(value));
+    await expect(page.locator('[data-card-app]').getByText(`${value}: 1`, { exact: true })).toBeVisible();
+  }
+});
+
 test('overflowing interactive cards scroll without moving the board and allow modified zoom', async ({
   page,
   request,

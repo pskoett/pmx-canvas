@@ -7,6 +7,7 @@ import { RefreshingViewerFrame } from './ViewerFrame';
 import { WorkOverview } from './Workboard';
 import { shouldContentFitIframeNode } from '../canvas/auto-fit';
 import { ExtAppFrame } from './ExtAppFrame';
+import { LinkedPoll } from './HtmlNode';
 import { useAxSurfaceBridge } from './use-ax-surface-bridge';
 import { useIframeContentHeight } from './use-iframe-content-height';
 import { useSurfaceFrame } from './use-surface-frame';
@@ -59,7 +60,16 @@ export function isSameOriginFrameDocumentUrl(url: string, origin = window.locati
   }
 }
 
-export function McpAppNode({ node, expanded = false }: { node: CanvasNodeState; expanded?: boolean }) {
+export function McpAppNode(props: { node: CanvasNodeState; expanded?: boolean }) {
+  return (
+    <>
+      <AppViewer {...props} />
+      <LinkedPoll from={props.node.id} />
+    </>
+  );
+}
+
+function AppViewer({ node, expanded = false }: { node: CanvasNodeState; expanded?: boolean }) {
   if (node.type === 'mcp-app' && isBoxWorkbench()) {
     const html = node.data.content;
     if (typeof html !== 'string' || !html.trim())

@@ -996,10 +996,11 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Every node type the schema can create renders and paints in the viewport at 600, 1024 and 1920 px.',
       'Wheel input scrolls overflowing interactive cards without moving the board. Ctrl or Cmd plus wheel still zooms.',
+      'Slider votes keep keyboard focus during saves. Repeated arrows, a continuous drag and a click each leave one vote at the final value after reload.',
       'Interactive HTML cards keep private answers out of shared data. Only the facilitator reveals sealed totals. Compatible presentation changes preserve responses.',
-      'Interactive cards stay on their original board, including inside groups. Failed saves remain visible after polling and unrelated saves. Sealed retries after reveal acknowledge only the last accepted write. Ordinary MCP Apps explain that answers are unavailable.',
+      'Interactive cards stay on their original board, including inside groups. Failed saves remain visible after polling until retry. Sealed retries after reveal acknowledge only the last accepted write. Ordinary MCP Apps explain that answers are unavailable.',
       'Roam resizing and dragging a group leave unrelated cards alone.',
-      'Composed cards calculate from shared fields only, reject stale writes per field and retain compatible values across versions. Personal and sealed answers stay out of the agent handoff.',
+      'Interactive cards reject stale votes. Personal and sealed answers stay out of the agent handoff.',
       'The diff viewer keeps header-like changes within their hunk. Workspace paths accept names starting with two dots without allowing parent traversal.',
       'Inline links reject unsafe schemes, Markdown artifacts omit active HTML, and summaries omit scripts and styles.',
       'Edit is the only card footer action. The full formatting row stays visible while typing and scrolling. Editors can start headings without selecting words, and apply inline code to a selection. The heading survives reload without changing neighboring cards.',
@@ -1086,6 +1087,7 @@ export const GUIDE: GuideRow[] = [
       'keeps native content proportions through continuous fractional zoom',
       'renders webpage node preview content from cached server fetch data',
       'overflowing interactive cards scroll',
+      'interactive card sliders keep focus and save the final drag position',
       'renders html nodes from server state in the workbench',
       'ledger nodes render content as split log lines',
       'Mermaid contains four levels',
@@ -1343,6 +1345,7 @@ export const GUIDE: GuideRow[] = [
     id: '31',
     title: 'Embedded apps: MCP Apps, ext apps & the hosted workbench',
     pass: [
+      'JSON Render, MCP App, HTML and graph viewers share a linked native ballot across reload without giving frames access to answers.',
       'An MCP App node hosts the app, proxies its app-only tool calls and settles fullscreen and resize.',
       'MCP App boot, theme, expand/reload and AX acknowledgments send valid JSON-RPC traffic without invalid-message errors.',
       'Copilot context excludes instructions and pickups already delivered to Copilot without consuming another agent queue.',
@@ -1378,6 +1381,7 @@ export const GUIDE: GuideRow[] = [
       'src/mcp/workbench-app.ts',
     ],
     e2e: [
+      'linked polls share one ballot',
       'hosts a standard MCP App node and proxies app-only tool calls',
       'Copilot context excludes its own instructions and pickups without consuming another agent queue',
       'MCP App node resize corner stays above iframe preview overlays',

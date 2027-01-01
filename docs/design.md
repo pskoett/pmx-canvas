@@ -32,6 +32,8 @@ or approve again. Keep unperformed checks unverified; an approval does not prove
 
 [Interactive HTML cards](design/CardApp.dc.html) put the audience and presence above the question. A checkmark identifies your choice. Only the facilitator sees Reveal totals. Shared sliders show previous values; private and sealed answers have no public history.
 
+An `embed-poll` link puts the same controls below a sandboxed viewer. Reserve half the body, up to 260 px, with its own scroll. Keeping that height independent of answers prevents the iframe from observing a vote through resize events.
+
 Review with agent opens a draft outside the card. Only the host’s Send control submits it. A single-board embed shows a static title and searches the projected cards without offering Library or workspace actions.
 
 Reuse exposes the definition alone. A live digest shows each source title and revision above its excerpt.

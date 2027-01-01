@@ -191,6 +191,7 @@ For custom JavaScript, choose by where the frontend lives:
 
 Choose by what the human needs to do:
 
+- Collect votes: create one [native poll](references/full-reference.md#show-one-poll-in-several-cards). To show it below a JSON Render, graph, MCP App or sandboxed HTML viewer, link the viewer to the poll with `canvas_edge {action:"add", from:viewerId, to:pollId, type:"references", label:"embed-poll"}`. All local tabs share one voter.
 - Explain or compare: `explainer` or `choice-grid`. Present slides with `presentation`; walk through existing cards with a tour.
 - Try numbers: build a calculator or what-if form with `json-render` when asked. Bind each input with `$bindState`, seed `state`, and nest `$math` (`add`, `subtract`, `multiply`, `divide`, `min`, `max`, `round`) over `$state` for live results. For example, a `Heading` with `"text": {"$format": "currency", "currency": "USD", "value": {"$math": "multiply", "a": {"$state": "/units"}, "b": {"$state": "/price"}}}`. Use a number `Input` for exact or large values and a `Slider` for ranges. Edits reset on reload, so save a chosen result in a note.
 - Plan without executing: status cards. Mirror one existing task with `workItemId`, or the whole queue with `canvas_render { action: "workboard" }`.

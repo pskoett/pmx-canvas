@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -155,9 +156,36 @@ it("keeps both sessions on their original boards and rejects the other session's
 	// Only the local Canvas daemon is a fixture. Roam makes the bindings and runs both workers.
 	const writes: string[] = [];
 	const pinWrites: string[] = [];
+	const key = randomUUID();
+	const previous = process.env.PMX_ROAM_SECRET;
+	process.env.PMX_ROAM_SECRET = key;
+	t.after(() => {
+		if (previous === undefined) delete process.env.PMX_ROAM_SECRET;
+		else process.env.PMX_ROAM_SECRET = previous;
+	});
 	const daemon = createServer(async (req, res) => {
 		const url = new URL(req.url!, "http://localhost");
-		if (url.pathname === "/api/canvas/node") {
+		if (url.pathname === "/api/canvas/card-app") {
+			let body = "";
+			for await (const chunk of req) body += chunk;
+			const { command, roam } = JSON.parse(body);
+			// Canvas 0.15.1 expects the reserved slot even on a read.
+			const role = command.change ? "comment" : "read";
+			const payload = [
+				"alpha",
+				roam.subject,
+				role,
+				false,
+				roam.issued,
+				"scenario",
+				3,
+				null,
+				command.change?.expected,
+				command.change?.value,
+			];
+			const expected = createHmac("sha256", key).update(JSON.stringify(payload)).digest("hex");
+			res.end(roam.signature === expected && roam.role === role ? "accepted" : "rejected");
+		} else if (url.pathname === "/api/canvas/node") {
 			let body = "";
 			for await (const chunk of req) body += chunk;
 			writes.push(JSON.parse(body).targetBoardId);
@@ -331,6 +359,13 @@ it("keeps both sessions on their original boards and rejects the other session's
 		await client.root(async (ctx) => {
 			const ref = await ctx.get(BoardKind.contract, params);
 			assert.equal(typeof ref.poll, "function");
+			const card = { card: "scenario", revision: 3 };
+			assert.equal(await ref.watchApp!({ command: JSON.stringify(card) }, ctx), "accepted");
+			assert.equal(!!ref.changeApp, role !== "viewer");
+			if (ref.changeApp) {
+				const command = JSON.stringify({ ...card, change: { expected: 2, value: 73 } });
+				assert.equal(await ref.changeApp({ command }, ctx), "accepted");
+			}
 			assert.equal(!!ref.comment, role !== "viewer");
 			if (ref.comment) {
 				const comment = { card: "work", text: "Reviewed", requestId: "reply-1" };

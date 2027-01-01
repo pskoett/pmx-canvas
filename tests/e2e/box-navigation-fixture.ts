@@ -97,16 +97,42 @@ for (const name of ['Research', 'Review']) {
   });
   boards.push(board.id);
 }
-if (process.argv[3] === 'card-app')
+if (process.argv[3] === 'card-app') {
   await executeOperation('node.add', {
     targetBoardId: boards[0],
     type: 'html',
     title: 'Confidence',
     x: 560,
     y: 320,
+    height: 400,
+    strictSize: true,
     content:
       '<script type="application/pmx+json">{"version":1,"key":"confidence","scope":"sealed","prompt":"Ship?","options":["Wait","Ready"]}</script>',
   });
+  canvasState.withBoard(boards[0]!, () => {
+    const vote = canvasState.getLayout().nodes.find((n) => n.type === 'html')!;
+    canvasState.addNode({
+      id: 'launch-app',
+      type: 'mcp-app',
+      position: { x: 1350, y: 100 },
+      size: { width: 430, height: 600 },
+      zIndex: 1,
+      collapsed: false,
+      pinned: false,
+      data: {
+        title: 'Launch review',
+        content: '<h2 style="color:#91add0;font-family:system-ui">Release candidate</h2>',
+      },
+    });
+    canvasState.addEdge({
+      id: 'launch-vote',
+      from: 'launch-app',
+      to: vote.id,
+      type: 'references',
+      label: 'embed-poll',
+    });
+  });
+}
 if (process.argv[3] === 'voting')
   await executeOperation('node.add', {
     targetBoardId: boards[0],

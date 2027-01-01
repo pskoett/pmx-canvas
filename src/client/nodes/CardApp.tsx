@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { AppCommand, AppView, CardApp } from '../../shared/card-app.js';
 import { requestJson } from '../state/intent-bridge';
 import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
@@ -35,6 +36,52 @@ export function LinkedDigest({ card, prompt }: { card: string; prompt: string })
   );
 }
 
+// All mounted views in this workbench use the same voter and acknowledged revision.
+const sessions = new Map<string, ReturnType<typeof createSession>>();
+
+function createSession(board: string, card: string, revision: number) {
+  const pending = signal<number | 'reveal'>();
+  const view = signal({
+    state: undefined as AppView | undefined,
+    notice: 'Connecting…',
+    unsaved: false,
+  });
+  let generation = 0;
+  let timer: number;
+  const box = isBoxWorkbench();
+  const endpoint = box ? `/shared/card-app?${new URLSearchParams({ board })}` : '/api/canvas/card-app';
+  async function sync(change?: AppCommand['change']) {
+    if (!change && pending.peek() !== undefined) return;
+    clearTimeout(timer);
+    const stamp = ++generation;
+    const command = { card, revision, change };
+    const result = await requestJson<AppView | null>('Card app', endpoint, null, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(box ? command : { targetBoardId: board, command }),
+    });
+    if (stamp !== generation) return;
+    view.value = {
+      state: result?.ok ? result : undefined,
+      notice: result?.ok ? '' : 'Reconnecting…',
+      unsaved: change ? !result?.ok : view.peek().unsaved,
+    };
+    // Recover the current answer immediately after a rejected write. Never replay it.
+    timer = window.setTimeout(() => void sync(), change && !result?.ok ? 0 : 1500);
+    return result;
+  }
+  return {
+    pending,
+    view,
+    sync,
+    users: 0,
+    stop() {
+      generation++;
+      clearTimeout(timer);
+    },
+  };
+}
+
 export function AppControls({
   spec,
   board,
@@ -46,51 +93,26 @@ export function AppControls({
   card: string;
   revision: number;
 }) {
-  const [state, setState] = useState<AppView>();
-  const [notice, setNotice] = useState('Connecting…');
-  const [unsaved, setUnsaved] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const writing = useRef(false);
-  const generation = useRef(0);
-  const box = isBoxWorkbench();
-  const endpoint = box ? `/shared/card-app?${new URLSearchParams({ board })}` : '/api/canvas/card-app';
-  async function sync(change?: AppCommand['change']) {
-    // A queued watch can run before Preact cleans up the previous effect.
-    // Never let it supersede a write acknowledgement.
-    if (writing.current) return;
-    writing.current = !!change;
-    const stamp = ++generation.current;
-    const command = { card, revision, change };
-    const result = await requestJson<AppView | null>('Card app', endpoint, null, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(box ? command : { targetBoardId: board, command }),
-    });
-    if (stamp !== generation.current) return;
-    writing.current = false;
-    if (change) setUnsaved(!result?.ok);
-    if (!result?.ok) {
-      setState(undefined);
-      setNotice('Reconnecting…');
-      return;
-    }
-    setState(result);
-    setNotice('');
-  }
-  useEffect(() => {
-    if (saving) return;
-    let timer: number;
-    let live = true;
-    const watch = async () => {
-      await sync();
-      if (live) timer = window.setTimeout(watch, 1500);
-    };
-    void watch();
+  const [current, setCurrent] = useState<ReturnType<typeof createSession>>();
+  const [preview, setPreview] = useState<number>();
+  useLayoutEffect(() => {
+    const key = JSON.stringify([board, card, revision]);
+    const session = sessions.get(key) ?? createSession(board, card, revision);
+    sessions.set(key, session);
+    setCurrent(session);
+    if (++session.users === 1) void session.sync();
     return () => {
-      live = false;
-      clearTimeout(timer);
+      if (--session.users) return;
+      session.stop();
+      sessions.delete(key);
     };
-  }, [saving]);
+  }, [board, card, revision]);
+  if (!current) return null;
+  const session = current;
+  const box = isBoxWorkbench();
+  const { state, notice, unsaved } = session.view.value;
+  const { pending, sync } = session;
+  const saving = pending.value !== undefined;
   const roam = document.documentElement.hasAttribute('data-roam-send');
   const button = {
     display: 'block',
@@ -103,11 +125,24 @@ export function AppControls({
   };
   function controls(state: AppView) {
     const { writable } = state;
+    const displayed = preview ?? (typeof pending.value === 'number' ? pending.value : state.value);
     async function change(value: number | 'reveal') {
-      if (!writable || saving) return;
-      setSaving(true);
-      await sync({ value, expected: state.revision });
-      setSaving(false);
+      if (!writable) return;
+      const running = pending.peek();
+      if (running !== undefined && (spec.options || running === 'reveal' || value === 'reveal')) return;
+      pending.value = value;
+      if (running !== undefined) return;
+      // Only the latest vote needs to follow a pending write. Never replay it over a conflict.
+      let expected = state.revision;
+      while (true) {
+        const result = await sync({ value, expected });
+        const latest = pending.peek();
+        if (!result?.ok) setPreview(undefined);
+        if (!result?.writable || latest === undefined || latest === value) break;
+        expected = result.revision;
+        value = latest;
+      }
+      pending.value = undefined;
     }
     return (
       <div>
@@ -146,12 +181,17 @@ export function AppControls({
               min="0"
               max={spec.max}
               style={{ maxWidth: '60%' }}
-              disabled={!writable || saving}
-              value={state.value ?? 0}
+              disabled={!writable || pending.value === 'reveal'}
+              value={displayed ?? 0}
               aria-label={spec.prompt}
-              onChange={(e) => change(Number(e.currentTarget.value))}
+              onInput={(e) => setPreview(e.currentTarget.valueAsNumber)}
+              // Preact compat maps onChange to input. Native change commits once per drag.
+              onChangeCapture={(e) => {
+                setPreview(undefined);
+                void change(e.currentTarget.valueAsNumber);
+              }}
             />{' '}
-            {state.value ?? 'Unset'} / {spec.max}
+            {displayed ?? 'Unset'} / {spec.max}
           </label>
         )}
         {state.history.length > 0 && <p>Previous: {state.history.map((n) => spec.options?.[n] ?? n).join(', ')}</p>}

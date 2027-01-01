@@ -1101,6 +1101,18 @@ html.is-node-resizing .ext-app-preview-catcher {
   min-height: 70vh;
 }
 
+.linked-poll {
+  flex: none;
+  height: min(50%, 260px);
+  border-top: 1px solid var(--c-line);
+  overflow: auto;
+}
+.expanded-body > div:has(> .linked-poll), .expanded-body:has(> .linked-poll) {
+  display: flex;
+  flex-direction: column;
+}
+.mcp-app-frame-stack:has(+ .linked-poll) { min-height: 0; }
+
 .mcp-app-frame {
   width: 100%;
   height: 100%;

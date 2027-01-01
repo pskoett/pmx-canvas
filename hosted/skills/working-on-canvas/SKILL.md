@@ -47,7 +47,19 @@ Hosted boards can't load a local **Web App** (`web-artifact`) from a workspace p
 
 For a calculator or what-if form, use `jsonrender.add` instead. Bind inputs with `$bindState`, seed `state`, and compute results with `$math` over `$state`. Edits reset on reload, so save a chosen result in a note.
 
-Canvas doesn't provide a backend or local AX controls for hosted HTML. For shared state, use a separate HTTPS API reachable from viewers' browsers. Check CORS and the host's content security policy in the embedded card. Keep secrets on the server and never trust `Origin: null` as authentication.
+For saved votes, reuse a native poll or create one with `canvas_edit_board`. Link each JSON Render, graph, MCP App or sandboxed HTML card to that same poll ID. Example operations, replacing the IDs after creation:
+
+```json
+{"operation":"node.add","args":{"type":"html","title":"Site vote","html":"<script type=\"application/pmx+json\">{\"version\":1,\"key\":\"site\",\"scope\":\"sealed\",\"prompt\":\"Where should we build?\",\"options\":[\"Hill\",\"Lake\"]}</script>"}}
+```
+
+```json
+{"operation":"edge.add","args":{"from":"viewer-id","to":"poll-id","type":"references","label":"embed-poll"}}
+```
+
+Use exactly one outgoing `embed-poll` link per viewer on the same board. Canvas draws the controls below the viewer. Commenters and editors vote; readers can only view. Use `poll` for live totals or `sealed` for a count until the owner reveals totals and closes voting. The iframe can't read answers or cast votes.
+
+For other custom state, hosted HTML can call a separate HTTPS API. Check CORS and the host's content security policy in the embedded card. Keep secrets on the server and never trust `Origin: null` as authentication. Local AX controls are unavailable.
 
 For layout use `group.create`, `group.add`, `group.remove` and `arrange`. For selected links check `edge.connect-selection`; use `edge.update` to revise. For cleanup confirm scope before `node.remove`, `edge.remove`, `annotation.remove`, `canvas.undo` or `canvas.redo`. Use `snapshot.save` before major changes. Confirm `snapshot.restore` and `snapshot.delete` first. `board.update` is subject to field and owner restrictions. For one atomic change, `batch` takes 1–100 `{operation,args}` entries in `args.operations` with one outer board revision. Check the nested allowlist: add webpages separately and keep `node.update` outside the batch. Cross-board links require edit rights and current `expectedTargetRevisions` for every affected target.
 

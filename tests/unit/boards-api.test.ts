@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { createHmac } from 'node:crypto';
 import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Marked } from 'marked';
@@ -81,6 +82,55 @@ test('standalone app access does not authorize an agent or an unsigned Roam iden
       ).status,
     ).toBe(403);
   } finally {
+    canvasState.deleteBoard(board.id);
+  }
+});
+
+test('Roam 0.15.1 card signatures bind the voter, role and vote without accepting extra fields', async () => {
+  const board = canvasState.createBoard('Roam')!;
+  const previous = process.env.PMX_ROAM_SECRET;
+  const key = crypto.randomUUID();
+  process.env.PMX_ROAM_SECRET = key;
+  try {
+    const { body } = await call('POST', '/api/canvas/node', HUMAN, {
+      targetBoardId: board.id,
+      type: 'html',
+      title: 'Vote',
+      content:
+        '<script type="application/pmx+json">{"version":1,"key":"vote","scope":"poll","prompt":"Pick","max":10}</script>',
+    });
+    const issued = Date.now();
+    const change = { expected: 0, value: 7 };
+    const command = { card: body.id, revision: body.contentRevision };
+    const send = (role: string, vote?: typeof change, subject = 'guest') => {
+      const payload = [
+        board.id,
+        'guest',
+        role,
+        false,
+        issued,
+        body.id,
+        body.contentRevision,
+        null,
+        vote?.expected,
+        vote?.value,
+      ];
+      const signature = createHmac('sha256', key).update(JSON.stringify(payload)).digest('hex');
+      return call('POST', '/api/canvas/card-app', HUMAN, {
+        targetBoardId: board.id,
+        command: { ...command, change: vote },
+        roam: { subject, role, facilitator: false, issued, signature },
+      });
+    };
+    expect((await send('read', change)).status).toBe(403);
+    expect((await send('comment', change, 'other')).status).toBe(403);
+    const extra = { ...change, field: 'vote' };
+    expect((await send('comment', extra)).status).toBe(400);
+    expect((await send('comment', change)).body.value).toBe(7);
+    expect((await send('read')).body).toMatchObject({ value: 7, count: 1, writable: false });
+  } finally {
+    if (previous === undefined) delete process.env.PMX_ROAM_SECRET;
+    else process.env.PMX_ROAM_SECRET = previous;
     canvasState.deleteBoard(board.id);
   }
 });

@@ -9,6 +9,10 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 
 - Ask your assistant for a calculator and it builds a JSON Render card with live results and typed numbers.
 
+### Fixed
+
+- Sliders on interactive cards keep keyboard focus and save the value where you release the thumb, even during a pending save.
+
 ### Breaking
 
 - Interactive cards no longer support calculators with several inputs. Existing ones stop working, so ask your assistant to rebuild them. Polls, votes and single shared values keep their answers.

@@ -207,6 +207,7 @@ export default defineFacet((host) => {
 					issued,
 					command.card,
 					command.revision,
+					null, // Reserved slot in the Canvas 0.15.1 signed card request.
 					command.change?.expected,
 					command.change?.value,
 				];

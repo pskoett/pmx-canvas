@@ -493,6 +493,12 @@ Choose **Slope**. You can change your vote while the poll is open. Everyone sees
 
 Standalone Canvas counts all local tabs as one person. For separate votes, use a hosted board with **Can comment** or **Can edit**, or [enable interactive cards in Pi Roam](pi-roam.md#enable-interactive-cards). Viewers can see the card but can't answer. A sealed vote in Pi Roam is separate from the vote in standalone Canvas.
 
+### Show the same vote under a viewer
+
+Ask your assistant to link a JSON Render panel, graph, MCP App or sandboxed HTML card **to the original poll** on the same board. For example, `canvas_edge {action:"add", from:viewerId, to:pollId, type:"references", label:"embed-poll"}`. Use exactly one outgoing `embed-poll` link per viewer. Several viewers can point to one vote. Removing the link leaves the answers on the original poll.
+
+Canvas shows the native controls below the viewer, outside its iframe. Changing your choice in any view updates the same ballot. Only `poll` and `sealed` targets work. A hosted board's **Open in tab** keeps the Canvas controls. Standalone viewer documents, HTML presentations, static exports and other card types don't embed a live poll. If your MCP host disables interactive answers, open the board in Canvas.
+
 ### Choose what people see
 
 | `scope` | What happens when someone answers |

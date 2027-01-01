@@ -8,4 +8,4 @@ export declare function AppControls({ spec, board, card, revision, }: {
     board: string;
     card: string;
     revision: number;
-}): import("preact/jsx-runtime").JSX.Element;
+}): import("preact/jsx-runtime").JSX.Element | null;
