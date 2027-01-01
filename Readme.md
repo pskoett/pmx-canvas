@@ -1,6 +1,4 @@
-<img src="docs/design/plugin-logo.png" width="48" height="48" alt="">
-
-# pmx-canvas
+# <img src="docs/design/plugin-logo.png" width="48" height="48" align="absmiddle" alt=""> pmx-canvas
 
 PMX Canvas is a shared board where you and your AI agents collect and present
 the data and evidence behind your work. Curate that material into context for
