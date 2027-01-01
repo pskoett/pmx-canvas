@@ -24,6 +24,9 @@
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.12.0"
 	},
+	"overrides": {
+		"ws": "8.23.4"
+	},
 	"devDependencies": {
 		"@earendil-works/pi-roam": "1.12.0",
 		"@biomejs/biome": "2.3.5",

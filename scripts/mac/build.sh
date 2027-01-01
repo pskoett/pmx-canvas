@@ -36,6 +36,8 @@ cp -R hosted/skills/working-on-canvas "$r/"
 cp plugins/pi-roam/*.{ts,tsx,css} plugins/pi-roam/{package.json,plugin.json,tsconfig.json,README.md} "$r/plugin/"
 cp src/shared/canvas-node-kind.ts "$r/plugin/"
 archive=$(npm pack --silent --ignore-scripts --pack-destination "$out")
+# npm applies overrides only from the install root. Roam pins an older ws.
+node -p 'JSON.stringify({private:true, overrides:require("./plugins/pi-roam/package.json").overrides})' > "$r/package.json"
 npm install --prefix "$r" --ignore-scripts --no-audit --no-fund @earendil-works/pi-roam@1.12.0 "$out/$archive"
 npm install --prefix "$r/extraction" --ignore-scripts --no-audit --no-fund @e965/xlsx@0.20.3 mammoth@1.11.0 pdfjs-dist@5.4.624
 mv "$r/extract.mjs" "$r/extraction/"
@@ -59,6 +61,7 @@ done
   curl -fsSL https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md -o "$r/Bun-LICENSE.md"
 )
 # Roam bundles its own transports. Patching the standalone pi-ai package misses board chat.
+"$r/node" scripts/mac/replace-bundled-ws.mjs "$r/node_modules"
 for transport in "$r"/node_modules/@earendil-works/pi-roam/dist/chunks/openai-completions-*.js; do
   "$r/node" scripts/mac/protect-image-redirects.mjs "$transport"
 done
