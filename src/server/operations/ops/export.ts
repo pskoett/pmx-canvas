@@ -9,6 +9,8 @@ import { basename } from 'node:path';
 import { z } from 'zod';
 import { buildBoardExport, previewBoardExport, writeBoardExport } from '../../board-export.js';
 import { canvasState } from '../../canvas-state.js';
+import { renderBoardImage } from '../../board-image.js';
+import { displayFields, localSharedCards } from '../../../shared/canvas-node-kind.js';
 import { defineOperation, OperationError, type Operation } from '../types.js';
 
 const shape = {
@@ -76,4 +78,37 @@ const exportRunOperation = defineOperation<z.infer<typeof schema>, Record<string
   },
 });
 
-export const exportOperations: Operation[] = [exportPreviewOperation, exportRunOperation];
+// Pi's bridge can request a board by ID, never supply HTML, a URL or a less restrictive projection.
+function sharedImageLayout(boardId: string) {
+  const layout = canvasState.readBoard(boardId)?.layout;
+  if (!layout) throw new OperationError('Board unavailable.', 404);
+  const shared = localSharedCards(layout.nodes);
+  const nodes = Array.from(shared.values(), (node) => {
+    const fields = ['title', ...displayFields[node.type].filter((key) => key !== 'activeTool' && key !== 'spec')];
+    if (node.type === 'image') fields.push('src');
+    return { ...node, data: Object.fromEntries(fields.map((key) => [key, node.data[key]])) };
+  });
+  const edges = layout.edges.filter((e) => !e.toBoardId && shared.has(e.from) && shared.has(e.to));
+  return { nodes, edges, annotations: layout.annotations, theme: layout.theme };
+}
+
+const imageShape = { boardId: z.string().min(1), nodeId: z.string().min(1).optional() };
+const imageSchema = z.looseObject(imageShape);
+const sharedImageOperation = defineOperation<z.infer<typeof imageSchema>, Record<string, unknown>>({
+  name: 'board.image',
+  mutates: false,
+  input: imageSchema,
+  inputShape: imageShape,
+  http: { method: 'POST', path: '/api/canvas/board-image' },
+  handler: async ({ boardId, nodeId }) => {
+    const layout = sharedImageLayout(boardId);
+    if (nodeId && !layout.nodes.some((n) => n.id === nodeId)) throw new OperationError('Card unavailable.', 404);
+    const before = JSON.stringify(layout);
+    const image = await renderBoardImage(boardId, layout, nodeId);
+    if (before !== JSON.stringify(sharedImageLayout(boardId)))
+      throw new OperationError('Board changed. Retry image.', 409);
+    return image;
+  },
+});
+
+export const exportOperations: Operation[] = [exportPreviewOperation, exportRunOperation, sharedImageOperation];

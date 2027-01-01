@@ -478,6 +478,7 @@ export function validateOperationTarget(name: string, input: Record<string, unkn
     'board',
     'expectedBoardId',
     'destinationBoardId',
+    ...(name === 'board.image' ? ['boardId'] : []),
     ...(name === 'board.move-selection' ? ['sourceBoardId'] : []),
   ]) {
     if (input[key] !== undefined && input[key] !== target)

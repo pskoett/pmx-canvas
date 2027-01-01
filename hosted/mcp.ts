@@ -21,6 +21,7 @@ import { registerEditHelp } from './edit-help.js';
 import { batchOps, editorOps, editOperation, WebpageSnapshotRequired } from './editor.js';
 import type { boardGrants } from './grants.js';
 import { commentInput, requestId, sharedBoard, type SharedBoard } from './shared-board.js';
+import { boardImageDescription, boardImageReply, renderBoardImage } from '../src/server/board-image.js';
 import { type UploadUrl, uploadType, uploadTypes } from './uploads.js';
 
 type Permission = ReturnType<SharedBoard['requireBoard']>;
@@ -79,6 +80,7 @@ export async function hostedMcp(
   grants: ReturnType<typeof boardGrants>,
   pinned: string | null,
   uploadUrl: UploadUrl,
+  stillConnected: () => boolean,
 ) {
   const owner = writer.sponsor === ownerId;
   const level = owner
@@ -187,7 +189,9 @@ export async function hostedMcp(
         text(onBoard({ expectedBoardId }, 'comment', (view) => view.comment(input, writer.name))),
     );
   registerBoardOperations(server, req, writer, owner, pinned, onBoard, uploadUrl);
-  return serveMcp(server, req);
+  return serveMcp(server, req, () => {
+    if (!stillConnected()) throw new OperationError('Agent access was revoked.', 403);
+  });
 }
 
 /** The same authoring, import and resource contracts for both hosting modes. */
@@ -226,6 +230,29 @@ export function registerBoardOperations(
   }
   resource('Board changes', 'history', 'read', (view) => view.history());
   resource('Pinned context', 'pinned-context', 'read', (view) => (owner ? invoke('pinned-context.get') : view.brief()));
+  server.registerTool(
+    'canvas_board_image',
+    {
+      description: boardImageDescription,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({ ...readTarget, nodeId: z.string().min(1).optional() }),
+    },
+    async ({ nodeId, ...scope }) => {
+      return onBoard(
+        scope,
+        'read',
+        async (view, id) => {
+          const layout = view.imageLayout(view.snapshot());
+          const image = await renderBoardImage(id, layout, nodeId);
+          // Re-project through the original grant epoch. Linked boards may have become private during capture.
+          if (JSON.stringify(layout) !== JSON.stringify(view.imageLayout(view.snapshot())))
+            throw new OperationError('Board changed. Retry image.', 409);
+          return boardImageReply(image);
+        },
+        { kind: 'read', node: nodeId },
+      );
+    },
+  );
   if (owner) {
     server.registerTool(
       'canvas_add_node',

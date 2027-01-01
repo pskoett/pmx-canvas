@@ -706,7 +706,7 @@ veto-linked by wrapping them in a batch. Use `seq` to order separate staged prev
 ### Standalones (first-class — not deprecated)
 
 These stay separate by design (trust-boundary, firehose, execution-intent, or not-yet-consolidated
-surfaces): `canvas_batch`, `canvas_pin_nodes`, `canvas_screenshot`, `canvas_ax_interaction`,
+surfaces): `canvas_batch`, `canvas_pin_nodes`, `canvas_board_image`, `canvas_screenshot`, `canvas_ax_interaction`,
 `canvas_ingest_activity`, `canvas_invoke_command`, `canvas_help`. Snapshots moved into the `canvas_snapshot`
 composite in v0.4.0 (actions `save | list | restore | restore-node | delete | gc | diff`); the 6 legacy snapshot
 standalones were removed after their deprecated 0.3.x window.

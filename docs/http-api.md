@@ -2,6 +2,10 @@
 
 [Start Canvas](cli.md#start-a-local-board) in your project folder. These examples use the local server. If it prints a different port, replace `4313`.
 
+## Render the locally shared board
+
+On the trusted local server, `POST /api/canvas/board-image` accepts `{boardId, nodeId?}` and returns `{data, mimeType, text}` with a base64 JPEG. The server applies Pi's sharing filter, including hidden groups. A private or missing card returns 404. The endpoint does not authorize Pi sessions. A bridge must check the session's read grant for the bound board before requesting the image and again before delivering it. Hosted agents use `canvas_board_image` through authenticated MCP.
+
 ## Add a card without switching boards
 
 List the boards. `activeBoardId` identifies the open board, or `null` on Home.

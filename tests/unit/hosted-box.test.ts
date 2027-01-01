@@ -309,6 +309,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       }),
     );
     expect((await guestClient.listTools()).tools.map((t) => t.name).sort()).toEqual([
+      'canvas_board_image',
       'canvas_comment',
       'canvas_edit_board',
       'canvas_get_layout',
@@ -1260,6 +1261,7 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
       'canvas://boards/{boardId}/history',
     );
     const pinned = await connect(ownerToken, `/mcp?board=${a}`);
+    expect((await call(pinned, 'canvas_board_image', { boardId: b })).isError).toBe(true);
     expect((await call(pinned, 'canvas_get_layout', { boardId: b })).isError).toBe(true);
     expect(JSON.parse(mcpText((await call(pinned, 'canvas_get_layout')).content))).toEqual(JSON.parse(layouts[0]!));
     const tools = (await pinned.listTools()).tools;
@@ -1389,6 +1391,9 @@ test('one hosted MCP connection discovers and targets only boards its sponsor ca
     expect(mcpText(layout.content)).toContain('Guest contribution');
     for (const secret of [c, 'Private Gamma']) expect(mcpText(layout.content)).not.toContain(secret);
     const denied = await call(guest, 'canvas_get_layout', { boardId: c });
+    const deniedImage = await call(guest, 'canvas_board_image', { boardId: c });
+    expect(deniedImage.isError).toBe(true);
+    expect(deniedImage.content).toEqual(denied.content);
     expect(denied.isError).toBe(true);
     expect(denied.content).toEqual((await call(guest, 'canvas_get_layout', { boardId: 'nonexistent' })).content);
     const view = sharedBoard('guest', config.owner, grants, a);

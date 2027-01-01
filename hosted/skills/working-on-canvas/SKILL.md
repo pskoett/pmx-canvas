@@ -5,6 +5,8 @@ description: Reads and edits hosted PMX Canvas boards. Use for remote board link
 
 Use the authenticated PMX Canvas tools on this connection. A board link identifies a board; it does not grant access. If the hosted connection is unavailable, report it rather than starting a local canvas.
 
+For visual checks, use `canvas_board_image` when offered, with the current `sessionId` or writer board target and optionally `nodeId` for one card. It renders the initial state offline. It cannot verify a live viewport or remote assets.
+
 ## Choose the session before reading or editing
 
 Check the connected tools, not an npm version. No Amp account is required with a configured sign-in provider such as GitHub and a compatible MCP client. A person signs in, obtains access and separately approves the client. Never request tokens in chat.
