@@ -24,6 +24,8 @@ Open **Account** in the Mac title bar, click your board avatar or choose your na
 
 On a full board, look under **On this Mac** or the server name for **Canvas settings**, including themes, and **Change display name** or **Manage account**. Use **Share** on the board for invitations.
 
+**Settings** (⌘,) opens **Boards & connections** in the last active board’s theme. The Mac app remembers those colors when you quit.
+
 Each hosted board has its own conversation on this Mac. Switching boards closes chat. A new workspace connection starts fresh conversations. An authorized MCP connection can reach every board the approving account can access, subject to its role. Disconnecting the workspace leaves the local conversation and agent credentials in Roam. Revoke agent access under **Connections** on the server.
 
 AI provider terms are separate from Pi's license. Use your own API keys for testing. Don't use Pi's Google AI Ultra client or Claude subscription login in this prototype.

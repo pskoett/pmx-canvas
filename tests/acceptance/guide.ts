@@ -1460,6 +1460,7 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/boards.test.ts',
     ],
     ownerChecks: [
+      'On Mac with Chat closed, select Midnight, then open Settings with ⌘,. Check Boards & connections, board rows, hints and the new board form. Change the Canvas theme to Sepia while the form is open and check the colors update without losing the name. Quit and reopen for each theme and check Account → Settings.',
       'On a Mac board, hover below Account and compare the avatar, Your name hint and live cursor. With the automatic Pi profile, expect You, then change the local name and relaunch. Set a Pi profile name and check it replaces the fallback on open boards. Hosted boards keep their signed-in name.',
       'In the Mac app, open Account from the title bar, board avatar and Pi session username. Check Pi profile, Pi settings, Remote access and, on full boards only, Canvas settings and the original name or account action. Dismiss the sheets and verify the same board and open chat remain. Open Pi settings directly from Boards & connections too. Done must return to the same screen with an unfinished board name intact.',
       'On Mac, approve Pi once under the workspace. Open Chat below Home on two hosted boards. Ask each to read its own distinct card without another setup prompt. Insert board link must use the second board. Use the board name to return to the first and check its own conversation and the absence of hosted sessions in On this Mac.',

@@ -54,6 +54,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private var approval: (page: WKWebView, origin: String, callback: URL, state: String, cookie: String)?
 
     private var settingsURL: URL?
+    private weak var paletteSource: WKWebView?
     private var radiusURL: URL?
     private var profileName: String?
     private var localName: String { profileName ?? UserDefaults.standard.string(forKey: "canvasDisplayName") ?? "You" }
@@ -248,7 +249,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
               const value = style.getPropertyValue('--c-' + key).trim();
               if (/^(#[a-f0-9]{3,8}|rgba?\\([0-9., %]+\\))$/i.test(value)) palette[key] = value;
             }
-            window.webkit.messageHandlers.navigation.postMessage(palette);
+            if (palette.bg && palette.text && palette.muted) window.webkit.messageHandlers.navigation.postMessage({palette});
           };
           new MutationObserver(window.sendPalette).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
           window.sendPalette();
@@ -499,6 +500,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         }
     }
 
+    private func applyPalette(_ palette: [String:String]) {
+        local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let source = message.frameInfo.securityOrigin
@@ -517,6 +522,15 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if message.name == "navigation", message.frameInfo.isMainFrame,
            let page = message.webView as? RoamView, let enabled = message.body as? Bool {
             page.canSearchBoard = enabled
+            replyHandler(true, nil); return
+        }
+        // Settings replaces the board in the window. Keep listening only to that board's colors.
+        if message.name == "navigation", message.frameInfo.isMainFrame, let page = message.webView,
+           let palette = (message.body as? [String:[String:String]])?["palette"] {
+            if page === paletteSource {
+                UserDefaults.standard.set(palette, forKey: "launchPalette")
+                applyPalette(palette)
+            }
             replyHandler(true, nil); return
         }
         if message.name == "navigation", let page = message.webView, page === current, message.frameInfo.isMainFrame {
@@ -553,12 +567,6 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 if let item = paletteItems(page).first(where: { $0.title == command }), let action = item.action {
                     NSApp.sendAction(action, to: item.target, from: item)
                 }
-            } else if let palette = message.body as? [String:String] {
-                let launch = palette.filter { ["bg", "text", "muted"].contains($0.key) && $0.value.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil }
-                if launch.count == 3 { UserDefaults.standard.set(launch, forKey: "launchPalette") }
-                if chatKey != nil {
-                    local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
-                }
             }
             switch message.body as? String {
             case "ready": syncRail(page)
@@ -575,6 +583,9 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             replyHandler(nil, "Unavailable outside PMX."); return
         }
         if action == "settingsLinks" {
+            if let palette = UserDefaults.standard.dictionary(forKey: "launchPalette") as? [String:String] {
+                applyPalette(palette)
+            }
             // Roam seeds the owner with the capitalized login. Never use that as a cursor label.
             let profile = body["profile"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let automatic = ["", "Owner", NSUserName(), NSFullUserName()].contains { $0.caseInsensitiveCompare(profile) == .orderedSame }
@@ -953,8 +964,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         window?.title = title
         window?.contentView = view
         window?.makeFirstResponder(view)
-        if view !== local, view.url != nil {
-            view.evaluateJavaScript("window.sendPalette?.()", in: nil, in: .defaultClient, completionHandler: nil)
+        if view !== local {
+            paletteSource = view
+            if view.url != nil {
+                view.evaluateJavaScript("window.sendPalette?.()", in: nil, in: .defaultClient, completionHandler: nil)
+            }
         }
     }
 

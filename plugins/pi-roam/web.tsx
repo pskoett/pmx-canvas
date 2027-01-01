@@ -532,7 +532,7 @@ function Welcome() {
 		void bridge?.postMessage({ action: "chats" }).then(setChats);
 		function palette(event: Event) {
 			const colors = (event as CustomEvent<Record<string, string>>).detail;
-			for (const key of ["panel", "panel-soft", "line", "text", "muted", "accent", "surface-hover"]) {
+			for (const key of ["bg", "panel", "panel-soft", "line", "text", "muted", "accent", "surface-hover"]) {
 				document.documentElement.style.setProperty(`--pmx-${key}`, colors[key] ?? "");
 			}
 		}
