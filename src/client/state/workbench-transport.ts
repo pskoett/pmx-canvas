@@ -16,6 +16,10 @@ export function isBoxWorkbench(): boolean {
   return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-personal-box');
 }
 
+export function isLocalWorkbench(): boolean {
+  return !isHostedWorkbench() && !isBoxWorkbench() && !document.documentElement.hasAttribute('data-board-role');
+}
+
 export function boxBoard(): string | null {
   return new URLSearchParams(location.search).get('board');
 }

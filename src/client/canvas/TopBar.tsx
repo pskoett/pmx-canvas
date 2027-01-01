@@ -4,7 +4,7 @@ import { BoardSwitcher } from './BoardSwitcher';
 import { BoardViewers } from './BoardViewers';
 import { BoardPinButton } from './BoardPinButton';
 import { ContextChip } from './ContextChip';
-import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, isLocalWorkbench, workbenchFetch } from '../state/workbench-transport';
 import type { ComponentChildren } from 'preact';
 import { startPresentation } from '../state/presentation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -414,7 +414,7 @@ function GateBadge() {
   return (
     <BarHint
       label="Approval gates waiting on you"
-      body="Open agent controls to approve or reject. Unanswered gates auto-hold when the countdown runs out, even with the session beta off."
+      body="Open agent controls to approve or reject. Unanswered gates auto-hold when the countdown runs out."
     >
       <button type="button" class="gate-badge" onClick={() => (sessionPanelOpened.value = true)}>
         {count} gate{count === 1 ? '' : 's'}
@@ -459,7 +459,7 @@ function StartSessionButton() {
       <button
         type="button"
         class="start-session-btn"
-        aria-label="Start agent session beta"
+        aria-label={isLocalWorkbench() ? 'Start agent session' : 'Start agent session beta'}
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -468,7 +468,7 @@ function StartSessionButton() {
       >
         <span class="start-session-dot" aria-hidden="true" />
         <span class="start-session-label">Start agent session</span>
-        <span class="beta-tag">beta</span>
+        {!isLocalWorkbench() && <span class="beta-tag">beta</span>}
       </button>
     </BarHint>
   );

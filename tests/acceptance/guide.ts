@@ -105,6 +105,7 @@ export const GUIDE: GuideRow[] = [
       'A full top bar folds its buttons into ⋯ before it shortens the board name or the portal’s Back button. In a narrow window, Back is an arrow and the board name stays whole.',
       'On touch, the top-bar board pin and rail tools have distinct 44 px targets at 390 and 600 px.',
       'Settings and the board switcher close when a person clicks a card or empty canvas.',
+      'Local Agent controls groups attachments by person and agent. Follow up and End work with Show session tools off.',
       'Local version checks contact npm only on request, recover offline and show a versioned upgrade command.',
       'The agent picker stays clickable above the selection toolbar with a pinned card selected.',
       'The agent picker lists each agent once, without session IDs. An agent another named person started shows their name. A steer goes to one session, preferring the open board, and All agents still reaches every session.',
@@ -125,6 +126,7 @@ export const GUIDE: GuideRow[] = [
       'src/client/canvas/ContextChip.tsx',
       'src/client/canvas/canvas-area.ts',
       'src/client/canvas/use-chrome-height.ts',
+      'src/client/canvas/use-workspace-toggle.ts',
       'src/client/state/theme-override.ts',
       'src/client/state/workspace-settings.ts',
       'src/shared/workspace-settings.ts',
@@ -157,6 +159,7 @@ export const GUIDE: GuideRow[] = [
       'section headings and full-width chart viewers follow all nine canvas themes',
       'light theme marks context-pinned nodes in its own pin blue',
       'off by default; independent toggles persist on reload',
+      'Agent controls follows up once',
     ],
     unit: [
       'tests/client/tool-rail-tooltip.test.tsx',

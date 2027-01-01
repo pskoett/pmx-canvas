@@ -91,7 +91,7 @@ const consumerKey = (presence: AgentPresence) =>
  * The agent's name, plus who started it when that is another named person on this local canvas:
  * their Amp is not yours. Guests and agents connected outside the board carry no person to tell apart.
  */
-function rosterName(presence: AgentPresence): string {
+export function rosterName(presence: AgentPresence): string {
   const name = agentName(presence);
   const starter = presence.label.startsWith(`${name} · `) ? presence.label.slice(name.length + 3) : '';
   const other = !accountName && starter && starter !== humanName.value && !/^guest-|^the local user$/.test(starter);

@@ -927,6 +927,26 @@
   flex: 1;
   min-width: 0;
 }
+.local-agent,
+.local-tools {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.local-agent .session-end,
+.local-agent .session-item-detail,
+.local-tools .session-item-detail {
+  font-size: 12px;
+  color: var(--c-text);
+}
+.local-agent {
+  align-items: center;
+}
+.local-agent .session-show-work {
+  margin: 0;
+}
+.local-tools .session-item-detail {
+  display: block;
+}
 .session-show-work {
   margin-top: 8px;
   padding: 4px 8px;

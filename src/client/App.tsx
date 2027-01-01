@@ -183,7 +183,7 @@ function Workbench() {
   const sessionIsActive = sessionChromeActive.value;
   const sessionsEnabled = agentSessionsEnabled.value;
   const hasAgentControls =
-    (boardOpen && sessionPanelOpened.value && !isBoxWorkbench() && !isHostedWorkbench()) ||
+    (sessionPanelOpened.value && !isBoxWorkbench() && !isHostedWorkbench()) ||
     sessionActive.value ||
     pendingGates.value.length > 0 ||
     heldGates.value.length > 0 ||

@@ -363,7 +363,7 @@ function Overview({
             </h3>
             <small>
               {writable && !agentSessionsEnabled.value && !isBoxWorkbench() && !hasBoardChat()
-                ? 'Enable Agent sessions in workspace settings to prepare a handoff.'
+                ? 'Turn on Show session tools in Settings → Agent controls to prepare a handoff.'
                 : 'Saving a plan sends nothing.'}
             </small>
             {!plans.length && <p>No open work cards.</p>}

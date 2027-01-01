@@ -45,6 +45,11 @@ export interface SteerableAgent {
     polling: boolean;
 }
 /**
+ * The agent's name, plus who started it when that is another named person on this local canvas:
+ * their Amp is not yours. Guests and agents connected outside the board carry no person to tell apart.
+ */
+export declare function rosterName(presence: AgentPresence): string;
+/**
  * The connected-agent ROSTER: one row per agent and person, attached first. Each row routes to one session:
  * one that can receive, then one working on this board, then one whose loop claimed in the last
  * 5 minutes (attached alone does not mean anyone reads the inbox), then an attached one, then the

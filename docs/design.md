@@ -314,9 +314,11 @@ only that card.
 
 **Version & updates.** Chrome §7 starts with the edition (Local or Hosted) on Home and boards. Use the Theme submenu layout with Settings captions, a status line and an explicit check. A changed build gets a toast and a persistent “Reload” hint. Open the current URL in a new tab so even drafts in embedded viewers survive. Embedded MCP apps have their own host lifecycle and omit this row.
 
-**Workspace UI opt-ins (owner decision, 2026-10-16).** Main rail **Settings** contains
-**Agent sessions (Beta)** and **Knowledge lifecycle (Beta)**, each with a small switch,
-both **OFF by default**. These preferences persist workspace-wide across reloads and
+**Workspace UI opt-ins.** Local **Settings → Agent controls → Show session tools**
+reveals the composer, timeline, tasks and receipts. Follow up and End stay beside
+each attached agent regardless of this preference. Hosted owners retain **Agent sessions (Beta)**.
+Both session tools and **Knowledge lifecycle (Beta)** are **OFF by default**.
+These preferences persist workspace-wide across reloads and
 board changes: they are library-wide settings, never board snapshot state. Restoring a
 board snapshot must not change them. Chrome §7 is the chosen settings drawing; this
 decision gates the session and lifecycle surfaces described elsewhere in this guide.
