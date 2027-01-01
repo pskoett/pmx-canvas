@@ -2067,6 +2067,7 @@ export function createCanvasStreamingJsonRenderNode(input: {
 /**
  * Apply a batch of SpecStream patches to an existing json-render node, bumping
  * its specVersion so the browser reloads the viewer with the accumulated spec.
+ * Throws without changing the node when the patches fail validation.
  */
 export function appendCanvasJsonRenderStream(
   nodeId: string,
@@ -2087,7 +2088,7 @@ export function appendCanvasJsonRenderStream(
   if (node.type !== 'json-render') return { ok: false, error: `Node "${nodeId}" is not a json-render node.` };
 
   const currentSpec = (node.data.spec as JsonRenderSpec | undefined) ?? emptyStreamingSpec();
-  const { spec, applied, skipped } = applyJsonRenderStreamPatches(currentSpec, patches);
+  const { spec, applied, skipped } = applyJsonRenderStreamPatches(currentSpec, patches, done);
   const prevVersion = typeof node.data.specVersion === 'number' ? node.data.specVersion : 0;
   const specVersion = prevVersion + 1;
   const streamStatus: 'open' | 'closed' = done ? 'closed' : 'open';

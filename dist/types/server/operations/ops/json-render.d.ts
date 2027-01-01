@@ -27,7 +27,7 @@ export interface StreamJsonRenderResult {
 /**
  * Create-or-append core for streaming json-render nodes (the SDK's
  * streamJsonRenderNode wraps this directly). Throws OperationError(400) when
- * the append target is missing or not a json-render node.
+ * the append target is missing or not a json-render node, or the patches fail validation.
  */
 export declare function streamJsonRenderCore(input: StreamJsonRenderInput): StreamJsonRenderResult;
 export declare const jsonRenderOperations: Operation[];

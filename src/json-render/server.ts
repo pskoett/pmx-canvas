@@ -1017,12 +1017,18 @@ function coerceStreamPatch(item: unknown): SpecStreamLine | null {
  * client-side reconciliation. Tolerant by design: malformed or inapplicable
  * patches are skipped and counted, never thrown, so a partial stream keeps
  * building toward the final spec.
+ *
+ * Choices that would lose their values throw at any point. `done` validates and
+ * normalizes the whole spec; until then it stays as authored, because a later
+ * patch may complete it. The current spec is never changed, so a throw saves nothing.
  */
 export function applyJsonRenderStreamPatches(
   currentSpec: JsonRenderSpec,
   items: unknown[],
+  done = false,
 ): { spec: JsonRenderSpec; applied: number; skipped: number } {
-  let spec = currentSpec as Spec;
+  // applySpecPatch edits its input.
+  let spec = structuredClone(currentSpec) as Spec;
   let applied = 0;
   let skipped = 0;
   for (const item of items) {
@@ -1040,7 +1046,17 @@ export function applyJsonRenderStreamPatches(
       skipped++;
     }
   }
-  return { spec: spec as JsonRenderSpec, applied, skipped };
+  const streamed = spec as JsonRenderSpec;
+  const empty = !streamed.root && Object.keys(asRecord(streamed.elements) ?? {}).length === 0;
+  try {
+    if (done && !empty) return { spec: normalizeAndValidateJsonRenderSpec(streamed), applied, skipped };
+    normalizeSpec({ ...streamed });
+  } catch (error) {
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)} Nothing from this call was saved. Send it again with corrected patches.`,
+    );
+  }
+  return { spec: streamed, applied, skipped };
 }
 
 export function createJsonRenderNodeData(

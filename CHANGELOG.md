@@ -19,6 +19,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 ### Fixed
 
 - Assistants now get an error with a suggested fix when Radio or Select choices would lose their separate values, instead of a card with a wrong total.
+- Cards an assistant builds step by step now get the same checks as other cards, so choices no longer appear as "[object Object]".
 - Toggle and button choices with number values, such as prices, now keep those values in calculations.
 - Sliders on interactive cards keep keyboard focus and save the value where you release the thumb, even during a pending save.
 - On hosted boards, an unread instruction now reaches your agent after it restarts. Agents are told about waiting instructions while they work and read them before ending a session.

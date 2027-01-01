@@ -328,6 +328,7 @@ export declare function createCanvasStreamingJsonRenderNode(input: {
 /**
  * Apply a batch of SpecStream patches to an existing json-render node, bumping
  * its specVersion so the browser reloads the viewer with the accumulated spec.
+ * Throws without changing the node when the patches fail validation.
  */
 export declare function appendCanvasJsonRenderStream(nodeId: string, patches: unknown[], done: boolean): {
     ok: true;

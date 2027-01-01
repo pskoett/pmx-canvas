@@ -81,8 +81,12 @@ export declare function emptyStreamingSpec(): JsonRenderSpec;
  * client-side reconciliation. Tolerant by design: malformed or inapplicable
  * patches are skipped and counted, never thrown, so a partial stream keeps
  * building toward the final spec.
+ *
+ * Choices that would lose their values throw at any point. `done` validates and
+ * normalizes the whole spec; until then it stays as authored, because a later
+ * patch may complete it. The current spec is never changed, so a throw saves nothing.
  */
-export declare function applyJsonRenderStreamPatches(currentSpec: JsonRenderSpec, items: unknown[]): {
+export declare function applyJsonRenderStreamPatches(currentSpec: JsonRenderSpec, items: unknown[], done?: boolean): {
     spec: JsonRenderSpec;
     applied: number;
     skipped: number;

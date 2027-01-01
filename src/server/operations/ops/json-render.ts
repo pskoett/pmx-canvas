@@ -30,6 +30,7 @@
  * This module must never import server.ts or index.ts.
  */
 import { z } from 'zod';
+import { applyJsonRenderStreamPatches, emptyStreamingSpec } from '../../../json-render/server.js';
 import { canvasState, type CanvasNodeState } from '../../canvas-state.js';
 import {
   appendCanvasJsonRenderStream,
@@ -215,10 +216,18 @@ export interface StreamJsonRenderResult {
   sizeAdjustment?: CanvasSizeAdjustment;
 }
 
+function rejectInvalidStream<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new OperationError(error instanceof Error ? error.message : String(error));
+  }
+}
+
 /**
  * Create-or-append core for streaming json-render nodes (the SDK's
  * streamJsonRenderNode wraps this directly). Throws OperationError(400) when
- * the append target is missing or not a json-render node.
+ * the append target is missing or not a json-render node, or the patches fail validation.
  */
 export function streamJsonRenderCore(input: StreamJsonRenderInput): StreamJsonRenderResult {
   const patches = Array.isArray(input.patches) ? input.patches : [];
@@ -227,6 +236,8 @@ export function streamJsonRenderCore(input: StreamJsonRenderInput): StreamJsonRe
   let url = '';
   let sizeAdjustment: CanvasSizeAdjustment | undefined;
   if (!nodeId) {
+    // Check before creating, so a rejected first call leaves no empty card.
+    rejectInvalidStream(() => applyJsonRenderStreamPatches(emptyStreamingSpec(), patches, done));
     const created = createCanvasStreamingJsonRenderNode({
       ...(typeof input.title === 'string' ? { title: input.title } : {}),
       ...(input.strictSize === true ? { strictSize: true } : {}),
@@ -239,7 +250,8 @@ export function streamJsonRenderCore(input: StreamJsonRenderInput): StreamJsonRe
     url = created.url;
     sizeAdjustment = created.sizeAdjustment;
   }
-  const result = appendCanvasJsonRenderStream(nodeId, patches, done);
+  const targetId = nodeId;
+  const result = rejectInvalidStream(() => appendCanvasJsonRenderStream(targetId, patches, done));
   if (!result.ok) throw new OperationError(result.error);
   const node = canvasState.getNode(nodeId);
   return {
@@ -294,7 +306,7 @@ const jsonRenderStreamOperation = defineOperation<z.infer<typeof jsonRenderStrea
   mcp: {
     toolName: 'canvas_stream_json_render_node',
     description:
-      'Progressively build a json-render node by streaming SpecStream patches, so a panel fills in live as you generate it. Omit nodeId on the first call to create a new streaming node (returns its id); pass that same nodeId on later calls to append more patches; set done=true on the final call. Each call updates the live node. Patches are JSON-Patch operations, e.g. {"op":"add","path":"/elements/card","value":{"type":"Card","props":{"title":"Live"},"children":[]}}, {"op":"replace","path":"/root","value":"card"}, {"op":"add","path":"/elements/card/children/-","value":"row1"}. Build the spec incrementally: set /root, add container elements, then append children. The server accumulates the spec (it is the source of truth); partial specs render what they can.',
+      'Progressively build a json-render node by streaming SpecStream patches, so a panel fills in live as you generate it. Omit nodeId on the first call to create a new streaming node (returns its id); pass that same nodeId on later calls to append more patches; set done=true on the final call, which validates the whole spec. An error saves nothing from that call, so send it again corrected. Each call updates the live node. Patches are JSON-Patch operations, e.g. {"op":"add","path":"/elements/card","value":{"type":"Card","props":{"title":"Live"},"children":[]}}, {"op":"replace","path":"/root","value":"card"}, {"op":"add","path":"/elements/card/children/-","value":"row1"}. Build the spec incrementally: set /root, add container elements, then append children. The server accumulates the spec (it is the source of truth); partial specs render what they can.',
     extraShape: {
       // Strict patch typing for the MCP surface only; the operation schema
       // stays loose so the HTTP route keeps tolerating malformed patch lists

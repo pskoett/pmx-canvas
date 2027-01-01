@@ -980,6 +980,54 @@ describe('canvas server HTTP API: nodes', () => {
     }
   });
 
+  test('a streamed card rejects lost choice values without saving the call and validates when done', async () => {
+    const stream = async (body: Record<string, unknown>) => {
+      const response = await fetch(`${baseUrl}/api/canvas/json-render/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: (await response.json()) as { id: string; error?: string } };
+    };
+    const priced = (value: unknown) => [{ label: 'Cedar', value }];
+    const add = (path: string, value: unknown) => ({ op: 'add', path, value });
+    const radio = add('/elements/wood', { type: 'Radio', props: { label: 'Wood', options: priced('7000') } });
+    const start = [
+      { op: 'replace', path: '/root', value: 'card' },
+      add('/elements/card', { type: 'Card', props: { title: 'Wood' }, children: ['wood'] }),
+    ];
+
+    const before = canvasState.getLayout().nodes.length;
+    const rejected = await stream({ patches: [...start, radio] });
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.error).toMatch(
+      /elements\.wood\.props\.options: .*ToggleGroup.*Nothing from this call was saved/,
+    );
+    expect(canvasState.getLayout().nodes).toHaveLength(before);
+
+    // A child that has not arrived yet is fine until the stream is done.
+    const { id } = (await stream({ patches: start })).body;
+    const saved = structuredClone(canvasState.getNode(id)!.data);
+    expect((await stream({ nodeId: id, patches: [add('/state', { wood: 1 }), radio] })).status).toBe(400);
+    const broken = add('/elements/wood', { type: 'Heading', props: { text: { $path: '/wood' } } });
+    expect((await stream({ nodeId: id, patches: [broken], done: true })).body.error).toMatch(
+      /Unknown directive "\$path"/,
+    );
+    expect(canvasState.getNode(id)!.data).toEqual(saved);
+
+    // The starting number can arrive after the number choices it selects.
+    const toggle = { type: 'ToggleGroup', props: { items: priced(7000), value: { $bindState: '/wood' } } };
+    expect((await stream({ nodeId: id, patches: [add('/elements/wood', toggle)] })).status).toBe(200);
+    expect((await stream({ nodeId: id, patches: [add('/state', { wood: 7000 })], done: true })).status).toBe(200);
+    expect(canvasState.getNode(id)!.data).toMatchObject({
+      streamStatus: 'closed',
+      spec: { state: { wood: '7000' }, elements: { wood: { props: { items: priced('7000') } } } },
+    });
+
+    const empty = (await stream({ patches: [] })).body.id;
+    expect((await stream({ nodeId: empty, patches: [], done: true })).status).toBe(200);
+  });
+
   test('structured create reports only actual size adjustments; updates keep requested dimensions', async () => {
     const spec = { root: 'text', elements: { text: { type: 'Text', props: { text: 'Size report' }, children: [] } } };
     for (const [route, payload] of [
