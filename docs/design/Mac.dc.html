@@ -5,7 +5,7 @@ main{width:420px}h1{font-size:32px;letter-spacing:-1px;margin:20px 0 8px}p{color
 input,button{box-sizing:border-box;width:100%;height:44px;border:1px solid #c9d1dc;border-radius:9px;background:white;color:inherit;text-align:left;font:inherit;padding:0 14px;margin-top:8px}
 button{cursor:pointer;text-align:center;font-weight:600}button.primary{background:#081524;color:white}small{display:block;margin:16px 0;color:#526477}
 header{position:fixed;inset:0 0 auto;padding:8px 16px;text-align:center;background:white}header a{float:left}button.row{display:flex;justify-content:space-between;align-items:center}.row span{font-weight:400;color:#526477}h2{font-size:14px;color:#526477;margin:24px 0 4px}footer{display:flex;gap:8px;margin-top:24px}
-#launch{display:none;position:fixed;inset:0;background:#f6f7f9;place-content:center;justify-items:center;gap:14px;font-size:26px;font-weight:600}#launch:target{display:grid}#launch small{display:flex;align-items:center;gap:8px;margin:0;font:14px system-ui}#launch i{width:14px;height:14px;border:2px solid #c9d1dc;border-top-color:#526477;border-radius:50%}
+#launch{display:none;position:fixed;inset:0;background:var(--c-bg,#f6f7f9);place-content:center}#launch:target{display:grid}#launch canvas{background:#081524;border-radius:21.875%;width:96px;height:96px}
 </style>
 <header>canvas.example.com · Can edit · Review <span style="float:right">◎ Account ▾</span></header>
 <menu hidden>Settings…<br>Pi profile…<br>Pi settings…<hr>Remote access…<hr><small>canvas.example.com</small>Manage account…<br>Canvas settings…</menu>
@@ -21,4 +21,28 @@ header{position:fixed;inset:0 0 auto;padding:8px 16px;text-align:center;backgrou
 <small>After signing in, return here and choose Make to save the provider.</small>
 <button>Pi settings</button></main>
 <dialog><header>canvas.example.com <button>Cancel</button></header><section>Review access</section></dialog>
-<section id="launch"><img width="72" src="PluginLogo.svg" alt="">PMX Canvas<small><i></i>Opening your boards…</small></section>
+<section id="launch"><canvas width="192" height="192" aria-label="Opening PMX Canvas"></canvas></section>
+<script>
+const ctx=document.querySelector('#launch canvas').getContext('2d');
+ctx.scale(3,3);
+const smooth=x=>x*x*(3-2*x), clamp=x=>Math.max(0,Math.min(1,x));
+function draw(ms){
+  const p=smooth(clamp((1280-Math.abs(ms%2560-1280))/1080)), core=6*(1+2*(1-p)**2);
+  ctx.clearRect(0,0,64,64);
+  ctx.fillStyle=ctx.strokeStyle='#4BBCFF';
+  ctx.lineWidth=2.2+.65*Math.sin(Math.PI*p);
+  for(let i=-3;i<=3;i++){
+    const z=i+Math.log2(3)*1.55*(1-p), w=16*(1+z);
+    if(w<=core+2||w>=68)continue;
+    ctx.globalAlpha=(z<0?smooth(clamp((w-5)/11)):z<1?1-.4*z:z<2?.6-.25*(z-1):.35*(1-smooth(clamp((w-48)/20))))*smooth(clamp((w-core-2)/8));
+    ctx.beginPath();ctx.roundRect(32-w/2,32-w/2,w,w,1+w/8);ctx.stroke();
+  }
+  ctx.globalAlpha=1;ctx.beginPath();ctx.roundRect(32-core/2,32-core/2,core,core,core/6);ctx.fill();
+}
+function animate(){
+  if(location.hash!=='#launch')return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return draw(1280);
+  draw(performance.now());requestAnimationFrame(animate);
+}
+addEventListener('hashchange',animate);animate();
+</script>

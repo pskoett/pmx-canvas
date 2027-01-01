@@ -22,7 +22,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 @MainActor final class Workspaces: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSMenuItemValidation {
     weak var local: WKWebView?
     weak var window: NSWindow?
-    weak var launchCover: NSView?
+    var onLaunchReady: (() -> Void)?
     private var preparedBoard: WKWebView?
 
     func prepareLocalBoard() {
@@ -244,13 +244,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
           window.sendPalette = () => {
             const style = getComputedStyle(document.documentElement);
             const palette = {};
-            for (const key of ['panel','panel-soft','line','text','muted','accent','surface-hover']) {
+            for (const key of ['bg','panel','panel-soft','line','text','muted','accent','surface-hover']) {
               const value = style.getPropertyValue('--c-' + key).trim();
               if (/^(#[a-f0-9]{3,8}|rgba?\\([0-9., %]+\\))$/i.test(value)) palette[key] = value;
             }
             window.webkit.messageHandlers.navigation.postMessage(palette);
           };
           new MutationObserver(window.sendPalette).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+          window.sendPalette();
           window.webkit.messageHandlers.navigation.postMessage('ready');
           new MutationObserver(update).observe(document.body, {childList:true, subtree:true, attributeFilter:['data-current-board']});
           update();
@@ -287,7 +288,9 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         }
         """
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        return WKWebView(frame: .zero, configuration: config)
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.underPageBackgroundColor = window?.backgroundColor
+        return view
     }
 
     private func syncRail(_ page: WKWebView) {
@@ -298,12 +301,44 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             """, arguments: ["commands": items.map(\.title), "linked": items.contains(chatButton)], in: nil, in: .defaultClient)
     }
 
+    private func revealAfterPaint(_ page: WKWebView) {
+        guard onLaunchReady != nil else { return }
+        let snapshot = WKSnapshotConfiguration()
+        snapshot.rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        snapshot.afterScreenUpdates = true
+        page.takeSnapshot(with: snapshot) { [weak self] _, _ in
+            guard let self, current === page else { return }
+            onLaunchReady?()
+        }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let approval, webView === approval.page, webView.url?.scheme == "http" {
             closeApproval()
             return
         }
         guard webView === current else { return }
+        if onLaunchReady != nil, webView.url?.scheme != "about" {
+            // Navigation can finish before the first board arrives. Reveal either
+            // the mounted workbench or its actionable recovery screen.
+            webView.callAsyncJavaScript("""
+                const boot = document.getElementById('canvasBootstrap');
+                if (!boot) return;
+                await new Promise(resolve => {
+                    const check = () => {
+                        if (!boot.classList.contains('ready') && document.getElementById('canvasBootstrapActions')?.hidden) return;
+                        observer.disconnect();
+                        resolve();
+                    };
+                    const observer = new MutationObserver(check);
+                    observer.observe(boot, {subtree:true, attributeFilter:['class','hidden']});
+                    check();
+                });
+                """, arguments: [:], in: nil, in: .defaultClient) { [weak self] _ in
+                guard let self, current === webView, !webView.isLoading else { return }
+                revealAfterPaint(webView)
+            }
+        }
         syncRail(webView)
         if webView === signingIn, let url = webView.url,
            let origin = saved.keys.first(where: { url.absoluteString.hasPrefix($0 + "/") }),
@@ -435,13 +470,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
     private var started = false
     private func resumeBoard() async {
-        defer { launchCover?.removeFromSuperview() }
+        defer { if let local, current === local { revealAfterPaint(local) } }
         guard let last = UserDefaults.standard.dictionary(forKey: "lastCanvas") as? [String:String],
               let board = last["board"], let local, let canvasPort else { return }
         if let origin = last["origin"] {
             guard saved[origin] != nil else { return }
             let rows = try? await catalog(origin, store: store(origin))
-            guard current === local, launchCover?.superview != nil else { return }
+            guard current === local, onLaunchReady != nil else { return }
             if accounts[origin] == last["account"], rows?.contains(where: { $0["id"] == board }) == true {
                 open(origin, board: board)
             } else {
@@ -449,7 +484,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             }
         } else if board.range(of: "^[a-zA-Z0-9_-]+$", options: .regularExpression) != nil {
             guard let (_,response) = try? await client.data(from:URL(string:"http://127.0.0.1:\(canvasPort)/api/canvas/boards/\(board)")!),
-                  current === local, launchCover?.superview != nil else { return }
+                  current === local, onLaunchReady != nil else { return }
             if (response as? HTTPURLResponse)?.statusCode == 200 {
                 showLocal(board)
             } else if (response as? HTTPURLResponse)?.statusCode == 404 {
@@ -518,8 +553,12 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 if let item = paletteItems(page).first(where: { $0.title == command }), let action = item.action {
                     NSApp.sendAction(action, to: item.target, from: item)
                 }
-            } else if chatKey != nil, let palette = message.body as? [String:String] {
-                local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
+            } else if let palette = message.body as? [String:String] {
+                let launch = palette.filter { ["bg", "text", "muted"].contains($0.key) && $0.value.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil }
+                if launch.count == 3 { UserDefaults.standard.set(launch, forKey: "launchPalette") }
+                if chatKey != nil {
+                    local?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-palette', {detail: palette}))", arguments: ["palette": palette], in: nil, in: .page)
+                }
             }
             switch message.body as? String {
             case "ready": syncRail(page)
@@ -914,12 +953,15 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         window?.title = title
         window?.contentView = view
         window?.makeFirstResponder(view)
+        if view !== local, view.url != nil {
+            view.evaluateJavaScript("window.sendPalette?.()", in: nil, in: .defaultClient, completionHandler: nil)
+        }
     }
 
     @objc func boards() {
         guard let local, let localPort else { return }
-        launchCover?.removeFromSuperview()
         show(local, title: "PMX Canvas · Boards & connections")
+        revealAfterPaint(local)
         let home = URL(string: "http://127.0.0.1:\(localPort)/?app=pskoett.pmx.canvas")!
         if local.url != home { local.load(URLRequest(url: home)); return }
         choosingBoard = nil
@@ -931,6 +973,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if webView === approval?.page { closeApproval(); return }
         for origin in hostedPages.keys { hostedPages[origin]?.removeAll { $0 === webView } }
         guard let window = webView.window else { return }
+        onLaunchReady?()
         let alert = NSAlert()
         alert.messageText = "Couldn’t open the workspace."
         alert.informativeText = "Check your connection and try again from File → Boards & connections."

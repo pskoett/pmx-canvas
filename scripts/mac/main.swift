@@ -14,10 +14,67 @@ final class RoamView: WKWebView {
     }
 }
 
+private final class FocusField: NSView {
+    private var clock: CADisplayLink?
+    private var start = 0.0
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        clock?.invalidate()
+        clock = nil
+        guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        start = CACurrentMediaTime()
+        clock = displayLink(target: self, selector: #selector(tick))
+        clock?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick() { needsDisplay = true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        func smooth(_ value: Double) -> Double {
+            let x = min(1, max(0, value))
+            return x * x * (3 - 2 * x)
+        }
+        // Work in the brand mark's 64-unit coordinate system.
+        func square(_ side: Double, radius: Double) -> NSBezierPath {
+            let inset = (64 - side) / 2
+            return NSBezierPath(roundedRect: NSRect(x: inset, y: inset, width: side, height: side), xRadius: radius, yRadius: radius)
+        }
+        NSGraphicsContext.current?.cgContext.scaleBy(x: bounds.width / 64, y: bounds.height / 64)
+        let tile = square(64, radius: 14)
+        NSColor(srgbRed: 8/255, green: 21/255, blue: 36/255, alpha: 1).setFill()
+        tile.fill()
+        tile.addClip()
+        let blue = NSColor(srgbRed: 75/255, green: 188/255, blue: 1, alpha: 1)
+        let phase = (CACurrentMediaTime() - start).truncatingRemainder(dividingBy: 2.56)
+        let p = clock == nil ? 1 : smooth((1.28 - abs(phase - 1.28)) / 1.08)
+        let core = 6 * (1 + 2 * (1 - p) * (1 - p))
+        for index in -3...3 {
+            let z = Double(index) + log2(3.0) * 1.55 * (1 - p)
+            let width = 16 * (1 + z)
+            guard width > core + 2, width < 68 else { continue }
+            let alpha: Double
+            switch z {
+            case ..<0: alpha = smooth((width - 5) / 11)
+            case ..<1: alpha = 1 - 0.4 * z
+            case ..<2: alpha = 0.6 - 0.25 * (z - 1)
+            default: alpha = 0.35 * (1 - smooth((width - 48) / 20))
+            }
+            blue.withAlphaComponent(alpha * smooth((width - core - 2) / 8)).setStroke()
+            let ring = square(width, radius: 1 + width / 8)
+            ring.lineWidth = 2.2 + 0.65 * sin(.pi * p)
+            ring.stroke()
+        }
+        blue.setFill()
+        square(core, radius: core / 6).fill()
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     let server = Process()
     let input = Pipe()
     let hosted = Workspaces()
+    private var splash: NSPanel?
     var window: NSWindow!
     var web: WKWebView!
     var home: URL?
@@ -71,7 +128,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         // Start WebKit while the local servers boot, without navigating away from the launch view.
         web.loadHTMLString("", baseURL: nil)
         window.center()
-        window.makeKeyAndOrderFront(nil)
+        // WebKit defers compositing in an unordered window, even after takeSnapshot.
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         let resources = Bundle.main.resourceURL!
         let data = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PMX Canvas Prototype")
@@ -105,47 +165,48 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     private func showLaunchView() {
-        let cover = NSView(frame: web.bounds)
-        cover.autoresizingMask = [.width, .height]
-        cover.wantsLayer = true
-        cover.layer?.backgroundColor = NSColor(srgbRed: 246/255, green: 247/255, blue: 249/255, alpha: 1).cgColor
-        let icon = NSImageView(image: NSApp.applicationIconImage)
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        let title = NSTextField(labelWithString: "PMX Canvas")
-        title.font = .systemFont(ofSize: 26, weight: .semibold)
-        title.textColor = NSColor(srgbRed: 8/255, green: 21/255, blue: 36/255, alpha: 1)
-        let status = NSTextField(labelWithString: "Opening your boards…")
-        status.font = .systemFont(ofSize: 14)
-        status.textColor = NSColor(srgbRed: 82/255, green: 100/255, blue: 119/255, alpha: 1)
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.startAnimation(nil)
-        let row = NSStackView(views: [spinner, status])
-        let stack = NSStackView(views: [icon, title, row])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = 14
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        cover.addSubview(stack)
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 72), icon.heightAnchor.constraint(equalToConstant: 72),
-            stack.centerXAnchor.constraint(equalTo: cover.centerXAnchor), stack.centerYAnchor.constraint(equalTo: cover.centerYAnchor)
-        ])
-        web.addSubview(cover)
-        hosted.launchCover = cover
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak status] in
-            status?.stringValue = "Still opening your boards…"
+        // WebKit has not loaded the board stylesheet yet. Use its last resolved colors.
+        let palette = UserDefaults.standard.dictionary(forKey: "launchPalette") as? [String:String]
+        let rgb = palette?["bg"].flatMap { Int($0.dropFirst(), radix: 16) } ?? 0xf6f7f9
+        let background = NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                                 blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        window.backgroundColor = background
+        web.underPageBackgroundColor = background
+        let display = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let frame = display?.frame ?? window.frame
+        let rect = NSRect(x: frame.midX - 48, y: frame.midY - 48, width: 96, height: 96)
+        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.contentView = FocusField(frame: NSRect(origin: .zero, size: rect.size))
+        splash = panel
+        panel.orderFrontRegardless()
+        hosted.onLaunchReady = { [weak self] in
+            guard let self, !self.quitting else { return }
+            self.window.ignoresMouseEvents = false
+            self.window.alphaValue = 1
+            self.window.makeKeyAndOrderFront(nil)
+            self.dismissSplash()
         }
         perform(#selector(checkLaunch), with: nil, afterDelay: 60)
     }
 
+    private func dismissSplash() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(checkLaunch), object: nil)
+        hosted.onLaunchReady = nil
+        splash?.orderOut(nil)
+        splash?.contentView = nil
+        splash = nil
+    }
+
     @objc private func checkLaunch() {
-        if hosted.launchCover?.superview != nil && !quitting { failed() }
+        if splash != nil && !quitting { failed() }
     }
 
     @objc func boards() {
-        if !signingIn { hosted.boards() }
+        if !signingIn && splash == nil { hosted.boards() }
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
@@ -171,7 +232,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     func failed() {
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(checkLaunch), object: nil)
+        dismissSplash()
         let alert = NSAlert()
         alert.messageText = "PMX Canvas couldn’t keep the local workspace running."
         alert.informativeText = "Quit and reopen the app. Your boards are saved in Application Support."
@@ -180,6 +241,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        dismissSplash()
         guard server.isRunning else { return .terminateNow }
         quitting = true
         window.orderOut(nil)
