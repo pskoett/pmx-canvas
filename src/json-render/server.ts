@@ -2,7 +2,14 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildAppHtml } from '@json-render/mcp/build-app-html';
-import { applySpecPatch, parseSpecStreamLine, type Spec, type SpecStreamLine } from '@json-render/core';
+import {
+  applySpecPatch,
+  getByPath,
+  parseSpecStreamLine,
+  setByPath,
+  type Spec,
+  type SpecStreamLine,
+} from '@json-render/core';
 import { allComponentDefinitions, catalog, validateShadcnElementProps, type JsonRenderIssue } from './catalog.js';
 import { BINDING_ONLY_PROPS, findUnknownDirectiveKey, isDynamicPropValue } from './directives.js';
 import { contentHeightReporterTag } from '../shared/content-height-reporter.js';
@@ -293,6 +300,18 @@ function normalizeItemArray(value: unknown): unknown {
   });
 }
 
+/** ToggleGroup and ButtonGroup values are strings. Keep an authored number as text. */
+function normalizeChoiceArray(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return normalizeItemArray(
+    value.map((item) => {
+      if (typeof item === 'number') return String(item);
+      const record = asRecord(item);
+      return typeof record?.value === 'number' ? { ...record, value: String(record.value) } : item;
+    }),
+  );
+}
+
 function normalizeStringMatrix(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   return value.map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? '')) : [String(row ?? '')]));
@@ -391,19 +410,19 @@ function normalizeElementProps(
 
   if (type === 'ToggleGroup') {
     if (!Array.isArray(props.items) && Array.isArray(props.options)) {
-      props.items = normalizeItemArray(props.options);
+      props.items = normalizeChoiceArray(props.options);
     } else if (Array.isArray(props.items)) {
-      props.items = normalizeItemArray(props.items);
+      props.items = normalizeChoiceArray(props.items);
     }
   }
 
   if (type === 'ButtonGroup') {
     if (!Array.isArray(props.buttons) && Array.isArray(props.items)) {
-      props.buttons = normalizeItemArray(props.items);
+      props.buttons = normalizeChoiceArray(props.items);
     } else if (!Array.isArray(props.buttons) && Array.isArray(props.options)) {
-      props.buttons = normalizeItemArray(props.options);
+      props.buttons = normalizeChoiceArray(props.options);
     } else if (Array.isArray(props.buttons)) {
-      props.buttons = normalizeItemArray(props.buttons);
+      props.buttons = normalizeChoiceArray(props.buttons);
     }
   }
 
@@ -542,6 +561,25 @@ function bindLiteralFormValues(spec: Record<string, unknown>): Record<string, un
   return changed ? { ...spec, state: { ...state, form }, elements: nextElements } : spec;
 }
 
+/** Number choices become text, so their initial number must too or the card opens with nothing selected. */
+function bindNumberChoices(spec: Record<string, unknown>, authored: Record<string, unknown>): Record<string, unknown> {
+  let state = spec.state;
+  for (const [key, rawElement] of Object.entries(asRecord(spec.elements) ?? {})) {
+    const element = asRecord(rawElement);
+    if (element?.type !== 'ToggleGroup' && element?.type !== 'ButtonGroup') continue;
+    const source = asRecord(asRecord(authored[key])?.props);
+    const choices = [source?.items, source?.options, source?.buttons].filter(Array.isArray).flat();
+    if (!choices.some((item) => typeof (asRecord(item)?.value ?? item) === 'number')) continue;
+    const path = asRecord(asRecord(element.props)?.[BINDING_ONLY_PROPS[element.type]!])?.$bindState;
+    const initial = hasString(path) && asRecord(state) ? getByPath(state, path) : undefined;
+    if (!hasString(path) || typeof initial !== 'number') continue;
+    const next = structuredClone(asRecord(state)!);
+    setByPath(next, path, String(initial));
+    state = next;
+  }
+  return state === spec.state ? spec : { ...spec, state };
+}
+
 function isBareJsonRenderElement(spec: Record<string, unknown>): boolean {
   return typeof spec.type === 'string' && !('root' in spec) && !('elements' in spec);
 }
@@ -601,7 +639,7 @@ export function normalizeAndValidateJsonRenderSpec(spec: unknown): JsonRenderSpe
     }
   }
 
-  const normalizedSpec = bindLiteralFormValues(normalizeSpec(specRecord));
+  const normalizedSpec = bindNumberChoices(bindLiteralFormValues(normalizeSpec(specRecord)), elementsRecord);
   const validation = catalog.validate(normalizedSpec);
   if (!validation.success || !validation.data) {
     throw new Error(formatValidationError(validation.error));

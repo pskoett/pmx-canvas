@@ -180,6 +180,41 @@ describe('json-render validation', () => {
     ).toEqual(['Cedar', 'Larch', 'Pine', 'Oak', '30', '40']);
   });
 
+  test.each([
+    ['ToggleGroup', 'items', 'value'],
+    ['ButtonGroup', 'buttons', 'selected'],
+  ])('keeps number values in %s choices as text', (type, choices, selected) => {
+    const priced = [
+      { label: 'Cedar', value: 7000 },
+      { label: 'Free', value: 0 },
+    ];
+    const text = [
+      { label: 'Cedar', value: '7000' },
+      { label: 'Free', value: '0' },
+    ];
+    const input = {
+      root: 'wood',
+      state: { wood: 7000, other: 5 },
+      elements: { wood: { type, props: { [choices]: priced, [selected]: { $bindState: '/wood' } }, children: [] } },
+    };
+    const bound = normalizeAndValidateJsonRenderSpec(input);
+    expect(bound.elements.wood).toMatchObject({ props: { [choices]: text } });
+    expect(bound.state).toEqual({ wood: '7000', other: 5 });
+    expect(input.state.wood).toBe(7000);
+    expect(normalizeAndValidateJsonRenderSpec(bound)).toEqual(bound);
+
+    const literal = normalizeAndValidateJsonRenderSpec({ type, props: { options: priced, [selected]: 0 } });
+    expect(literal.elements.root).toMatchObject({ props: { [choices]: text } });
+    expect(literal.state).toEqual({ form: { root: '0' } });
+
+    // Authored text choices leave a number shared with another control alone.
+    const shared = normalizeAndValidateJsonRenderSpec({
+      ...input,
+      elements: { wood: { type, props: { [choices]: text, [selected]: { $bindState: '/wood' } }, children: [] } },
+    });
+    expect(shared.state?.wood).toBe(7000);
+  });
+
   test('accepts minimal valid specs', () => {
     const spec = normalizeAndValidateJsonRenderSpec({
       root: 'card',

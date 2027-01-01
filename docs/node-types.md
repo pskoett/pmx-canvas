@@ -359,7 +359,7 @@ to iterate the current item's tasks. Watchers run after changes, not on mount.
 
 **Radio and Select options are strings.** The selected label is the value. PMX rejects an option
 such as `{ "label": "Cedar", "value": "7000" }` and suggests a fix, because the value would be lost.
-To keep both, use `ToggleGroup` with `items` and non-empty string values.
+To keep both, use `ToggleGroup` with `items` or `ButtonGroup` with `buttons`. Number values are stored as text.
 
 **Literal form values are bound for you.** In shadcn 0.24, `Input`,
 `Textarea`, `Select`, `Radio`, `Slider`, `ToggleGroup`, and `Tabs` ignore an
