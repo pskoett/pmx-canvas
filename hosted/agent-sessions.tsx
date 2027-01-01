@@ -15,7 +15,7 @@ export type Row = {
   visibleTouches: { node: string; kind: string; title: string }[];
   instruction?: string;
   handoff?: { prompt: string; url?: string };
-  steering?: { queued: number; received: number; latest: Instruction[] };
+  steering?: { queued: number; claimed: number; received: number; latest: Instruction[] };
   messages?: { mode: Mode; canShare: boolean; messages: PeerMessage[] };
 };
 type Instruction = { id: string; message: string; state: 'waiting' | 'claimed' | 'received' };
@@ -69,7 +69,8 @@ export async function request<T>(url: string, body?: object): Promise<T> {
     headers: body ? { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 409 && url === '/agent/sessions') throw Error((await res.json()).error);
+  if (res.status === 409 && (url === '/agent/sessions' || url === '/agent/sessions/end'))
+    throw Error((await res.json()).error);
   if (!res.ok)
     throw Error(
       res.status === 403
@@ -130,7 +131,7 @@ export function AgentRow(
   props: PanelActions & { sessions: Row[]; others: Row[]; open: boolean; onToggle: () => void },
 ) {
   const { sessions, others, open, busy, run, say } = props;
-  const [preview, setPreview] = useState<string[] | null>(null);
+  const [hit, setPreview] = useState<Row[]>([]);
   const root = useRef<HTMLElement>(null);
   const r =
     sessions.find((x) => x.activity) ??
@@ -140,36 +141,40 @@ export function AgentRow(
   const tasks = sessions.filter((x) => x.state === 'waiting');
   const live = sessions.filter((x) => x.state !== 'waiting');
   const unread = sessions.flatMap(unreadOf).length;
-  // The preview names exactly these sessions: one that joins meanwhile is never ended unseen.
-  const hit = preview ? sessions.filter((x) => x.canEnd && preview.includes(x.sessionId)) : [];
+  // Keep the exact preview stable across polls. The server checks it before closing anything.
   useEffect(() => {
     if (open) root.current?.scrollIntoView({ block: 'nearest' });
-    else setPreview(null);
+    else setPreview([]);
   }, [open]);
-  const choose = (ids: string[] | null, focus: string) => {
-    setPreview(ids);
+  const choose = (rows: Row[], focus: string) => {
+    say('');
+    setPreview(rows);
     requestAnimationFrame(() => {
       const target = root.current?.querySelector<HTMLElement>(focus);
       target?.focus({ preventScroll: true });
-      (ids ? target?.parentElement : target)?.scrollIntoView({ block: 'nearest' });
+      (rows.length ? target?.parentElement : target)?.scrollIntoView({ block: 'nearest' });
     });
   };
-  const back = () => choose(null, hit.length > 1 ? '[data-end=all]' : `[data-end="${hit[0]?.sessionId}"]`);
+  const back = () => choose([], hit.length > 1 ? '[data-end=all]' : `[data-end="${hit[0]?.sessionId}"]`);
   const end = () =>
     void run(async () => {
-      const done = await Promise.allSettled(hit.map((x) => request(`/agent/sessions/${x.sessionId}/end`, {})));
-      const ended = new Set(hit.filter((_, i) => done[i]!.status === 'fulfilled').map((x) => x.sessionId));
+      const { sessionCount, taskCount, messageCount } = await request<{
+        sessionCount: number;
+        taskCount: number;
+        messageCount: number;
+      }>('/agent/sessions/end', {
+        boardId: props.board,
+        provider: r.provider,
+        sessions: hit.map((x) => ({ sessionId: x.sessionId, state: x.state, unread: unreadOf(x).map((m) => m.id) })),
+      }).finally(() => {
+        setPreview([]);
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('.task-note')?.focus());
+      });
+      const ended = new Set(hit.map((x) => x.sessionId));
       props.setRows((rows) => rows.map((x) => (ended.has(x.sessionId) ? { ...x, state: 'ended' } : x)));
-      const failed = hit.length - ended.size;
-      if (failed) throw Error(`${failed} of ${hit.length} could not be ended. Try again.`);
-      const sessionCount = hit.filter((x) => x.state !== 'waiting').length;
-      const taskCount = hit.length - sessionCount;
-      const messageCount = hit.flatMap(unreadOf).length;
-      setPreview(null);
       say(
         `${[sessionCount && `${plural(sessionCount, 'session')} ended`, taskCount && `${plural(taskCount, 'task')} cancelled`, messageCount && `${plural(messageCount, 'message')} cancelled`].filter(Boolean).join(', ')}. Your ${r.provider} connection still works.`,
       );
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.task-note')?.focus());
     });
   return (
     <article class="task-row" ref={root}>
@@ -200,7 +205,7 @@ export function AgentRow(
         ) : hit.length ? (
           <EndPreview
             {...{ hit, others, busy, end, back }}
-            left={sessions.filter((x) => !hit.includes(x))}
+            left={sessions.filter((x) => !hit.some((y) => y.sessionId === x.sessionId))}
             boardName={props.boardName}
           />
         ) : (
@@ -227,7 +232,7 @@ export function AgentRow(
                       disabled={busy}
                       data-end={x.sessionId}
                       aria-label={`${x.state === 'waiting' ? 'Cancel' : 'End'}: ${title(x)}`}
-                      onClick={() => choose([x.sessionId], '.agent-preview b')}
+                      onClick={() => choose([x], '.agent-preview b')}
                     >
                       {x.state === 'waiting' ? 'Cancel…' : 'End…'}
                     </button>
@@ -244,7 +249,7 @@ export function AgentRow(
                 data-end="all"
                 onClick={() =>
                   choose(
-                    sessions.filter((x) => x.canEnd).map((x) => x.sessionId),
+                    sessions.filter((x) => x.canEnd),
                     '.agent-preview b',
                   )
                 }

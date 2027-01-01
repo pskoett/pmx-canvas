@@ -244,10 +244,12 @@ export function boxGate(
         }
       }
       if (path.startsWith('/agent/') || path === '/api/canvas/ax/steer') {
-        const action = /^\/agent\/sessions\/([\w-]+)\/(end|messages)$/.exec(path);
+        const action = /^\/agent\/sessions\/([\w-]+)\/messages$/.exec(path);
+        const ending = path === '/agent/sessions/end';
         const steering = path === '/agent/steer';
         const presence = path === '/agent/presence' && req.method === 'GET';
-        if (!action && !steering && path !== '/agent/sessions' && !presence) return new Response(null, { status: 404 });
+        if (!action && !ending && !steering && path !== '/agent/sessions' && !presence)
+          return new Response(null, { status: 404 });
         if (req.headers.has('authorization') || (req.method === 'POST' && origin !== config.origin))
           return new Response('Same-origin browser required', { status: 403 });
         const principal = await auth(req);
@@ -270,17 +272,12 @@ export function boxGate(
           if (req.headers.get('content-type')?.split(';')[0] !== 'application/json')
             return json({ error: 'Expected JSON.' }, 415);
           const body = await req.json().catch(() => null);
-          return sessions.admit(() =>
-            steering
-              ? json(sessions.steer(principal, body))
-              : !action
-                ? json(sessions.start(principal, body), 201)
-                : json(
-                    action[2] === 'messages'
-                      ? sessions.messageMode(action[1]!, principal, body)
-                      : sessions.end(action[1]!, principal),
-                  ),
-          );
+          return sessions.admit(() => {
+            if (ending) return json(sessions.confirmEnd(principal, body));
+            if (steering) return json(sessions.steer(principal, body));
+            if (action) return json(sessions.messageMode(action[1]!, principal, body));
+            return json(sessions.start(principal, body), 201);
+          });
         } catch (error) {
           if (error instanceof OperationError) return json({ error: error.message }, error.status);
           if (error instanceof z.ZodError) return json({ error: 'Invalid board task.' }, 400);

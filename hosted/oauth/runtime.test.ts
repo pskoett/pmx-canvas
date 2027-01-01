@@ -409,10 +409,45 @@ test(
         expect(await claim(kimPi, restarted)).toEqual(['three']);
         expect(await claim(kimPi, newer)).toEqual([]);
 
+        const preview = async (...ids: string[]) => {
+          const rows = (await (await kim(`/agent/sessions?board=${first}`)).json()).sessions;
+          return ids.map((sessionId) => {
+            const row = rows.find((s: { sessionId: string }) => s.sessionId === sessionId);
+            const unread = row.steering.latest
+              .filter((m: { state: string }) => m.state === 'waiting')
+              .map((m: { id: string }) => m.id);
+            return { sessionId, state: row.state, unread };
+          });
+        };
+        const end = (sessions: Awaited<ReturnType<typeof preview>>) =>
+          kim('/agent/sessions/end', { boardId: first, provider: 'Pi', sessions });
         await claim(kimPi, restarted);
-        await say(kim, 'read before the end');
+        const batch = Array.from({ length: 21 }, (_, i) => `request ${i}`);
+        for (const message of batch) await say(kim, message);
+        const companion = await open(kimPi, first);
+        const beforeClaim = await preview(companion, restarted);
+        expect(beforeClaim[1]!.unread).toHaveLength(21);
+        expect(await claim(kimPi, restarted)).toEqual(batch);
+        expect((await end(beforeClaim)).status).toBe(409);
+        expect(await claim(kimPi, companion)).toEqual([]);
+        await say(kim, 'taken over');
+        const beforeMove = await preview(companion);
+        expect(beforeMove[0]!.unread).toHaveLength(1);
+        quiet(companion, 360);
+        expect(await claim(kimPi, restarted)).toEqual(['taken over']);
+        expect((await end(beforeMove)).status).toBe(409);
+        expect(await (await end(await preview(companion))).json()).toEqual({
+          sessionCount: 1,
+          taskCount: 0,
+          messageCount: 0,
+        });
+
+        await claim(kimPi, restarted);
+        const pickedUp = await say(kim, 'read before the end');
         expect(await claim(kimPi, restarted)).toEqual(['read before the end']);
+        const beforeArrival = await preview(restarted);
         const stopped = await say(kim, 'unread at the end');
+        expect((await end(beforeArrival)).status).toBe(409);
         // An agent that finishes just as a message arrives keeps its session and is told about it, on every reply.
         const finishing = await kimPi.call('canvas_session', { sessionId: restarted, action: 'end' });
         expect(finishing.data).toMatchObject({ ok: false, waiting: 1 });
@@ -427,7 +462,12 @@ test(
         await say(kim, 'kept on the second board', { boardId: second });
         await say(kim, 'kept for Amp', { provider: 'Amp' });
         await say(noor, 'kept for Noor');
-        expect((await kim(`/agent/sessions/${restarted}/end`, {})).status).toBe(200);
+        const confirmation = await preview(restarted);
+        for (const sessionId of [noors, elsewhere, kimsAmp, restarted])
+          expect((await end([...confirmation, { sessionId, state: 'connected', unread: [] }])).status).toBe(403);
+        expect(await (await end(confirmation)).json()).toEqual({ sessionCount: 1, taskCount: 0, messageCount: 1 });
+        expect((await end(confirmation)).status).toBe(409);
+        expect((await (await kim('/agent/steer', pickedUp.body)).json()).state).toBe('claimed');
         await claim(kimPi, older);
         await say(kim, 'kept for the other session');
         quiet(restarted, 3600);
@@ -976,6 +1016,7 @@ test(
       );
       expect(afterComment.steering).toEqual({
         queued: 0,
+        claimed: 0,
         received: 1,
         latest: [{ id: steer.messageId, message: 'Read the brief', state: 'received' }],
       });

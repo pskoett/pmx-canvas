@@ -106,22 +106,20 @@ export function CommandBar() {
       const target = `${activeBoardId.value}:${effectiveTarget}`;
       if (attempt.current?.target !== target || attempt.current.message !== message)
         attempt.current = { target, message, requestId: crypto.randomUUID() };
-      const result = await requestJson<{ messageId: string; state: 'queued' | 'received' | 'cancelled' } | null>(
-        'sendSteering',
-        '/agent/steer',
-        null,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            boardId: activeBoardId.value,
-            provider: effectiveTarget,
-            message,
-            requestId: attempt.current.requestId,
-          }),
-        },
-      );
-      ok = result?.state === 'queued' || result?.state === 'received';
+      const result = await requestJson<{
+        messageId: string;
+        state: 'queued' | 'claimed' | 'received' | 'cancelled';
+      } | null>('sendSteering', '/agent/steer', null, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          boardId: activeBoardId.value,
+          provider: effectiveTarget,
+          message,
+          requestId: attempt.current.requestId,
+        }),
+      });
+      ok = result?.state === 'queued' || result?.state === 'claimed' || result?.state === 'received';
       if (ok) {
         setSent({ id: result!.messageId, agent: effectiveTarget });
         attempt.current = undefined;

@@ -1066,10 +1066,14 @@ test('Hosted agent messages show only in the starter’s session details', async
       await expect(agent).toHaveCount(1);
       await expect(agent.locator('.task-byline b')).toHaveText('Amp');
       await expect(agent).not.toContainText('2 sessions');
+      // The initials that open Details appear only in the compact top bar.
+      const desktop = page.viewportSize()!;
+      await page.setViewportSize({ ...desktop, width: 760 });
       await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
       await expect(agent).toContainText('2 sessions on this board');
       // A second press keeps them open.
       await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
+      await page.setViewportSize(desktop);
       await expect(agent).toContainText('Browser check');
       await expect(agent).toContainText('Private fixture instruction');
       const messages = agent.getByRole('region', { name: 'Agent messages' });
@@ -1135,6 +1139,7 @@ test('Hosted agent messages show only in the starter’s session details', async
       await preview.getByRole('button', { name: 'End 1 session' }).click();
       await expect(sessions.getByText('1 session ended. Your Amp connection still works.')).toBeVisible();
       await expect(agent).toContainText('1 session on this board');
+      await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
       const unread = await page.evaluate(
         async (boardId) =>
           (
@@ -1152,6 +1157,13 @@ test('Hosted agent messages show only in the starter’s session details', async
         board,
       );
       expect(unread).toBe(200);
+      // Polling must not silently add another message to an open confirmation.
+      await page.waitForResponse((response) => response.url().includes('/agent/sessions?board='));
+      await preview.getByRole('button', { name: 'End 1 session', exact: true }).click();
+      await expect(sessions.getByText(/Sessions or messages changed. Nothing was ended/)).toBeVisible();
+      await expect(sessions.locator('.task-note')).toBeInViewport();
+      await expect(agent.getByText('Not read yet: “Rename the cards”')).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath('end-conflict.png'), animations: 'disabled' });
       await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
       // An unread message is cancelled with its session, and the preview says so first.
       await expect(preview.getByText('Cancels your unread message: “Rename the cards”')).toBeVisible();

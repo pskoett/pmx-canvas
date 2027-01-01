@@ -153,12 +153,11 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
       .map(([, sessions]) => {
         const latest = sessions.flatMap((r) => r.steering?.latest ?? []);
         const { provider, ownerLabel } = sessions[0]!;
-        // A message sent to a session the person has since ended was cancelled with it.
-        const cancelled = rows
+        // Ending a session cancels only requests that were never picked up.
+        const ended = rows
           .filter((r) => r.mine && r.provider === provider && r.state === 'ended')
           .flatMap((r) => r.steering?.latest ?? [])
-          .filter((m) => m.state !== 'received')
-          .map((m) => ({ ...m, state: 'cancelled' as const }));
+          .map((m) => (m.state === 'waiting' ? { ...m, state: 'cancelled' as const } : m));
         return {
           value: provider,
           label: provider,
@@ -169,7 +168,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
           owner: ownerLabel,
           idle: sessions.every((r) => r.state === 'idle'),
           sessions: sessions.map((r) => r.sessionId),
-          latest: [...latest, ...cancelled],
+          latest: [...latest, ...ended],
           followUp: followUpPrompt(board),
         };
       })
@@ -845,9 +844,10 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
         </div>
         <small>Started by {r.starterLabel}</small>
         {r.instruction && <p>{r.instruction}</p>}
-        {r.steering && r.steering.queued + r.steering.received > 0 && (
+        {r.steering && r.steering.queued + r.steering.claimed + r.steering.received > 0 && (
           <small>
-            Instructions: {r.steering.queued} {r.state === 'ended' ? 'cancelled' : 'queued'} · {r.steering.received}{' '}
+            Instructions: {r.steering.queued} {r.state === 'ended' ? 'cancelled' : 'queued'}
+            {r.steering.claimed > 0 && ` · ${r.steering.claimed} picked up, not confirmed`} · {r.steering.received}{' '}
             received
           </small>
         )}

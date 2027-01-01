@@ -37,6 +37,19 @@ const steer = z.strictObject({
   message: z.string().trim().min(1).max(4000),
   requestId: z.uuid(),
 });
+const confirmation = z.strictObject({
+  boardId: start.shape.boardId,
+  provider: start.shape.provider,
+  sessions: z
+    .array(
+      z.strictObject({
+        sessionId: z.string(),
+        state: z.enum(['waiting', 'connected', 'idle']),
+        unread: z.array(z.uuid()),
+      }),
+    )
+    .min(1),
+});
 type Session = {
   id: string;
   board: string;
@@ -189,6 +202,10 @@ export function boardSessions(
           old.id,
         );
   }
+  function closeSession(id: string) {
+    db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
+    peers.end(id);
+  }
   function contact(id: string) {
     db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), id);
   }
@@ -312,14 +329,19 @@ export function boardSessions(
               : {}),
             steering: {
               ...db
-                .query<{ queued: number; received: number }, [string]>(
-                  'SELECT count(*) FILTER(WHERE acked IS NULL) AS queued,count(acked) AS received FROM session_inbox WHERE session=?',
+                .query<{ queued: number; claimed: number; received: number }, [string]>(
+                  `SELECT count(*) FILTER(WHERE acked IS NULL AND lease IS NULL) AS queued,
+                          count(lease) FILTER(WHERE acked IS NULL) AS claimed,count(acked) AS received FROM session_inbox WHERE session=?`,
                 )
                 .get(s.id)!,
-              // Waiting was never handed out, claimed was handed out but not confirmed.
+              // End must preview every unread request. Only the history is bounded.
               latest: db
                 .query<{ id: string; message: string; state: 'waiting' | 'claimed' | 'received' }, [string]>(
-                  "SELECT id,message,CASE WHEN acked IS NOT NULL THEN 'received' WHEN lease IS NOT NULL THEN 'claimed' ELSE 'waiting' END AS state FROM session_inbox WHERE session=? ORDER BY acked IS NOT NULL,rowid DESC LIMIT 20",
+                  `SELECT id,message,CASE WHEN acked IS NOT NULL THEN 'received' WHEN lease IS NOT NULL THEN 'claimed' ELSE 'waiting' END AS state
+                   FROM session_inbox WHERE session=?1 AND ((lease IS NULL AND acked IS NULL) OR rowid IN (
+                     SELECT rowid FROM session_inbox WHERE session=?1 AND (lease IS NOT NULL OR acked IS NOT NULL)
+                     ORDER BY acked IS NOT NULL,rowid DESC LIMIT 20
+                   )) ORDER BY acked IS NOT NULL,rowid DESC`,
                 )
                 .all(s.id),
             },
@@ -533,14 +555,43 @@ export function boardSessions(
         }),
       };
     },
+    // The browser route holds one IMMEDIATE transaction across validation and every close.
+    confirmEnd(subject: string, input: unknown) {
+      const { boardId, provider, sessions } = confirmation.parse(input);
+      if (!role(subject, boardId)) deny();
+      const ids = new Set<string>();
+      let taskCount = 0,
+        messageCount = 0;
+      for (const { sessionId, state, unread } of sessions) {
+        const s = row(sessionId);
+        if (s.subject !== subject || s.board !== boardId || s.provider !== provider || ids.has(sessionId)) deny();
+        ids.add(sessionId);
+        refresh(s);
+        const pending = db
+          .query<{ id: string }, [string]>(
+            'SELECT id FROM session_inbox WHERE session=? AND lease IS NULL AND acked IS NULL ORDER BY rowid DESC',
+          )
+          .all(sessionId);
+        if (
+          s.state !== (state === 'idle' ? 'connected' : state) ||
+          pending.length !== unread.length ||
+          pending.some((m, i) => m.id !== unread[i])
+        )
+          throw new OperationError(
+            'Sessions or messages changed. Nothing was ended. Review the details and try again.',
+            409,
+          );
+        if (s.state === 'waiting') taskCount++;
+        messageCount += pending.length;
+      }
+      for (const id of ids) closeSession(id);
+      changed(boardId);
+      return { sessionCount: ids.size - taskCount, taskCount, messageCount };
+    },
     end(id: string, subject: string) {
       const s = refresh(row(id));
       if (subject !== s.subject || !role(subject, s.board)) deny();
-      if (s.state === 'waiting' || s.state === 'connected') {
-        // Its unread instructions are cancelled with it: no later session takes them over.
-        db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
-        peers.end(id);
-      }
+      if (s.state === 'waiting' || s.state === 'connected') closeSession(id);
       changed(s.board);
       return { ok: true };
     },
@@ -637,7 +688,11 @@ export function boardSessions(
     list(subject: string, board: string) {
       if (!role(subject, board) || !canvasState.readBoard(board)) deny();
       const all = db
-        .query<Session, [string]>('SELECT * FROM board_sessions WHERE board=? ORDER BY created DESC LIMIT 100')
+        .query<Session, [string]>(
+          `SELECT * FROM board_sessions WHERE board=?1 AND (state IN ('connected','waiting') OR id IN (
+             SELECT id FROM board_sessions WHERE board=?1 AND state NOT IN ('connected','waiting') ORDER BY created DESC LIMIT 100
+           )) ORDER BY created DESC`,
+        )
         .all(board)
         .filter((s) => subject === owner || s.created > (grants.historyWindow(subject, board)?.openedAt ?? Infinity));
       if (!all.length) return [];
@@ -654,8 +709,11 @@ export function boardSessions(
       // Look the request up across sessions: a retry must not reach a second one because the choice changed.
       const lookup = () =>
         db
-          .query<{ id: string; message: string; acked: number | null; session: string }, [string, string]>(
-            'SELECT i.id,i.message,i.acked,i.session FROM session_inbox i JOIN board_sessions s ON s.id=i.session WHERE s.subject=? AND i.request=?',
+          .query<
+            { id: string; message: string; acked: number | null; lease: number | null; session: string },
+            [string, string]
+          >(
+            'SELECT i.id,i.message,i.acked,i.lease,i.session FROM session_inbox i JOIN board_sessions s ON s.id=i.session WHERE s.subject=? AND i.request=?',
           )
           .get(subject, requestId);
       if (!lookup()) {
@@ -672,7 +730,8 @@ export function boardSessions(
       const s = refresh(row(sent.session));
       if (sent.message !== message || s.board !== boardId || s.provider !== provider)
         throw new OperationError('Request already used.', 409);
-      if (sent.acked === null && s.state === 'ended') return { messageId: sent.id, state: 'cancelled' };
+      if (sent.acked === null && s.state === 'ended')
+        return { messageId: sent.id, state: sent.lease === null ? 'cancelled' : 'claimed' };
       // Never report an instruction as waiting in a queue that has closed.
       if (sent.acked === null && (s.state === 'revoked' || s.state === 'expired')) deny();
       return { messageId: sent.id, state: sent.acked === null ? 'queued' : 'received' };
