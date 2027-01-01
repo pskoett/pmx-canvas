@@ -144,6 +144,10 @@ Run one Canvas process per SQLite workspace. Hosted mode requires sign-in and di
 
 The non-root process uses `/data/live` in the `canvas-data` volume. The Compose file publishes the port only on host loopback. Keep the volume across container replacements. Store one `NAME=value` per line in `canvas.env` and restrict it to the operator. After a configuration change, run `docker compose up -d` and [repeat the checks](#check-the-private-server).
 
+**Saved board images.** Use the checked-in Compose file on Linux with unprivileged user namespaces available. Compose applies [the seccomp profile](../docker/chromium-seccomp.json) to the entire `canvas` container. It starts from [Moby seccomp v0.3.0](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json) (Docker Engine 29.10.2, [Apache 2.0](../docker/LICENSE)). The first four rules allow only the extra `clone` and `unshare` flag combinations Chromium needs for its user, PID and network namespaces on amd64 and arm64. Docker replaces its built-in profile, so compare the baseline when upgrading Docker and retest after Chromium updates.
+
+After `docker compose up --build -d --wait`, have an authorized agent call `canvas_board_image` with a saved `boardId`, then with the same `boardId` and a text-bearing `nodeId`. Check the lettering and that the second image shows only that card. Health checks do not start Chromium. If rendering fails with “Operation not permitted”, check host namespace policy and the Compose profile. Never run privileged, disable seccomp or turn off Chromium's sandbox. Live desktop screenshots are separate.
+
 ### Plain Bun host
 
 Use a service manager to run the [Bun start command](self-hosting.md#plain-bun-host) after a reboot. Keep the same non-root user, working directory, `canvas.env` and private data directory on local disk. Run only one process per data directory. SIGINT and SIGTERM flush pending changes and close SQLite before exit.

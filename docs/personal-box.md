@@ -85,6 +85,32 @@ The Box build packages Node 24.24.0 LTS from the build orb for the private issue
 
 **Cutover from writer tokens.** Deploy the gateway and issuer together. `/health` must return 200 before accepting traffic. `/mcp` accepts only OAuth access tokens for this origin; there is no fallback to legacy credentials, pairing or one-time claims. Each person must authorize their MCP client on this origin. Pilot consent on a different hostname does not carry over. Verify `/agent/token` and `/agent/claim` return 404 and an old writer token returns 401. Before rolling back to any version that accepts writer tokens, stop traffic and retire the legacy writer store so rollback cannot reactivate credentials. Never roll back authorization databases from a board backup.
 
+### Prepare the Box for board images
+
+The build ships Chromium. The **runtime host** still needs libraries, fonts and a working browser sandbox. On Ubuntu 24.04, install the following on the Box and refresh the font cache:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 \
+  libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 \
+  fontconfig fonts-liberation fonts-dejavu-core
+sudo fc-cache -f
+```
+
+If AppArmor blocks Chromium user namespaces, ask the host administrator to allow `userns` only for this deployment’s browser. Replace `<DEPLOYMENT_UUID>` with the exact deployment UUID in `/etc/apparmor.d/pmx-canvas-chrome-headless-shell`. Never use a wildcard for the deployment or disable the browser sandbox.
+
+```text
+abi <abi/4.0>,
+include <tunables/global>
+
+profile pmx-canvas-chrome-headless-shell /home/user/deployments/<DEPLOYMENT_UUID>/releases/*/box-runtime/browsers/*/chrome-headless-shell-linux64/chrome-headless-shell flags=(unconfined) {
+  userns,
+}
+```
+
+Reload that profile with `sudo apparmor_parser -r /etc/apparmor.d/pmx-canvas-chrome-headless-shell`. Check that the web service uses `PLAYWRIGHT_BROWSERS_PATH="$PWD/box-runtime/browsers"` from `.amp/box.yaml`. Request a board and an HTML card through `canvas_board_image` and read the text in both images. Missing fonts can produce a valid JPEG with no lettering.
+
 ### Choose browser sign-in
 
 Set credentials on this deployment only. The Box supplies the HTTPS origin in `AMP_DEPLOYMENT_URL`. Use that origin for each callback, including a custom domain if configured. Set one `PMX_OWNER_ID` and an `APP_SESSION_SECRET` of at least 32 random characters. Keep credentials out of Git. Local Canvas needs none of these settings.

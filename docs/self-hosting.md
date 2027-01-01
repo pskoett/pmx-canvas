@@ -16,6 +16,8 @@ cd pmx-canvas
 git switch --detach v0.15.1
 ```
 
+**Need saved board or card images?** Version 0.15.1 predates this feature. Use a reviewed checkout that includes `docker/chromium-seccomp.json` instead of switching to that tag. Keep the profile and `docker-compose.yml` together and check the [sandbox requirements](hosting-reference.md#docker-compose) before starting.
+
 ### 2. Register GitHub and set the owner
 
 [Create a GitHub OAuth App](https://github.com/settings/applications/new) just for Canvas. Leave device flow off. Replace `canvas.example.org` with your domain in both URLs:
