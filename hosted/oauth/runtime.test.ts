@@ -226,9 +226,10 @@ test(
       expect(token.status).toBe(200);
       const tokens = await token.json();
       expect(typeof tokens.access_token).toBe('string');
-      const rpc = (method: string, params: object, headers: Record<string, string> = {}) =>
+      const rpc = (method: string, params: object, headers: Record<string, string> = {}, signal?: AbortSignal) =>
         send('/mcp', {
           method: 'POST',
+          signal,
           headers: {
             authorization: `Bearer ${tokens.access_token}`,
             'content-type': 'application/json',
@@ -358,6 +359,53 @@ test(
         const elsewhere = await open(kimPi, second);
         const kimsAmp = await open(kimAmp, first);
         const noors = await open(noorPi, first);
+        const mode = async (sessionId: string) => {
+          const rows = (await (await kim(`/agent/sessions?board=${first}`)).json()).sessions;
+          return rows.find((r: { sessionId: string }) => r.sessionId === sessionId)?.deliveryMode;
+        };
+        const expectMode = async (sessionId: string, expected: string) => {
+          for (let i = 0; i < 50 && (await mode(sessionId)) !== expected; i++) await Bun.sleep(20);
+          expect(await mode(sessionId)).toBe(expected);
+        };
+        {
+          const wait = (timeoutMs: number) =>
+            kimPi.call('canvas_steering', { sessionId: older, action: 'claim', timeoutMs });
+          const start = Date.now();
+          expect((await wait(100)).data).toEqual([]);
+          expect(Date.now() - start).toBeGreaterThanOrEqual(95);
+          expect(await mode(older)).toBe('cooperative');
+          const stop = new AbortController();
+          const disconnected = kimPi
+            .rpc(
+              'tools/call',
+              { name: 'canvas_steering', arguments: { action: 'claim', sessionId: older, timeoutMs: 10000 } },
+              {},
+              stop.signal,
+            )
+            .catch((e) => e.name);
+          await expectMode(older, 'listening');
+          stop.abort();
+          expect(await disconnected).toBe('AbortError');
+          await expectMode(older, 'cooperative');
+          const pending = wait(5000);
+          await expectMode(older, 'listening');
+          await claim(kimPi, newer);
+          await say(noor, 'other person');
+          await say(kim, 'other board', { boardId: second });
+          expect(await claim(noorPi, noors)).toEqual(['other person']);
+          expect(await claim(kimPi, elsewhere)).toEqual(['other board']);
+          expect(await mode(older)).toBe('listening');
+          // A different board's role changing during the wait cannot invalidate a private steer.
+          expect(grants.set('Kim', `board:${second}`, 'read', 'edit')).toBe(true);
+          await say(kim, 'waiting session');
+          const received = await pending;
+          expect(received.status).toBe(200);
+          expect(received.data).toMatchObject([{ message: 'waiting session' }]);
+          expect(grants.set('Kim', `board:${second}`, 'edit', 'read')).toBe(true);
+          expect(await mode(older)).toBe('cooperative');
+          expect(await claim(kimPi, newer)).toEqual([]);
+          await kimPi.call('canvas_steering', { sessionId: older, action: 'mark', id: received.data[0].id });
+        }
         {
           // They have all been open for an hour, so none of them looks like another's restart.
           using db = new Database(join(directory, 'grants.sqlite'));
@@ -513,9 +561,16 @@ test(
 
         // Access lost and granted again is a new start: what was queued before stays closed.
         await say(kim, 'before removal');
+        const active = await open(kimAmp, first);
+        const held = kimAmp.modern('tools/call', {
+          name: 'canvas_steering',
+          arguments: { action: 'claim', sessionId: active, timeoutMs: 10000 },
+        });
+        await expectMode(active, 'listening');
         grants.revoke('Kim', `board:${first}`);
         expect((await say(kim, 'without access')).status).toBe(403);
         grants.set('Kim', `board:${first}`, 'edit', null, true);
+        expect((await held).status).toBe(403);
         expect((await say(kim, 'no session yet')).status).toBe(403);
         expect(await claim(kimPi, await open(kimPi, first))).toEqual([]);
       }

@@ -100,9 +100,10 @@ export async function browserProof(o: {
     await expect(viewer.getByText('Amp connected', { exact: true })).toBeVisible();
     await expect(viewer.getByRole('button', { name: 'Copy board link' })).toBeVisible();
     await viewer.getByLabel('Close sessions').tap();
-    expect((await robin.call('canvas_get_layout', { boardId: o.board, id: o.card })).data).toMatchObject({
-      id: o.card,
-    });
+    const layout = (await robin.call('canvas_get_layout', { boardId: o.board, id: o.card })).data as {
+      sessionId: string;
+    };
+    expect(layout).toMatchObject({ id: o.card });
     expect(
       (
         await robin.call('canvas_comment', {
@@ -120,6 +121,13 @@ export async function browserProof(o: {
     expect((await robin.call('canvas_steering', { boardId: o.board, action: 'claim' })).data).toMatchObject([
       { message: 'Read only.' },
     ]);
+    const listening = robin.call('canvas_steering', { sessionId: layout.sessionId, action: 'claim', timeoutMs: 15000 });
+    await expect(viewer.getByLabel('Steer the agent')).toHaveAttribute('placeholder', 'Steer Amp · Listening');
+    await viewer.screenshot({ path: join(o.out, 'listening-mobile.png') });
+    await viewer.getByLabel('Steer the agent').fill('Check the sources.');
+    await viewer.getByRole('button', { name: 'Send', exact: true }).tap();
+    expect((await listening).data).toMatchObject([{ message: 'Check the sources.' }]);
+    await expect(viewer.getByLabel('Steer the agent')).not.toHaveAttribute('placeholder', /Listening/);
     await viewer.locator('.task-chip').tap();
     await viewer.getByRole('button', { name: 'Sessions & setup' }).tap();
     await endSession(viewer);
@@ -178,7 +186,30 @@ export async function browserProof(o: {
     await expect(editor.getByRole('status').filter({ hasText: 'Queued for Amp.' })).toBeVisible();
     await editor.getByRole('button', { name: 'New task', exact: true }).click();
     await editor.getByRole('button', { name: 'Sessions & setup' }).click();
+    const toggle = editor.getByRole('button', { name: 'Details and End' });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    const copy = editor.getByRole('button', { name: 'Copy listening prompt' });
+    await editor.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await editor.bringToFront();
+    await toggle.hover();
+    const button = (await copy.boundingBox())!;
+    await editor.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 24 });
+    await editor.screenshot({ path: join(o.out, 'listen-prompt.png') });
+    await copy.click();
+    await expect(editor.getByText('Prompt copied. Paste it into Amp.')).toBeVisible();
+    const prompt = await editor.evaluate(() => navigator.clipboard.readText());
+    expect(prompt).toContain(o.board);
+    expect(prompt).toContain('timeoutMs 45000');
+    expect(prompt).not.toContain(sessionId);
+    const queued = await o.call('canvas_steering', { sessionId, action: 'claim', timeoutMs: 15000 });
+    expect(queued.data).toMatchObject([{ message: 'Check the final paragraph.' }]);
+    const waiting = o.call('canvas_steering', { sessionId, action: 'claim', timeoutMs: 15000 });
+    await expect(editor.locator('.task-state').filter({ hasText: 'Listening' })).toBeVisible();
+    await expect(editor.locator('.agent-chip-label').filter({ hasText: 'Listening' })).toBeVisible();
+    await expect(copy).toHaveCount(0);
+    await editor.screenshot({ path: join(o.out, 'listening.png') });
     await endSession(editor);
+    expect((await waiting).status).toBe(403);
     await viewer.getByText(/^Past sessions \(/).click();
     const receipt = viewer
       .locator('article')

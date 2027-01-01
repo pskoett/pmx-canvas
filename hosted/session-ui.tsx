@@ -164,7 +164,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
           attached: true,
           steerable: true,
           pendingSteers: latest.filter((m) => m.state === 'waiting').length,
-          polling: false,
+          polling: sessions.some((r) => r.deliveryMode === 'listening'),
           owner: ownerLabel,
           idle: sessions.every((r) => r.state === 'idle'),
           sessions: sessions.map((r) => r.sessionId),

@@ -96,7 +96,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     input: BoardTarget & { threadKey?: string },
     need: 'read' | 'comment' | 'edit',
     fn: (ctx: ReturnType<BoardSessions['access']>) => T,
-    emptyPoll = false,
+    steeringClaim = false,
   ) {
     return store.admit(() => {
       const board = input.boardId ?? input.expectedBoardId;
@@ -105,7 +105,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
         throw new OperationError('Board IDs do not match.', 400);
       const id =
         input.sessionId ??
-        store.direct(board!, connection, !emptyPoll || store.leftBehind(board!, connection), input.threadKey);
+        store.direct(board!, connection, !steeringClaim || store.leftBehind(board!, connection), input.threadKey);
       if (!id) return null;
       const access = () => {
         const ctx = store.access(id, connection);
@@ -120,7 +120,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       requireRole(ctx.effective, need);
       deliveryChecks.push(() => requireRole(access().effective, need));
       // A direct session can see links to other granted boards, even when addressed by sessionId.
-      if (!ctx.s.body && !client.owner) {
+      // Steering returns only this session's inbox. Other boards changing must not discard a leased message.
+      if (!steeringClaim && !ctx.s.body && !client.owner) {
         const stamp = store.grantStamp(client.subject);
         deliveryChecks.push(() => {
           if (stamp !== store.grantStamp(client.subject)) throw new OperationError('Board access changed. Retry.', 409);
@@ -136,9 +137,8 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     input: BoardTarget,
     need: 'read' | 'edit' | 'comment',
     fn: (ctx: ReturnType<BoardSessions['access']>) => T,
-    emptyPoll = false,
   ) {
-    return text(admit(input, need, fn, emptyPoll)?.result ?? []);
+    return text(admit(input, need, fn)?.result ?? []);
   }
   registerBoardOperations(
     server,
@@ -400,17 +400,32 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
   server.registerTool(
     'canvas_steering',
     {
-      description: 'Claim your starter’s queued instructions between steps. Mark each received instruction by ID.',
+      description:
+        'Claim your starter’s instructions between steps. Mark each handled ID. If asked to listen, claim with sessionId and timeoutMs (up to 60000). Repeat after an empty result or handled instructions until stopped. Stop on error or cancellation.',
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      inputSchema: z.strictObject({ ...sessionTarget, action: z.enum(['claim', 'mark']), id: z.uuid().optional() }),
+      inputSchema: z.strictObject({
+        ...sessionTarget,
+        action: z.enum(['claim', 'mark']),
+        id: z.uuid().optional(),
+        timeoutMs: z.number().int().min(0).max(60000).optional(),
+      }),
     },
-    (input) =>
-      task(
-        input,
-        'read',
-        ({ s }) => store.inbox(s.id, connection, input.action === 'mark' ? z.uuid().parse(input.id) : undefined),
-        input.action === 'claim',
-      ),
+    async (input, ctx) => {
+      const { action, sessionId, timeoutMs } = input;
+      if (timeoutMs && (action !== 'claim' || !sessionId))
+        throw new OperationError('Waiting requires a claim with sessionId.', 400);
+      if (action === 'mark')
+        return task(input, 'read', ({ s }) => store.inbox(s.id, connection, z.uuid().parse(input.id)));
+      const signal = AbortSignal.any([req.signal, ctx.mcpReq.signal]);
+      const claim = () => {
+        signal.throwIfAborted();
+        return admit(input, 'read', ({ s }) => store.inbox(s.id, connection), true)?.result ?? [];
+      };
+      const messages = claim();
+      if (!timeoutMs || !sessionId || !Array.isArray(messages) || messages.length) return text(messages);
+      await store.waitForSteering(sessionId, connection, timeoutMs, signal);
+      return text(claim());
+    },
   );
   server.registerTool(
     'canvas_messages',

@@ -257,7 +257,7 @@ export function CommandBar({ active = true }: { active?: boolean }) {
                 // claimed recently — attached alone doesn't mean anyone reads
                 // the inbox.
                 const queued = agent.pendingSteers && agent.pendingSteers > 0 ? ` · ${agent.pendingSteers} queued` : '';
-                const polling = agent.polling ? ' · polling' : '';
+                const polling = agent.polling ? (box ? ' · Listening' : ' · polling') : '';
                 return {
                   value: agent.value,
                   disabled: !agent.steerable,
@@ -285,7 +285,11 @@ export function CommandBar({ active = true }: { active?: boolean }) {
             class="command-bar-input"
             type="text"
             value={draft}
-            placeholder={`Steer ${effective?.label ?? 'the agent'}, or ${modChord('K')} to search the board…`}
+            placeholder={
+              box && effective?.polling
+                ? `Steer ${effective.label} · Listening`
+                : `Steer ${effective?.label ?? 'the agent'}, or ${modChord('K')} to search the board…`
+            }
             aria-label="Steer the agent"
             disabled={sending || stale}
             onInput={(e) => {

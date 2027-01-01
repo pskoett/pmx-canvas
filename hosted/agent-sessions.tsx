@@ -14,6 +14,7 @@ export type Row = {
   focusTitle: string | null;
   canEnd: boolean;
   canSteer: boolean;
+  deliveryMode?: 'listening' | 'cooperative';
   visibleTouches: { node: string; kind: string; title: string }[];
   instruction?: string;
   handoff?: { prompt: string; url?: string };
@@ -45,9 +46,11 @@ const doing = { read: 'Reading', edit: 'Editing', comment: 'Commenting', delete:
 export const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
 export const label = (r: Row) =>
   r.state === 'connected'
-    ? r.activity
-      ? doing[r.activity]
-      : 'Connected'
+    ? r.deliveryMode === 'listening'
+      ? 'Listening'
+      : r.activity
+        ? doing[r.activity]
+        : 'Connected'
     : ({ waiting: 'Waiting to start', idle: 'Idle', ended: 'Ended', expired: 'Expired', revoked: 'Access revoked' }[
         r.state
       ] ?? r.state);
@@ -104,7 +107,9 @@ function where(r: Row) {
   if (r.state === 'waiting') return `Waiting to start · created ${clock(r.createdAt)}`;
   const last = r.visibleTouches[0]?.title;
   const now =
-    r.activity && r.focusTitle ? `${label(r)} ${r.focusTitle}` : `${label(r)}${last ? ` · last on ${last}` : ''}`;
+    r.deliveryMode !== 'listening' && r.activity && r.focusTitle
+      ? `${label(r)} ${r.focusTitle}`
+      : `${label(r)}${last ? ` · last on ${last}` : ''}`;
   return `${now} · started ${clock(r.createdAt)}`;
 }
 const unreadOf = (r: Row) => (r.steering?.latest ?? []).filter((m) => m.state === 'waiting');
@@ -136,6 +141,7 @@ export function AgentRow(
   const [hit, setPreview] = useState<Row[]>([]);
   const root = useRef<HTMLElement>(null);
   const r =
+    sessions.find((x) => x.deliveryMode === 'listening') ??
     sessions.find((x) => x.activity) ??
     sessions.find((x) => x.state === 'connected') ??
     sessions.find((x) => x.state === 'idle') ??
@@ -243,6 +249,28 @@ export function AgentRow(
                 </li>
               ))}
             </ul>
+            {live.length > 0 && r.deliveryMode !== 'listening' && (
+              <div class="agent-follow-up">
+                <small>
+                  Paste this prompt into your current {r.provider} chat to listen until End. Waiting can use agent
+                  turns.
+                </small>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await navigator.clipboard.writeText(
+                        `Listen for my steering on ${location.origin}/?${new URLSearchParams({ board: props.board })} in this conversation's existing session. If you don't have that session, stop. Call canvas_steering with action claim, that sessionId and timeoutMs 45000. Handle each instruction within the original scope and mark its ID. Repeat after handling messages or an empty result until I stop you or end the session. Stop on cancellation, error or lost access. Do not reopen the session.`,
+                      );
+                      say(`Prompt copied. Paste it into ${r.provider}.`);
+                    })
+                  }
+                >
+                  Copy listening prompt
+                </button>
+              </div>
+            )}
             {unread > 0 && <FollowUp {...props} provider={r.provider} idle={r.state === 'idle'} />}
             {sessions.filter((x) => x.canEnd).length > 1 && (
               <button
@@ -291,7 +319,7 @@ function FollowUp({ board, busy, run, say, provider, idle }: PanelActions & { pr
       <small>
         {idle
           ? `${provider} is idle. Resume the agent to pick this up. Paste this prompt into its conversation or a new one.`
-          : `Canvas cannot wake ${provider}. If it has stopped working, paste this prompt into its conversation.`}
+          : `For a one-time check, paste this prompt into ${provider}.`}
       </small>
       <button
         type="button"

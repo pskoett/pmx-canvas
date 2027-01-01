@@ -158,12 +158,13 @@ function AgentChip() {
     ? [
         ...[...byAgent].map(([key, group]) => {
           const { action } = group.find((c) => c.action !== 'Connected') ?? group[0]!;
+          const listening = myBoxAgents.value.some((a) => a.polling && a.sessions?.includes(group[0]!.sessionId));
           return {
             sessionId: key,
             label: `${group[0]!.provider} · ${group[0]!.ownerLabel}`,
             count: group.length,
-            phase: action === 'Connected' ? 'idle' : 'tooling',
-            activity: action as string,
+            phase: !listening && action === 'Connected' ? 'idle' : 'tooling',
+            activity: listening ? 'Listening' : (action as string),
             panelId: group[0]!.sessionId,
             local: undefined,
           };
@@ -173,7 +174,7 @@ function AgentChip() {
           label: `${a.label} · ${a.owner}`,
           count: a.sessions!.length,
           phase: 'idle',
-          activity: 'Idle',
+          activity: a.polling ? 'Listening' : a.idle ? 'Idle' : 'Connected',
           panelId: a.sessions![0],
           local: undefined,
         })),

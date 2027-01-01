@@ -97,6 +97,8 @@ export function boardSessions(
   if (!db.query("SELECT 1 FROM pragma_table_info('board_sessions') WHERE name='message_key'").get())
     db.exec('ALTER TABLE board_sessions ADD COLUMN message_key TEXT');
   const since = Date.now();
+  // Only a live HTTP claim counts. Never persist a listener across a disconnect or restart.
+  const listeners = new Map<string, AbortController>();
   const changes = new Map<string, { version: string; wake: AbortController }>();
   function changed(board: string) {
     changes.get(board)?.wake.abort();
@@ -210,6 +212,7 @@ export function boardSessions(
   }
   function closeSession(id: string) {
     db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
+    listeners.get(id)?.abort();
     peers.end(id);
   }
   function contact(id: string) {
@@ -320,7 +323,7 @@ export function boardSessions(
       })),
       canSteer: mine && live,
       canEnd: mine && (live || s.state === 'waiting'),
-      deliveryMode: 'cooperative',
+      deliveryMode: mine && live && listeners.has(s.id) ? 'listening' : 'cooperative',
       ...(mine
         ? {
             ownerLabel: grants.profile(s.subject).label,
@@ -672,6 +675,35 @@ export function boardSessions(
       if (s.subject !== subject || s.state !== 'connected' || !role(subject, s.board)) deny();
       return peers.setMode(s.board, s.id, mode);
     },
+    async waitForSteering(id: string, connection: string, timeoutMs: number, signal: AbortSignal) {
+      if (listeners.has(id)) throw new OperationError('Already listening in this session.', 409);
+      const wake = new AbortController();
+      const until = AbortSignal.any([signal, wake.signal]);
+      const deadline = Date.now() + timeoutMs;
+      listeners.set(id, wake);
+      try {
+        // Send and End wake this session directly. Recheck revocation and expired leases
+        // periodically, without holding a SQLite transaction while the client waits.
+        while (!until.aborted && Date.now() < deadline) {
+          await delay(Math.min(2000, deadline - Date.now()), undefined, { signal: until }).catch((error) => {
+            if (!until.aborted) throw error;
+          });
+          if (until.aborted) break;
+          access(id, connection);
+          if (
+            db
+              .query(
+                'SELECT 1 FROM session_inbox WHERE session=? AND acked IS NULL AND (lease IS NULL OR lease<?) LIMIT 1',
+              )
+              .get(id, Date.now())
+          )
+            break;
+        }
+        signal.throwIfAborted();
+      } finally {
+        listeners.delete(id);
+      }
+    },
     inbox(id: string, c: string, mark?: string) {
       const { s } = access(id, c);
       const now = Date.now();
@@ -725,14 +757,15 @@ export function boardSessions(
           )
           .get(subject, requestId);
       if (!lookup()) {
-        // The session heard from last is the likeliest to read it.
-        const target = siblings(boardId, subject, provider).find((s) => s.state === 'connected');
+        const live = siblings(boardId, subject, provider).filter((s) => s.state === 'connected');
+        const target = live.find((s) => listeners.has(s.id)) ?? live[0] ?? deny();
         db.query('INSERT INTO session_inbox VALUES(?,?,?,?,NULL,NULL)').run(
           crypto.randomUUID(),
-          (target ?? deny()).id,
+          target.id,
           requestId,
           message,
         );
+        listeners.get(target.id)?.abort();
       }
       const sent = lookup()!;
       const s = refresh(row(sent.session));
@@ -799,6 +832,7 @@ export function boardSessions(
     },
     close() {
       clearInterval(retention);
+      for (const wake of listeners.values()) wake.abort();
       db.close(true);
     },
   };
