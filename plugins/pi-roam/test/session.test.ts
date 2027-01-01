@@ -245,7 +245,10 @@ it("keeps both sessions on their original boards and rejects the other session's
 			res.end(
 				JSON.stringify({
 					events: url.searchParams.has("since")
-						? [{ event: "canvas-geometry-update", payload: { boardId, nodes: [{ id: "mirror" }] } }]
+						? [
+								{ event: "theme-changed", payload: { theme: "sepia", extra: "private field" } },
+								{ event: "canvas-geometry-update", payload: { boardId, nodes: [{ id: "mirror" }] } },
+							]
 						: [
 								{ event: "connected", payload: { workbenchToken: "test" } },
 								{
@@ -515,6 +518,13 @@ it("keeps both sessions on their original boards and rejects the other session's
 		const delta = await ref.poll!({ since: "2", session: "s" }, ctx);
 		assert.doesNotMatch(delta, /mirror|private field|beta chart/);
 		assert.match(delta, /alpha chart/);
+		assert.deepEqual(
+			JSON.parse(delta).events.find((e: { event: string }) => e.event === "theme-changed"),
+			{
+				event: "theme-changed",
+				payload: { theme: "sepia" },
+			},
+		);
 		await ref.edit!(
 			{
 				method: "POST",

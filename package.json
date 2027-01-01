@@ -59,7 +59,7 @@
     "build:json-render": "bash scripts/build-json-render.sh",
     "build:types": "tsc -p tsconfig.types.json",
     "build:hosted": "bun build hosted/serve.ts --target=bun --outfile=dist/hosted/serve.js && cp -R hosted/skills dist/hosted/",
-    "build:roam": "cp src/shared/canvas-node-kind.ts plugins/pi-roam/canvas-node-kind.ts",
+    "build:roam": "cp src/shared/canvas-node-kind.ts src/shared/desktop.ts plugins/pi-roam/",
     "build:plugin": "bun run scripts/build-agent-plugin.ts && bun run scripts/build-amp-plugin.ts && bun run build:roam",
     "build": "bun run build:client && bun run build:mcp-app && bun run build:json-render && bun run build:types && bun run build:plugin && bun run build:hosted",
     "start": "bun run src/cli/index.ts --no-open",

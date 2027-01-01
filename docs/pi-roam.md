@@ -44,7 +44,7 @@ Pi can consult the bundled PMX authoring guide and remove individual shared item
 
 Choose **Pi session** for shared context, Review and Share. Local-only pins are separate. Return through **⌘B** to reopen a linked board with its chat. Pi gets board-specific instructions and examples directly in its session, without installing global skills or starting another Canvas server.
 
-Use the sliders at the bottom left of a local board for **Settings → Theme**. The local workspace saves your selection. At launch, the Focus Field logo appears over your desktop until the window is ready. The window uses the last board’s background, initially Daylight, even if Chat was closed. The shared Pi session still opens in Daylight.
+Use the sliders at the bottom left of a local board for **Settings → Theme**. The local workspace saves your selection. **Chat**, **File → Pi session** and its **Share board** dialog use the same theme. Standalone Pi keeps its own preferences. At launch, the Focus Field logo appears over your desktop until the window is ready. The window uses the last board’s background, initially Daylight, even if Chat was closed.
 
 The prototype uses its own `~/Library/Application Support/PMX Canvas Prototype` folder. Quit the app before copying it. To build from source on Apple Silicon with Xcode, Bun and npm, run `bash scripts/mac/build.sh` from the repository root. The last line gives the ZIP path.
 

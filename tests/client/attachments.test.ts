@@ -20,8 +20,9 @@ test('an import chooses one delivery path even when Chat changes during the requ
     globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
       if (!init?.body) return Response.json({ imports: [job] });
       routes.push(!!JSON.parse(String(init.body)).direct);
-      if (routes.length === 2) delete document.documentElement.dataset.pmxMac;
-      else document.documentElement.dataset.pmxMac = job.boardId;
+      if (routes.length === 2) delete document.documentElement.dataset.pmxChatBoard;
+      else document.documentElement.dataset.pmxChatBoard = job.boardId;
+      if (routes.length === 3) document.documentElement.dataset.pmxAudience = 'replacement';
       return Response.json({ import: { ...job, status: 'requested' } });
     }) as typeof fetch;
     const file = await readImport('file', job.boardId);
@@ -29,14 +30,18 @@ test('an import chooses one delivery path even when Chat changes during the requ
     await changeImport(file, 'request', 'connect');
     await changeImport(file, 'request', 'disconnect');
     expect(sends).toEqual([]);
-    document.documentElement.dataset.pmxMac = job.boardId;
+    document.documentElement.dataset.pmxChatBoard = job.boardId;
+    document.documentElement.dataset.pmxAudience = 'original';
+    await changeImport(file, 'request', 'switch-conversation');
+    expect(sends).toEqual([]);
     await changeImport(file, 'request', 'linked');
-    expect(routes).toEqual([false, true, true]);
+    expect(routes).toEqual([false, true, true, true]);
     expect(sends).toEqual(['pmx-import:job']);
   } finally {
     globalThis.fetch = original;
     activeBoardId.value = board;
-    delete document.documentElement.dataset.pmxMac;
+    delete document.documentElement.dataset.pmxChatBoard;
+    delete document.documentElement.dataset.pmxAudience;
     window.removeEventListener('pmx-agent-request', receive);
   }
 });

@@ -42,7 +42,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         let board: String
         let link: String
     }
-    private var session: LocalSession?
+    private var audience = UUID().uuidString
+    private var session: LocalSession? {
+        didSet { if session != oldValue { audience = UUID().uuidString } }
+    }
+    private let policy = DesktopPolicy()
     private var localSessions: [String: LocalSession] = [:]
     private var localBoard: String?
     private var openPiWorkspace: String?
@@ -218,23 +222,29 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             if (!window.linked) chat.remove();
           };
           window.reportBoard = () => { displayed = undefined; update(); };
-          window.setLinked = value => {
+          window.setLinked = (value, audience) => {
             window.linked = value;
-            if (param === 'visit' && value && displayed) document.documentElement.dataset.pmxMac = displayed;
-            else delete document.documentElement.dataset.pmxMac;
+            window.audience = audience;
+            if (param === 'visit' && value) document.documentElement.dataset.pmxAudience = audience;
+            else delete document.documentElement.dataset.pmxAudience;
+            if (param === 'visit' && value && displayed) document.documentElement.dataset.pmxChatBoard = displayed;
+            else delete document.documentElement.dataset.pmxChatBoard;
             update();
           };
           if (param === 'visit') {
             // Only a foreground user gesture in the bundled workbench can dispatch once.
             // Neither SSE updates nor messages from embedded cards count as gestures.
-            let gesture = 0;
+            let gesture = 0, recipient;
             for (const type of ['click','keydown']) document.addEventListener(type, event => {
-              if (event.isTrusted && window.linked) gesture = performance.now() + 5000;
+              if (event.isTrusted && window.linked) {
+                gesture = performance.now() + 5000;
+                recipient = window.audience;
+              }
             }, true);
             window.addEventListener('pmx-agent-request', async event => {
               const item = JSON.parse(event.detail);
               let error = 'Reopen the linked board from Boards & connections and retry.';
-              if (window.linked && displayed === item.board && gesture > performance.now()) {
+              if (window.linked && displayed === item.board && recipient === item.audience && gesture > performance.now()) {
                 gesture = 0;
                 try { error = await window.webkit.messageHandlers.navigation.postMessage(item); }
                 catch { error = 'Check Chat before retrying.'; }
@@ -298,8 +308,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         let items = paletteItems(page)
         page.callAsyncJavaScript("""
             document.documentElement.dataset.macCommands = commands.join('|');
-            window.setLinked?.(linked);
-            """, arguments: ["commands": items.map(\.title), "linked": items.contains(chatButton)], in: nil, in: .defaultClient)
+            window.setLinked?.(linked, audience);
+            """, arguments: ["commands": items.map(\.title), "linked": items.contains(chatButton), "audience": audience], in: nil, in: .defaultClient)
     }
 
     private func revealAfterPaint(_ page: WKWebView) {
@@ -418,27 +428,17 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             return
         }
         let visits = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "visit" } ?? []
-        let matches = localSessions.values.filter {
-            $0.board == localBoard && (visits.isEmpty || (visits.count == 1 && visits[0].value == $0.board))
-        }
-        // Only a click in Boards & connections is a preference. Neither startup order nor
-        // the last board visited identifies an audience. Never redirect a stale choice.
         let defaults = UserDefaults.standard
         let choice = localBoard.flatMap { defaults.stringArray(forKey: "localChat.\($0)") }
-        let next = matches.first { candidate in
-            if let choice { return choice == [candidate.workspace, candidate.link] }
-            // A known workspace can never bind another board. Only unknown or same-board
-            // checks can still turn this sole match into an ambiguous one.
-            return matches.count == 1 && pendingLinks.allSatisfy { workspace in
-                guard let bound = defaults.stringArray(forKey: "localLink.\(workspace)")?.first else { return false }
-                return bound != candidate.board
-            }
-        }
-        needsChoice = next == nil && !matches.isEmpty
+        let selection = policy.local(board: localBoard ?? "", visits: visits.map { $0.value ?? "" },
+            sessions: localSessions.values.map { ["workspace": $0.workspace, "board": $0.board, "link": $0.link] },
+            pending: pendingLinks.map { defaults.stringArray(forKey: "localLink.\($0)")?.first ?? "" }, choice: choice)
+        let next = selection?["workspace"].flatMap { localSessions[$0] }
+        needsChoice = selection?["state"] == "choose"
         if session != next { closeChat() }
         session = next
         sessionButton.isHidden = next == nil
-        if let board = matches.first?.board {
+        if let board = localBoard, next != nil || needsChoice {
             defaults.set(["board": board], forKey: "lastCanvas")
         }
         syncRail(page)
@@ -541,11 +541,12 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 guard let local, let session, !sessionButton.isHidden,
                       source.protocol == "http", source.host == "127.0.0.1", source.port == canvasPort,
                       page.url?.path == "/", page.url?.query == nil || page.url?.query == "visit=\(session.board)",
-                      localBoard == session.board, item["board"] == session.board,
+                      localBoard == session.board, item["board"] == session.board, item["audience"] == audience,
                       id.count <= 150, let text = item["message"], text.utf8.count <= 64000 else {
                     replyHandler("Open the linked board and retry with a shorter message.", nil); return
                 }
                 item["workspace"] = session.workspace
+                item["link"] = session.link
                 if chatKey == nil { toggleChat() }
                 local.callAsyncJavaScript("""
                     return await new Promise(resolve => {
@@ -577,7 +578,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             }
             replyHandler(true, nil); return
         }
-        guard message.webView === local, message.frameInfo.isMainFrame, source.protocol == "http",
+        guard message.name == "pmxWorkspace", message.webView === local, message.frameInfo.isMainFrame, source.protocol == "http",
               source.host == "127.0.0.1", source.port == localPort,
               let body = message.body as? [String: String], let action = body["action"] else {
             replyHandler(nil, "Unavailable outside PMX."); return
@@ -614,7 +615,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if action == "chats" { replyHandler(Array(chats.values), nil); return }
         if action == "closeChat" { closeChat(); replyHandler(true, nil); return }
         if action == "saveChat", let key = body["key"], let workspace = body["workspace"] {
-            guard (chats[key] ?? "") == body["previous"] else { replyHandler(nil, "Reopen chat to continue."); return }
+            guard !workspace.isEmpty, !chats.values.contains(workspace), localSessions[workspace] == nil,
+                  (chats[key] ?? "") == body["previous"],
+                  ((destination != nil && chatKey == key) || accounts.keys.contains(where: { hostedSelection($0)?["projectKey"] == key })) else {
+                replyHandler(nil, "Reopen chat to continue."); return
+            }
             chats[key] = workspace
             UserDefaults.standard.set(chats, forKey: "hostedChats")
             replyHandler(true, nil); return
@@ -695,8 +700,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         guard let id = saved[origin] else { replyHandler(nil, "Workspace disconnected."); return }
         switch action {
         case "authorize":
-            guard let account = accounts[origin], let cookie = sessions[origin],
-                  chats[id + ":" + Data(account.utf8).base64EncodedString()] == body["project"],
+            guard let cookie = sessions[origin],
+                  let project = hostedSelection(origin)?["project"], !project.isEmpty, project == body["project"],
                   let href = body["href"], href.hasPrefix(origin + "/oauth/authorize?"),
                   let url = URL(string: href), let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
                   query.first(where: { $0.name == "client_id" })?.value == "https://pi.dev/oauth/client.json",
@@ -727,8 +732,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             Task {
                 do {
                     let rows = try await catalog(origin, store: data)
-                    guard saved[origin] == id, let account = accounts[origin] else { throw URLError(.cancelled) }
-                    let key = id + ":" + Data(account.utf8).base64EncodedString()
+                    guard saved[origin] == id, let key = hostedSelection(origin)?["projectKey"] else { throw URLError(.cancelled) }
                     let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                         .appendingPathComponent("PMX Canvas Prototype/Hosted/" + key.replacingOccurrences(of: "/", with: "_"))
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -749,6 +753,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 do {
                     let rows = try await catalog(origin, store: data)
                     guard saved[origin] == id, window?.contentView === local,
+                          let key = hostedSelection(origin)?["projectKey"], key == body["key"],
                           rows.contains(where: { $0["id"] == board }) else { throw URLError(.cancelled) }
                     open(origin, board: board)
                     replyHandler(true, nil)
@@ -804,6 +809,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
     private func openPi(_ url: URL, local: WKWebView) {
         let config = WKWebViewConfiguration()
+        config.applicationNameForUserAgent = "PMXDesktop/1"
         config.websiteDataStore = local.configuration.websiteDataStore
         // A Pi session has no access to the workspace management bridge.
         config.userContentController.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "navigation")
@@ -892,6 +898,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         window?.title = "\(server) · \(role) · \(name)"
     }
 
+    private func hostedSelection(_ origin: String, board: String = "") -> [String:String]? {
+        guard let id = saved[origin], let account = accounts[origin] else { return nil }
+        return policy.hosted(store: id, account: account, board: board, chats: chats)
+    }
+
     @objc func toggleChat() {
         if chatKey != nil { closeChat(); return }
         guard let view = current else { return }
@@ -902,7 +913,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             return
         }
         if let session, !sessionButton.isHidden {
-            presentChat(view, key: session.workspace, origin: "", board: session.board, workspace: session.workspace)
+            presentChat(view, key: session.workspace, origin: "", board: session.board, workspace: session.workspace, link: session.link)
             return
         }
         guard let (origin, board) = destination, !checkingChat else { return }
@@ -911,7 +922,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             defer { checkingChat = false }
             guard let rows = try? await catalog(origin, store: view.configuration.websiteDataStore),
                   current === view, destination?.board == board, let url = view.url, boardID(url, origin: origin) == board,
-                  rows.contains(where: { $0["id"] == board }), let account = accounts[origin], let id = saved[origin] else {
+                  rows.contains(where: { $0["id"] == board }), let selection = hostedSelection(origin, board: board) else {
                 if current === view, destination?.board == board, let window {
                     let alert = NSAlert()
                     alert.messageText = "Couldn’t confirm access to this board."
@@ -920,15 +931,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 }
                 return
             }
-            let projectKey = id + ":" + Data(account.utf8).base64EncodedString()
-            guard let project = chats[projectKey] else { boards(); return }
-            let key = project + ":" + Data(board.utf8).base64EncodedString()
+            guard let project = selection["project"], let key = selection["key"], !key.isEmpty else { boards(); return }
             updateTitle(view, origin: origin)
-            presentChat(view, key: key, origin: origin, board: board, workspace: chats[key] ?? "", project: project)
+            presentChat(view, key: key, origin: origin, board: board, workspace: selection["workspace"] ?? "", project: project)
         }
     }
 
-    private func presentChat(_ view: WKWebView, key: String, origin: String, board: String, workspace: String, project: String = "") {
+    private func presentChat(_ view: WKWebView, key: String, origin: String, board: String, workspace: String, project: String = "", link: String = "") {
         guard let local, let window else { return }
         chatKey = key
         let split = BoardSplit(frame: view.frame)
@@ -936,7 +945,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         split.addSubview(view)
         split.addSubview(local)
         split.needsLayout = true
-        let info = ["key": key, "origin": origin, "board": board, "workspace": workspace, "project": project]
+        let info = ["key": key, "origin": origin, "board": board, "workspace": workspace, "project": project, "link": link]
         local.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pmx-chat', {detail: info}))", arguments: ["info": info], in: nil, in: .page)
         view.evaluateJavaScript("window.sendPalette?.()", in: nil, in: .defaultClient, completionHandler: nil)
     }

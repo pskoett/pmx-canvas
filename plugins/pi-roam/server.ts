@@ -122,6 +122,8 @@ async function poll(board: string, since: string, session: string, pins: readonl
 		if (event === "connected") {
 			const { theme, sessionId, catalogEpoch } = payload;
 			events.push({ event, payload: { theme, sessionId, catalogEpoch } });
+		} else if (event === "theme-changed") {
+			events.push({ event, payload: { theme: payload.theme } });
 		} else if (event === "boards-changed") {
 			const { activeBoardId, boardGeneration, catalogEpoch, catalogRevision, reloadRevision } = payload;
 			const row = (payload.boards as Summary[]).find((b) => b.id === board);
@@ -947,6 +949,16 @@ export default defineFacet((host) => {
  </style><script>
  document.documentElement.dataset.singleBoard='';
  if(new URLSearchParams(location.search).has('app'))document.documentElement.dataset.roamApp='';
+ if(document.documentElement.hasAttribute('data-roam-app') && navigator.userAgent.includes('PMXDesktop/')){
+  const sendPalette=()=>{
+   const style=getComputedStyle(document.documentElement),palette={};
+   for(const key of ['bg','panel','panel-soft','line','text','muted','accent','surface-hover'])
+    palette[key]=style.getPropertyValue('--c-'+key).trim();
+   parent.postMessage({palette},'*');
+  };
+  new MutationObserver(sendPalette).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  sendPalette();
+ }
  if(location.hash.endsWith('-owner'))document.documentElement.dataset.roamOwner='';
  if(location.hash==='#read')document.documentElement.dataset.boardRole='read';
  let pointer;

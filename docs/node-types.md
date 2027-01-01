@@ -468,7 +468,7 @@ In PMX Canvas 0.15.1 or newer, you can collect votes or share one value without 
 
 ### Try a sealed vote
 
-Ask your assistant to add an HTML card with the following contents. Use the entire block on its own, without a surrounding web page.
+Ask your assistant to add an HTML card with the following contents. Use the entire block on its own, without a surrounding web page. Single or double quotes work around the script type. If Canvas shows “Invalid interactive card”, check the JSON and the fields against this example. Canvas never guesses a vote’s privacy setting.
 
 ```html
 <script type="application/pmx+json">

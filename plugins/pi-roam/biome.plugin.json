@@ -1,5 +1,5 @@
 {
 	"root": true,
 	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
-	"files": { "includes": ["**", "!!**/canvas-node-kind.ts"] }
+	"files": { "includes": ["**", "!!**/canvas-node-kind.ts", "!!**/desktop.ts"] }
 }

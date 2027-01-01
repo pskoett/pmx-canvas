@@ -29,6 +29,7 @@ export function htmlAxCapabilitySignature(value: unknown): string {
 export function HtmlNode(props: Parameters<typeof HtmlFrame>[0]) {
   const { node } = props;
   const spec = cardApp(String(node.data.html ?? node.data.content ?? ''));
+  if (spec === null) return <p style={{ padding: 20 }}>Invalid interactive card. Check the PMX JSON definition.</p>;
   if (!spec)
     return (
       <>

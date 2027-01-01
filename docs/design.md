@@ -62,7 +62,7 @@ On local Mac boards the avatar and cursor use the name chosen in **Account → P
 
 On linked local and hosted boards, Chat uses the Roam bubble directly below the Home logo on the rail. The local workbench keeps Home and file uploads. Leaving the linked board hides its session actions so chat cannot silently target a different board. File → Pi session opens the linked local session.
 
-Chat opens the same left-hand Roam panel. On Mac, the transcript and native composer follow the current board’s panel, ink, muted, accent and border colours. Owner approvals show the exact local board name and ID above the composer. Insert board link adds editable text without sending a message. Changing boards closes the panel.
+Chat opens the same left-hand Roam panel. On Mac, the transcript and native composer follow the current board’s panel, ink, muted, accent and border colours. File → Pi session uses the local board theme for the embedded board, Chat and Share board, even when Chat is closed. Standalone Roam keeps its own theme. Owner approvals show the exact local board name and ID above the composer. Insert board link adds editable text without sending a message. Changing boards closes the panel.
 
 Hosted sign-in, invitations and MCP approvals share one navy card. The 32 px mark sits beside “PMX Canvas” without a divider. With both providers enabled, Amp and GitHub use equal-height buttons with a fixed logo column. MCP review and consent show the same client name and ID, signed-in account and provider. **Review access** leads to board scope and role limits. Only **Allow access** grants permission. **Decline** is available on both screens.
 

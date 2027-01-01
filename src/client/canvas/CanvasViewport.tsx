@@ -369,18 +369,23 @@ export function CanvasViewport({
   const worldRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastScale = viewport.peek().scale;
+    const desktop = navigator.userAgent.includes('PMXDesktop/');
+    if (desktop) worldRef.current?.classList.add('mac-desktop');
     const dispose = effect(() => {
       const { scale } = viewport.value;
       const world = worldRef.current;
       if (!world) return;
       if (settleTimer) clearTimeout(settleTimer);
-      if (scale < 1) {
-        world.style.willChange = 'auto';
-        return;
-      }
-      world.style.willChange = 'transform';
+      // WKWebView can reuse individual card layers even below native scale.
+      // Release them after the gesture so viewers rasterize at the final zoom.
+      if (desktop && scale !== lastScale) world.classList.add('is-zooming');
+      lastScale = scale;
+      world.style.willChange = scale < 1 ? 'auto' : 'transform';
+      if (scale < 1 && !world.classList.contains('is-zooming')) return;
       settleTimer = setTimeout(() => {
         world.style.willChange = 'auto';
+        world.classList.remove('is-zooming');
       }, 180);
     });
     return () => {

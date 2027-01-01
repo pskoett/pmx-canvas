@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
+import { workbenchFetch } from '../src/client/state/workbench-transport.js';
 import { clients, copilotId, copilotLauncher, isClaude } from './oauth/clients.js';
 
 type Row = {
@@ -63,7 +64,7 @@ const label = (r: Row) =>
         r.state
       ] ?? r.state);
 async function request<T>(url: string, body?: object): Promise<T> {
-  const res = await fetch(url, {
+  const res = await workbenchFetch(url, {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
     headers: body ? { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' } : {},

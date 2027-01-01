@@ -118,10 +118,10 @@ test(
           .setIssuer(origin)
           .setExpirationTime('1h')
           .encrypt(createHash('sha256').update(config.sessionSecret).digest()));
-      return (path: string, body?: object) =>
+      return (path: string, body?: object, account?: string) =>
         send(path, {
           method: body ? 'POST' : 'GET',
-          headers: { cookie, origin, 'content-type': 'application/json' },
+          headers: { cookie, origin, 'content-type': 'application/json', ...(account && { 'x-pmx-account': account }) },
           body: body ? JSON.stringify(body) : undefined,
         });
     }
@@ -721,6 +721,10 @@ test(
         provider: 'Claude Code',
         connectionId,
       };
+      expect((await alex('/agent/sessions', body, 'different-account')).status).toBe(409);
+      for (const path of [`/agent/sessions?board=${a}`, '/access?format=json']) {
+        expect((await alex(path, undefined, 'different-account')).status).toBe(409);
+      }
       const started = await alex('/agent/sessions', body);
       expect(started.status).toBe(201);
       const { sessionId, handoff } = await started.json();

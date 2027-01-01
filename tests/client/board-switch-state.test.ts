@@ -37,6 +37,7 @@ import { type CanvasNodeState, TYPE_LABELS } from '../../src/client/types.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
 import { effectiveLifecycleFilter, lifecycleFilter, openLifecycle } from '../../src/client/state/knowledge-store.ts';
 import {
+  hasBoardChat,
   renderMarkdown,
   reportClientViewportSize,
   updateViewportFromClient,
@@ -340,6 +341,46 @@ describe('board switch client state', () => {
     hasInitialServerLayout.value = false;
     send();
     expect(nodes.value.get('a')?.position.x).toBe(0);
+  });
+
+  test('a queued Box edit retains its account, board and revision and cannot use the local chat', async () => {
+    const { dataset } = document.documentElement;
+    const prior = activeBoardId.value;
+    activeBoardId.value = dataset.pmxChatBoard = 'same';
+    dataset.personalBox = '';
+    dataset.workbenchAccount = 'original';
+    const sent: Headers[] = [];
+    try {
+      expect(hasBoardChat()).toBe(false);
+      globalThis.fetch = Object.assign(
+        (_input: RequestInfo | URL, init?: RequestInit) => {
+          sent.push(new Headers(init?.headers));
+          return Promise.resolve(json({ beforeRevision: 42, afterRevision: 43 }));
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+      const write = () =>
+        workbenchFetch('/api/canvas/update', {
+          method: 'POST',
+          headers: { 'x-pmx-board': 'same', 'x-pmx-board-revision': '42' },
+        });
+      const queued = write();
+      dataset.workbenchAccount = 'replacement';
+      await Promise.all([queued, write()]);
+      expect(sent.map((h) => [h.get('x-pmx-account'), h.get('x-pmx-board'), h.get('x-pmx-board-revision')])).toEqual([
+        ['original', 'same', '42'],
+        ['replacement', 'same', '42'],
+      ]);
+      await workbenchFetch('/agent/sessions/active/steer', { method: 'POST' });
+      await workbenchFetch('/agent/sessions?board=same');
+      await workbenchFetch('/access?format=json');
+      expect(sent.slice(2).map((h) => h.get('x-pmx-account'))).toEqual(['replacement', 'replacement', 'replacement']);
+    } finally {
+      delete dataset.workbenchAccount;
+      delete dataset.personalBox;
+      delete dataset.pmxChatBoard;
+      activeBoardId.value = prior;
+    }
   });
 
   test.each([

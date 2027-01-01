@@ -1,4 +1,5 @@
 import { isAbsolute, join } from 'node:path';
+import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import { z } from 'zod';
 import { humanPresence, HUMAN_PRESENCE_SHAPE } from '../src/server/human-presence.js';
@@ -195,6 +196,16 @@ export function boxGate(
       );
     }
     if (!auth || !config || !uploads) return new Response('Owner sign-in is not configured.', { status: 503 });
+    // A stale-page guard, never a credential. Keep the same account valid across restarts.
+    const accountStamp = (principal: string) =>
+      createHmac('sha256', config.sessionSecret)
+        .update(JSON.stringify(['workbench-account', config.origin, subjectNamespace(provider, principal), principal]))
+        .digest('base64url');
+    const account = req.headers.get('x-pmx-account');
+    const staleAccount = (principal: string) =>
+      account !== null && account !== accountStamp(principal)
+        ? Response.json({ error: 'Account changed. Reload before saving.' }, { status: 409 })
+        : null;
     if (req.method === 'GET' && path === '/shared') {
       const id = url.searchParams.get('board');
       return new Response(null, {
@@ -251,6 +262,8 @@ export function boxGate(
           return new Response('Same-origin browser required', { status: 403 });
         const principal = await auth(req);
         if (principal instanceof Response) return principal;
+        const stale = staleAccount(principal);
+        if (stale) return stale;
         const json = (value: unknown, status = 200) =>
           Response.json(value, { status, headers: { 'cache-control': 'private, no-store' } });
         try {
@@ -366,6 +379,8 @@ export function boxGate(
     }
     const principal = await auth(req);
     if (principal instanceof Response) return principal;
+    const stale = staleAccount(principal);
+    if (stale) return stale;
     if (req.method === 'GET' && path === '/workbench/version') {
       return Response.json(
         { version: serverPackageVersion(), bundleStamp: canvasBundleStamp() },
@@ -489,6 +504,7 @@ export function boxGate(
         .on('html', {
           element(el) {
             el.setAttribute('data-board-role', role);
+            el.setAttribute('data-workbench-account', accountStamp(principal));
             el.setAttribute('data-account-name', Bun.escapeHTML(profile.label));
             if (profile.picture) el.setAttribute('data-account-picture', Bun.escapeHTML(profile.picture));
             if (['Amp', 'GitHub'].includes(issuer)) el.setAttribute('data-account-provider', issuer);

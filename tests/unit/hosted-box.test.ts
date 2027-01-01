@@ -614,12 +614,21 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     expect(await (await asGuest(shared('snapshot'))).text()).toContain('First revision');
     expect(await (await asGuest(`${shared('bytes')}&id=${attachment.id}`)).text()).toBe('original upload');
     expect(await (await asGuest(shared('brief'))).text()).not.toContain(nodeId);
-    const guestPins = (mode: string, nodeIds: string[]) =>
+    const pageAccount = async (session: string) => {
+      const html = await (await request(`/?board=${boardId}`, { headers: { cookie: session } })).text();
+      const stamp = html.match(/data-workbench-account="([^"]+)"/)?.[1];
+      if (!stamp) throw Error('Missing account stamp');
+      return stamp;
+    };
+    const guestAccount = await pageAccount(guestCookie);
+    const guestPins = (mode: string, nodeIds: string[], account = guestAccount) =>
       request('/api/canvas/context-pins', {
         method: 'POST',
-        headers: { cookie: guestCookie, 'content-type': 'application/json' },
+        headers: { cookie: guestCookie, 'content-type': 'application/json', 'x-pmx-account': account },
         body: JSON.stringify({ expectedBoardId: boardId, mode, nodeIds }),
       });
+    // A queued write from the owner's page now carries the guest's cookie.
+    expect((await guestPins('set', [note.id], await pageAccount(cookie))).status).toBe(409);
     expect((await guestPins('set', [note.id])).ok).toBe(true);
     expect((await guestPins('remove', [note.id])).ok).toBe(true);
     expect((await guestPins('add', [nodeId])).ok).toBe(true);
@@ -739,6 +748,7 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
     await expect(client.listTools()).rejects.toThrow();
     stopCanvasServer();
     base = start();
+    expect(await pageAccount(guestCookie)).toBe(guestAccount);
     expect(
       (await (await request('/api/canvas/history')).json()).entries.map((row: { operation: string }) => row.operation),
     ).toContain('attachment.add');
@@ -988,6 +998,19 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
       base = start();
       const saved = await revision(),
         retry = crypto.randomUUID();
+      // Both accounts can edit. A fresh cookie must not redirect an old page's undo,
+      // consume its request ID or move the revision before the intended writer retries.
+      const switched = await request('/api/canvas/undo', {
+        method: 'POST',
+        headers: {
+          cookie: guestCookie,
+          'x-pmx-account': await pageAccount(cookie),
+          'idempotency-key': retry,
+          'x-pmx-board-revision': String(saved),
+        },
+      });
+      expect(switched.status).toBe(409);
+      expect(await revision()).toBe(saved);
       expect((await historyWrite('undo', saved, retry)).status).toBe(200);
       expect((await historyWrite('undo', saved, retry)).status).toBe(200);
       expect(await (await asGuest(shared('snapshot'))).text()).not.toContain('In-window history probe');

@@ -137,15 +137,15 @@
 	align-content: center;
 	gap: 2px;
 	font: 11px system-ui;
-	color: #31445a;
+	color: var(--pmx-muted, #31445a);
 }
 
 .chatToggle:is(:hover, :focus-visible, [aria-expanded="true"]),
 .navigation:is(:hover, :focus-visible) {
-	background: #edf1f6;
+	background: var(--pmx-surface-hover, #edf1f6);
 }
 
-body:has(.chat[data-mac]),
+body:has(iframe[data-mac], .chat[data-mac]),
 .chat[data-mac] {
 	--semantic-color-background-canvas: var(--pmx-panel, #fff);
 	--semantic-color-background-surface: var(--pmx-panel, #fff);
@@ -153,6 +153,9 @@ body:has(.chat[data-mac]),
 	--semantic-color-background-fill-ghost-neutral-hover: var(--pmx-surface-hover, #edf1f6);
 	--semantic-color-background-fill-primary: var(--pmx-accent, #1a7abf);
 	--semantic-color-background-fill-primary-neutral: var(--pmx-text, #0b1726);
+	--semantic-color-border-information: var(--pmx-accent, #1a7abf);
+	--semantic-color-text-information: var(--pmx-accent, #1a7abf);
+	--semantic-color-text-on-primary-fill: var(--pmx-panel, #fff);
 	--semantic-color-border-primary: var(--pmx-line, #dde2e9);
 	--semantic-color-border-secondary: var(--pmx-line, #dde2e9);
 	--semantic-color-text-primary: var(--pmx-text, #0b1726);

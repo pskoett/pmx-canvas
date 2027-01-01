@@ -8,6 +8,11 @@
 .canvas-node-owner > .canvas-node {
   pointer-events: auto;
 }
+/* Keep large background frames ready so the first zoom step doesn't paint them all. */
+.canvas-world.mac-desktop .group-node,
+.canvas-world.is-zooming .canvas-node {
+  will-change: transform;
+}
 
 /* Node card shared styles */
 .canvas-node {
@@ -128,7 +133,9 @@
   border: calc(2px * var(--node-port-scale, 1)) solid var(--c-panel);
   box-shadow: 0 0 0 calc(1px * var(--node-port-scale, 1)) var(--c-accent);
   opacity: 0;
-  transition: opacity 0.15s;
+  /* An invisible but painted dot invalidates its card layer at every zoom. */
+  visibility: hidden;
+  transition: opacity 0.15s, visibility 0.15s;
   z-index: 10;
 }
 .canvas-node-owner:hover > .node-port,
@@ -139,7 +146,9 @@
 }
 .canvas-node-owner:hover .node-port-dot,
 .canvas-node.selected .node-port-dot,
+.canvas-node.is-edge-target .node-port-dot,
 .canvas-node:focus-within .node-port-dot {
+  visibility: visible;
   opacity: 1;
 }
 .canvas-node-owner:has(> .node-port-top:hover) .node-port-dot-top,

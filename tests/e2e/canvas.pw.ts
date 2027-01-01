@@ -2386,6 +2386,28 @@ test('interactive card sliders keep focus and save the final drag position', asy
   }
 });
 
+test('standalone PMX scripts accept equivalent HTML quoting and explain invalid definitions', async ({
+  page,
+  request,
+}) => {
+  const poll = `<script type = 'application/pmx+json'>{"version":1,"key":"wood","scope":"poll","prompt":"Cladding?","options":["Cedar","Larch"]}</script>`;
+  for (const [i, content] of [poll, poll.replace('"poll"', '"vote"'), `<p>Ordinary HTML</p>${poll}`].entries()) {
+    const response = await request.post('/api/canvas/node', {
+      data: { type: 'html', title: `Example ${i}`, content, x: 80 + i * 440, y: 100, width: 420, height: 340 },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.goto('/workbench');
+  const app = page.locator('[data-card-app]');
+  await app.getByRole('button', { name: 'Larch · 0' }).click();
+  const selected = app.getByRole('button', { name: '✓ Larch · 1', pressed: true });
+  await expect(selected).toBeVisible();
+  await page.reload();
+  await expect(selected).toBeVisible();
+  await expect(page.getByText('Invalid interactive card. Check the PMX JSON definition.')).toBeVisible();
+  await expect(page.frameLocator('.canvas-node iframe').getByText('Ordinary HTML')).toBeVisible();
+});
+
 test('overflowing interactive cards scroll without moving the board and allow modified zoom', async ({
   page,
   request,
