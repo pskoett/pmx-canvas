@@ -1,3 +1,5 @@
+<img src="docs/design/plugin-logo.png" width="48" height="48" alt="">
+
 # pmx-canvas
 
 PMX Canvas is a shared board where you and your AI agents collect and present
@@ -6,8 +8,6 @@ your agent's next step, then bring the results back onto the board to review
 and build on. You both add and edit material on the same board, in real time.
 
 **[See a short demo](https://pmxcanvas.com/)**
-
-[![See the PMX Canvas demo: two agents turn a photo and a wish list into a connected cabin plan, budget and schedule.](docs/screenshots/cabin-walkthrough.gif)](https://pmxcanvas.com/)
 
 ## Collect evidence. Curate context. Move work forward.
 
@@ -36,6 +36,8 @@ together. Installing or upgrading local Canvas doesn't upload or sync your board
 
 *The same cabin project in Daylight, the light theme. Both screenshots show
 the working app with fictional content and data.*
+
+[![See the PMX Canvas demo: two agents turn a photo and a wish list into a connected cabin plan, budget and schedule.](docs/screenshots/cabin-walkthrough.gif)](https://pmxcanvas.com/)
 
 ## A moldable canvas
 
