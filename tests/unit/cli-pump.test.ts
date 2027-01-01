@@ -178,6 +178,56 @@ describe('pmx-canvas pump', () => {
     }
   }, 30_000);
 
+  test('a board agent stays listed after a server restart, and its pump stops when the session ends', async () => {
+    let pid = 1;
+    const proxy = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => {
+        const url = new URL(request.url);
+        if (url.pathname === '/health') return Response.json({ ok: true, pid });
+        return fetch(baseUrl + url.pathname + url.search, {
+          method: request.method,
+          headers: request.headers,
+          body: request.body,
+        });
+      },
+    });
+    onTestFinished(() => {
+      process.env.PMX_CANVAS_URL = baseUrl;
+      proxy.stop(true);
+    });
+    process.env.PMX_CANVAS_URL = proxy.url.origin;
+    const attached = async () => {
+      const { presences } = (await (await fetch(`${baseUrl}/api/canvas/ax/presence`)).json()) as {
+        presences: Array<{ sessionId: string; attached: boolean }>;
+      };
+      return presences.some((p) => p.sessionId === 'pumpkeep' && p.attached);
+    };
+    const pump = runAgentCli([
+      'pump',
+      '--consumer',
+      'pumpkeep',
+      '--exec',
+      'true',
+      '--keep-session',
+      '--wait-ms',
+      '1100',
+    ]);
+    await Bun.sleep(400);
+    expect(await attached()).toBe(false);
+    pid = 2;
+    for (let i = 0; i < 50 && !(await attached()); i++) await Bun.sleep(50);
+    expect(await attached()).toBe(true);
+    await fetch(`${baseUrl}/api/canvas/ax/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: 'sdk', agentId: 'pumpkeep', attached: false }),
+    });
+    await pump;
+    expect(await attached()).toBe(false);
+  }, 20_000);
+
   test('ax delivery mark acknowledges only the named consumer', async () => {
     const id = await steer('broadcast');
     expect(await pendingFor('worker-a')).toBe(1);

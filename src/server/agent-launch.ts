@@ -256,6 +256,7 @@ Agent messages: generate a private threadKey UUID for this session. Pass it and 
         '--label',
         label,
         '--backlog=deliver',
+        '--keep-session',
         '--exec-argv',
         // Amp reads the steer from stdin. Keep paths and per-turn MCP config out of the shell on every OS.
         JSON.stringify(

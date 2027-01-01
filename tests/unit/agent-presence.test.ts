@@ -535,6 +535,14 @@ describe('lifetime discipline', () => {
     expect(registry.snapshot(T0 + PRESENCE_ATTACHED_IDLE_TTL_MS + 1).sessionActive).toBe(false);
   });
 
+  test('an attached session that keeps waiting for messages does not expire while idle', () => {
+    const now = Date.now();
+    registry.touch({ source: 'sdk', agentId: 'amp-1', attached: true }, now - PRESENCE_ATTACHED_IDLE_TTL_MS + 1_000);
+    registry.touch({ source: 'sdk', agentId: 'amp-2', attached: true }, now - PRESENCE_ATTACHED_IDLE_TTL_MS + 1_000);
+    registry.noteSteeringConsumer('amp-1');
+    expect(registry.snapshot(now + 60_000).presences.map((p) => p.sessionId)).toEqual(['amp-1']);
+  });
+
   test('the oldest writer is evicted past the cap', () => {
     for (let i = 0; i < MAX_PRESENCES + 3; i += 1) {
       registry.touch({ source: `writer-${i}`, op: true }, T0 + i);

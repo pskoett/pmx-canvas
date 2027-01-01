@@ -384,6 +384,12 @@ export class AgentPresenceRegistry {
     if (!consumer) return;
     const isNew = !this.steeringConsumers.has(consumer);
     this.steeringConsumers.set(consumer, Date.now());
+    // An agent still waiting for messages is reachable: do not time its session out while idle.
+    const session = this.presences.get(this.aliases.get(consumer) ?? consumer);
+    if (session?.attached) {
+      session.lastSeenMs = Date.now();
+      session.lastSeenAt = new Date(session.lastSeenMs).toISOString();
+    }
     if (isNew) this.scheduleEmit();
   }
 

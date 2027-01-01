@@ -152,6 +152,19 @@ async function settlePresence(consumer: string, label: string, parent: string | 
   await setPresence(consumer, label, parent, { phase: 'idle', detail: null });
 }
 
+async function serverPid(): Promise<number> {
+  const res = await fetch(`${getBaseUrl()}/health`, { signal: AbortSignal.timeout(5_000) });
+  if (!res.ok) throw new Error(`health check failed: HTTP ${res.status}`);
+  return ((await res.json()) as { pid: number }).pid;
+}
+
+async function sessionOpen(consumer: string): Promise<boolean> {
+  const res = await fetch(`${getBaseUrl()}/api/canvas/ax/presence`, { signal: AbortSignal.timeout(5_000) });
+  if (!res.ok) throw new Error(`presence read failed: HTTP ${res.status}`);
+  const body = (await res.json()) as { presences?: Array<{ sessionId?: string; attached?: boolean }> };
+  return !!body.presences?.some((p) => p.sessionId === consumer && p.attached);
+}
+
 cmd(
   'pump',
   'Reactive steering loop for CLI agents (Amp, Codex CLI): long-poll claims for a consumer and run a command per steer',
@@ -161,7 +174,7 @@ cmd(
     `pmx-canvas pump --consumer testbot --exec 'cat' --once`,
   ],
   async (args) => {
-    const { flags } = parseFlags(args, { boolFlags: ['once', 'help', 'h'] });
+    const { flags } = parseFlags(args, { boolFlags: ['once', 'keep-session', 'help', 'h'] });
     // Help before required-flag validation — `pump --help` died on
     // "Missing required flag: --consumer" (0.5.0 Codex finding W).
     if (flags.help || flags.h) return showCommandHelp('pump');
@@ -179,6 +192,7 @@ cmd(
           .parse(JSON.parse(argv))
       : requireFlag(flags, 'exec', `pmx-canvas pump --consumer <key> --exec '<command>'`);
     const once = flags.once === true;
+    const keepSession = flags['keep-session'] === true;
     const waitMsRaw = Number(getStringFlag(flags, 'wait-ms') ?? 120_000);
     const waitMs = Number.isFinite(waitMsRaw) && waitMsRaw >= 0 ? Math.min(waitMsRaw, 120_000) : 120_000;
     const label = getStringFlag(flags, 'label') ?? consumer;
@@ -211,6 +225,10 @@ cmd(
     const failures = new Map<string, number>();
     let stopped = false;
     let fastEmpties = 0;
+    // The server that starts a board agent also stops this pump when its session ends. A restarted
+    // server knows neither, so open the session again there and watch for its end from here.
+    let server = keepSession ? await serverPid() : null;
+    let watching = false;
     process.on('SIGINT', () => {
       stopped = true;
       console.log('[pump] stopping');
@@ -221,7 +239,22 @@ cmd(
       let pending: PendingSteer[];
       let tookMs: number;
       try {
-        ({ pending, tookMs } = await claimPending(consumer, waitMs));
+        if (keepSession) {
+          const pid = await serverPid();
+          if (pid !== server) {
+            server = pid;
+            watching = true;
+            await setPresence(consumer, label, parent, {
+              attached: true,
+              phase: 'idle',
+              detail: 'Waiting for steering',
+            });
+          } else if (watching && !(await sessionOpen(consumer))) {
+            console.log('[pump] session ended, stopping');
+            return;
+          }
+        }
+        ({ pending, tookMs } = await claimPending(consumer, watching ? Math.min(waitMs, 5_000) : waitMs));
       } catch (error) {
         // Daemon roll or network blip: back off and re-park, never exit.
         console.error(`[pump] claim retrying: ${error instanceof Error ? error.message : String(error)}`);
