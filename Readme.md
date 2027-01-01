@@ -5,6 +5,10 @@ the data and evidence behind your work. Curate that material into context for
 your agent's next step, then bring the results back onto the board to review
 and build on. You both add and edit material on the same board, in real time.
 
+**[See a demo](https://pmxcanvas.com/)**. This short interactive demo uses prepared replies. No account or installation needed.
+
+[![See the PMX Canvas demo: two agents turn a photo and a wish list into a connected cabin plan, budget and schedule.](docs/screenshots/cabin-walkthrough.gif)](https://pmxcanvas.com/)
+
 ## Collect evidence. Curate context. Move work forward.
 
 Real work needs evidence: research, files, data, charts, diagrams, decisions.
@@ -24,14 +28,14 @@ folder. You can link them across sessions, export an offline HTML copy, or
 [set up hosted Canvas](docs/self-hosting.md) for people to work on a live board
 together. Installing or upgrading local Canvas doesn't upload or sync your boards.
 
-![Harbor dark theme: a fictional bicycle-library board with research, charts, interactive views, files, and labeled relationships](docs/screenshots/workbench-live-dark.png)
+![Harbor: a lakeside cabin board connects site photos and sketches to a floor plan, 3D model, budget and build schedule.](docs/screenshots/workbench-live-dark.png)
 
-*Harbor, the dark theme.*
+*A cabin by the lake in Harbor, the dark theme.*
 
-![Daylight light theme: the same fictional board with varied card types and sizes](docs/screenshots/workbench-live-light.png)
+![Daylight: the same cabin board shows the timber options, the cladding vote and the decision to use larch.](docs/screenshots/workbench-live-light.png)
 
-*Daylight, the light theme. Both screenshots show the working app with fictional
-content and data.*
+*The same cabin project in Daylight, the light theme. Both screenshots show
+the working app with fictional content and data.*
 
 ## A moldable canvas
 
@@ -103,27 +107,29 @@ use to call Canvas tools. You only need one of the two for a given agent.
 
 ### Plugins
 
-The [PMX Canvas plugin](docs/agent-plugin.md) follows the open
-Agent Plugins 1.0 standard. Use it in any client
-that supports the standard's MCP stdio connections. Bun must be installed;
-a global PMX Canvas installation isn't required.
+All three plugins require Bun 1.4.4 or newer.
 
-**In GitHub Copilot**, you can install directly from GitHub:
+- [PMX Canvas](docs/agent-plugin.md) works in GitHub Copilot and other clients
+  that support Agent Plugins 1.0 and local MCP over stdio. It downloads Canvas
+  on first use.
+- [Amp](docs/amp-plugin.md) lets you bind a thread to a board. Copy the plugin
+  from the `pmx-canvas` npm package into your project.
+- [Pi Roam](docs/pi-roam.md#install-the-plugin) lets you share a local board
+  with others. Build it from source. Only the board owner needs the plugin.
+
+**GitHub Copilot example:** Install from [Awesome Copilot](https://awesome-copilot.github.com/plugin/pmx-canvas/)
+in the Copilot app or VS Code, or run this in the Copilot CLI:
 
 ```bash
-copilot plugin install pskoett/pmx-canvas:plugins/pmx-canvas
+copilot plugin install pmx-canvas@awesome-copilot
 ```
 
-Copilot currently accepts this command, but warns that direct GitHub installs
-are deprecated and a future release will require a marketplace. If your version
-no longer accepts it, use the MCP setup below.
+Enable the plugin, start a new project session and ask Copilot to connect
+PMX Canvas. In the Copilot app, open **PMX Canvas** in the side panel.
+In VS Code or the CLI, ask for the board link.
 
-Enable it, start a new project session, and open **PMX Canvas**. Copilot also
-gets a native canvas panel; that panel is not part of the portable standard.
-
-Other apps have their own plugin install commands or UI. See the
-[PMX plugin guide](docs/agent-plugin.md). There is no single install command
-for every client.
+For [Codex](docs/codex.md#connect-pmx-canvas) and other clients without a
+PMX Canvas plugin, [configure MCP directly](#mcp-setup).
 
 ### MCP setup
 
