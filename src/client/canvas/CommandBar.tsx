@@ -22,8 +22,7 @@ import { useChromeHeight } from './use-chrome-height';
  * posts an AX steering message to the session. What is in the agent's
  * context is summarised in the top bar's context chip (`ContextChip`).
  */
-export function CommandBar() {
-  const barRef = useChromeHeight('--command-bar-height');
+export function CommandBar({ active = true }: { active?: boolean }) {
   const pinnedIds = [...activeContextPinnedNodeIds.value];
   const nodeMap = nodes.value;
   // A Box steers only the agents its sender started, without the local sessions beta, and never broadcasts.
@@ -33,6 +32,8 @@ export function CommandBar() {
   const enabled = agentSessionsEnabled.value || box || direct;
   const [ordinaryDraft, setOrdinaryDraft] = useState('');
   const draft = handoff?.text ?? ordinaryDraft;
+  const visible = active || !!draft;
+  const barRef = useChromeHeight('--command-bar-height', visible);
   const setDraft = (text: string) => {
     if (handoff) handoffPlan.value = { ...handoff, text, edited: true, status: undefined };
     else setOrdinaryDraft(text);
@@ -47,10 +48,7 @@ export function CommandBar() {
   const status = handoff ? handoff.status : ordinaryStatus;
   const [sent, setSent] = useState<SentSteer | null>(null);
   const attempt = useRef<{ target: string; message: string; requestId: string }>();
-  // Addressed steering: the picker lists each CONNECTED agent once, by name, and shows only when
-  // there is a real choice. Which of its sessions gets the steer is decided on send. A picked agent
-  // that detaches or expires falls back to "All agents" — presence is the
-  // source of truth for who can still claim a delivery.
+  // Bind a draft to the agent, not its session. A reconnect may change the session, never the recipient.
   // In the Mac app Pi means the board's linked chat, so another local session of it gets no second row.
   const agents = box
     ? myBoxAgents.value
@@ -70,7 +68,11 @@ export function CommandBar() {
       : steerableAgents.value;
   const disconnected = !!handoff && !agents.some((a) => a.steerable);
   const [ordinaryTarget, setOrdinaryTarget] = useState<string | null>(direct ? 'pmx:board-chat' : null);
+  if (!visible) return null;
   const target = handoff ? (handoff.target ?? (direct ? 'pmx:board-chat' : null)) : ordinaryTarget;
+  const selected = agents.find((agent) => agent.value === target && agent.steerable);
+  const missing = !!draft && !!target && !selected;
+  const allowBroadcast = !box && !direct && !handoff;
   // The picker only earns its place when the roster offers a real choice or
   // real information: two or more rows. A LONE steerable agent needs no
   // dropdown — steers auto-address it (the placeholder names it), which also
@@ -80,17 +82,16 @@ export function CommandBar() {
     !!handoff ||
     agents.length >= 2 ||
     (!box && !direct && steerableSessionCount.value >= 2) ||
-    (box && !!draft && !agents.some((a) => a.value === target));
+    missing ||
+    (!!draft && (target === '' || (box && !selected)));
   const soloTarget = !showPicker && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
   // The only agent stays addressed unless the person picks All agents (''), even with several sessions.
   const onlyAgent =
-    !box && !handoff && target !== '' && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
-  // A picked agent that loses its inbox (or leaves) falls back to the only one left, else to All —
-  // steers must never keep targeting a roster row that cannot receive.
-  const effective = showPicker
-    ? (agents.find((agent) => agent.value === target && agent.steerable) ?? onlyAgent)
-    : soloTarget;
+    !missing && !box && !handoff && target !== '' && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
+  const effective = showPicker ? (selected ?? onlyAgent) : soloTarget;
   const effectiveTarget = effective?.value ?? null;
+  const blocked =
+    !enabled || !draft.trim() || sending || stale || missing || ((box || !!handoff || direct) && !effectiveTarget);
 
   const closeHandoff = () => {
     handoffPlan.value = null;
@@ -98,7 +99,7 @@ export function CommandBar() {
 
   const submit = async () => {
     const message = draft.trim();
-    if (!enabled || !message || sending || stale || ((box || handoff || direct) && !effectiveTarget)) return;
+    if (blocked) return;
     setSending(true);
     let ok: boolean;
     let receipt = '';
@@ -221,7 +222,7 @@ export function CommandBar() {
           <ChoiceMenu
             className="command-bar-target"
             label="Steer which agent"
-            value={effectiveTarget ?? ''}
+            value={missing ? 'pmx:choose-agent' : (effectiveTarget ?? '')}
             above
             onChange={(value) => {
               if (sending) return;
@@ -229,11 +230,10 @@ export function CommandBar() {
               else setOrdinaryTarget(value);
             }}
             options={[
-              ...(handoff || direct
-                ? [{ value: '', label: 'Choose agent', disabled: true }]
-                : box
-                  ? []
-                  : [{ value: '', label: 'All agents' }]),
+              ...(missing || handoff || direct
+                ? [{ value: missing ? 'pmx:choose-agent' : '', label: 'Choose agent', disabled: true }]
+                : []),
+              ...(allowBroadcast ? [{ value: '', label: 'All agents' }] : []),
               ...agents.map((agent) => {
                 // Pump health at the point of choice: unclaimed steers already
                 // sitting in this agent's queue (a growing number means its loop
@@ -273,7 +273,7 @@ export function CommandBar() {
             aria-label="Steer the agent"
             disabled={sending || stale}
             onInput={(e) => {
-              if (box && !draft) setOrdinaryTarget(effectiveTarget);
+              if (!draft) setOrdinaryTarget(effectiveTarget ?? (box || direct ? null : ''));
               setDraft((e.target as HTMLInputElement).value);
             }}
             onKeyDown={(e) => {
@@ -284,12 +284,7 @@ export function CommandBar() {
             }}
           />
         )}
-        <button
-          type="button"
-          class="command-bar-send"
-          disabled={sending || stale || !draft.trim() || ((box || !!handoff || direct) && !effectiveTarget)}
-          onClick={() => void submit()}
-        >
+        <button type="button" class="command-bar-send" disabled={blocked} onClick={() => void submit()}>
           {sending ? 'Sending…' : handoff && effective ? `Send to ${effective.label}` : 'Send'}
         </button>
       </div>

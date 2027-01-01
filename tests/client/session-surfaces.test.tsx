@@ -343,6 +343,11 @@ describe('command bar', () => {
         myBoxAgents.value = [second];
       });
       expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(true);
+      const input = getByLabelText('Steer the agent') as HTMLInputElement;
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      expect(calls).toHaveLength(0);
+      expect(input.value).toBe('Private instruction');
       fireEvent.click(picker);
       fireEvent.click(getByRole('menuitemradio', { name: second.label }));
       expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
@@ -481,6 +486,29 @@ describe('command bar', () => {
     expect(container.textContent).not.toMatch(/amp-|0000/);
   });
 
+  test('an addressed local draft cannot switch to another agent or broadcast on disconnect', async () => {
+    act(() => applyPresenceSnapshot({ presences: [presence('amp', true)] }));
+    const { getByRole, getByLabelText, rerender } = render(<CommandBar />);
+    const input = getByLabelText('Steer the agent') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: 'Amp only' } });
+    act(() => applyPresenceSnapshot({ presences: [] }));
+    rerender(<CommandBar active={false} />);
+    for (const presences of [[], [presence('copilot', true)], [presence('copilot', true), presence('codex', true)]]) {
+      act(() => applyPresenceSnapshot({ presences }));
+      fireEvent.keyDown(input, { key: 'Enter' });
+      const send = getByRole('button', { name: 'Send' });
+      fireEvent.click(send);
+      expect(send.hasAttribute('disabled')).toBe(true);
+      expect(calls).toHaveLength(0);
+      expect(input.value).toBe('Amp only');
+    }
+    fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+    fireEvent.click(getByRole('menuitemradio', { name: 'GitHub Copilot' }));
+    fireEvent.click(getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(JSON.parse(String(calls[0]!.init?.body)).target).toBe('copilot');
+  });
+
   test('in the Mac app Pi is the board chat: listed once, and never reached through a second session', async () => {
     const asked: { board: string; message: string }[] = [];
     const reply = (event: Event) => {
@@ -511,6 +539,15 @@ describe('command bar', () => {
       fireEvent.keyDown(input, { key: 'Enter' });
       await waitFor(() => expect(input.value).toBe(''));
       expect(asked).toEqual([{ board: 'orders', message: 'hello' }]);
+      fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+      fireEvent.click(getByRole('menuitemradio', { name: 'Amp' }));
+      fireEvent.input(input, { target: { value: 'Amp only' } });
+      act(() => applyPresenceSnapshot({ presences: [pi('pi-0000a1')] }));
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      expect(asked).toHaveLength(1);
+      expect(input.value).toBe('Amp only');
+      expect(getByRole('button', { name: 'Steer which agent' }).textContent).toBe('Choose agent');
       expect(calls.some((call) => call.url === '/api/canvas/ax/steer')).toBe(false);
     } finally {
       window.removeEventListener('pmx-agent-request', reply);
