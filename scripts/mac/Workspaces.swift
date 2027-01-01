@@ -61,8 +61,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private var settingsURL: URL?
     private weak var paletteSource: WKWebView?
     private var radiusURL: URL?
-    private var profileName: String?
-    private var localName: String { profileName ?? UserDefaults.standard.string(forKey: "canvasDisplayName") ?? "You" }
+    private var localName = LocalDisplayName()
 
     private func refreshLocalNames() {
         for page in pages where page.url?.port == canvasPort && page.url?.host == "127.0.0.1" {
@@ -103,7 +102,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if localBoard != nil || destination != nil {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: destination == nil ? "On this Mac" : (page.url?.host ?? "")))
-            if destination != nil || profileName == nil {
+            if destination != nil || localName.canRename {
                 add(destination == nil ? "Change display name…" : "Manage account…", #selector(canvasIdentity))
             }
             add("Canvas settings…", #selector(canvasSettings))
@@ -157,7 +156,22 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 
     @objc private func closeSettings(_ button: NSButton) {
-        if let sheet = button.window { window?.endSheet(sheet) }
+        guard let sheet = button.window, let page = sheet.contentView?.subviews.compactMap({ $0 as? WKWebView }).first else { return }
+        // Roam saves the profile on blur. A native Done click can destroy the web view before it gets that event.
+        button.isEnabled = false
+        page.callAsyncJavaScript("""
+          const field = document.querySelector('[data-me-name-field]');
+          if (!field) return true;
+          field.blur();
+          const deadline = Date.now() + 5000;
+          do { await new Promise(resolve => setTimeout(resolve, 25)); }
+          while (field.readOnly && Date.now() < deadline);
+          return !field.readOnly && field.getAttribute('aria-invalid') !== 'true';
+          """, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            button.isEnabled = true
+            if case .success(let saved) = result, saved as? Bool == false { return }
+            self?.window?.endSheet(sheet)
+        }
     }
 
     // Canvas and Roam never share a script bridge. Boards cannot supply settings URLs.
@@ -615,14 +629,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         if message.name == "pmxLocalName", message.frameInfo.isMainFrame,
            source.protocol == "http", source.host == "127.0.0.1", source.port == canvasPort,
            message.frameInfo.request.url?.path == "/", let page = message.webView, pages.contains(page) {
-            if page === current, profileName == nil, let raw = message.body as? String {
-                let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty && name.utf16.count <= 40 && name != localName {
-                    UserDefaults.standard.set(name, forKey: "canvasDisplayName")
-                    refreshLocalNames()
-                }
+            if page === current, let raw = message.body as? String, localName.saveFallback(raw) {
+                refreshLocalNames()
             }
-            replyHandler(localName, nil); return
+            replyHandler(localName.label, nil); return
         }
         if message.name == "navigation", message.frameInfo.isMainFrame,
            let page = message.webView as? RoamView, let enabled = message.body as? Bool {
@@ -692,12 +702,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             if let palette = UserDefaults.standard.dictionary(forKey: "launchPalette") as? [String:String] {
                 applyPalette(palette)
             }
-            // Roam seeds the owner with the capitalized login. Never use that as a cursor label.
-            let profile = body["profile"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let automatic = ["", "Owner", NSUserName(), NSFullUserName()].contains { $0.caseInsensitiveCompare(profile) == .orderedSame }
-            let chosen = automatic ? nil : profile
-            if profileName != chosen {
-                profileName = chosen
+            if localName.update(owner: body["profileOwner"] ?? "", profile: body["profile"] ?? "") {
                 refreshLocalNames()
                 if let current, pages.contains(current) { syncRail(current) }
             }

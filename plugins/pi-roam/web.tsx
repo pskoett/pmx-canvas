@@ -486,7 +486,9 @@ function applyPalette(colors: Record<string, string>) {
 function Welcome() {
 	const bridge = workspaceBridge();
 	const me = useMe();
-	const profile = me?.kind === "person" && me.owner ? me.name : "";
+	const owner = me?.kind === "person" && me.owner ? me : undefined;
+	const profile = owner?.name ?? "";
+	const profileOwner = owner?.person ?? "";
 	const pi = useWorkspace(PI_WORKSPACE, ["info"]);
 	const places = useRolePlaces(PI_WORKSPACE, {});
 	const library = useHeld(Library, {}, [] as const);
@@ -503,8 +505,8 @@ function Welcome() {
 	const multiplayer =
 		workspace && account ? links.href({ kind: "thing", workspace, thing: account }, { kind: "settings" }) : "";
 	useEffect(() => {
-		void bridge?.postMessage({ action: "settingsLinks", settings, radius: multiplayer, profile });
-	}, [bridge, settings, multiplayer, profile]);
+		void bridge?.postMessage({ action: "settingsLinks", settings, radius: multiplayer, profile, profileOwner });
+	}, [bridge, settings, multiplayer, profile, profileOwner]);
 	const saved = providers.kind === "ready" ? [...new Set(providers.rows.map((row) => row.name))] : [];
 	const [unavailable, setUnavailable] = useState("");
 	const [remote, setRemote] = useState<HostedTarget>();

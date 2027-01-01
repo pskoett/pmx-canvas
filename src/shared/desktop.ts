@@ -33,7 +33,7 @@ type DesktopEvents<W extends string> = {
 };
 
 export type WorkspaceRequest<W extends string> =
-  | { action: 'settingsLinks'; settings: string; radius: string; profile: string }
+  | { action: 'settingsLinks'; settings: string; radius: string; profile: string; profileOwner: string }
   | { action: 'piSettings' | 'closeChat' | 'list' | 'chats' }
   | { action: 'saveChat'; key: string; workspace: W; previous: string }
   | { action: 'local'; href: string; workspace: W; board?: string; link?: string }

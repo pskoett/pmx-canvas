@@ -60,7 +60,7 @@ On Mac, File → Search & commands and ⌘K open the same PMX palette as the mag
 
 The Mac title bar’s Account button, board avatar and Pi session username open the same native menu. Pi profile, Pi settings and Remote access open Roam sheets. Remote access opens Radius without enabling it. Share stays on the board. Full boards add a section named On this Mac or the server hostname with the original identity control and Canvas settings. Other views omit this section.
 
-On local Mac boards the avatar and cursor use the name chosen in **Account → Pi profile**. The automatic login-based name, the Mac full name and the default Owner label don’t count as a choice. In that case the name starts as **You**. Use **Account → Change display name** to save a fallback across local boards and restarts. Hosted boards keep their signed-in identity. Neither name grants access.
+On local Mac boards the avatar and cursor use the name saved in **Account → Pi profile**, including a full name you enter yourself. Until you choose a name, the board shows **You** instead of Pi’s automatic login-based label. Use **Account → Change display name** to save a fallback for that Pi owner across local boards and restarts. Pi does not distinguish an unchanged automatic label from an identical first choice. To use that exact label, enter it as the fallback. Hosted boards keep their signed-in identity. Neither name grants access.
 
 On linked local and hosted boards, Chat uses the Roam bubble directly below the Home logo on the rail. The local workbench keeps Home and file uploads. Leaving the linked board hides its session actions so chat cannot silently target a different board. File → Pi session opens the linked local session.
 

@@ -41,6 +41,7 @@ export type WorkspaceRequest<W extends string> = {
     settings: string;
     radius: string;
     profile: string;
+    profileOwner: string;
 } | {
     action: 'piSettings' | 'closeChat' | 'list' | 'chats';
 } | {
