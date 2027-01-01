@@ -2,7 +2,7 @@ import { canvasTheme } from '../state/canvas-store';
 import { openNodeInSystemBrowserRequest } from '../state/intent-bridge';
 import { canOpenNodeAsSurface } from '../../shared/surface.js';
 import type { CanvasNodeState } from '../types';
-import { boxBoard, isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
+import { boxBoard, isBoxWorkbench, isHostedWorkbench, visitBoard } from '../state/workbench-transport';
 import { showToast } from '../state/attention-bridge';
 
 /**
@@ -74,7 +74,7 @@ export async function openNodeAsSite(node: CanvasNodeState): Promise<void> {
     );
     return;
   }
-  const url = nodeSurfaceUrl(node.id);
+  const url = nodeSurfaceUrl(node.id) + (visitBoard ? `&visit=${encodeURIComponent(visitBoard)}` : '');
   const res = await openNodeInSystemBrowserRequest(node.id, url);
   if (!res.opened) window.open(url, '_blank', 'noopener');
 }

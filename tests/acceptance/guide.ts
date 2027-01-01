@@ -645,6 +645,7 @@ export const GUIDE: GuideRow[] = [
       'No blank flashes or false timeouts on update, on or offscreen.',
       'A failed replacement retries once and keeps the last view; runtime drafts are not the server spec.',
       'A card that finishes loading late keeps the newest live board data and theme.',
+      'Open in tab renders the visited board’s graph in the selected theme without switching the active board.',
       'Nested graph and JSON-render specs refresh the viewer. Invalid roots, unknown graph types and empty datasets leave nodes unchanged.',
       'Streamed JSON move and copy patches reject unsafe source pointers without touching prototypes; valid sources still apply.',
       'Pinned JSON summaries follow visible saved rows and exclude hidden fields and viewer drafts.',
