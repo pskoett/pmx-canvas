@@ -483,6 +483,10 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
   const titleScale = Math.min(1.2, Math.max(1, 1 / viewportScale));
   const chipFold = useHeaderFold(titleRef, headerChip(node, isContextPinned), title, node.size.width, titleScale);
 
+  // Keep zoom-dependent properties off the card subtree. Inheriting the port
+  // scale through every viewer makes WebKit restyle the board on every tick.
+  const portStyle = { '--node-port-scale': (1 / viewportScale).toFixed(3) };
+  const titleStyle = { '--node-title-scale': titleScale.toFixed(3) };
   const groupColor = isGroup && node.data.color ? (node.data.color as string) : undefined;
   const nodeStyle: Record<string, string | number> = {
     left: `${node.position.x}px`,
@@ -490,8 +494,6 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
     width: `${node.size.width}px`,
     height: node.collapsed ? 'auto' : `${node.size.height}px`,
     zIndex: node.zIndex,
-    '--node-title-scale': titleScale.toFixed(3),
-    '--node-port-scale': (1 / viewportScale).toFixed(3),
     ...(groupColor ? { '--group-color': groupColor } : {}),
   };
   // Shimmer while an attached agent is mutating this node (rail-chrome-v2
@@ -662,6 +664,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                   <input
                     ref={renameRef}
                     class="node-title-input group-title-input"
+                    style={titleStyle}
                     value={title}
                     onBlur={(e) => commitRename((e.target as HTMLInputElement).value)}
                     onKeyDown={(e) => {
@@ -827,6 +830,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                 <input
                   ref={renameRef}
                   class="node-title-input"
+                  style={titleStyle}
                   value={title}
                   onBlur={(e) => commitRename((e.target as HTMLInputElement).value)}
                   onKeyDown={(e) => {
@@ -836,7 +840,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
                   onClick={(e) => e.stopPropagation()}
                 />
               ) : (
-                <span ref={titleRef} class="node-title">
+                <span ref={titleRef} class="node-title" style={titleStyle}>
                   {title}
                 </span>
               )}
@@ -972,7 +976,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
         )}
         {!isGroup &&
           (['top', 'right', 'bottom', 'left'] as const).map((side) => (
-            <span key={side} class={`node-port-dot node-port-dot-${side}`} aria-hidden="true" />
+            <span key={side} class={`node-port-dot node-port-dot-${side}`} style={portStyle} aria-hidden="true" />
           ))}
       </div>
       {/* Connection port handles — visible on hover, drag to connect. Groups
@@ -984,6 +988,7 @@ export function CanvasNode({ node, children, onContextMenu }: CanvasNodeProps) {
           <div
             key={side}
             class={`node-port node-port-${side}`}
+            style={portStyle}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.stopPropagation();
