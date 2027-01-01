@@ -12,7 +12,7 @@ export declare const myBoxAgents: import("@preact/signals-core").Signal<(Omit<St
     sessions?: string[];
     latest?: Array<{
         id: string;
-        state: "waiting" | "claimed" | "received";
+        state: "waiting" | "claimed" | "received" | "cancelled";
     }>;
     followUp?: string;
 })[]>;

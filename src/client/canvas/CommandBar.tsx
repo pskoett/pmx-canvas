@@ -106,7 +106,7 @@ export function CommandBar() {
       const target = `${activeBoardId.value}:${effectiveTarget}`;
       if (attempt.current?.target !== target || attempt.current.message !== message)
         attempt.current = { target, message, requestId: crypto.randomUUID() };
-      const result = await requestJson<{ messageId: string; state: 'queued' | 'received' } | null>(
+      const result = await requestJson<{ messageId: string; state: 'queued' | 'received' | 'cancelled' } | null>(
         'sendSteering',
         '/agent/steer',
         null,
@@ -124,6 +124,10 @@ export function CommandBar() {
       ok = result?.state === 'queued' || result?.state === 'received';
       if (ok) {
         setSent({ id: result!.messageId, agent: effectiveTarget });
+        attempt.current = undefined;
+      } else if (result?.state === 'cancelled') {
+        // Only a retry can find this: the next Send is a new message.
+        receipt = `Cancelled: you ended the ${effectiveTarget} session it was sent to. Send again to start over.`;
         attempt.current = undefined;
       } else receipt = 'Not confirmed. Check your connection and try again.';
     } else if (effectiveTarget === 'pmx:board-chat') {
@@ -315,7 +319,11 @@ function SteerProgress({ target, sent }: { target: string | null; sent: { id: st
       ? `${count === 1 ? 'Your message is' : `${count} messages are`} waiting. ${waiting.label} is idle and Canvas cannot wake it. Paste this prompt into ${waiting.label}:`
       : `Waiting for ${waiting.label} to read ${count === 1 ? 'your message' : `${count} messages`} at its next step.`
     : recipient &&
-      (state && state !== 'waiting' ? `${recipient.label} has read your message.` : `Queued for ${recipient.label}.`);
+      (state === 'cancelled'
+        ? `Your message was cancelled when you ended ${recipient.label}’s session.`
+        : state && state !== 'waiting'
+          ? `${recipient.label} has read your message.`
+          : `Queued for ${recipient.label}.`);
   if (!text) return null;
   return (
     <span class={`command-bar-chips-note${waiting ? ' is-waiting' : ''}`} role="status">

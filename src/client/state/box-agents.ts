@@ -15,7 +15,7 @@ export const myBoxAgents = signal<
       owner?: string;
       idle?: boolean;
       sessions?: string[];
-      latest?: Array<{ id: string; state: 'waiting' | 'claimed' | 'received' }>;
+      latest?: Array<{ id: string; state: 'waiting' | 'claimed' | 'received' | 'cancelled' }>;
       followUp?: string;
     }
   >

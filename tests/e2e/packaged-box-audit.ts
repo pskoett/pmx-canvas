@@ -139,7 +139,7 @@ async function endSession(page: Page) {
   const toggle = row.getByRole('button', { name: 'Details and End' });
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
   await row.getByRole('button', { name: /^(End|Cancel): / }).click();
-  await row.getByRole('button', { name: /^(End 1 session|Cancel 1 task)$/ }).click();
+  await row.getByRole('button', { name: /^(End 1 session( and cancel \d+ messages?)?|Cancel 1 task)$/ }).click();
 }
 // Copy buttons write asynchronously, so a read straight after the click can return the previous text.
 const clipboard = (p: Page) => expect.poll(() => p.evaluate(() => navigator.clipboard.readText()));

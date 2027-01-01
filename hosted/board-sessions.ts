@@ -165,17 +165,15 @@ export function boardSessions(
       .map(refresh);
   /**
    * An instruction is addressed to the agent, not to the session picked for it. A session takes
-   * what was never handed out from one that ended, went quiet before this one started (a restart),
-   * or has been silent for five minutes. A revoked grant closes a queue for good.
+   * what was never handed out from one that went quiet before this one started (a restart) or has
+   * been silent for five minutes. Ending a session or revoking its grant closes its queue for good.
    */
   const leftFor = (s: Pick<Session, 'board' | 'subject' | 'provider' | 'epoch' | 'generation' | 'created'>) =>
     siblings(s.board, s.subject, s.provider).filter((old) => {
       if (old.epoch !== s.epoch || old.generation !== s.generation) return false;
       const seen = old.seen ?? 0;
       const quiet = Date.now() - seen;
-      return old.state === 'ended'
-        ? quiet < 86400000
-        : old.state === 'connected' && idle(old) && (s.created > seen || quiet > PRESENCE_ACTIVITY_TTL_MS);
+      return old.state === 'connected' && idle(old) && (s.created > seen || quiet > PRESENCE_ACTIVITY_TTL_MS);
     });
   const unread = (id: string) =>
     db
@@ -539,8 +537,8 @@ export function boardSessions(
       const s = refresh(row(id));
       if (subject !== s.subject || !role(subject, s.board)) deny();
       if (s.state === 'waiting' || s.state === 'connected') {
-        // Unread instructions wait a day from here for the agent's next session.
-        db.query("UPDATE board_sessions SET state='ended',seen=? WHERE id=?").run(Date.now(), id);
+        // Its unread instructions are cancelled with it: no later session takes them over.
+        db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
         peers.end(id);
       }
       changed(s.board);
@@ -674,6 +672,7 @@ export function boardSessions(
       const s = refresh(row(sent.session));
       if (sent.message !== message || s.board !== boardId || s.provider !== provider)
         throw new OperationError('Request already used.', 409);
+      if (sent.acked === null && s.state === 'ended') return { messageId: sent.id, state: 'cancelled' };
       // Never report an instruction as waiting in a queue that has closed.
       if (sent.acked === null && (s.state === 'revoked' || s.state === 'expired')) deny();
       return { messageId: sent.id, state: sent.acked === null ? 'queued' : 'received' };

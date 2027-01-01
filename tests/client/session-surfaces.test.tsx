@@ -355,7 +355,7 @@ describe('command bar', () => {
   test('a hosted message shows whether the agent has read it, and how to get a waiting one read', async () => {
     document.documentElement.setAttribute('data-personal-box', '');
     try {
-      const amp = (state: 'waiting' | 'received' | null, idle: boolean) => [
+      const amp = (state: 'waiting' | 'received' | 'cancelled' | null, idle: boolean) => [
         {
           value: 'Amp',
           label: 'Amp',
@@ -395,6 +395,10 @@ describe('command bar', () => {
         myBoxAgents.value = amp('received', false);
       });
       expect(getByRole('status').textContent).toBe('Amp has read your message.');
+      act(() => {
+        myBoxAgents.value = amp('cancelled', false);
+      });
+      expect(getByRole('status').textContent).toBe('Your message was cancelled when you ended Amp’s session.');
       act(() => {
         myBoxAgents.value = [];
       });

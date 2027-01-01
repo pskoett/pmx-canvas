@@ -153,6 +153,12 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
       .map(([, sessions]) => {
         const latest = sessions.flatMap((r) => r.steering?.latest ?? []);
         const { provider, ownerLabel } = sessions[0]!;
+        // A message sent to a session the person has since ended was cancelled with it.
+        const cancelled = rows
+          .filter((r) => r.mine && r.provider === provider && r.state === 'ended')
+          .flatMap((r) => r.steering?.latest ?? [])
+          .filter((m) => m.state !== 'received')
+          .map((m) => ({ ...m, state: 'cancelled' as const }));
         return {
           value: provider,
           label: provider,
@@ -163,7 +169,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
           owner: ownerLabel,
           idle: sessions.every((r) => r.state === 'idle'),
           sessions: sessions.map((r) => r.sessionId),
-          latest,
+          latest: [...latest, ...cancelled],
           followUp: followUpPrompt(board),
         };
       })
@@ -841,7 +847,8 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
         {r.instruction && <p>{r.instruction}</p>}
         {r.steering && r.steering.queued + r.steering.received > 0 && (
           <small>
-            Instructions: {r.steering.queued} queued · {r.steering.received} received
+            Instructions: {r.steering.queued} {r.state === 'ended' ? 'cancelled' : 'queued'} · {r.steering.received}{' '}
+            received
           </small>
         )}
         {messages.length > 0 && (

@@ -104,14 +104,16 @@ function where(r: Row) {
     r.activity && r.focusTitle ? `${label(r)} ${r.focusTitle}` : `${label(r)}${last ? ` · last on ${last}` : ''}`;
   return `${now} · started ${clock(r.createdAt)}`;
 }
-/** "End 2 sessions and cancel 1 task" */
+const unreadOf = (r: Row) => (r.steering?.latest ?? []).filter((m) => m.state === 'waiting');
+/** "End 2 sessions and cancel 1 task and 1 message" */
 function verb(hit: Row[]) {
   const tasks = hit.filter((r) => r.state === 'waiting').length;
   const sessions = hit.length - tasks;
-  return [
-    sessions && `End ${plural(sessions, 'session')}`,
-    tasks && `${sessions ? 'cancel' : 'Cancel'} ${plural(tasks, 'task')}`,
-  ]
+  const messages = hit.flatMap(unreadOf).length;
+  const cancel = [tasks && plural(tasks, 'task'), messages && plural(messages, 'message')]
+    .filter(Boolean)
+    .join(' and ');
+  return [sessions && `End ${plural(sessions, 'session')}`, cancel && `${sessions ? 'cancel' : 'Cancel'} ${cancel}`]
     .filter(Boolean)
     .join(' and ');
 }
@@ -137,7 +139,7 @@ export function AgentRow(
     sessions[0]!;
   const tasks = sessions.filter((x) => x.state === 'waiting');
   const live = sessions.filter((x) => x.state !== 'waiting');
-  const unread = sessions.flatMap((x) => x.steering?.latest ?? []).filter((m) => m.state === 'waiting').length;
+  const unread = sessions.flatMap(unreadOf).length;
   // The preview names exactly these sessions: one that joins meanwhile is never ended unseen.
   const hit = preview ? sessions.filter((x) => x.canEnd && preview.includes(x.sessionId)) : [];
   useEffect(() => {
@@ -162,9 +164,10 @@ export function AgentRow(
       if (failed) throw Error(`${failed} of ${hit.length} could not be ended. Try again.`);
       const sessionCount = hit.filter((x) => x.state !== 'waiting').length;
       const taskCount = hit.length - sessionCount;
+      const messageCount = hit.flatMap(unreadOf).length;
       setPreview(null);
       say(
-        `${[sessionCount && `${plural(sessionCount, 'session')} ended`, taskCount && `${plural(taskCount, 'task')} cancelled`].filter(Boolean).join(', ')}. Your ${r.provider} connection still works.`,
+        `${[sessionCount && `${plural(sessionCount, 'session')} ended`, taskCount && `${plural(taskCount, 'task')} cancelled`, messageCount && `${plural(messageCount, 'message')} cancelled`].filter(Boolean).join(', ')}. Your ${r.provider} connection still works.`,
       );
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.task-note')?.focus());
     });
@@ -341,7 +344,6 @@ function EndPreview(props: {
 }) {
   const { hit, left, others } = props;
   const { provider } = hit[0]!;
-  const waiting = hit.some((x) => x.steering?.latest.some((m) => m.state === 'waiting'));
   const agents = groupAgents(others).map(([, [o]]) => `${o!.mine ? 'Your' : `${o!.starterLabel}’s`} ${o!.provider}`);
   return (
     <div
@@ -368,23 +370,21 @@ function EndPreview(props: {
             <div>
               <span>{title(x)}</span>
               <small class="agent-effect">{effect(x)}</small>
+              {unreadOf(x).map((m) => (
+                <small key={m.id} class="agent-effect">
+                  Cancels your unread message: “{m.message}”
+                </small>
+              ))}
             </div>
           </li>
         ))}
       </ul>
-      {waiting && (
-        <p>
-          {left.some((x) => x.canSteer)
-            ? `Your unread messages go to your other ${provider} session when it next checks the board.`
-            : `Your unread messages wait up to 24 hours for the next ${provider} session you open here.`}
-        </p>
-      )}
       <small>Not affected</small>
       <ul class="agent-keep">
         {left.map((x) => (
           <li key={x.sessionId}>
             {title(x)}
-            {x.state === 'waiting' ? ' (still waiting)' : ''}
+            {x.state === 'waiting' ? ' (still waiting)' : unreadOf(x).length ? ' (keeps its unread messages)' : ''}
           </li>
         ))}
         {agents.map((name) => (

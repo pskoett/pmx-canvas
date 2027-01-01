@@ -1135,8 +1135,31 @@ test('Hosted agent messages show only in the starter’s session details', async
       await preview.getByRole('button', { name: 'End 1 session' }).click();
       await expect(sessions.getByText('1 session ended. Your Amp connection still works.')).toBeVisible();
       await expect(agent).toContainText('1 session on this board');
+      const unread = await page.evaluate(
+        async (boardId) =>
+          (
+            await fetch('/agent/steer', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' },
+              body: JSON.stringify({
+                boardId,
+                provider: 'Amp',
+                message: 'Rename the cards',
+                requestId: crypto.randomUUID(),
+              }),
+            })
+          ).status,
+        board,
+      );
+      expect(unread).toBe(200);
       await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
-      await preview.getByRole('button', { name: 'End 1 session' }).click();
+      // An unread message is cancelled with its session, and the preview says so first.
+      await expect(preview.getByText('Cancels your unread message: “Rename the cards”')).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath('end-cancels-message.png'), animations: 'disabled' });
+      await preview.getByRole('button', { name: 'End 1 session and cancel 1 message' }).click();
+      await expect(
+        sessions.getByText('1 session ended, 1 message cancelled. Your Amp connection still works.'),
+      ).toBeVisible();
       await expect(agent).toHaveCount(0);
       await expect(sessions.getByText('Past sessions (3)', { exact: true })).toBeVisible();
       await expect(sessions.locator('article.task-row').filter({ hasText: 'Started by Morgan Lee' })).toBeVisible();

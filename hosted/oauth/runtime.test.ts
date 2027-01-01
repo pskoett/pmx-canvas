@@ -409,11 +409,10 @@ test(
         expect(await claim(kimPi, restarted)).toEqual(['three']);
         expect(await claim(kimPi, newer)).toEqual([]);
 
-        // An ended session hands its unread message on. One it already read stays with it.
         await claim(kimPi, restarted);
         await say(kim, 'read before the end');
         expect(await claim(kimPi, restarted)).toEqual(['read before the end']);
-        await say(kim, 'unread at the end');
+        const stopped = await say(kim, 'unread at the end');
         // An agent that finishes just as a message arrives keeps its session and is told about it, on every reply.
         const finishing = await kimPi.call('canvas_session', { sessionId: restarted, action: 'end' });
         expect(finishing.data).toMatchObject({ ok: false, waiting: 1 });
@@ -424,12 +423,25 @@ test(
         expect(await notices(kimPi, { sessionId: restarted })).toContain('1 new instruction from the board');
         expect(await notices(kimPi, { sessionId: elsewhere })).not.toContain('from the board');
         expect(await notices(noorPi, { sessionId: noors })).not.toContain('from the board');
-        // Its person can still end it at once.
+        // Its person can still end it at once, which cancels what it had not read, and only that.
+        await say(kim, 'kept on the second board', { boardId: second });
+        await say(kim, 'kept for Amp', { provider: 'Amp' });
+        await say(noor, 'kept for Noor');
         expect((await kim(`/agent/sessions/${restarted}/end`, {})).status).toBe(200);
-        expect(await others()).toEqual([[], [], []]);
-        expect(await claim(kimPi, newer)).toEqual(['unread at the end']);
-        expect((await kimPi.call('canvas_session', { sessionId: newer, action: 'end' })).data.ok).toBe(true);
-        expect((await kimPi.call('canvas_session', { sessionId: older, action: 'end' })).data.ok).toBe(true);
+        await claim(kimPi, older);
+        await say(kim, 'kept for the other session');
+        quiet(restarted, 3600);
+        const reconnected = await open(kimPi, first);
+        expect(await claim(kimPi, reconnected)).toEqual([]);
+        expect((await kimPi.call('canvas_steering', { boardId: first, action: 'claim' })).data).toEqual([]);
+        expect(await claim(kimPi, older)).toEqual(['kept for the other session']);
+        expect(await others()).toEqual([['kept on the second board'], ['kept for Amp'], ['kept for Noor']]);
+        // Retrying the send after a lost reply must not queue it again for the session that is left.
+        expect((await (await kim('/agent/steer', stopped.body)).json()).state).toBe('cancelled');
+        expect(await claim(kimPi, older)).toEqual([]);
+        expect(await claim(kimPi, reconnected)).toEqual([]);
+        for (const sessionId of [newer, older, reconnected])
+          expect((await kimPi.call('canvas_session', { sessionId, action: 'end' })).data.ok).toBe(true);
 
         // A new conversation that only knows the board claims what the last session never read.
         const last = await open(kimPi, first);
