@@ -135,17 +135,29 @@ function AgentChip() {
           (candidate.sessionId === session.parentAgentId || candidate.source === session.parentAgentId),
       ),
   );
+  // On a Box each person's agent is one entry, showing what its busiest session does.
+  const byAgent = new Map<string, typeof cursors>();
+  if (box)
+    for (const c of cursors) {
+      const label = `${c.provider} · ${c.ownerLabel}`;
+      byAgent.set(label, [...(byAgent.get(label) ?? []), c]);
+    }
   const roster = box
-    ? cursors.map((c) => ({
-        sessionId: c.sessionId,
-        label: `${c.provider} · ${c.ownerLabel}`,
-        phase: c.action === 'Connected' ? 'idle' : 'tooling',
-        activity: c.action,
-        local: undefined,
-      }))
+    ? [...byAgent].map(([label, group]) => {
+        const { action } = group.find((c) => c.action !== 'Connected') ?? group[0]!;
+        return {
+          sessionId: label,
+          label,
+          count: group.length,
+          phase: action === 'Connected' ? 'idle' : 'tooling',
+          activity: action,
+          local: undefined,
+        };
+      })
     : sessions.map((s) => ({
         sessionId: s.sessionId,
         label: s.label,
+        count: 1,
         phase: s.phase,
         activity: agentPhaseLabel(s),
         local: s,
@@ -268,10 +280,8 @@ function AgentChip() {
               <div key={session.sessionId} class={`agent-session-popover-head phase-${session.phase}`}>
                 <span class="agent-chip-dot" aria-hidden="true" />
                 <strong>
-                  {session.label} · {session.activity}
-                  {box &&
-                    ranked.some((s) => s !== session && s.label === session.label) &&
-                    ` · ${session.sessionId.slice(0, 6)}`}
+                  {session.label}
+                  {session.count > 1 && ` · ${session.count} sessions`} · {session.activity}
                 </strong>
               </div>
             ))}

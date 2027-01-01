@@ -244,9 +244,10 @@ export function boxGate(
         }
       }
       if (path.startsWith('/agent/') || path === '/api/canvas/ax/steer') {
-        const action = /^\/agent\/sessions\/([\w-]+)\/(steer|end|messages)$/.exec(path);
+        const action = /^\/agent\/sessions\/([\w-]+)\/(end|messages)$/.exec(path);
+        const steering = path === '/agent/steer';
         const presence = path === '/agent/presence' && req.method === 'GET';
-        if (!action && path !== '/agent/sessions' && !presence) return new Response(null, { status: 404 });
+        if (!action && !steering && path !== '/agent/sessions' && !presence) return new Response(null, { status: 404 });
         if (req.headers.has('authorization') || (req.method === 'POST' && origin !== config.origin))
           return new Response('Same-origin browser required', { status: 403 });
         const principal = await auth(req);
@@ -263,22 +264,22 @@ export function boxGate(
             view.requireBoard();
             return json(sessions.cursors(board));
           }
-          if (!action && req.method === 'GET')
+          if (path === '/agent/sessions' && req.method === 'GET')
             return json({ sessions: sessions.list(principal, url.searchParams.get('board') ?? '') });
           if (req.method !== 'POST') return new Response(null, { status: 405 });
           if (req.headers.get('content-type')?.split(';')[0] !== 'application/json')
             return json({ error: 'Expected JSON.' }, 415);
           const body = await req.json().catch(() => null);
           return sessions.admit(() =>
-            !action
-              ? json(sessions.start(principal, body), 201)
-              : json(
-                  action[2] === 'steer'
-                    ? sessions.steer(action[1]!, principal, body)
-                    : action[2] === 'messages'
+            steering
+              ? json(sessions.steer(principal, body))
+              : !action
+                ? json(sessions.start(principal, body), 201)
+                : json(
+                    action[2] === 'messages'
                       ? sessions.messageMode(action[1]!, principal, body)
                       : sessions.end(action[1]!, principal),
-                ),
+                  ),
           );
         } catch (error) {
           if (error instanceof OperationError) return json({ error: error.message }, error.status);
@@ -433,15 +434,29 @@ export function boxGate(
       if (path === '/agent/start' && !connect.generation(principal))
         return Response.json({ ok: false, error: 'The owner has not allowed agents for you.' }, { status: 403 });
       const startedBy = principal === config.owner ? 'the owner' : grants.profile(principal).label;
-      if (req.method === 'GET' && path === '/agent/launches')
+      if (req.method === 'GET' && path === '/agent/launches') {
+        // The composer steers a person's first connected launch: the one heard from last leads.
+        const seen = new Map(agentPresence.snapshot().presences.map((p) => [p.sessionId, Date.parse(p.lastSeenAt)]));
+        const valid = new Set(
+          connect.writers
+            .list()
+            .filter((w) => w.sponsor && w.generation === connect.generation(w.sponsor))
+            .map((w) => w.name),
+        );
         return Response.json(
           {
             launches: launches
               .list(board.id)
-              .map(({ sponsor, ...launch }) => ({ ...launch, mine: sponsor === principal })),
+              .sort((x, y) => (seen.get(y.writer) ?? 0) - (seen.get(x.writer) ?? 0))
+              .map(({ sponsor, ...launch }) => ({
+                ...launch,
+                status: launch.status === 'connected' && !valid.has(launch.writer) ? 'expired' : launch.status,
+                mine: sponsor === principal,
+              })),
           },
           { headers: { 'Cache-Control': 'no-store' } },
         );
+      }
       if (req.method !== 'POST' || path !== '/agent/start' || origin !== config.origin)
         return new Response('Same-origin browser required', { status: 403 });
       try {

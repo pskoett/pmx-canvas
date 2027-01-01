@@ -285,9 +285,9 @@ describe('command bar', () => {
       ]),
     ).toEqual([
       ['', 'All agents', false],
-      ['claude-code', 'claude-code', false],
-      ['copilot', 'GitHub Copilot', false],
-      ['codex', 'codex · writer · polling · 2 queued', false],
+      ['Claude Code', 'Claude Code', false],
+      ['GitHub Copilot', 'GitHub Copilot', false],
+      ['Codex', 'Codex · writer · polling · 2 queued', false],
       ['api', 'api · no inbox', true],
       ['codex-cli', 'codex-cli · no inbox', true],
     ]);
@@ -315,12 +315,12 @@ describe('command bar', () => {
     expect((getByLabelText('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer the agent');
   });
 
-  test('a Box draft cannot follow a different session when its target leaves', () => {
+  test('a Box draft survives a reconnect of its agent but never moves to a different agent', () => {
     document.documentElement.setAttribute('data-personal-box', '');
     try {
       const first = {
-        value: 'first',
-        label: 'Claude Code · first',
+        value: 'Claude Code',
+        label: 'Claude Code',
         attached: true,
         steerable: true,
         pendingSteers: 0,
@@ -329,12 +329,16 @@ describe('command bar', () => {
       myBoxAgents.value = [first];
       const { getByRole, getByLabelText } = render(<CommandBar />);
       fireEvent.input(getByLabelText('Steer the agent'), { target: { value: 'Private instruction' } });
-      const second = { ...first, value: 'second', label: 'Claude Code · second' };
+      const second = { ...first, value: 'Pi', label: 'Pi' };
       act(() => {
         myBoxAgents.value = [second, first];
       });
       const picker = getByRole('button', { name: 'Steer which agent' });
       expect(picker.textContent).toBe(first.label);
+      act(() => {
+        myBoxAgents.value = [second, { ...first }];
+      });
+      expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
       act(() => {
         myBoxAgents.value = [second];
       });
@@ -348,6 +352,83 @@ describe('command bar', () => {
     }
   });
 
+  test('several sessions of one agent are one choice, routed to this board, with broadcast still explicit', async () => {
+    const launch = (id: string, onBoard: boolean) => ({
+      ...presence(`amp-${id}`, true),
+      source: 'sdk',
+      agentId: `amp-${id}`,
+      label: 'Amp · guest-x1y2',
+      onBoard,
+    });
+    act(() =>
+      applyPresenceSnapshot({ presences: [launch('0000a1', true), launch('0000b2', true), launch('0000c3', false)] }),
+    );
+    const { getByRole, getAllByRole, getByLabelText, container } = render(<CommandBar />);
+    const input = getByLabelText('Steer the agent') as HTMLInputElement;
+    const send = async (message: string) => {
+      calls = [];
+      fireEvent.input(input, { target: { value: message } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(input.value).toBe(''));
+      return JSON.parse(String(calls.find((call) => call.url === '/api/canvas/ax/steer')!.init?.body)).target;
+    };
+    // Untouched, it goes to one session: the newest on this board, not the newest anywhere.
+    expect(input.placeholder).toContain('Steer Amp,');
+    expect(await send('one of you')).toBe('amp-0000b2');
+
+    fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+    expect(getAllByRole('menuitemradio').map((option) => option.textContent?.replace('✓', '').trim())).toEqual([
+      'All agents',
+      'Amp',
+    ]);
+    fireEvent.click(getByRole('menuitemradio', { name: /All agents/ }));
+    expect(await send('everyone')).toBeUndefined();
+
+    fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+    fireEvent.click(getByRole('menuitemradio', { name: 'Amp' }));
+    // The routed session leaves and another takes over without a new choice.
+    act(() => applyPresenceSnapshot({ presences: [launch('0000a1', true), launch('0000c3', false)] }));
+    expect(await send('still Amp')).toBe('amp-0000a1');
+    expect(container.textContent).not.toMatch(/amp-|0000/);
+  });
+
+  test('in the Mac app Pi is the board chat: listed once, and never reached through a second session', async () => {
+    const asked: { board: string; message: string }[] = [];
+    const reply = (event: Event) => {
+      const request = JSON.parse((event as CustomEvent<string>).detail);
+      asked.push({ board: request.board, message: request.message });
+      window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${request.id}`, { detail: '' }));
+    };
+    window.addEventListener('pmx-agent-request', reply);
+    document.documentElement.dataset.pmxMac = 'orders';
+    activeBoardId.value = 'orders';
+    try {
+      const pi = (id: string) => ({ ...presence(id, true), source: 'pi', agentId: id, label: id });
+      act(() =>
+        applyPresenceSnapshot({
+          presences: [pi('pi-0000a1'), pi('pi-0000b2'), { ...pi('amp-0000c3'), source: 'amp' }],
+        }),
+      );
+      const { getByRole, getAllByRole, getByLabelText } = render(<CommandBar />);
+      const input = getByLabelText('Steer the agent') as HTMLInputElement;
+      fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+      expect(getAllByRole('menuitemradio').map((option) => option.textContent?.replace('✓', '').trim())).toEqual([
+        'Choose agent',
+        'Pi',
+        'Amp',
+      ]);
+      fireEvent.click(getByRole('menuitemradio', { name: 'Pi' }));
+      fireEvent.input(input, { target: { value: 'hello' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(input.value).toBe(''));
+      expect(asked).toEqual([{ board: 'orders', message: 'hello' }]);
+      expect(calls.some((call) => call.url === '/api/canvas/ax/steer')).toBe(false);
+    } finally {
+      window.removeEventListener('pmx-agent-request', reply);
+      delete document.documentElement.dataset.pmxMac;
+    }
+  });
+
   test('a lone steerable agent needs no picker — steers auto-address it by name', () => {
     // Amended twice: the survivor of an ended session must stay addressable,
     // but a solo dropdown is noise (user call 2026-08-28) — so no picker, and
@@ -355,7 +436,7 @@ describe('command bar', () => {
     act(() => applyPresenceSnapshot({ presences: [presence('claude-code', true)] }));
     const { container: one, getByLabelText: byLabel } = render(<CommandBar />);
     expect(one.querySelector('.command-bar-target')).toBeNull();
-    expect((byLabel('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer claude-code');
+    expect((byLabel('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer Claude Code');
     cleanup();
     act(() =>
       applyPresenceSnapshot({

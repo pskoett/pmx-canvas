@@ -821,20 +821,19 @@ export class AgentPresenceRegistry {
     // that has claimed deliveries this server-run. A one-shot writer (curl,
     // the CLI) is presence without an inbox — offering it as a steer target
     // reads as steerable while the steer would sit unclaimed forever.
-    const steerable =
-      presence.attached ||
-      this.steeringConsumers.has(presence.sessionId) ||
-      this.steeringConsumers.has(presence.source);
+    // Only its OWN key counts: a claim by another session of the same host does not read this queue.
+    const steerable = presence.attached || this.steeringConsumers.has(presence.sessionId);
     // Pump health: how many steers sit unclaimed in this writer's queue (a
     // growing count on a steerable row means its loop is not actually polling)
     // plus when its consumer key last claimed — attached ≠ polling (a desktop
     // session can present as steerable while nothing reads its inbox).
     const pendingSteers = steerable ? canvasState.getPendingSteeringCount(presence.sessionId) : undefined;
-    const lastClaimMs = this.steeringConsumers.get(presence.sessionId) ?? this.steeringConsumers.get(presence.source);
+    const lastClaimMs = this.steeringConsumers.get(presence.sessionId);
     return {
       ...presence,
       phase,
       detail,
+      onBoard: spatialBoardId === canvasState.activeBoardId,
       steerable,
       ...(pendingSteers !== undefined ? { pendingSteers } : {}),
       ...(lastClaimMs !== undefined ? { lastClaimAt: new Date(lastClaimMs).toISOString() } : {}),

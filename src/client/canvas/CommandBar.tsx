@@ -3,7 +3,7 @@ import { BarHint } from './BarHint';
 import { IconSteer, IconClose } from '../icons';
 import { nodes, toggleContextPin } from '../state/canvas-store';
 import { activeContextPinnedNodeIds } from '../state/knowledge-store';
-import { activeSession, steerableAgents } from '../state/presence-store';
+import { activeSession, steerableAgents, steerableSessionCount } from '../state/presence-store';
 import { handoffPlan, pausedHandoffs, sendSteering } from '../state/session-store';
 import { activeBoardId } from '../state/boards-store';
 import { askBoardChat, boardAction, hasBoardChat, requestJson } from '../state/intent-bridge';
@@ -46,20 +46,27 @@ export function CommandBar() {
   const [ordinaryStatus, setOrdinaryStatus] = useState('');
   const status = handoff ? handoff.status : ordinaryStatus;
   const attempt = useRef<{ target: string; message: string; requestId: string }>();
-  // Addressed steering: the picker lists the CONNECTED agents (live presences,
-  // sessions first) and shows only when there is a real choice. A picked agent
+  // Addressed steering: the picker lists each CONNECTED agent once, by name, and shows only when
+  // there is a real choice. Which of its sessions gets the steer is decided on send. A picked agent
   // that detaches or expires falls back to "All agents" — presence is the
   // source of truth for who can still claim a delivery.
-  const agents = box ? myBoxAgents.value : [...steerableAgents.value];
-  if (direct)
-    agents.unshift({
-      value: 'pmx:board-chat',
-      label: 'Pi',
-      attached: true,
-      steerable: true,
-      pendingSteers: 0,
-      polling: false,
-    });
+  // In the Mac app Pi means the board's linked chat, so another local session of it gets no second row.
+  const agents = box
+    ? myBoxAgents.value
+    : direct
+      ? [
+          {
+            value: 'pmx:board-chat',
+            label: 'Pi',
+            target: 'pmx:board-chat',
+            attached: true,
+            steerable: true,
+            pendingSteers: 0,
+            polling: false,
+          },
+          ...steerableAgents.value.filter((a) => a.value !== 'Pi'),
+        ]
+      : steerableAgents.value;
   const disconnected = !!handoff && !agents.some((a) => a.steerable);
   const [ordinaryTarget, setOrdinaryTarget] = useState<string | null>(direct ? 'pmx:board-chat' : null);
   const target = handoff ? (handoff.target ?? (direct ? 'pmx:board-chat' : null)) : ordinaryTarget;
@@ -67,14 +74,20 @@ export function CommandBar() {
   // real information: two or more rows. A LONE steerable agent needs no
   // dropdown — steers auto-address it (the placeholder names it), which also
   // keeps stale broadcasts from leaking to agents that join later.
-  const showPicker = !!handoff || agents.length >= 2 || (box && !!draft && !agents.some((a) => a.value === target));
+  // One agent with several local sessions keeps it, so a broadcast to all of them stays on offer.
+  const showPicker =
+    !!handoff ||
+    agents.length >= 2 ||
+    (!box && !direct && steerableSessionCount.value >= 2) ||
+    (box && !!draft && !agents.some((a) => a.value === target));
   const soloTarget = !showPicker && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
-  // A picked agent that loses its inbox (or leaves) falls back to All —
+  // The only agent stays addressed unless the person picks All agents (''), even with several sessions.
+  const onlyAgent =
+    !box && !handoff && target !== '' && agents.length === 1 && agents[0]!.steerable ? agents[0]! : null;
+  // A picked agent that loses its inbox (or leaves) falls back to the only one left, else to All —
   // steers must never keep targeting a roster row that cannot receive.
   const effective = showPicker
-    ? target
-      ? (agents.find((agent) => agent.value === target && agent.steerable) ?? null)
-      : null
+    ? (agents.find((agent) => agent.value === target && agent.steerable) ?? onlyAgent)
     : soloTarget;
   const effectiveTarget = effective?.value ?? null;
 
@@ -89,16 +102,22 @@ export function CommandBar() {
     let ok: boolean;
     let receipt = '';
     if (effectiveTarget && box && document.documentElement.hasAttribute('data-task-sessions')) {
-      if (attempt.current?.target !== effectiveTarget || attempt.current.message !== message)
-        attempt.current = { target: effectiveTarget, message, requestId: crypto.randomUUID() };
+      const target = `${activeBoardId.value}:${effectiveTarget}`;
+      if (attempt.current?.target !== target || attempt.current.message !== message)
+        attempt.current = { target, message, requestId: crypto.randomUUID() };
       const result = await requestJson<{ state: 'queued' | 'received'; idle: boolean } | null>(
         'sendSteering',
-        `/agent/sessions/${encodeURIComponent(effectiveTarget)}/steer`,
+        '/agent/steer',
         null,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message, requestId: attempt.current.requestId }),
+          body: JSON.stringify({
+            boardId: activeBoardId.value,
+            provider: effectiveTarget,
+            message,
+            requestId: attempt.current.requestId,
+          }),
         },
       );
       ok = result?.state === 'queued' || result?.state === 'received';
@@ -112,7 +131,7 @@ export function CommandBar() {
       );
       receipt = ok ? 'Sent to Pi.' : 'Check Chat before retrying.';
     } else {
-      ok = await sendSteering(message, effectiveTarget, handoff?.board);
+      ok = await sendSteering(message, effective?.target, handoff?.board);
       if (handoff)
         receipt = ok
           ? 'Saved to the Canvas inbox. Host pickup unconfirmed.'
@@ -204,7 +223,7 @@ export function CommandBar() {
             onChange={(value) => {
               if (sending) return;
               if (handoff) handoffPlan.value = { ...handoff, target: value, status: undefined };
-              else setOrdinaryTarget(value || null);
+              else setOrdinaryTarget(value);
             }}
             options={[
               ...(handoff || direct

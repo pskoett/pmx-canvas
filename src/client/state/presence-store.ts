@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals';
 import type { PmxAxIntent } from '../../shared/ax-intent.js';
+import { accountName, humanName } from './human-store';
 import { intents } from './intent-store';
 import { agentSessionsEnabled } from './workspace-settings';
 import {
@@ -7,6 +8,8 @@ import {
   type AgentActivityEntry,
   type AgentPresence,
   type AgentPresenceSnapshot,
+  agentHostName,
+  agentName,
   externalWriters,
   isSessionActive,
 } from '../../shared/agent-presence.js';
@@ -66,42 +69,86 @@ export const externalWriterPresences = computed(() =>
   agentSessionsEnabled.value ? externalWriters(agentPresences.value) : agentPresences.value,
 );
 
+/** An agent the human can ADDRESS from the composer, however many sessions it has open. */
+export interface SteerableAgent {
+  /** The agent's name: what the picker shows and remembers. */
+  value: string;
+  label: string;
+  /** The session a steer goes to now, as the CONSUMER key it claims deliveries with. */
+  target: string;
+  attached: boolean;
+  steerable: boolean;
+  /** Unclaimed steers in that session's queue; a broadcast waits in every session's. */
+  pendingSteers: number;
+  polling: boolean;
+}
+
+/** An adopted human-started session's id is "browser"; the writer's label IS its consumer key. */
+const consumerKey = (presence: AgentPresence) =>
+  presence.sessionId === 'browser' ? presence.label : presence.sessionId;
+
 /**
- * Connected agents the human can ADDRESS from the composer: every live
- * presence (attached sessions first). `label` is the display name; `value` is
- * the CONSUMER key the steer must be targeted at — the identity the agent
- * claims deliveries with. For an adapter session that is its source key
- * (Copilot attaches as source "copilot" labelled "GitHub Copilot"); for an
- * adopted human-started session the sessionId is "browser", so the writer's
- * label IS its consumer key. Addressing the display label instead would
- * produce steering nobody can ever claim. The un-adopted placeholder is
- * excluded: no consumer will ever claim as "Agent session".
+ * The agent's name, plus who started it when that is another named person on this local canvas:
+ * their Amp is not yours. Guests and agents connected outside the board carry no person to tell apart.
  */
-export const steerableAgents = computed(() => {
-  const seen = new Set<string>();
-  return (
-    [...agentPresences.value]
-      .filter((presence) => presence.label !== HUMAN_STARTED_SESSION_LABEL)
-      .sort((a, b) => Number(b.attached) - Number(a.attached))
-      // The picker is the connected-writer ROSTER: every live writer is listed,
-      // but only those a steer can actually REACH are selectable — attached
-      // sessions, or external writers whose consumer key has claimed
-      // deliveries. A one-shot writer (curl, the CLI under Codex) is presence
-      // without an inbox: shown, disabled, with the reason.
-      .map((presence) => ({
-        value: presence.sessionId === 'browser' ? presence.label : presence.sessionId,
-        label: presence.label,
-        attached: presence.attached,
-        steerable: presence.attached || presence.steerable === true,
-        pendingSteers: presence.pendingSteers ?? 0,
-        // Proof-of-polling: its consumer key claimed the queue within the last
-        // 5 minutes. Attached ≠ polling — a desktop session can look steerable
-        // while nothing reads its inbox (round-2 Codex finding).
-        polling: presence.lastClaimAt !== undefined && Date.now() - Date.parse(presence.lastClaimAt) < 5 * 60_000,
-      }))
-      .filter((agent) => (seen.has(agent.value) ? false : (seen.add(agent.value), true)))
-  );
+function rosterName(presence: AgentPresence): string {
+  const name = agentName(presence);
+  const starter = presence.label.startsWith(`${name} · `) ? presence.label.slice(name.length + 3) : '';
+  const other = !accountName && starter && starter !== humanName.value && !/^guest-|^the local user$/.test(starter);
+  return other ? presence.label : name;
+}
+
+/**
+ * The connected-agent ROSTER: one row per agent and person, attached first. Each row routes to one session:
+ * one that can receive, then one working on this board, then one whose loop claimed in the last
+ * 5 minutes (attached alone does not mean anyone reads the inbox), then an attached one, then the
+ * newest. An agent with no inbox (curl, the CLI under Codex) is listed but not selectable. The
+ * un-adopted placeholder is excluded: no consumer will ever claim as "Agent session".
+ */
+export const steerableAgents = computed<SteerableAgent[]>(() => {
+  const groups = new Map<string, Array<Omit<SteerableAgent, 'value' | 'label'> & { onBoard: boolean }>>();
+  for (const presence of agentPresences.value) {
+    if (presence.label === HUMAN_STARTED_SESSION_LABEL) continue;
+    const name = rosterName(presence);
+    // The server lists the oldest first, so unshift lets the stable sort below break ties by newest.
+    const sessions = groups.get(name) ?? [];
+    sessions.unshift({
+      target: consumerKey(presence),
+      attached: presence.attached,
+      steerable: presence.attached || presence.steerable === true,
+      pendingSteers: presence.pendingSteers ?? 0,
+      polling: presence.lastClaimAt !== undefined && Date.now() - Date.parse(presence.lastClaimAt) < 5 * 60_000,
+      onBoard: presence.onBoard === true,
+    });
+    groups.set(name, sessions);
+  }
+  return [...groups]
+    .map(([name, sessions]) => {
+      const [{ onBoard: _, ...route }] = sessions.sort(
+        (a, b) =>
+          Number(b.steerable) - Number(a.steerable) ||
+          Number(b.onBoard) - Number(a.onBoard) ||
+          Number(b.polling) - Number(a.polling) ||
+          Number(b.attached) - Number(a.attached),
+      ) as [(typeof sessions)[number]];
+      return { ...route, value: name, label: name };
+    })
+    .sort((a, b) => Number(b.attached) - Number(a.attached));
 });
+
+/** How many sessions a broadcast would reach: more than one keeps "All agents" on offer. */
+export const steerableSessionCount = computed(
+  () =>
+    agentPresences.value.filter(
+      (presence) => presence.label !== HUMAN_STARTED_SESSION_LABEL && (presence.attached || presence.steerable),
+    ).length,
+);
+
+/** The name behind a steer's target, for the timeline. A session that has left keeps its host's name. */
+export function steerTargetName(target: string): string {
+  const presence = agentPresences.value.find((entry) => consumerKey(entry) === target);
+  return presence ? rosterName(presence) : (agentHostName(target) ?? target);
+}
 
 /** The attached session's presence (first if several hosts attached). */
 /** Every attached session, in presence order — the top bar shows one chip each. */

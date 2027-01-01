@@ -8356,15 +8356,17 @@ test('Copilot adapter and task-named MCP attach share one polling steering recip
   await trigger.click();
   const picker = page.getByRole('menu', { name: 'Steer which agent' });
   // Delivery queues outlive a board clear; prior tests may leave queued messages.
-  await expect(picker.locator('[data-value="copilot"]')).toHaveText(
-    /^Copilot – team overview · polling(?: · \d+ queued)?$/,
+  await expect(picker.locator('[data-value="GitHub Copilot"]')).toHaveText(
+    /^GitHub Copilot · polling(?: · \d+ queued)?$/,
   );
   await expect(picker.locator('[data-value="mcp"]')).toHaveCount(0);
-  await expect(picker.locator('[data-value="reviewer"]')).toHaveText(/^Independent reviewer(?: · \d+ queued)?$/);
-  await picker.locator('[data-value="reviewer"]').click();
+  await expect(picker.locator('[data-value="Independent reviewer"]')).toHaveText(
+    /^Independent reviewer(?: · \d+ queued)?$/,
+  );
+  await picker.locator('[data-value="Independent reviewer"]').click();
   await expect(trigger).toContainText('Independent reviewer');
   await trigger.click();
-  await picker.locator('[data-value="copilot"]').click();
+  await picker.locator('[data-value="GitHub Copilot"]').click();
   await expect(page.locator('.selection-bar')).toBeVisible();
   await page.getByLabel('Steer the agent').fill('Continue the team overview');
   await page.getByLabel('Steer the agent').press('Enter');
@@ -8446,18 +8448,18 @@ test('addressed steering: the composer lists connected agents, the picked one al
       const at = (prefix: string) => options.findIndex((option) => option.startsWith(prefix));
       return (
         at('All agents') >= 0 &&
-        at('claude-code') >= 0 &&
-        at('copilot') >= 0 &&
-        at('codex · writer') >= 0 &&
-        at('claude-code') < at('codex · writer') &&
-        at('copilot') < at('codex · writer')
+        at('Claude Code') >= 0 &&
+        at('GitHub Copilot') >= 0 &&
+        at('Codex · writer') >= 0 &&
+        at('Claude Code') < at('Codex · writer') &&
+        at('GitHub Copilot') < at('Codex · writer')
       );
     })
     .toBe(true);
 
-  await picker.locator('[data-value="copilot"]').click();
+  await picker.locator('[data-value="GitHub Copilot"]').click();
   const input = page.getByLabel('Steer the agent');
-  await expect(input).toHaveAttribute('placeholder', /Steer copilot/);
+  await expect(input).toHaveAttribute('placeholder', /Steer GitHub Copilot/);
   await input.fill('own the CI flake, ignore the rest');
   await page.keyboard.press('Enter');
 
@@ -8471,7 +8473,7 @@ test('addressed steering: the composer lists connected agents, the picked one al
   await expect.poll(() => claim('copilot')).toBe(true);
   expect(await claim('codex')).toBe(false);
   expect(await claim('claude-code')).toBe(false);
-  await expect(page.locator('.session-timeline')).toContainText('→ copilot · own the CI flake, ignore the rest');
+  await expect(page.locator('.session-timeline')).toContainText('→ GitHub Copilot · own the CI flake, ignore the rest');
 
   // The context chip opens its details on click (docs/design/ContextChip.dc.html).
   await page.getByTestId('context-chip').click();
@@ -8581,6 +8583,80 @@ test('addressed steering: the composer lists connected agents, the picked one al
   });
   await expect(input).toHaveAttribute('placeholder', /Steer the agent/);
   await expect(page.getByRole('button', { name: 'Steer which agent' })).toHaveText('All agents');
+});
+
+test('one agent with sessions on two boards is one choice per person, and the session on the open board receives', async ({
+  page,
+  request,
+}) => {
+  await setWorkspaceFeatures(request, { agentSessions: true });
+  const boards: string[] = [];
+  // The person switches boards. An agent-less open would be booked as the attached session's own move.
+  const show = (id: string) =>
+    request.post('/api/canvas/boards/open', { data: { id }, headers: { 'x-pmx-workbench': '1' } });
+  const attach = (agentId: string, person: string) =>
+    request.post('/api/canvas/ax/presence', {
+      data: { source: 'sdk', agentId, label: `Amp · ${person}`, attached: true },
+    });
+  for (const [name, agentId] of [
+    ['Steer here', 'amp-0000a1'],
+    ['Steer there', 'amp-0000b2'],
+  ] as const) {
+    const { board } = await (
+      await request.post('/api/canvas/boards', { data: { name }, headers: { 'x-pmx-workbench': '1' } })
+    ).json();
+    boards.push(board.id);
+    await show(board.id);
+    await attach(agentId, 'Robin');
+  }
+  // Newest and on the open board, so only the person boundary keeps Robin's message away from it.
+  await attach('amp-0000c3', 'Morgan');
+  try {
+    const claims = async (consumer: string) =>
+      (
+        await (await request.get(`/api/canvas/ax/delivery/pending?consumer=${consumer}&addressedOnly=true`)).json()
+      ).pending.map((entry: { message: string }) => entry.message);
+    await page.goto('/workbench?name=Robin');
+    const picker = page.getByRole('button', { name: 'Steer which agent' });
+    const input = page.getByLabel('Steer the agent', { exact: true });
+    const amp = page.locator('[role="menuitemradio"][data-value="Amp"]');
+    const others = page.locator('[role="menuitemradio"][data-value^="Amp · "]');
+    await picker.click();
+    await expect(amp).toHaveCount(1);
+    await expect(others).toHaveText([/^Amp · Morgan/]);
+    await amp.click();
+    const send = async (message: string) => {
+      await input.fill(message);
+      await input.press('Enter');
+      await expect(input).toHaveValue('');
+    };
+    await send('for the second board');
+    expect(await claims('amp-0000b2')).toEqual(['for the second board']);
+    expect(await claims('amp-0000a1')).toEqual([]);
+
+    await show(boards[0]!);
+    await expect(page.locator('.top-bar')).toContainText('Steer here');
+    await expect(input).toHaveAttribute('placeholder', /Steer (?:Amp|the agent),/);
+    await picker.click();
+    await amp.click();
+    await send('for the first board');
+    expect(await claims('amp-0000a1')).toEqual(['for the first board']);
+    expect(await claims('amp-0000b2')).toEqual(['for the second board']);
+    await expect(page.getByTestId('command-bar')).not.toContainText('0000');
+    expect(await claims('amp-0000c3')).toEqual([]);
+
+    await page.goto('/workbench?name=Morgan');
+    await picker.click();
+    await expect(others).toHaveText([/^Amp · Robin/]);
+    await amp.click();
+    await send('from Morgan');
+    expect(await claims('amp-0000c3')).toEqual(['from Morgan']);
+    expect(await claims('amp-0000a1')).toEqual(['for the first board']);
+    expect(await claims('amp-0000b2')).toEqual(['for the second board']);
+  } finally {
+    for (const agentId of ['amp-0000a1', 'amp-0000b2', 'amp-0000c3'])
+      await request.post('/api/canvas/ax/presence', { data: { source: 'sdk', agentId, attached: false } });
+  }
 });
 
 test('five standalone stdio MCP cursor labels clear cards and viewport edges', async ({ page, request }) => {

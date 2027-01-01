@@ -1,4 +1,4 @@
-import { render } from 'preact';
+import { Fragment, render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { clients, copilotId, copilotLauncher, isClaude } from './oauth/clients.js';
@@ -20,7 +20,7 @@ type Row = {
   messages?: { mode: Mode; canShare: boolean; messages: PeerMessage[] };
 };
 type Mode = 'off' | 'own' | 'shared';
-type Peer = { label: string; suffix: string; mine: boolean; starterLabel?: string };
+type Peer = { label: string; starterLabel?: string };
 type PeerMessage = {
   id: string;
   from: Peer;
@@ -30,10 +30,10 @@ type PeerMessage = {
   createdAt: number;
   status: 'queued' | 'received' | 'expired';
 };
-// Your sessions carry their heading suffix; another person's agent carries its starter.
-const peer = (p: Peer) => `${p.label} · ${p.suffix}${!p.mine && p.starterLabel ? ` (${p.starterLabel})` : ''}`;
+// Another person's agent carries its starter.
+const peer = (p: Peer) => `${p.label}${p.starterLabel ? ` (${p.starterLabel})` : ''}`;
 const audience: Record<Mode, string> = {
-  off: 'Off. Other agents cannot message this session.',
+  off: 'Off. Other agents cannot message this agent.',
   own: 'Your other agents on this board can message it. Only you and those agents can read the exchange.',
   shared: 'Both editors must opt in. Only the two agents and the people who started them can see each exchange.',
 };
@@ -54,6 +54,23 @@ type Access = {
   }[];
   mcp: { url: string };
 };
+// Two connections of one client from the same place differ only in when the person approved them.
+function connectionName(c: Access['connections'][number], all: Access['connections']) {
+  const name = (o: typeof c) =>
+    o.clientOrigin === 'https://ampcode.com'
+      ? 'Amp web'
+      : o.clientOrigin.startsWith('https://')
+        ? new URL(o.clientOrigin).host
+        : 'App or CLI';
+  if (!all.some((o) => o !== c && name(o) === name(c))) return name(c);
+  const connected = new Date(c.grantedAt).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${name(c)} · ${connected}`;
+}
 const label = (r: Row) =>
   r.state === 'connected'
     ? r.activity
@@ -178,14 +195,18 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     return () => window.removeEventListener('pmx-task-session', onTask);
   }, [draft]);
   useEffect(() => {
-    const agents = rows
-      .filter((r) => r.canSteer)
-      .map((r) => ({
-        value: r.sessionId,
-        label: `${r.provider} · ${r.sessionId.slice(0, 6)}`,
+    // One entry per agent, however many sessions it has here. The server picks the session.
+    const queued = new Map<string, number>();
+    for (const r of rows)
+      if (r.canSteer) queued.set(r.provider, (queued.get(r.provider) ?? 0) + (r.steering?.queued ?? 0));
+    const agents = [...queued]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([provider, pendingSteers]) => ({
+        value: provider,
+        label: provider,
         attached: true,
         steerable: true,
-        pendingSteers: r.steering?.queued ?? 0,
+        pendingSteers,
         polling: false,
       }));
     window.dispatchEvent(new CustomEvent('pmx-personal-agents', { detail: { board, agents } }));
@@ -206,6 +227,13 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
   const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
   const past = rows.filter(isPast);
+  // One entry per person and agent, as in the steering picker and the top bar.
+  const current = new Map<string, Row[]>();
+  for (const r of rows)
+    if (!isPast(r)) {
+      const key = JSON.stringify([r.provider, r.mine, r.starterLabel]);
+      current.set(key, [...(current.get(key) ?? []), r]);
+    }
   const client =
     preferred ??
     clients.find((c) => access?.connections.some((p) => p.mine && p.state === 'active' && p.clientLabel === c.name))
@@ -485,7 +513,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                     >
                       {personal.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.clientOrigin === 'https://ampcode.com' ? 'Amp web' : c.clientOrigin} · {c.id.slice(0, 6)}
+                          {connectionName(c, personal)}
                         </option>
                       ))}
                     </select>
@@ -737,11 +765,11 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                       New task
                     </button>
                   )}
-                  {rows.filter((r) => !isPast(r)).map(renderRow)}
+                  {[...current].map(([key, sessions]) => renderAgent(key, sessions))}
                   {past.length > 0 && (
                     <details>
                       <summary>Past sessions ({past.length})</summary>
-                      {past.map(renderRow)}
+                      {past.map((r) => renderAgent(r.sessionId, [r]))}
                     </details>
                   )}
                   {board && !allowed && (
@@ -777,86 +805,112 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     </>
   );
 
-  function renderRow(r: Row) {
+  /** One person's sessions of one agent, or a single past session with its receipt. */
+  function renderAgent(key: string, sessions: Row[]) {
+    const r =
+      sessions.find((x) => x.activity) ??
+      sessions.find((x) => x.state === 'connected') ??
+      sessions.find((x) => x.state === 'idle') ??
+      sessions[0]!;
+    const sum = (k: 'queued' | 'received') => sessions.reduce((n, x) => n + (x.steering?.[k] ?? 0), 0);
+    const live = sessions.filter((x) => x.canSteer && x.messages);
+    const modes = new Set(live.map((x) => x.messages!.mode));
+    const mode = modes.size === 1 ? [...modes][0]! : null;
+    // An exchange between two of these sessions is in both of their histories.
+    const messages = [
+      ...new Map(sessions.flatMap((x) => x.messages?.messages ?? []).map((m) => [m.id, m])).values(),
+    ].sort((a, b) => a.createdAt - b.createdAt);
+    const ending = sessions.filter((x) => x.canEnd);
     return (
-      <article key={r.sessionId} class="task-row">
+      <article key={key} class="task-row">
         <div class="task-byline">
-          <b>
-            {r.provider}
-            {r.mine ? ` · ${r.sessionId.slice(0, 6)}` : ''}
-          </b>
+          <b>{r.provider}</b>
           <span class="task-state">✦ {label(r)}</span>
         </div>
         <small>
           Started by {r.starterLabel}
+          {sessions.length > 1 ? ` · ${sessions.length} sessions` : ''}
           {r.activity && r.focusTitle ? ` · ${r.focusTitle}` : ''}
         </small>
-        {r.instruction && <p>{r.instruction}</p>}
-        {r.handoff && (
-          <>
-            <h3>Continue in {r.provider}</h3>
-            {r.handoff.url ? (
+        {sessions.map((x) => (
+          <Fragment key={x.sessionId}>
+            {x.instruction && <p>{x.instruction}</p>}
+            {x.handoff && (
               <>
-                <p>Send the prompt in {r.provider} to start the task.</p>
-                <a class="task-action" href={r.handoff.url} target="_blank" rel="noreferrer">
-                  Open {r.provider} ↗
-                </a>
+                <h3>Continue in {x.provider}</h3>
+                {x.handoff.url ? (
+                  <>
+                    <p>Send the prompt in {x.provider} to start the task.</p>
+                    <a class="task-action" href={x.handoff.url} target="_blank" rel="noreferrer">
+                      Open {x.provider} ↗
+                    </a>
+                  </>
+                ) : (
+                  <p>Paste the handoff into {x.provider} to start the task.</p>
+                )}
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await navigator.clipboard.writeText(x.handoff!.prompt);
+                      say('Handoff copied.');
+                    })
+                  }
+                >
+                  Copy handoff
+                </button>
               </>
-            ) : (
-              <p>Paste the handoff into {r.provider} to start the task.</p>
             )}
-            <button
-              onClick={() =>
-                void run(async () => {
-                  await navigator.clipboard.writeText(r.handoff!.prompt);
-                  say('Handoff copied.');
-                })
-              }
-            >
-              Copy handoff
-            </button>
-          </>
-        )}
-        {r.steering && !!(r.steering.queued || r.steering.received) && (
+          </Fragment>
+        ))}
+        {sum('queued') + sum('received') > 0 && (
           <small>
-            Instructions: {r.steering.queued} queued · {r.steering.received} received
+            Instructions: {sum('queued')} queued · {sum('received')} received
           </small>
         )}
-        {r.messages && (r.canSteer || r.messages.messages.length > 0) && (
+        {(live.length > 0 || messages.length > 0) && (
           <section class="task-messages" aria-label="Agent messages">
             <h3>Agent messages</h3>
-            {r.canSteer && (
+            {live.length > 0 && (
               <select
                 aria-label="Who can message this agent"
-                value={r.messages.mode}
+                value={mode ?? 'mixed'}
                 disabled={busy}
                 onChange={(e) => {
-                  const mode = e.currentTarget.value;
+                  const mode = e.currentTarget.value as Mode;
                   void run(async () => {
-                    const next = await request<{ mode: Mode }>(`/agent/sessions/${r.sessionId}/messages`, { mode });
-                    setRows((all) =>
-                      all.map((x) =>
-                        x.sessionId === r.sessionId && x.messages
-                          ? { ...x, messages: { ...x.messages, mode: next.mode } }
-                          : x,
-                      ),
+                    await Promise.all(
+                      live.map(async ({ sessionId }) => {
+                        await request(`/agent/sessions/${sessionId}/messages`, { mode });
+                        setRows((all) =>
+                          all.map((x) =>
+                            x.sessionId === sessionId && x.messages ? { ...x, messages: { ...x.messages, mode } } : x,
+                          ),
+                        );
+                      }),
                     );
                   });
                 }}
               >
+                {!mode && (
+                  <option value="mixed" disabled>
+                    Mixed
+                  </option>
+                )}
                 <option value="off">Off</option>
                 <option value="own">My agents</option>
-                <option value="shared" disabled={!r.messages.canShare}>
+                <option value="shared" disabled={!live.every((x) => x.messages!.canShare)}>
                   Other people’s agents
                 </option>
               </select>
             )}
             <small>
-              {r.canSteer
-                ? audience[r.messages.mode]
-                : 'Only the two agents and the people who started them can see each exchange.'}
+              {!live.length
+                ? 'Only the two agents and the people who started them can see each exchange.'
+                : mode
+                  ? audience[mode]
+                  : 'This agent’s sessions have different settings. Choose one to use it for all of them.'}
             </small>
-            {r.messages.messages.map((m) => (
+            {messages.map((m) => (
               <div key={m.id} class="task-message">
                 <small>
                   {peer(m.from)} → {peer(m.to)} · {m.status}
@@ -879,18 +933,20 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
             ))}
           </details>
         )}
-        {r.canEnd && (
+        {ending.length > 0 && (
           <button
             type="button"
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                await request(`/agent/sessions/${r.sessionId}/end`, {});
-                say('Session ended. Your personal connection is still available.');
+                await Promise.all(ending.map((x) => request(`/agent/sessions/${x.sessionId}/end`, {})));
+                say(
+                  `${ending.length > 1 ? `${ending.length} sessions` : 'Session'} ended. Your personal connection is still available.`,
+                );
               })
             }
           >
-            End session
+            {ending.length > 1 ? `End ${ending.length} sessions` : 'End session'}
           </button>
         )}
       </article>

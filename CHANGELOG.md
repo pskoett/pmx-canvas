@@ -8,10 +8,14 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 ### Changed
 
 - Ask your assistant for a calculator and it builds a JSON Render card with live results and typed numbers.
+- **Steer which agent** lists each of your agents once. Canvas picks the session that receives your message. On a shared local canvas, agents started by someone else show that person's name.
+- Hosted agent cursors, the agent list and **Sessions & setup** no longer show session codes. The top bar and **Sessions & setup** list each person's agent once, with its number of sessions. One button ends all your sessions of that agent on the board.
+- **Personal connection** in **New task** names each connection instead of showing a code.
 
 ### Fixed
 
 - Sliders on interactive cards keep keyboard focus and save the value where you release the thumb, even during a pending save.
+- On hosted boards, an unread instruction now reaches your agent after it restarts or ends its session.
 
 ### Breaking
 

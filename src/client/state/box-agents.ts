@@ -1,19 +1,13 @@
 import { computed, signal } from '@preact/signals';
 import type { BoardCursor } from '../../shared/agent-presence';
+import type { SteerableAgent } from './presence-store';
 import { boxBoard } from './workbench-transport';
 
-/** A Box composer target: an agent this person started that has connected. */
-export interface BoxAgent {
-  value: string;
-  label: string;
-  attached: boolean;
-  steerable: boolean;
-  pendingSteers: number;
-  polling: boolean;
-}
-
-/** On a Box the composer may steer only its sender's own agents, so its roster is theirs, not presence. */
-export const myBoxAgents = signal<BoxAgent[]>([]);
+/**
+ * On a Box the composer may steer only its sender's own agents, so its roster is theirs, not
+ * presence. With personal connections the server picks the session, and there is no `target`.
+ */
+export const myBoxAgents = signal<Array<Omit<SteerableAgent, 'target'> & { target?: string }>>([]);
 
 export const boardCursors = signal<BoardCursor[]>([]);
 export const boardFocus = computed(() => {
@@ -56,7 +50,7 @@ export function watchBoardCursors(board: string) {
 export function watchMyBoxAgents(): () => void {
   if (document.documentElement.hasAttribute('data-task-sessions')) {
     const roster = (event: Event) => {
-      const { board, agents } = (event as CustomEvent<{ board: string; agents: BoxAgent[] }>).detail;
+      const { board, agents } = (event as CustomEvent<{ board: string; agents: typeof myBoxAgents.value }>).detail;
       myBoxAgents.value = board === boxBoard() ? agents : [];
     };
     window.addEventListener('pmx-personal-agents', roster);
@@ -75,16 +69,21 @@ export function watchMyBoxAgents(): () => void {
       const { launches } = (await response.json()) as {
         launches: Array<{ writer: string; status: string; mine: boolean }>;
       };
-      myBoxAgents.value = launches
-        .filter((launch) => launch.mine && launch.status === 'connected')
-        .map((launch) => ({
-          value: launch.writer,
-          label: `Your agent ${launch.writer}`,
-          attached: false,
-          steerable: true,
-          pendingSteers: 0,
-          polling: false,
-        }));
+      // Board launches are all Amp, listed with the ones still active first.
+      const launch = launches.find((entry) => entry.mine && entry.status === 'connected');
+      myBoxAgents.value = launch
+        ? [
+            {
+              value: 'Amp',
+              label: 'Amp',
+              target: launch.writer,
+              attached: true,
+              steerable: true,
+              pendingSteers: 0,
+              polling: false,
+            },
+          ]
+        : [];
     } catch {
       // Offline: keep the last roster; the next poll retries.
     }

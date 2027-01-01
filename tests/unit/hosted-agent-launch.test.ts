@@ -173,6 +173,9 @@ test('each person starts an Amp agent on their own account, scoped to their own 
     expect(grants.toggleAgents('verified-viewer', false, grants.policy('verified-viewer').version)).toBe(true);
     expect((await start(viewer, { instruction: 'x', nodeIds: [] })).status).toBe(403);
     expect((await steer(viewer, { message: 'Still there?', target: viewerAgent.writer })).status).toBe(403);
+    // Nor may the composer keep offering it.
+    const { launches } = await (await send(`/agent/launches?board=${boardId}`, viewer)).json();
+    expect(launches.find((launch: { mine: boolean }) => launch.mine).status).toBe('expired');
     expect((await viewerAgent.client.listTools().catch(() => null)) === null).toBe(true);
     expect(grants.toggleAgents('verified-viewer', true, grants.policy('verified-viewer').version)).toBe(true);
     // A code issued before the grant is removed no longer yields a token.

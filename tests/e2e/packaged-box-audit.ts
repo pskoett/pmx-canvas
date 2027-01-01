@@ -836,9 +836,9 @@ try {
   expect(projected.sessions[0]).not.toHaveProperty('steering');
   expect(
     (
-      await owner.request.post(`${origin}/agent/sessions/${projected.sessions[0].sessionId}/steer`, {
+      await owner.request.post(`${origin}/agent/steer`, {
         headers: { origin },
-        data: { requestId: crypto.randomUUID(), message: 'Not my agent' },
+        data: { boardId: board, provider: 'Amp', requestId: crypto.randomUUID(), message: 'Not my agent' },
       })
     ).status(),
   ).toBe(403);
@@ -859,7 +859,7 @@ try {
   await owner.getByLabel('Task', { exact: true }).fill('Review this note privately');
   await capture(owner, 'connected-task');
   await expect(button(owner, 'Start task in Amp')).toBeEnabled();
-  await expect(picker.locator('option:checked')).toContainText('Amp web');
+  await expect(picker.locator('option:checked')).toHaveText('Amp web');
   await expect(picker.locator('option')).toHaveCount(2);
   expect(await picker.evaluate((e) => e.getBoundingClientRect().right <= innerWidth)).toBe(true);
   const sessions = async () =>
@@ -964,7 +964,7 @@ try {
   await button(owner, 'End session').click();
   await panel.getByText('Past sessions (2)', { exact: true }).click();
   const row = owner.locator('article').filter({ hasText: 'Started by you' });
-  await expect(panel.locator('details article').first()).toContainText(sessionId.slice(0, 6));
+  await expect(panel.locator('details article').first()).toContainText('Review this note privately');
   await row.locator('summary').click();
   await expect(row.locator('details p')).toHaveText(['Edited · Field notes', 'Read · Field notes']);
   await capture(owner, 'receipt');
@@ -982,9 +982,9 @@ try {
     { times: 1 },
   );
   await button(owner, 'New task').click();
-  await picker.selectOption({ label: await picker.locator('option').filter({ hasText: 'Native client' }).innerText() });
+  await picker.selectOption({ label: 'App or CLI' });
   await owner.getByLabel('Task', { exact: true }).fill('Recover this handoff');
-  await expect(picker.locator('option:checked')).toContainText('Native client');
+  await expect(picker.locator('option:checked')).toHaveText('App or CLI');
   await button(owner, 'Start task in Amp').click();
   await button(owner, 'Sessions & setup').click();
   const recover = owner.getByRole('link', { name: 'Open Amp' });
@@ -1209,10 +1209,8 @@ try {
   await expect(directCard).toHaveAttribute('data-task-focus', 'Amp · Editing');
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
-  const own = owner.locator('article').filter({ has: button(owner, 'End session') });
-  const directLabel = await own.locator('.task-byline b').innerText();
   await button(owner, 'End session').click();
-  const direct = owner.locator('article').filter({ hasText: directLabel });
+  const direct = owner.locator('article').filter({ hasText: 'Direct client result' });
   await owner.getByText(/^Past sessions \(/).click();
   await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Owner' })).toHaveCount(0);
   await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Guest' })).toBeVisible();
@@ -1741,7 +1739,9 @@ try {
     expect(joined.data).toMatchObject({ instruction: 'Review the selected card', selected: [{ id }] });
     const card = (await call('canvas_get_layout', { sessionId, id })).data;
     expect(card.id).toBe(id);
-    await post(owner, `/agent/sessions/${sessionId}/steer`, {
+    await post(owner, '/agent/steer', {
+      boardId: auditBoard,
+      provider,
       requestId: crypto.randomUUID(),
       message: 'Update this card',
     });
