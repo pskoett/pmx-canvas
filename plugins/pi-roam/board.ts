@@ -1,6 +1,7 @@
 import { forbidden, invalid } from "@earendil-works/pi-roam/v1";
 import {
 	displayFields,
+	localSharedCards,
 	embeddedRaster as raster,
 	localCardTypes as types,
 	isLocalSharedCard as visible,
@@ -53,33 +54,8 @@ export function project(card: Card) {
 	};
 }
 
-// Imported groups can carry the filename as their title. Hide ancestors with their private sources.
 export function sharedCards(layout: Layout) {
-	const byId = new Map(layout.nodes.map((n) => [n.id, n]));
-	for (const node of layout.nodes) {
-		if (visible(node)) continue;
-		byId.delete(node.id);
-		let parent = node.data.parentGroup;
-		while (typeof parent === "string" && byId.has(parent)) {
-			const group = byId.get(parent)!;
-			byId.delete(parent);
-			parent = group.data.parentGroup;
-		}
-	}
-	// Keep siblings in a hidden frame out of the editable projection as well.
-	for (const node of byId.values()) {
-		const seen = new Set<string>();
-		let parent = node.data.parentGroup;
-		while (typeof parent === "string") {
-			if (!byId.has(parent) || seen.has(parent)) {
-				byId.delete(node.id);
-				break;
-			}
-			seen.add(parent);
-			parent = byId.get(parent)!.data.parentGroup;
-		}
-	}
-	return byId;
+	return localSharedCards(layout.nodes);
 }
 
 export function projectLayout(layout: Layout) {

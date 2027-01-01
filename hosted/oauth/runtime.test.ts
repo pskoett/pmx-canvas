@@ -118,10 +118,10 @@ test(
           .setIssuer(origin)
           .setExpirationTime('1h')
           .encrypt(createHash('sha256').update(config.sessionSecret).digest()));
-      return (path: string, body?: object) =>
+      return (path: string, body?: object, account?: string) =>
         send(path, {
           method: body ? 'POST' : 'GET',
-          headers: { cookie, origin, 'content-type': 'application/json' },
+          headers: { cookie, origin, 'content-type': 'application/json', ...(account && { 'x-pmx-account': account }) },
           body: body ? JSON.stringify(body) : undefined,
         });
     }
@@ -371,6 +371,13 @@ test(
 
         // Both of Kim's Pi sessions are active: only the one heard from last receives, once.
         await claim(kimPi, newer);
+        const stale = { boardId: first, provider: 'Pi', message: 'stale', requestId: crypto.randomUUID() };
+        expect((await kim('/agent/steer', stale, 'different-account')).status).toBe(409);
+        for (const path of ['cursor-socket', 'board-viewers']) {
+          const socket = `/api/canvas/${path}?board=${first}&tab=${crypto.randomUUID()}`;
+          expect((await kim(socket)).status).toBe(426);
+          expect((await kim(`${socket}&account=different-account`)).status).toBe(409);
+        }
         const sent = await say(kim, 'one');
         expect(sent.status).toBe(200);
         expect(await claim(kimPi, older)).toEqual([]);
@@ -923,6 +930,10 @@ test(
         provider: 'Claude Code',
         connectionId,
       };
+      expect((await alex('/agent/sessions', body, 'different-account')).status).toBe(409);
+      for (const path of [`/agent/sessions?board=${a}`, '/access?format=json']) {
+        expect((await alex(path, undefined, 'different-account')).status).toBe(409);
+      }
       const started = await alex('/agent/sessions', body);
       expect(started.status).toBe(201);
       const { sessionId, handoff } = await started.json();

@@ -5,6 +5,7 @@ import { useNow } from '../canvas/use-now';
 import { activeBoardId } from '../state/boards-store';
 import { axSurfaceState, collapseExpandedNode, edges, expandNode, nodes } from '../state/canvas-store';
 import { createNodeFromClient, hasBoardChat, requestOk } from '../state/intent-bridge';
+import { desktop } from '../../shared/desktop.js';
 import { relativeAge } from '../state/presence-store';
 import {
   createOverviewDraft,
@@ -383,6 +384,7 @@ function Overview({
                       if (drafts.delete(n.id)) pausedHandoffs.value = drafts;
                       handoffPlan.value = saved ?? {
                         id: n.id,
+                        audience: desktop().audience,
                         board,
                         revision: n.contentRevision ?? 0,
                         text: n.data.detail ? `${title(n)}: ${String(n.data.detail)}` : title(n),

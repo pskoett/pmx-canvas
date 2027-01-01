@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { renderMermaid } from '../mermaid-render';
 import { canvasTheme, nodes, updateNode } from '../state/canvas-store';
 import { pushCanvasUpdate } from '../state/intent-bridge';
@@ -44,10 +44,12 @@ export function MermaidNode({ node, expanded = false }: { node: CanvasNodeState;
     void pushCanvasUpdate([{ id: node.id, ...patch }], { recordHistory: false });
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
     const element = container.current;
     if (!element || !source) return;
+    // Keep the previous diagram visible, but never share it as the new revision.
+    element.dataset.viewerStale = '';
     const observer = new ResizeObserver(fitDiagram);
     observer.observe(element);
     const render = async () => {
@@ -59,6 +61,7 @@ export function MermaidNode({ node, expanded = false }: { node: CanvasNodeState;
         element.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         fitDiagram();
         growToDiagram();
+        delete element.dataset.viewerStale;
       } catch (failure) {
         if (cancelled) return;
         element.replaceChildren();

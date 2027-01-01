@@ -140,6 +140,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             server.executableURL = resources.appendingPathComponent("node")
             server.arguments = [resources.appendingPathComponent("launch.mjs").path]
             server.environment = ["HOME": NSHomeDirectory(), "PATH": resources.path + ":/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8"]
+            if let path = try? hosted.startInspection() {
+                server.environment?["PMX_VIEWPORT_SOCKET"] = path
+                server.environment?["PMX_VIEWPORT_KEY"] = hosted.inspectionKey
+            }
             server.currentDirectoryURL = data
             let output = Pipe()
             server.standardInput = input

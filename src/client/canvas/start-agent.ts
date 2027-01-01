@@ -5,9 +5,10 @@ import { requestJson } from '../state/intent-bridge';
 import { boxBoard, isBoxWorkbench } from '../state/workbench-transport';
 import { askText } from './TextPrompt';
 import { h } from 'preact';
+import { desktop } from '../../shared/desktop.js';
 
-// The Mac board already has Pi Chat in its rail.
-export const showAgentLauncher = !navigator.userAgent.includes('PMXDesktop/');
+// Desktop boards already have Pi Chat in the rail.
+export const showAgentLauncher = !desktop().embedded;
 
 interface LaunchResult {
   ok: boolean;

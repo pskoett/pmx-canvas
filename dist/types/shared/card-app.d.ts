@@ -24,7 +24,7 @@ export declare function cardApp(html: string): {
     version: number;
     scope: "digest";
     prompt: string;
-} | undefined;
+} | null | undefined;
 export declare const appCommand: z.ZodObject<{
     card: z.ZodString;
     revision: z.ZodNumber;

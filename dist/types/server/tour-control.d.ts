@@ -2,8 +2,8 @@
  * Driving a board tour: the shared stop cursor and eased camera moves.
  *
  * Navigation, not editing: nothing here records undo history, and the cursor
- * is in-memory (like presence) — a restart or board switch starts over at the
- * first stop. The browser animates; the server only decides WHERE to go and
+ * is in-memory (like presence). Shared navigation resets shared cursors, but
+ * visits follow the board lifetime. The browser animates; the server decides WHERE to go and
  * broadcasts it, so an agent and every presenting viewer agree on the stop.
  *
  * This module must never import server.ts or index.ts.

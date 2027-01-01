@@ -1,5 +1,7 @@
 import { computed } from '@preact/signals';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { isolatedViewers } from '../canvas/viewport-capture';
+import { isMacBoard } from '../state/human-store';
 import { HTML_SURFACE_PUSH_SOURCE } from '../../shared/ax-surface-protocol.js';
 import { axSurfaceState, canvasTheme, edges, nodes } from '../state/canvas-store';
 import type { CanvasNodeState } from '../types';
@@ -29,6 +31,7 @@ export function htmlAxCapabilitySignature(value: unknown): string {
 export function HtmlNode(props: Parameters<typeof HtmlFrame>[0]) {
   const { node } = props;
   const spec = cardApp(String(node.data.html ?? node.data.content ?? ''));
+  if (spec === null) return <p style={{ padding: 20 }}>Invalid interactive card. Check the PMX JSON definition.</p>;
   if (!spec)
     return (
       <>
@@ -136,7 +139,11 @@ function HtmlFrame({
   );
 
   // src vs fetch()+srcdoc, decided by the boot-wide embed probe (Amp portals).
-  const surfaceFrame = useSurfaceFrame(surfaceSrc);
+  const inline = isMacBoard && !expanded && !presentation;
+  const surfaceFrame = useSurfaceFrame(surfaceSrc, inline);
+  const [unrestricted, setUnrestricted] = useState<string>();
+  const isolated = inline && surfaceFrame.srcdoc && surfaceFrame.srcdoc !== unrestricted;
+  const isolatedViewerPrefix = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'">`;
 
   // Grow the node to fit the surface's reported content height (grow-only, gated).
   // Never in the expanded overlay — there the surface fills the large overlay frame.
@@ -224,7 +231,22 @@ function HtmlFrame({
   // inside this exact sandbox.
   return (
     <RefreshingViewerFrame
-      source={surfaceFrame}
+      source={isolated ? { ...surfaceFrame, srcdoc: isolatedViewerPrefix + surfaceFrame.srcdoc } : surfaceFrame}
+      onMount={
+        isolated
+          ? (frame) => {
+              isolatedViewers.add(frame);
+              const allowBrowsing = (event: MessageEvent) => {
+                if (event.source === frame.contentWindow && event.data === 'pmx-viewer-resource') {
+                  isolatedViewers.delete(frame);
+                  setUnrestricted(surfaceFrame.srcdoc);
+                }
+              };
+              window.addEventListener('message', allowBrowsing);
+              return () => window.removeEventListener('message', allowBrowsing);
+            }
+          : undefined
+      }
       iframeRef={iframeRef}
       className={
         presentation

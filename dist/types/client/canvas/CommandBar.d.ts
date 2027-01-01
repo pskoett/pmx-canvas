@@ -8,4 +8,4 @@
  */
 export declare function CommandBar({ active }: {
     active?: boolean;
-}): import("preact/src").JSX.Element | null;
+}): import("preact/jsx-runtime").JSX.Element | null;

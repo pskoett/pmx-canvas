@@ -779,7 +779,18 @@ export function MarkdownNode({ node, expanded = false }: { node: CanvasNodeState
   // ── Card preview ──────────────────────────────────────────────
 
   return (
-    <div class="md-card-preview">
+    <div
+      class="md-card-preview"
+      data-private-preview={
+        dirty ||
+        draft.pending.value > 0 ||
+        !loaded ||
+        renderFailed ||
+        reviewActive ||
+        renderedMdRef.current?.markdown !== node.data.content ||
+        undefined
+      }
+    >
       <div class="md-card-content">
         {reviewBanner}
         <RenderedMarkdown

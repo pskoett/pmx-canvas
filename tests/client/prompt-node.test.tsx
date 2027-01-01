@@ -28,7 +28,7 @@ for (const surface of ['prompt', 'flow', 'command'])
       happyDOM.setURL(surface === 'prompt' ? 'http://localhost/' : 'http://localhost/?visit=orders');
       bindPortalVisit();
       activeBoardId.value = 'orders';
-      document.documentElement.dataset.pmxMac = 'orders';
+      document.documentElement.dataset.pmxChatBoard = 'orders';
       window.addEventListener('pmx-agent-request', receive);
       globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
         Response.json({ ok: true })) as typeof fetch;
@@ -129,7 +129,7 @@ for (const surface of ['prompt', 'flow', 'command'])
       }
     } finally {
       window.removeEventListener('pmx-agent-request', receive);
-      delete document.documentElement.dataset.pmxMac;
+      delete document.documentElement.dataset.pmxChatBoard;
       happyDOM.setURL(original);
       bindPortalVisit();
       activeBoardId.value = prior;

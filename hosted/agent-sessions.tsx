@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { workbenchFetch } from '../src/client/state/workbench-transport.js';
 
 export type Row = {
   sessionId: string;
@@ -64,7 +65,7 @@ export const followUpPrompt = (board: string) =>
   `Open my PMX Canvas board ${location.origin}/?${new URLSearchParams({ board })} and check it for my messages. Reuse this conversation's session on that board. In a new conversation, call canvas_get_layout with the board ID and a fresh threadKey UUID. Use the returned sessionId to claim canvas_steering, carry out what is waiting within scope and mark each one.`;
 
 export async function request<T>(url: string, body?: object): Promise<T> {
-  const res = await fetch(url, {
+  const res = await workbenchFetch(url, {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
     headers: body ? { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' } : {},

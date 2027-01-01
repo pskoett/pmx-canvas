@@ -1124,10 +1124,12 @@ test('Hosted agent messages show only in the starter’s session details', async
       await editor.screenshot({ path: test.info().outputPath('agent-messages-editor.png'), animations: 'disabled' });
 
       // The preview names what ends and what does not. Ending one leaves the other, then all ends the rest.
+      await page.bringToFront();
       await agent.getByRole('button', { name: 'End: Browser check' }).click();
       const preview = agent.getByRole('group', { name: 'End this Amp session?' });
       await expect(preview.locator('.agent-keep')).toContainText('Private fixture instruction');
       await expect(preview.locator('.agent-keep')).toContainText('Morgan Lee’s Amp');
+      await expect(preview.locator('#end-preview')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(agent.getByRole('button', { name: 'End: Browser check' })).toBeFocused();
       await agent.getByRole('button', { name: 'End all…' }).click();

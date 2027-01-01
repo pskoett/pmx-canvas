@@ -86,10 +86,24 @@ export function boxLayoutRevision() {
 // Only consecutive receipts from this tab can advance a gesture's captured revision.
 // A gap belongs to another writer. Leave the server's conflict check in place.
 let cardWrites = Promise.resolve();
-let ownChanges: { board: string; from: number; to: number } | undefined;
+let ownChanges: { board: string; account: string | null; from: number; to: number } | undefined;
 
 export const workbenchFetch: WorkbenchFetch = (input, init) => {
   if (hostFetch) return hostFetch(input, init);
+  if (
+    typeof input === 'string' &&
+    (input.startsWith('/api/') ||
+      input.startsWith('/agent/') ||
+      input.startsWith('/shared/') ||
+      /^\/(owner\/)?access(\?|$)/.test(input))
+  ) {
+    const account = globalThis.document?.documentElement.dataset.workbenchAccount;
+    if (account) {
+      const headers = new Headers(init?.headers);
+      headers.set('x-pmx-account', account);
+      init = { ...init, headers };
+    }
+  }
   if (visitBoard && typeof input === 'string' && input.startsWith('/api/') && input !== '/api/canvas/boards/open') {
     const headers = new Headers(init?.headers);
     headers.set('x-pmx-visit', visitBoard);
@@ -105,6 +119,7 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
         : boxLayoutRevision();
       if (revision !== undefined) headers.set('x-pmx-board-revision', String(revision));
       const board = headers.get('x-pmx-board');
+      const account = headers.get('x-pmx-account');
       if (
         board &&
         (input === '/api/canvas/update' ||
@@ -112,21 +127,17 @@ export const workbenchFetch: WorkbenchFetch = (input, init) => {
           /^\/api\/canvas\/node\/[\w-]+(?:\?|$)/.test(input))
       ) {
         const request = cardWrites.then(async () => {
-          if (
-            ownChanges?.board === board &&
-            revision !== undefined &&
-            revision >= ownChanges.from &&
-            revision <= ownChanges.to
-          )
-            headers.set('x-pmx-board-revision', String(ownChanges.to));
+          const prior = ownChanges?.board === board && ownChanges.account === account ? ownChanges : undefined;
+          if (prior && revision !== undefined && revision >= prior.from && revision <= prior.to)
+            headers.set('x-pmx-board-revision', String(prior.to));
           const response = await globalThis.fetch(input, { ...init, headers });
           if (response.ok) {
             const { beforeRevision, afterRevision } = await response.clone().json();
             if (typeof beforeRevision === 'number' && typeof afterRevision === 'number')
               ownChanges = {
                 board,
-                from:
-                  ownChanges?.board === board && ownChanges.to === beforeRevision ? ownChanges.from : beforeRevision,
+                account,
+                from: prior?.to === beforeRevision ? prior.from : beforeRevision,
                 to: afterRevision,
               };
           }

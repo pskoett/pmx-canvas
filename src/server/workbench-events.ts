@@ -211,7 +211,12 @@ export function createWorkbenchRuntime(
       remoteEdgesChanged = signature !== remoteEdgesSignature;
       remoteEdgesSignature = signature;
     }
-    if (boardFrame || event === 'context-pins-changed') {
+    if (
+      boardFrame ||
+      event === 'context-pins-changed' ||
+      event === 'canvas-tour-step' ||
+      event === 'canvas-tour-exit'
+    ) {
       payload = {
         ...payload,
         catalogEpoch: boardCatalogEpoch,
@@ -570,20 +575,26 @@ export function createWorkbenchRuntime(
     const boardEntries = (
       scoped
         ? entries.filter(
-            (entry) => entry.event !== 'boards-changed' && entry.payload.boardId === canvasState.activeBoardId,
+            (entry) =>
+              entry.event === 'theme-changed' ||
+              (entry.event !== 'boards-changed' && entry.payload.boardId === canvasState.activeBoardId),
           )
         : entries.filter((entry) => !entry.background)
     ).map(({ seq, event, payload, generation }) => ({
       seq,
       event,
       payload:
-        visiting &&
-        (event === 'canvas-layout-update' ||
-          event === 'canvas-node-update' ||
-          event === 'canvas-geometry-update' ||
-          event === 'context-pins-changed')
-          ? { ...payload, catalogEpoch: boardCatalogEpoch, boardGeneration: generation }
-          : payload,
+        scoped && event === 'theme-changed'
+          ? { theme: payload.theme }
+          : visiting &&
+              (event === 'canvas-layout-update' ||
+                event === 'canvas-node-update' ||
+                event === 'canvas-geometry-update' ||
+                event === 'context-pins-changed' ||
+                event === 'canvas-tour-step' ||
+                event === 'canvas-tour-exit')
+            ? { ...payload, catalogEpoch: boardCatalogEpoch, boardGeneration: generation }
+            : payload,
     }));
     if (scoped && entries.some((entry) => entry.event === 'boards-changed')) {
       boardEntries.unshift({ seq: workbenchEventSeq, event: 'boards-changed', payload: boardsPayload(false, true) });

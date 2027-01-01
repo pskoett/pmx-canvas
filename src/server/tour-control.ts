@@ -2,8 +2,8 @@
  * Driving a board tour: the shared stop cursor and eased camera moves.
  *
  * Navigation, not editing: nothing here records undo history, and the cursor
- * is in-memory (like presence) — a restart or board switch starts over at the
- * first stop. The browser animates; the server only decides WHERE to go and
+ * is in-memory (like presence). Shared navigation resets shared cursors, but
+ * visits follow the board lifetime. The browser animates; the server decides WHERE to go and
  * broadcasts it, so an agent and every presenting viewer agree on the stop.
  *
  * This module must never import server.ts or index.ts.
@@ -48,9 +48,9 @@ export interface TourState {
 }
 
 const boardTour = createBoardLocal(() => ({
-  cursor: null as { boardGeneration: number; viewGeneration: number; tour: string; index: number } | null,
-  presenterGeneration: -1,
-  presenterIntents: new Map<string, number>(),
+  cursor: null as { boardGeneration: number; tour: string; index: number } | null,
+  visit: { generation: -1, intents: new Map<string, number>() },
+  shared: { generation: -1, intents: new Map<string, number>() },
 }));
 // One order for both HTTP acknowledgements and event delivery in this server run.
 let sequence = 0;
@@ -58,17 +58,14 @@ let sequence = 0;
 function claimPresenter(presenter: TourPresenter | undefined): boolean {
   if (presenter === undefined) return true;
   const state = boardTour.current;
-  const { presenterIntents } = state;
   const { clientId, intent, catalogEpoch, boardGeneration } = tourPresenterSchema.parse(presenter);
-  if (
-    canvasState.isBackgroundBoard ||
-    catalogEpoch !== boardCatalogEpoch ||
-    boardGeneration !== canvasState.visibleBoardGeneration
-  )
-    return false;
-  if (state.presenterGeneration !== boardGeneration) {
+  if (catalogEpoch !== boardCatalogEpoch || boardGeneration !== canvasState.boardGeneration) return false;
+  // A visit outlives shared navigation. Neither audience may clear the other's replay fence.
+  const audience = boardGeneration === canvasState.boardLifetimeGeneration ? state.visit : state.shared;
+  const presenterIntents = audience.intents;
+  if (audience.generation !== boardGeneration) {
     presenterIntents.clear();
-    state.presenterGeneration = boardGeneration;
+    audience.generation = boardGeneration;
   }
   const previous = presenterIntents.get(clientId);
   if (previous !== undefined && intent <= previous) return false;
@@ -83,10 +80,12 @@ function claimPresenter(presenter: TourPresenter | undefined): boolean {
   return true;
 }
 
-function nextDelivery(): TourDelivery {
+function nextDelivery(presenter?: TourPresenter): TourDelivery {
   return {
     catalogEpoch: boardCatalogEpoch,
-    boardGeneration: canvasState.isBackgroundBoard ? canvasState.boardGeneration : canvasState.visibleBoardGeneration,
+    // A visiting presenter expects its own stamp. Agent commands follow the visible audience.
+    boardGeneration:
+      presenter || canvasState.isBackgroundBoard ? canvasState.boardGeneration : canvasState.visibleBoardGeneration,
     sequence: ++sequence,
   };
 }
@@ -102,8 +101,8 @@ function tourPosition(tour: Tour): number | null {
   const { cursor } = boardTour.current;
   if (
     cursor &&
-    (cursor.boardGeneration !== canvasState.boardLifetimeGeneration ||
-      (!canvasState.isBackgroundBoard && cursor.viewGeneration !== canvasState.visibleBoardGeneration) ||
+    ((cursor.boardGeneration !== canvasState.boardLifetimeGeneration &&
+      cursor.boardGeneration !== canvasState.visibleBoardGeneration) ||
       cursor.tour !== JSON.stringify(tour))
   ) {
     boardTour.current.cursor = null;
@@ -127,13 +126,15 @@ export function goToTourStop(step: TourStep, presenter?: TourPresenter): TourSte
   else if (Number.isInteger(step) && step >= 0 && step < stops.length) index = step;
   else throw new OperationError(`Tour stop ${step} does not exist (stops 0–${stops.length - 1}).`, 400);
   boardTour.current.cursor = {
-    boardGeneration: canvasState.boardLifetimeGeneration,
-    viewGeneration: canvasState.visibleBoardGeneration,
+    boardGeneration:
+      boardTour.current.cursor?.boardGeneration === canvasState.boardLifetimeGeneration
+        ? canvasState.boardLifetimeGeneration
+        : canvasState.boardGeneration,
     tour: JSON.stringify(tour),
     index,
   };
   return {
-    ...nextDelivery(),
+    ...nextDelivery(presenter),
     index,
     total: stops.length,
     stop: stops[index] as TourStop,
@@ -145,7 +146,7 @@ export function exitTour(presenter: TourPresenter | undefined): TourDelivery | T
 export function exitTour(presenter?: TourPresenter): TourDelivery | TourSuperseded {
   if (!claimPresenter(presenter)) return { superseded: true };
   boardTour.current.cursor = null;
-  return nextDelivery();
+  return nextDelivery(presenter);
 }
 
 /**

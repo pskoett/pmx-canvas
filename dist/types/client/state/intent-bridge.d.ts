@@ -5,7 +5,7 @@ export declare function boardAction(surface: string, source: string): {
     readonly pending: boolean;
     send(message: string, deliver: (id: string) => Promise<boolean>): Promise<boolean>;
 };
-export declare function askBoardChat(message: string, board?: string | null, job?: string, requestId?: string): Promise<boolean>;
+export declare function askBoardChat(message: string, board?: string | null, job?: string, requestId?: string, audience?: string | undefined): Promise<boolean>;
 /**
  * Per-tab identity: an AGENT driving the workbench UI from its own pane opens
  * `/workbench?agent=<key>` and every write from that tab is booked as that

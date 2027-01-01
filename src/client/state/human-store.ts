@@ -1,4 +1,5 @@
 import { computed, signal } from '@preact/signals';
+import { desktop } from '../../shared/desktop.js';
 import {
   HUMAN_CURSOR_THROTTLE_MS,
   HUMAN_NAME_MAX_LENGTH,
@@ -49,16 +50,13 @@ function resolveName(): string {
 }
 
 export const accountName = globalThis.document?.documentElement?.dataset?.accountName;
-type MacBoard = Window & {
-  webkit?: { messageHandlers?: { pmxLocalName?: { postMessage(name: string | null): Promise<string> } } };
-};
 const macName =
   accountName == null &&
   globalThis.window?.top === globalThis.window &&
   globalThis.location?.hostname === '127.0.0.1' &&
   location.protocol === 'http:' &&
   location.pathname === '/'
-    ? (window as MacBoard).webkit?.messageHandlers?.pmxLocalName
+    ? desktop().localName
     : undefined;
 export const isMacBoard = !!macName;
 export const humanName = signal<string>(accountName ?? (macName ? 'You' : resolveName()));
@@ -125,6 +123,8 @@ function connectCursor(board: string, token: string, delay = 1000): void {
   const url = new URL('/api/canvas/cursor-socket', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   url.search = new URLSearchParams({ board, tab: humanClientId }).toString();
+  const account = document.documentElement.dataset.workbenchAccount;
+  if (account) url.searchParams.set('account', account);
   let ws: WebSocket;
   try {
     ws = new WebSocket(url);

@@ -8,4 +8,4 @@ import { type ViewerSource } from './ViewerFrame';
  * than loading a src that may show the broken placeholder. Preparation failures
  * use the shared host's Retry, never a second load path the embed probe rejected.
  */
-export declare function useSurfaceFrame(url: string): ViewerSource;
+export declare function useSurfaceFrame(url: string, inline?: boolean): ViewerSource;

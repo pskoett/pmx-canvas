@@ -2386,6 +2386,28 @@ test('interactive card sliders keep focus and save the final drag position', asy
   }
 });
 
+test('standalone PMX scripts accept equivalent HTML quoting and explain invalid definitions', async ({
+  page,
+  request,
+}) => {
+  const poll = `<script type = 'application/pmx+json'>{"version":1,"key":"wood","scope":"poll","prompt":"Cladding?","options":["Cedar","Larch"]}</script>`;
+  for (const [i, content] of [poll, poll.replace('"poll"', '"vote"'), `<p>Ordinary HTML</p>${poll}`].entries()) {
+    const response = await request.post('/api/canvas/node', {
+      data: { type: 'html', title: `Example ${i}`, content, x: 80 + i * 440, y: 100, width: 420, height: 340 },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.goto('/workbench');
+  const app = page.locator('[data-card-app]');
+  await app.getByRole('button', { name: 'Larch · 0' }).click();
+  const selected = app.getByRole('button', { name: '✓ Larch · 1', pressed: true });
+  await expect(selected).toBeVisible();
+  await page.reload();
+  await expect(selected).toBeVisible();
+  await expect(page.getByText('Invalid interactive card. Check the PMX JSON definition.')).toBeVisible();
+  await expect(page.frameLocator('.canvas-node iframe').getByText('Ordinary HTML')).toBeVisible();
+});
+
 test('overflowing interactive cards scroll without moving the board and allow modified zoom', async ({
   page,
   request,
@@ -9198,6 +9220,40 @@ test('polling collaborators follow cursor motion promptly in both directions wit
   await expect(peer.locator('.human-cursor').filter({ hasText: 'motion-peer' })).toHaveCount(0);
   await page.mouse.move(20, 400);
   await expect(senderCursor).toHaveCount(0, { timeout: 650 });
+});
+
+test('Mac Share follows the verified local board and disappears when its grant is removed', async ({
+  page,
+  request,
+}) => {
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Harbor' } })).json();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'webkit', {
+      value: { messageHandlers: { pmxLocalName: { postMessage: async () => 'You' } } },
+    });
+  });
+  await page.goto(`/?visit=${board.id}`);
+  await expect(page.locator('.board-switcher-button')).toHaveAttribute('data-current-board', board.id);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await expect(share).toHaveCount(0);
+  await page.evaluate((id) => {
+    document.documentElement.dataset.macShare = id;
+  }, board.id);
+  await expect(share).toBeVisible();
+  await expect(share).toHaveAttribute('data-board', board.id);
+  await expect(share).not.toHaveAttribute('data-pmx-access');
+  await page.evaluate(() => {
+    document.documentElement.dataset.macShare = 'another-board';
+  });
+  await expect(share).toHaveCount(0);
+  await page.evaluate((id) => {
+    document.documentElement.dataset.macShare = id;
+  }, board.id);
+  await expect(share).toBeVisible();
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.macShare;
+  });
+  await expect(share).toHaveCount(0);
 });
 
 test('Mac board avatar and live cursor follow the app name instead of browser storage', async ({ page, request }) => {

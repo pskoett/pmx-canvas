@@ -1,7 +1,7 @@
 import { computed, signal } from '@preact/signals';
 import type { BoardCursor } from '../../shared/agent-presence';
 import type { SteerableAgent } from './presence-store';
-import { boxBoard } from './workbench-transport';
+import { boxBoard, workbenchFetch } from './workbench-transport';
 
 /**
  * On a Box the composer may steer only its sender's own agents, so its roster is theirs, not
@@ -39,7 +39,7 @@ export function watchBoardCursors(board: string) {
   const poll = async () => {
     let retry = 0;
     try {
-      const res = await fetch(`/agent/presence?${params}`, { signal: controller.signal });
+      const res = await workbenchFetch(`/agent/presence?${params}`, { signal: controller.signal });
       if (!res.ok) throw Error(`Presence unavailable (${res.status})`);
       const { version, cursors }: { version: string; cursors: BoardCursor[] } = await res.json();
       if (controller.signal.aborted || board !== boxBoard()) return;
@@ -76,7 +76,7 @@ export function watchMyBoxAgents(): () => void {
     const board = boxBoard();
     if (!board) return;
     try {
-      const response = await fetch(`/agent/launches?${new URLSearchParams({ board })}`);
+      const response = await workbenchFetch(`/agent/launches?${new URLSearchParams({ board })}`);
       if (!response.ok || stopped) return;
       const { launches } = (await response.json()) as {
         launches: Array<{ writer: string; status: string; mine: boolean }>;

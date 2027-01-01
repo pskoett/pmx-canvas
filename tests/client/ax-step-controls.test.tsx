@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { AxStepControls } from '../../src/client/nodes/AxStepControls.tsx';
+import { runNodeAxInteraction } from '../../src/client/nodes/ax-node-actions.ts';
+import { activeBoardId } from '../../src/client/state/boards-store.ts';
 import { nodes } from '../../src/client/state/canvas-store.ts';
 import type { CanvasNodeState } from '../../src/client/types.ts';
 
@@ -54,6 +56,34 @@ function captureLoopWrites(refuseInteractions: boolean): Array<Record<string, un
 }
 
 describe('AxStepControls', () => {
+  test('an outstanding steering action cannot follow a chat switch on the same board', async () => {
+    const previous = activeBoardId.value;
+    const data = document.documentElement.dataset;
+    activeBoardId.value = data.pmxChatBoard = 'lake';
+    data.pmxAudience = 'first';
+    const requests: string[] = [];
+    const receive = (event: Event) => {
+      const { id, audience } = JSON.parse((event as CustomEvent).detail);
+      requests.push(audience);
+      window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${id}`, { detail: '' }));
+    };
+    window.addEventListener('pmx-agent-request', receive);
+    try {
+      captureLoopWrites(false);
+      const steer = () => runNodeAxInteraction(makeNode({}), 'ax.steer', { message: 'First only' }, 'Sent');
+      const pending = steer();
+      data.pmxAudience = 'second';
+      expect(await pending).toBe(false);
+      expect(await steer()).toBe(true);
+      expect(requests).toEqual(['second']);
+    } finally {
+      window.removeEventListener('pmx-agent-request', receive);
+      delete data.pmxChatBoard;
+      delete data.pmxAudience;
+      activeBoardId.value = previous;
+    }
+  });
+
   test('renders the step control row for a node carrying data.axStep', () => {
     const { container, getByText } = render(<AxStepControls node={makeNode({ axStep: STEP_STAMP })} />);
     expect(container.querySelector('.ax-step-controls')).toBeTruthy();

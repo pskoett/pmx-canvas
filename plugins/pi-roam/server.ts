@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import {
 	arr,
@@ -122,6 +123,8 @@ async function poll(board: string, since: string, session: string, pins: readonl
 		if (event === "connected") {
 			const { theme, sessionId, catalogEpoch } = payload;
 			events.push({ event, payload: { theme, sessionId, catalogEpoch } });
+		} else if (event === "theme-changed") {
+			events.push({ event, payload: { theme: payload.theme } });
 		} else if (event === "boards-changed") {
 			const { activeBoardId, boardGeneration, catalogEpoch, catalogRevision, reloadRevision } = payload;
 			const row = (payload.boards as Summary[]).find((b) => b.id === board);
@@ -191,6 +194,7 @@ export default defineFacet((host) => {
 	}
 	// Only the owner opening a matching Mac chat can associate its agent with requested imports.
 	const linked = new Map<string, string>();
+	const recipients = new Map<string, { workspace: string; thing: string }>();
 	host.serve(
 		Library,
 		(_, owner) => ({
@@ -425,6 +429,36 @@ export default defineFacet((host) => {
 				return data.attachment as { id: string; name: string };
 			}
 			return {
+				screenshot: async (recipient) => {
+					const path = process.env.PMX_VIEWPORT_SOCKET;
+					if (!path || !links || caller.kind !== "agent" || linked.get(workspace) !== thing)
+						throw forbidden("Open the linked local board in Mac Chat.");
+					const board = target();
+					async function revisions() {
+						const { layout } = await snapshot(target());
+						const cards = sharedCards(layout);
+						if (cards.size !== layout.nodes.length) throw forbidden("Private cards on this board.");
+						return JSON.stringify([...cards.values()].map((n) => [n.id, n.contentRevision ?? 0]).sort());
+					}
+					const expected = await revisions();
+					const socket = createConnection({ path, signal: AbortSignal.timeout(60000) });
+					socket.write(
+						`${JSON.stringify({
+							...recipient,
+							workspace,
+							board,
+							link: thing,
+							expected,
+							key: process.env.PMX_VIEWPORT_KEY,
+						})}\n`,
+					);
+					let data = "";
+					for await (const chunk of socket) {
+						data += chunk.toString("ascii");
+						if (data.length > 4_000_000) throw forbidden("Image too large.");
+					}
+					return data && expected === (await revisions()) ? data : "";
+				},
 				linkChat: async ({ board, job }, ctx) => {
 					if (
 						caller.kind !== "person" ||
@@ -434,6 +468,12 @@ export default defineFacet((host) => {
 						throw forbidden("Board link changed. Reopen the board from Boards & connections.");
 					if (job) await pendingJob(job);
 					await verifyExisting(workspace, thing, ctx);
+					if (job) {
+						const recipient = recipients.get(job);
+						if (recipient && (recipient.workspace !== workspace || recipient.thing !== thing))
+							throw forbidden("Retry in the conversation that received this import.");
+						recipients.set(job, { workspace, thing });
+					}
 					linked.set(workspace, thing);
 					return thing;
 				},
@@ -442,16 +482,25 @@ export default defineFacet((host) => {
 					const reader = process.env.PMX_ROAM_EXTRACT;
 					if (!reader || caller.kind !== "agent" || linked.get(workspace) !== thing)
 						throw forbidden("Open Chat on this board in PMX for Mac first.");
+					const assigned = (job: string) => {
+						const recipient = recipients.get(job);
+						return (
+							recipient?.workspace === workspace && recipient.thing === thing && linked.get(workspace) === thing
+						);
+					};
 					const headers = { "x-pmx-visit": board, "content-type": "application/json", "x-pmx-source": "pi-roam" };
 					if (action === "list") {
 						const { imports }: { imports: { id: string; boardId: string; status: string }[] } = await (
 							await request(`/api/canvas/imports?boardId=${encodeURIComponent(board)}`, { headers })
 						).json();
 						return JSON.stringify(
-							imports.filter((j) => j.boardId === board && j.status === "requested").map((j) => ({ id: j.id })),
+							imports
+								.filter((j) => j.boardId === board && j.status === "requested" && assigned(j.id))
+								.map((j) => ({ id: j.id })),
 						);
 					}
 					if (!id) throw invalid("args", "Use list to get the import id.");
+					if (!assigned(id)) throw forbidden("Import not assigned to this chat.");
 					const file = await pendingJob(id);
 					if (action === "read") {
 						const bytes = await (
@@ -476,12 +525,12 @@ export default defineFacet((host) => {
 							child.stdin?.on("error", () => {}).end(Buffer.from(bytes));
 						});
 						await pendingJob(id);
-						if (linked.get(workspace) !== thing) throw forbidden("Board link changed");
+						if (!assigned(id)) throw forbidden("Board link changed");
 						if (page) return JSON.stringify({ name: file.name, ...JSON.parse(page) });
 						reason = "Could not extract text. Try an unlocked document, a smaller workbook or a CSV export.";
 						action = "unavailable";
 					}
-					if (linked.get(workspace) !== thing) throw forbidden("Board link changed");
+					if (!assigned(id)) throw forbidden("Board link changed");
 					await request(`/api/canvas/imports/${id}/${action}`, {
 						method: "POST",
 						headers,
@@ -492,6 +541,7 @@ export default defineFacet((host) => {
 							agentDescription: "Pi Roam · PMX document reader",
 						}),
 					});
+					recipients.delete(id);
 					return action === "submit" ? "Draft ready for human review" : `Import unavailable: ${reason}`;
 				},
 				guide: async ({ topic, offset = 0 }) => {
@@ -947,6 +997,16 @@ export default defineFacet((host) => {
  </style><script>
  document.documentElement.dataset.singleBoard='';
  if(new URLSearchParams(location.search).has('app'))document.documentElement.dataset.roamApp='';
+ if(document.documentElement.hasAttribute('data-roam-app') && navigator.userAgent.includes('PMXDesktop/')){
+  const sendPalette=()=>{
+   const style=getComputedStyle(document.documentElement),palette={};
+   for(const key of ['bg','panel','panel-soft','line','text','muted','accent','surface-hover'])
+    palette[key]=style.getPropertyValue('--c-'+key).trim();
+   parent.postMessage({palette},'*');
+  };
+  new MutationObserver(sendPalette).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  sendPalette();
+ }
  if(location.hash.endsWith('-owner'))document.documentElement.dataset.roamOwner='';
  if(location.hash==='#read')document.documentElement.dataset.boardRole='read';
  let pointer;

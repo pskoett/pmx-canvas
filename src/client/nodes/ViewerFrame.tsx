@@ -7,7 +7,7 @@ import {
 } from '../../shared/ax-surface-protocol.js';
 
 export const VIEWER_LOAD_DEADLINE_MS = 10_000;
-export type ViewerSource = { src?: string; srcdoc?: string; error?: boolean; retry?: () => void };
+export type ViewerSource = { src?: string; srcdoc?: string; fetching?: boolean; error?: boolean; retry?: () => void };
 type LoadDocument = (
   frame: HTMLIFrameElement,
   signal: AbortSignal,
@@ -232,7 +232,12 @@ export function RefreshingViewerFrame({
     );
 
   return (
-    <div class="mcp-app-frame-stack">
+    <div
+      class="mcp-app-frame-stack"
+      data-viewer-stale={
+        source.fetching || source.error || !ready || !!failure || !!pending || sourceKey !== painted.key || undefined
+      }
+    >
       {frame(painted, false)}
       {pending && frame(pending, true)}
       {!ready && !failure && !source.error && (

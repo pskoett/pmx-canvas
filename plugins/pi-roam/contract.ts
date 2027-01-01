@@ -120,6 +120,10 @@ export const BoardKind = pmxPlugin.thing("board", {
 	state: { review: Review, proposals: arr(Proposal) },
 	methods: {
 		linkChat: method(obj({ board: str(), job: opt(str()) }), str()),
+		screenshot: method(
+			obj({ nodeId: str(), conversation: str(), provider: str(), account: str(), model: str() }),
+			str(),
+		),
 		documents: method(obj(Documents), str()),
 		guide: method(obj(Guide), str()),
 		remove: method(obj(Removal), obj({ removed: str() })),
@@ -157,7 +161,7 @@ export const BoardKind = pmxPlugin.thing("board", {
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["pinnedContext", "selection", "search", "guide"],
+			gives: ["pinnedContext", "selection", "search", "guide", "screenshot"],
 			atLeast: viewer,
 		},
 		view: {

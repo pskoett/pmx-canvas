@@ -20,6 +20,7 @@ interface HandoffDraft {
   text: string;
   edited?: boolean;
   target?: string;
+  audience?: string;
   status?: string;
 }
 export const handoffPlan = signal<HandoffDraft | null>(null);

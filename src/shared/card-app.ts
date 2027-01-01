@@ -20,13 +20,15 @@ const definition = z.union([
     prompt: z.string().min(1).max(240),
   }),
 ]);
+// Ordinary HTML stays in the sandbox (undefined). A standalone but invalid
+// declaration needs a diagnostic (null): a data script alone paints nothing.
 export function cardApp(html: string) {
-  const source = /^<script type="application\/pmx\+json">([^<]+)<\/script>$/.exec(html.trim());
+  const source = /^<script\s+type\s*=\s*(["']?)application\/pmx\+json\1\s*>([^<]*)<\/script\s*>$/i.exec(html.trim());
   if (!source) return;
   try {
-    return definition.safeParse(JSON.parse(source[1])).data;
+    return definition.safeParse(JSON.parse(source[2])).data ?? null;
   } catch {
-    return;
+    return null;
   }
 }
 export const appCommand = z.strictObject({

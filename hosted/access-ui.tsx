@@ -1,6 +1,7 @@
 import { render, type ComponentChildren } from 'preact';
 import { Comments } from './comments.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { workbenchFetch } from '../src/client/state/workbench-transport.js';
 
 const roles = { read: 'Can view', comment: 'Can comment', edit: 'Can edit' } as const;
 type Role = keyof typeof roles;
@@ -111,9 +112,9 @@ function Access({
   async function refresh() {
     const query = new URLSearchParams({ format: 'json' });
     if (board) query.set('board', board);
-    let res = await fetch(`/access?${query}`, { cache: 'no-store' });
+    let res = await workbenchFetch(`/access?${query}`, { cache: 'no-store' });
     if (board && res.status === 404) {
-      res = await fetch('/access?format=json', { cache: 'no-store' });
+      res = await workbenchFetch('/access?format=json', { cache: 'no-store' });
       setScope(all);
       setTab('Connections');
     }
@@ -144,7 +145,7 @@ function Access({
   useEffect(() => {
     if (!data?.manage || data.owner) return;
     const timer = setInterval(async () => {
-      const res = await fetch('/access?format=json', { cache: 'no-store' }).catch(() => null);
+      const res = await workbenchFetch('/access?format=json', { cache: 'no-store' }).catch(() => null);
       if (!res || res.status >= 500 || (res.ok && (await res.json()).manage)) return;
       clearInterval(timer);
       confirm(null);
@@ -179,7 +180,7 @@ function Access({
     message('');
     confirm(null);
     try {
-      const res = await fetch(data?.owner ? '/owner/access' : '/access', {
+      const res = await workbenchFetch(data?.owner ? '/owner/access' : '/access', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' },
         body: JSON.stringify(fields),

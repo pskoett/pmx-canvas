@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { desktop } from '../../shared/desktop.js';
 import { BarHint } from './BarHint';
 import { IconSteer, IconClose } from '../icons';
 import { nodes, toggleContextPin } from '../state/canvas-store';
@@ -68,9 +69,12 @@ export function CommandBar({ active = true }: { active?: boolean }) {
       : steerableAgents.value;
   const disconnected = !!handoff && !agents.some((a) => a.steerable);
   const [ordinaryTarget, setOrdinaryTarget] = useState<string | null>(direct ? 'pmx:board-chat' : null);
+  const [ordinaryAudience, setOrdinaryAudience] = useState<string>();
   if (!visible) return null;
   const target = handoff ? (handoff.target ?? (direct ? 'pmx:board-chat' : null)) : ordinaryTarget;
-  const selected = agents.find((agent) => agent.value === target && agent.steerable);
+  const audience = handoff ? handoff.audience : ordinaryAudience;
+  const changedChat = () => !!draft && target === 'pmx:board-chat' && audience !== desktop().audience;
+  const selected = changedChat() ? undefined : agents.find((agent) => agent.value === target && agent.steerable);
   const missing = !!draft && !!target && !selected;
   const allowBroadcast = !box && !direct && !handoff;
   // The picker only earns its place when the roster offers a real choice or
@@ -100,6 +104,13 @@ export function CommandBar({ active = true }: { active?: boolean }) {
   const submit = async () => {
     const message = draft.trim();
     if (blocked) return;
+    // The native chat picker can change the recipient without rerendering the workbench.
+    if (changedChat()) {
+      const status = 'Chat changed. Choose an agent before sending.';
+      if (handoff) handoffPlan.value = { ...handoff, status };
+      else setOrdinaryStatus(status);
+      return;
+    }
     setSending(true);
     let ok: boolean;
     let receipt = '';
@@ -131,7 +142,7 @@ export function CommandBar({ active = true }: { active?: boolean }) {
       } else receipt = 'Not confirmed. Check your connection and try again.';
     } else if (effectiveTarget === 'pmx:board-chat') {
       ok = await boardAction('command', handoff?.id ?? '').send(message, (id) =>
-        askBoardChat(message, handoff?.board, undefined, id),
+        askBoardChat(message, handoff?.board, undefined, id, audience),
       );
       receipt = ok ? 'Sent to Pi.' : 'Check Chat before retrying.';
     } else {
@@ -226,8 +237,13 @@ export function CommandBar({ active = true }: { active?: boolean }) {
             above
             onChange={(value) => {
               if (sending) return;
-              if (handoff) handoffPlan.value = { ...handoff, target: value, status: undefined };
-              else setOrdinaryTarget(value);
+              if (handoff)
+                handoffPlan.value = { ...handoff, target: value, audience: desktop().audience, status: undefined };
+              else {
+                setOrdinaryTarget(value);
+                setOrdinaryAudience(desktop().audience);
+                setOrdinaryStatus('');
+              }
             }}
             options={[
               ...(missing || handoff || direct
@@ -273,7 +289,10 @@ export function CommandBar({ active = true }: { active?: boolean }) {
             aria-label="Steer the agent"
             disabled={sending || stale}
             onInput={(e) => {
-              if (!draft) setOrdinaryTarget(effectiveTarget ?? (box || direct ? null : ''));
+              if (!draft) {
+                setOrdinaryTarget(effectiveTarget ?? (box || direct ? null : ''));
+                setOrdinaryAudience(desktop().audience);
+              }
               setDraft((e.target as HTMLInputElement).value);
             }}
             onKeyDown={(e) => {

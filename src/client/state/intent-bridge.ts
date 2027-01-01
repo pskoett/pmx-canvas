@@ -11,6 +11,7 @@ import {
   workbenchFetch,
 } from './workbench-transport';
 import { cameraSchema } from '../../shared/tour.js';
+import { desktop, requestBoardChat } from '../../shared/desktop.js';
 import type { CanvasEdge, CanvasNodeState } from '../types';
 import { addEdge, canvasInteractionEpoch, nodes } from './canvas-store';
 import { activeBoardId, boardsLoaded } from './boards-store';
@@ -21,7 +22,8 @@ function logRequestError(action: string, error: unknown): void {
 
 /** Direct user actions only. Never call from layout reconciliation, steering playback or iframe messages. */
 export function hasBoardChat(): boolean {
-  const board = document.documentElement.dataset.pmxMac;
+  if (isHostedWorkbench() || document.documentElement.hasAttribute('data-board-role') || isBoxWorkbench()) return false;
+  const board = desktop().chatBoard;
   return !!board && !tabAgentKey && board === activeBoardId.value && (!visitBoard || board === visitBoard);
 }
 
@@ -57,23 +59,14 @@ export async function askBoardChat(
   board = activeBoardId.value,
   job?: string,
   requestId?: string,
+  audience = desktop().audience,
 ): Promise<boolean> {
-  if (!hasBoardChat() || !board || board !== activeBoardId.value) {
+  if (!hasBoardChat() || !board || board !== activeBoardId.value || audience !== desktop().audience) {
     showToast('remove', 'Pi not started', 'Reopen the original board from Boards & connections.');
     return false;
   }
   const id = job ? `pmx-import:${job}` : (requestId ?? crypto.randomUUID());
-  const error = await new Promise<string>((resolve) => {
-    const reply = `pmx-agent-reply-${id}`;
-    const finish = (event?: Event) => {
-      clearTimeout(timer);
-      window.removeEventListener(reply, finish);
-      resolve(event ? (event as CustomEvent<string>).detail : 'Check Chat before retrying.');
-    };
-    const timer = setTimeout(finish, 20000);
-    window.addEventListener(reply, finish);
-    window.dispatchEvent(new CustomEvent('pmx-agent-request', { detail: JSON.stringify({ id, board, message, job }) }));
-  });
+  const error = await requestBoardChat({ id, board, message, job, audience });
   if (error && activeBoardId.value === board) showToast('remove', 'Pi did not confirm', error);
   return !error;
 }

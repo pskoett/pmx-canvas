@@ -21,13 +21,13 @@ function isSameOriginUrl(url: string): boolean {
  * than loading a src that may show the broken placeholder. Preparation failures
  * use the shared host's Retry, never a second load path the embed probe rejected.
  */
-export function useSurfaceFrame(url: string): ViewerSource {
+export function useSurfaceFrame(url: string, inline = false): ViewerSource {
   const mode = iframeMode.value;
   const [doc, setDoc] = useState<{ url: string; html: string } | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const sameOrigin = Boolean(url) && isSameOriginUrl(url);
-  const wantsSrcdoc = (mode === 'srcdoc' || isBoxWorkbench() || !!visitBoard) && sameOrigin;
+  const wantsSrcdoc = (inline || mode === 'srcdoc' || isBoxWorkbench() || !!visitBoard) && sameOrigin;
 
   useEffect(() => {
     setError(false);
@@ -66,5 +66,5 @@ export function useSurfaceFrame(url: string): ViewerSource {
   }
   // Keep the previous document visible while a newer URL is being fetched —
   // same UX as src mode, where the old document stays until the new one loads.
-  return { srcdoc: doc?.html, error, retry: () => setAttempt((value) => value + 1) };
+  return { srcdoc: doc?.html, fetching: doc?.url !== url, error, retry: () => setAttempt((value) => value + 1) };
 }

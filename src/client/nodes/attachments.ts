@@ -1,4 +1,5 @@
 import type { DocumentImport } from '../../server/document-import';
+import { desktop } from '../../shared/desktop.js';
 import { showToast } from '../state/attention-bridge';
 import { activeBoardId } from '../state/boards-store';
 import { askBoardChat, hasBoardChat, requestJson } from '../state/intent-bridge';
@@ -94,6 +95,7 @@ export async function changeImport(
   requestId: string,
 ): Promise<DocumentImport | null> {
   const direct = action === 'request' && hasBoardChat();
+  const audience = desktop().audience;
   const result = await requestJson<{ import?: DocumentImport } | null>(
     `import.${action}`,
     `/api/canvas/imports/${job.id}/${action}`,
@@ -110,7 +112,7 @@ export async function changeImport(
   );
   const next = result?.import ?? null;
   if (direct && next?.status === 'requested') {
-    void askBoardChat('', next.boardId, next.id);
+    void askBoardChat('', next.boardId, next.id, undefined, audience);
   }
   return next;
 }

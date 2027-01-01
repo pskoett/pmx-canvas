@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { workbenchFetch } from '../src/client/state/workbench-transport.js';
 import type { SharedSnapshot } from './shared-board.js';
 
 type CommentCard = SharedSnapshot['comments'][number];
@@ -17,7 +18,7 @@ export function Comments({ board, close }: { board: string; close: () => void })
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       try {
-        const res = await fetch(`/shared/comments?${query}`, { signal: abort.signal });
+        const res = await workbenchFetch(`/shared/comments?${query}`, { signal: abort.signal });
         if (!res.ok) throw Error();
         setFeed(await res.json());
       } catch {
@@ -86,7 +87,7 @@ export function Comments({ board, close }: { board: string; close: () => void })
               posting(true);
               fail('');
               try {
-                const res = await fetch(`/shared/comment?${query}`, {
+                const res = await workbenchFetch(`/shared/comment?${query}`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' },
                   body: JSON.stringify({ body, parent: parent?.id ?? null, requestId: draft.current }),

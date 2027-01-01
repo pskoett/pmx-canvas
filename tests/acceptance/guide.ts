@@ -717,6 +717,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Tour, camera, drag & realtime recording',
     pass: [
       'Tours frame readably with no blank jump; camera moves add no Undo; reduced motion jumps.',
+      'Present, advance and exit on a visited board without changing the shared workbench board.',
       'Drags and right-drag pans create no accidental cards; the recording shows concurrent edits and finalizes.',
       'Terminal Ctrl+C finalizes all written frames even during a connection check. Unexpected browser loss fails without an MP4.',
       'A layout delivered during a held drag preserves the rendered drop and its saved position in hosted polling and SSE.',
@@ -737,6 +738,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'tour framing, keyboard exit, painted frames and CLI recording',
+      'a visited board presents and exits without switching the shared workbench',
       'an agent drives the tour and eases the camera without undo entries',
       'realtime recording sees concurrent edits and finalizes',
       'foreground PTY recording handles',
@@ -849,7 +851,10 @@ export const GUIDE: GuideRow[] = [
         name: 'snapshot diff ignores restored webpage key order and sync times but retains content changes',
       },
     ],
-    ownerChecks: ['Native host reconnect after a real daemon restart.'],
+    ownerChecks: [
+      'Native host reconnect after a real daemon restart.',
+      'On Mac, Open shows the export in a browser. Download saves usable HTML. Saving or cancelling leaves the editor intact.',
+    ],
   },
   // Rows 24–31 cover features the 0.8.2 guide predates; they were added when the guide started
   // following development (every src file is now watched by at least one row).
@@ -1004,6 +1009,7 @@ export const GUIDE: GuideRow[] = [
     pass: [
       'Every node type the schema can create renders and paints in the viewport at 600, 1024 and 1920 px.',
       'Wheel input scrolls overflowing interactive cards without moving the board. Ctrl or Cmd plus wheel still zooms.',
+      'Standalone PMX scripts accept equivalent HTML quoting. Invalid definitions explain the problem and mixed HTML stays sandboxed.',
       'Slider votes keep keyboard focus during saves. Repeated arrows, a continuous drag and a click each leave one vote at the final value after reload.',
       'Interactive HTML cards keep private answers out of shared data. Only the facilitator reveals sealed totals. Compatible presentation changes preserve responses.',
       'Interactive cards stay on their original board, including inside groups. Failed saves remain visible after polling until retry. Sealed retries after reveal acknowledge only the last accepted write. Ordinary MCP Apps explain that answers are unavailable.',
@@ -1095,6 +1101,7 @@ export const GUIDE: GuideRow[] = [
       'keeps native content proportions through continuous fractional zoom',
       'renders webpage node preview content from cached server fetch data',
       'overflowing interactive cards scroll',
+      'standalone PMX scripts accept equivalent HTML quoting',
       'interactive card sliders keep focus and save the final drag position',
       'renders html nodes from server state in the workbench',
       'ledger nodes render content as split log lines',
@@ -1424,6 +1431,9 @@ export const GUIDE: GuideRow[] = [
       'Context preparation records no read; receipt records only delivered map entries and safe cursor progress.',
       'Uncertain steering is not automatically resent, and later instructions remain reachable behind pending ones.',
       'A reopened Mac prompt keeps its edited instruction and retry ID until confirmed, then clears only on its own board.',
+      'Pi reports no image without a live authorized Mac viewport. Sharing requires one preview approval per image.',
+      'Outside resources, retained viewer documents and stale Mermaid diagrams prevent image sharing through fetch, failure and retry until a safe replacement paints.',
+      'Local Mac Share appears only for the verified owner of the displayed board and never opens hosted access or session sharing.',
       'Active turns refuse binding drift; cancelled receipt calls cannot begin writes after discovery.',
       'Filtered workbenches can remove local cards and dissolve groups, but cannot remove private pins or either endpoint of a cross-board link.',
       'Board images use a fresh offline render. Single-card requests exclude siblings, and Pi and hosted reads refuse private targets.',
@@ -1436,6 +1446,8 @@ export const GUIDE: GuideRow[] = [
       'plugins/amp/**',
       'plugins/pi-roam/**',
       'scripts/mac/**',
+      'src/client/canvas/viewport-capture.ts',
+      'src/client/canvas/TopBar.tsx',
       'src/client/nodes/PromptNode.tsx',
       'src/server/board-local.ts',
       'src/server/board-image.ts',
@@ -1462,8 +1474,12 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'bound board writes stay off the human view and appear when that board is opened',
       'board images render interactive pixels and isolate Pi cards',
+      'Mac Share follows the verified local board and disappears when its grant is removed',
     ],
     unit: [
+      'tests/client/viewport-capture.test.ts',
+      'tests/client/iframe-mode.test.tsx',
+      'tests/client/mermaid-node.test.tsx',
       'tests/client/prompt-node.test.tsx',
       'tests/unit/amp-plugin.test.ts',
       'tests/unit/agent-plugin-mcp.test.ts',
@@ -1476,8 +1492,11 @@ export const GUIDE: GuideRow[] = [
       'tests/unit/boards.test.ts',
     ],
     ownerChecks: [
+      'In the packaged Mac app with dark system appearance, select Daylight on a local board. Compare Chat with File → Pi session → Chat. Open Share board with Chat open and closed. Switch to Midnight and Sepia on the same board and check the panel, composer and Share board follow it without changing standalone Pi preferences.',
+      'On Mac, ask Pi to inspect a disposable local board through an image-capable loopback provider. Compare its PNG with a rotated viewer and blank card. Check cancellation, switching boards, private cards and the next turn send no old pixels.',
+      'On a linked local Mac board, select a card at fractional zoom with Chat open. Share opens the named board, never the session. Close with Done and verify zoom, selection and draft. Check Home, unresolved links, non-owners and hosted Share separately.',
       'On Mac with Chat closed, select Midnight, then open Settings with ⌘,. Check Boards & connections, board rows, hints and the new board form. Change the Canvas theme to Sepia while the form is open and check the colors update without losing the name. Quit and reopen for each theme and check Account → Settings.',
-      'On a Mac board, hover below Account and compare the avatar, Your name hint and live cursor. With the automatic Pi profile, expect You, then change the local name and relaunch. Set a Pi profile name and check it replaces the fallback on open boards. Hosted boards keep their signed-in name.',
+      'On a Mac board, compare the avatar, Your name hint and live cursor. Expect You for the automatic Pi name. Save a fallback, then set a Pi profile matching the Mac full name. Check open boards, a second board and relaunch. Switch owners and verify neither the fallback nor rename status follows. Run tests/mac/LocalDisplayNameTests.swift. Hosted boards keep their signed-in name.',
       'In the Mac app, open Account from the title bar, board avatar and Pi session username. Check Pi profile, Pi settings, Remote access and, on full boards only, Canvas settings and the original name or account action. Dismiss the sheets and verify the same board and open chat remain. Open Pi settings directly from Boards & connections too. Done must return to the same screen with an unfinished board name intact.',
       'On Mac, approve Pi once under the workspace. Open Chat below Home on two hosted boards. Ask each to read its own distinct card without another setup prompt. Insert board link must use the second board. Use the board name to return to the first and check its own conversation and the absence of hosted sessions in On this Mac.',
       'On Mac, use Boards and ⌘B to switch local → hosted → local in one window. Check the title identifies each location, the role is separate from the hosted board name, and the open note draft survives.',
@@ -1485,6 +1504,7 @@ export const GUIDE: GuideRow[] = [
       'On Apple Silicon, extract the Mac ZIP, verify its signature and create a board without a model. Edit a note, quit and reopen directly to the same board. Check the board name opens Home, Return restores themed Chat, and the logo and ⌘, open Boards & connections. Check both local servers stop on quit.',
       'On Mac, send distinct messages on two linked local boards. Check Chat, ⌘J and File → Pi session through Home → Open board, Return, Boards & connections and restart. Removing or replacing the link must close Chat and keep it unavailable after restart. Home and unlinked boards must never inherit a conversation.',
       'In the extracted Mac app, link two sessions with different readers to one board in both orders. Without a choice, Chat lists the two sessions and their Agent readers, never infers privacy, and card requests cannot send. Choose one, restart, change it with ⌘B and revoke its link. Require a fresh choice rather than sending to the other. A second board with one link opens directly.',
+      'In local Mac Chat, click New Chat twice rapidly. Check one empty numbered session opens on the same cards, with no copied draft or messages. Send a card request only to that session. Reopen the original from Boards & connections and verify its history. Switch boards during creation and check late results cannot change the recipient. Hosted Chat has no New Chat action.',
       'Upgrade with a replaced link, a transcript older than that link and a different last-opened board. Home → Open board must not offer the previous conversation on the replacement board.',
       'On a disposable linked local board, ask Pi to read the guide, remove a shared item and check Undo. Reject a deletion as a guest, cancel as owner, then approve a clear and restore the snapshot. Check a changed board refuses stale approval.',
       'On Mac, reject insecure workspace URLs. Connect hosted PMX as an owner and a viewer, verify role-filtered boards after restart and check a saved edit appears to the viewer. Disconnect one workspace without removing local boards or the other connection.',
@@ -1635,6 +1655,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Start a personal agent from the board',
     pass: [
       'The Mac app uses board Chat for Pi. Only standalone browsers offer the CLI launcher on selections and in search.',
+      'Desktop chat requires a unique or explicitly chosen link. Changing hosted accounts cannot redirect a queued edit or reuse another account’s conversation.',
       'Only the Mac app includes native actions in the existing palette. Search for connections selects Boards & connections.',
       'A connected hosted board opens a focused floating composer. The scope picker lists the editor’s personal pinned cards and submitting sends those card IDs. Session history and setup remain accessible without another task form.',
       'Selected cards and a task start Amp, Claude Code or GitHub Copilot locally. The hosted GitHub Copilot task opens in the app and uses one connection across the app, VS Code and CLI. ChatGPT can sign in and return directly to consent.',
@@ -1658,6 +1679,7 @@ export const GUIDE: GuideRow[] = [
     touches: [
       'src/server/agent-launch.ts',
       'src/client/canvas/start-agent.ts',
+      'src/shared/desktop.ts',
       'scripts/mac/Workspaces.swift',
       'src/client/state/box-agents.ts',
       ...boxFixture,
@@ -1684,7 +1706,12 @@ export const GUIDE: GuideRow[] = [
       'One hosted workbench for all four roles',
       'Hosted agent messages show only in the starter’s session details',
     ],
-    unit: ['tests/unit/hosted-agent-launch.test.ts', 'tests/unit/hosted-box.test.ts', 'hosted/oauth/runtime.test.ts'],
+    unit: [
+      'tests/unit/desktop.test.ts',
+      'tests/unit/hosted-agent-launch.test.ts',
+      'tests/unit/hosted-box.test.ts',
+      'hosted/oauth/runtime.test.ts',
+    ],
     ownerChecks: [
       'Choose Pi in Connect agent and paste the setup prompt into a private Roam session with a real model. Make the server and sign in from Pi’s cards. Check Pi reads the open board without asking for Admin, a granted board can be edited and an ungranted board stays inaccessible.',
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',

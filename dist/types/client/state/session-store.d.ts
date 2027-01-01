@@ -10,6 +10,7 @@ interface HandoffDraft {
     text: string;
     edited?: boolean;
     target?: string;
+    audience?: string;
     status?: string;
 }
 export declare const handoffPlan: import("@preact/signals-core").Signal<HandoffDraft | null>;

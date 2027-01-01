@@ -517,7 +517,7 @@ describe('command bar', () => {
       window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${request.id}`, { detail: '' }));
     };
     window.addEventListener('pmx-agent-request', reply);
-    document.documentElement.dataset.pmxMac = 'orders';
+    document.documentElement.dataset.pmxChatBoard = 'orders';
     activeBoardId.value = 'orders';
     try {
       const pi = (id: string) => ({ ...presence(id, true), source: 'pi', agentId: id, label: id });
@@ -539,6 +539,13 @@ describe('command bar', () => {
       fireEvent.keyDown(input, { key: 'Enter' });
       await waitFor(() => expect(input.value).toBe(''));
       expect(asked).toEqual([{ board: 'orders', message: 'hello' }]);
+      document.documentElement.dataset.pmxAudience = 'blue';
+      fireEvent.input(input, { target: { value: 'Blue only' } });
+      document.documentElement.dataset.pmxAudience = 'gold';
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(asked).toHaveLength(1);
+      expect(input.value).toBe('Blue only');
+      expect(getByRole('button', { name: 'Steer which agent' }).textContent).toBe('Choose agent');
       fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
       fireEvent.click(getByRole('menuitemradio', { name: 'Amp' }));
       fireEvent.input(input, { target: { value: 'Amp only' } });
@@ -551,7 +558,8 @@ describe('command bar', () => {
       expect(calls.some((call) => call.url === '/api/canvas/ax/steer')).toBe(false);
     } finally {
       window.removeEventListener('pmx-agent-request', reply);
-      delete document.documentElement.dataset.pmxMac;
+      delete document.documentElement.dataset.pmxChatBoard;
+      delete document.documentElement.dataset.pmxAudience;
     }
   });
 
