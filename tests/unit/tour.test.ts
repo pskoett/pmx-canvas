@@ -272,6 +272,13 @@ describe('driving a tour', () => {
     canvasState.switchBoard(a);
     const current = { ...presenter, intent: 3, boardGeneration: canvasState.boardGeneration };
     await executeOperation('tour.go', { stop: 1, presenter: current });
+    const visit = { ...current, clientId: 'visitor', boardGeneration: canvasState.boardLifetimeGeneration };
+    expect(
+      await canvasState.withBoard(a, () => executeOperation('tour.go', { stop: 1, presenter: visit })),
+    ).toMatchObject({
+      boardGeneration: visit.boardGeneration,
+      index: 1,
+    });
     const before = emitted.length;
     for (const stale of [presenter, { ...current, catalogEpoch: 'previous-server' }]) {
       expect(await executeOperation('tour.exit', { presenter: stale })).toEqual({ ok: true, superseded: true });
@@ -280,8 +287,21 @@ describe('driving a tour', () => {
       ok: true,
       superseded: true,
     });
+    expect(await canvasState.withBoard(a, () => executeOperation('tour.exit', { presenter: visit }))).toEqual({
+      ok: true,
+      superseded: true,
+    });
     expect(emitted).toHaveLength(before);
     expect(await executeOperation('tour.get', {})).toMatchObject({ position: 1 });
+    canvasState.switchBoard(b);
+    await canvasState.withBoard(a, () => executeOperation('tour.go', { stop: 0, presenter: { ...visit, intent: 4 } }));
+    canvasState.switchBoard(a);
+    expect(await executeOperation('tour.get', {})).toMatchObject({ position: 0 });
+    await executeOperation('tour.go', { step: 'next' });
+    canvasState.switchBoard(b);
+    expect(await canvasState.withBoard(a, () => executeOperation('tour.go', { step: 'next' }))).toMatchObject({
+      index: 1,
+    });
   });
 
   test('presenter capacity refuses new identities without reviving old commands, and resets on activation', async () => {

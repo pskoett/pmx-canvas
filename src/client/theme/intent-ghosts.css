@@ -280,6 +280,11 @@ html.is-node-dragging .intent-line-layer {
   padding: 4px 12px;
   cursor: pointer;
 }
+[data-mac-share] .share-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 .is-presenting > :not(.app-main):not(.presentation-error):not(.presentation-navigation),
 .is-presenting .app-main > :not(.workspace),
 .is-presenting .workspace > :not(.canvas-region),

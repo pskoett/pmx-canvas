@@ -436,6 +436,32 @@ test('presentation right-drag interrupts the tour locally and exposes an exit bu
   await expect(page.locator('.top-bar')).toBeVisible();
 });
 
+test('a visited board presents and exits without switching the shared workbench', async ({ page, request }) => {
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Visited tour' } })).json();
+  const { activeBoardId } = await (await request.get('/api/canvas/boards')).json();
+  expect(activeBoardId).not.toBe(board.id);
+  const headers = { 'x-pmx-visit': board.id };
+  const stops = [];
+  for (const x of [-2000, 2000]) {
+    const { id } = await (
+      await request.post('/api/canvas/node', { headers, data: { type: 'markdown', content: `Visit ${x}`, x, y: 0 } })
+    ).json();
+    stops.push({ target: { nodeId: id }, duration: 0 });
+  }
+  expect((await request.post('/api/canvas/tour', { headers, data: { tour: { stops } } })).ok()).toBe(true);
+  await page.goto(`/?visit=${board.id}`);
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await expect(page.getByText('Visit -2000', { exact: true }).first()).toBeInViewport();
+  await page.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 5000 });
+  await expect(page.getByText('Visit 2000', { exact: true }).first()).toBeInViewport();
+  await page.getByRole('button', { name: 'Exit presentation' }).click();
+  await expect(page.locator('.top-bar')).toBeVisible();
+  await expect
+    .poll(async () => (await (await request.get('/api/canvas/tour', { headers })).json()).position)
+    .toBeNull();
+  expect((await (await request.get('/api/canvas/boards')).json()).activeBoardId).toBe(activeBoardId);
+});
+
 test('a superseded startup explains the stopped request before the new catalog arrives', async ({
   page,
   request,

@@ -26,6 +26,8 @@ Choose the chat bubble below the logo or press **⌘J** to open Pi on the left. 
 
 With one verified local session, **Chat** opens directly. With several, choose a named conversation in **Boards & connections**. Check the chat readers under its name. If readers are unavailable, don’t assume the conversation is private. Roam controls access to the transcript separately from the board. Use **⌘B** to choose another session. PMX remembers your choice for that board on this Mac. If the link disappears, choose again before sending. Retry blocked card requests after choosing. PMX won’t resend them automatically.
 
+On a local board, choose **New Chat** beside **Close** to open an empty Pi conversation on the same board. For example, **Test · 2** opens beside the same cards. Use **File → Boards & connections** to return to **Test** and its history. The **+** in the message field attaches files.
+
 Open **Account** in the Mac title bar, click your board avatar or choose your name in the Pi session header. **Pi profile** opens personal preferences. **Pi settings** opens the same Global settings sheet from Account and from Boards & connections. Choose **Done** to return to where you were. **Remote access** opens Radius for this Mac’s bundled Pi. You can use your existing Radius account, but you must authorize this Pi separately. Remote access stays off until you enable it.
 
 On a full board, look under **On this Mac** or the server name for **Canvas settings**, including themes, and **Change display name** or **Manage account**. Use **Share** on the board for invitations.
@@ -38,7 +40,7 @@ AI provider terms are separate from Pi's license. Use your own API keys for test
 
 Choose **New board on this Mac** to work locally without an account. Use **⌘B** to reopen a board or choose **Connect an AI**. Open **Chat** in a board to select a model. Messages and board content used by the agent go to the provider. If setup stopped before linking a board, finish linking during the same launch. After restarting, open the existing board in a new session instead.
 
-On a linked local board, attaching a document alone does not start Pi. **Ask agent to import** authorizes processing and opens the board’s chat. If no model was selected, choose one and use **Send request to Pi** on the same attachment. You can also ask Chat for pending imports without naming the file. The Mac reader extracts text from XLSX, DOCX, text PDFs and UTF-8 files in pages. It does not perform OCR or evaluate spreadsheet formulas. Check the Markdown draft before choosing **Add to board**. Cancellation prevents a later draft from being accepted but cannot recall data already sent to a provider.
+On a linked local board, attaching a document alone does not start Pi. **Ask agent to import** authorizes processing and opens the board’s chat. Only the conversation that received the request can discover that pending import. If no model was selected or you restarted the app, choose the intended conversation and model, then use **Send request to Pi** on the same attachment. The Mac reader extracts text from XLSX, DOCX, text PDFs and UTF-8 files in pages. It does not perform OCR or evaluate spreadsheet formulas. Check the Markdown draft before choosing **Add to board**. Cancellation prevents a later draft from being accepted but cannot recall data already sent to a provider.
 
 Prompt cards, replies, recipe refreshes and steering use the linked conversation. Explicitly addressed external agents still use their own inboxes. A mismatched board link blocks Chat and direct requests. Return to **Boards & connections** and open the session linked to the intended board. Hosted boards use their server’s existing MCP workflow.
 
@@ -46,7 +48,9 @@ After signing in, choose **Make** to save the provider. Open **Pi settings** fro
 
 Pi can consult the bundled PMX authoring guide and remove individual shared items on a linked local board. Use Undo to reverse a removal. Clearing or permanently deleting the board requires its owner to confirm the named board in Session chat within five minutes. A change to board content invalidates approval. Clearing saves a recovery snapshot. Permanent deletion does not.
 
-Choose **Pi session** for shared context, Review and Share. Local-only pins are separate. Return through **⌘B** to reopen a linked board with its chat. Pi gets board-specific instructions and examples directly in its session, without installing global skills or starting another Canvas server.
+On a linked local board, choose **Share** beside **Present**. Check the board and session names, then choose **Create link**. **Done** closes the sheet without moving the board. The invitation grants board access only. It does not grant access to Pi chat or permission to send messages. Other sessions can grant access to the same board separately.
+
+Only the Pi owner with editing rights sees **Share**. If several sessions link to this board, choose the intended conversation in **⌘B** first. Choose **File → Pi session** for shared context and Review. Local-only pins are separate. Pi gets board-specific instructions and examples directly in its session, without installing global skills or starting another Canvas server.
 
 Use the sliders at the bottom left of a local board for **Settings → Theme**. The local workspace saves your selection. **Chat**, **File → Pi session** and its **Share board** dialog use the same theme. Standalone Pi keeps its own preferences. At launch, the Focus Field logo appears over your desktop until the window is ready. The window uses the last board’s background, initially Daylight, even if Chat was closed.
 

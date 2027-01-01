@@ -50,6 +50,15 @@ export type WorkspaceRequest<W extends string> = {
     workspace: W;
     previous: string;
 } | {
+    action: 'newLocalChat';
+    request: string;
+    key: string;
+    board: string;
+    previous: W;
+    workspace?: W;
+    link?: string;
+    cancel?: '1';
+} | {
     action: 'local';
     href: string;
     workspace: W;
@@ -65,6 +74,7 @@ export type WorkspaceRequest<W extends string> = {
     board: string;
     link: string;
     state: 'pending' | 'ready';
+    share: 'owner' | '';
 } | {
     action: 'authorize';
     origin: string;
@@ -97,6 +107,7 @@ export type Channels<W extends string> = {
 export declare function desktop<W extends string = string>(): {
     embedded: boolean;
     workspace: WorkspaceBridge<W> | undefined;
+    boardShare: Binding | undefined;
     localName: {
         postMessage(name: string | null): Promise<string>;
     } | undefined;

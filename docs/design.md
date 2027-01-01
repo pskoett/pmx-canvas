@@ -52,6 +52,8 @@ The [Mac Boards switcher](design/Mac.dc.html) groups boards under On this Mac an
 
 For ambiguous local Chat, reuse the switcher’s session rows for this board. Show Roam’s Agent readers below each name, or “Chat readers unavailable” when unknown. Selecting a row chooses that session. ⌘B shows all rows again.
 
+In the local Mac Chat header, **New Chat** sits beside **Close**. It opens a fresh numbered Roam session for the current board. Keep the board in place and the previous conversation in Boards & connections. The composer’s + still attaches files.
+
 Mac Settings uses the last active board’s Canvas colors, even with Chat closed. The overview uses the canvas background, panel and line colors for controls, muted text for guidance and the accent for focus and hover. Primary actions reverse the text and panel colors. First use defaults to Daylight.
 
 Show onboarding on first use, then restore the last linked board by location and ID. Missing local boards fall back to Home. Unverified hosted access returns to Boards & connections. The PMX logo, ⌘B and Settings (⌘,) open that same overview. The ‹ board name opens Home for this location. Home is a static heading with a return action when the prior board is visible. The native title names the current host or On this Mac. Hosted boards keep the server’s own theme and access controls. The workspace offers Pi sign-in beside its board list. Connection settings holds Open workspace and Disconnect.
@@ -61,6 +63,8 @@ On Mac, File → Search & commands and ⌘K open the same PMX palette as the mag
 The Mac title bar’s Account button, board avatar and Pi session username open the same native menu. Pi profile, Pi settings and Remote access open Roam sheets. Remote access opens Radius without enabling it. Share stays on the board. Full boards add a section named On this Mac or the server hostname with the original identity control and Canvas settings. Other views omit this section.
 
 On local Mac boards the avatar and cursor use the name saved in **Account → Pi profile**, including a full name you enter yourself. Until you choose a name, the board shows **You** instead of Pi’s automatic login-based label. Use **Account → Change display name** to save a fallback for that Pi owner across local boards and restarts. Pi does not distinguish an unchanged automatic label from an identical first choice. To use that exact label, enter it as the fallback. Hosted boards keep their signed-in identity. Neither name grants access.
+
+On the regular local Mac board, the Pi owner with editing rights sees Share before zoom once the app verifies the selected board link. The sheet names the board and uses Roam’s board access controls. Done leaves zoom, selection and any open chat in place. Home and unresolved links have no local Share action. Hosted boards keep their server’s Share controls.
 
 On linked local and hosted boards, Chat uses the Roam bubble directly below the Home logo on the rail. The local workbench keeps Home and file uploads. Leaving the linked board hides its session actions so chat cannot silently target a different board. File → Pi session opens the linked local session.
 

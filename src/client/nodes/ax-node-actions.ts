@@ -1,3 +1,4 @@
+import { desktop } from '../../shared/desktop.js';
 import { askBoardChat, hasBoardChat, submitAxInteractionFromClient } from '../state/intent-bridge';
 import { activeBoardId } from '../state/boards-store';
 import { showToast } from '../state/attention-bridge';
@@ -16,6 +17,7 @@ export async function runNodeAxInteraction(
   requestId?: string,
 ): Promise<boolean> {
   const board = activeBoardId.value;
+  const audience = desktop().audience;
   const direct = type === 'ax.steer' && hasBoardChat();
   const res = await submitAxInteractionFromClient({
     type,
@@ -25,7 +27,7 @@ export async function runNodeAxInteraction(
   });
   // A refusal is toasted by the bridge with the server's reason.
   if (res.ok && direct && typeof payload?.message === 'string')
-    return askBoardChat(payload.message, board, undefined, requestId);
+    return askBoardChat(payload.message, board, undefined, requestId, audience);
   if (res.ok) showToast('context', successTitle, '', [node.id]);
   return res.ok;
 }

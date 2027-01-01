@@ -4,6 +4,11 @@ import { selectHosted, selectLocal } from '../../src/shared/desktop.js';
 test('only an exact saved conversation can resolve competing or pending audiences', () => {
   const a = { workspace: 'team', board: 'same', link: 'first' };
   const b = { workspace: 'private', board: 'same', link: 'second' };
+  const interrupted = ['sole', a.workspace, a.link];
+  expect(selectLocal('same', [], [a], [], interrupted)).toEqual({ state: 'selected', ...a });
+  expect(selectLocal('same', [], [a], [''], interrupted)).toEqual({ state: 'choose' });
+  expect(selectLocal('same', [], [b], [], interrupted)).toEqual({ state: 'choose' });
+  expect(selectLocal('same', [], [a, b], [], interrupted)).toEqual({ state: 'choose' });
   expect(selectLocal('same', [], [a], ['other'])).toEqual({ state: 'selected', ...a });
   for (const pending of ['', 'same']) expect(selectLocal('same', [], [a], [pending])).toEqual({ state: 'choose' });
   for (const sessions of [

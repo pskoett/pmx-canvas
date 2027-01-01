@@ -200,6 +200,7 @@ it("keeps both sessions on their original boards and rejects the other session's
 				JSON.stringify({
 					imports: [
 						{ id: "approved", boardId: "alpha", status: "requested" },
+						{ id: "unassigned", boardId: "alpha", status: "requested" },
 						{ id: "private", boardId: "alpha", status: "attached" },
 						{ id: "other", boardId: "beta", status: "requested" },
 					],
@@ -424,7 +425,20 @@ it("keeps both sessions on their original boards and rejects the other session's
 	}, context);
 	const pending = await run("documents", 'action:"list"');
 	assert.match(pending.text, /approved/);
-	assert.doesNotMatch(pending.text, /private|other/);
+	assert.doesNotMatch(pending.text, /private|other|unassigned/);
+	const second = await link("alpha");
+	await (await server.client(principal, context)).root(async (ctx) => {
+		const ref = await ctx.get(BoardKind.contract, { workspace: second.h.workspace, thing: second.id });
+		assert.equal(await ref.linkChat!({ board: "alpha" }, ctx), second.id);
+		await assert.rejects(ref.linkChat!({ board: "alpha", job: "approved" }, ctx), { code: "forbidden" });
+	}, context);
+	const otherChat = `return await tools.pskoett__pmx__board__documents({board:"${second.id}",`;
+	const otherList = await call(second.h, `${otherChat}action:"list"})`);
+	assert.ok(!otherList.isError);
+	assert.doesNotMatch(otherList.text, /approved/);
+	assert.equal((await call(second.h, `${otherChat}action:"read",id:"approved"})`)).isError, true);
+	assert.equal((await run("documents", 'action:"read",id:"unassigned"')).isError, true);
+	assert.equal((await run("documents", 'action:"unavailable",id:"unassigned",reason:"No"')).isError, true);
 	assert.equal((await run("documents", 'action:"read",id:"other"')).isError, true);
 	assert.equal((await run("documents", 'action:"submit",id:"cancelled"')).isError, true);
 	const chat = { session: a.h.session, conversation: conversationKey(ROOT_CONVERSATION_ID) };

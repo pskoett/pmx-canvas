@@ -9222,6 +9222,40 @@ test('polling collaborators follow cursor motion promptly in both directions wit
   await expect(senderCursor).toHaveCount(0, { timeout: 650 });
 });
 
+test('Mac Share follows the verified local board and disappears when its grant is removed', async ({
+  page,
+  request,
+}) => {
+  const { board } = await (await request.post('/api/canvas/boards', { data: { name: 'Harbor' } })).json();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'webkit', {
+      value: { messageHandlers: { pmxLocalName: { postMessage: async () => 'You' } } },
+    });
+  });
+  await page.goto(`/?visit=${board.id}`);
+  await expect(page.locator('.board-switcher-button')).toHaveAttribute('data-current-board', board.id);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await expect(share).toHaveCount(0);
+  await page.evaluate((id) => {
+    document.documentElement.dataset.macShare = id;
+  }, board.id);
+  await expect(share).toBeVisible();
+  await expect(share).toHaveAttribute('data-board', board.id);
+  await expect(share).not.toHaveAttribute('data-pmx-access');
+  await page.evaluate(() => {
+    document.documentElement.dataset.macShare = 'another-board';
+  });
+  await expect(share).toHaveCount(0);
+  await page.evaluate((id) => {
+    document.documentElement.dataset.macShare = id;
+  }, board.id);
+  await expect(share).toBeVisible();
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.macShare;
+  });
+  await expect(share).toHaveCount(0);
+});
+
 test('Mac board avatar and live cursor follow the app name instead of browser storage', async ({ page, request }) => {
   await page.addInitScript(() => {
     localStorage.setItem('pmx-canvas-human-name', 'Browser label');

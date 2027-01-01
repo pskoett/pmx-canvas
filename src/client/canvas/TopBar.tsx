@@ -496,6 +496,16 @@ function StartSessionButton() {
  */
 export function TopBar() {
   const barRef = useRef<HTMLDivElement>(null);
+  const [shareBoard, setShareBoard] = useState<string>();
+  useLayoutEffect(() => {
+    if (!isMacBoard) return;
+    const root = document.documentElement;
+    const update = () => setShareBoard(root.dataset.macShare);
+    const observer = new MutationObserver(update);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-mac-share'] });
+    update();
+    return () => observer.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const bar = barRef.current;
     const controls = bar?.querySelector<HTMLElement>('.top-bar-right');
@@ -529,11 +539,14 @@ export function TopBar() {
   const hasSynced = hasInitialServerLayout.value;
   const onHome = activeBoardId.value === null || browsingMemory.value;
   const roam = document.documentElement.hasAttribute('data-single-board');
-  const share = (isBoxWorkbench() || (roam && document.documentElement.hasAttribute('data-roam-owner'))) && (
+  const macShare = !onHome && shareBoard === activeBoardId.value;
+  const share = (macShare ||
+    isBoxWorkbench() ||
+    (roam && document.documentElement.hasAttribute('data-roam-owner'))) && (
     <button
       type="button"
       class="present-button share-trigger"
-      data-pmx-access={roam ? undefined : 'share'}
+      data-pmx-access={isBoxWorkbench() ? 'share' : undefined}
       onClick={roam ? () => window.parent.postMessage({ roamPanel: 'share' }, '*') : undefined}
       data-board={onHome ? '' : activeBoardId.value}
       disabled={!boardsLoaded.value}

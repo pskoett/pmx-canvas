@@ -717,6 +717,7 @@ export const GUIDE: GuideRow[] = [
     title: 'Tour, camera, drag & realtime recording',
     pass: [
       'Tours frame readably with no blank jump; camera moves add no Undo; reduced motion jumps.',
+      'Present, advance and exit on a visited board without changing the shared workbench board.',
       'Drags and right-drag pans create no accidental cards; the recording shows concurrent edits and finalizes.',
       'Terminal Ctrl+C finalizes all written frames even during a connection check. Unexpected browser loss fails without an MP4.',
       'A layout delivered during a held drag preserves the rendered drop and its saved position in hosted polling and SSE.',
@@ -737,6 +738,7 @@ export const GUIDE: GuideRow[] = [
     ],
     e2e: [
       'tour framing, keyboard exit, painted frames and CLI recording',
+      'a visited board presents and exits without switching the shared workbench',
       'an agent drives the tour and eases the camera without undo entries',
       'realtime recording sees concurrent edits and finalizes',
       'foreground PTY recording handles',
@@ -849,7 +851,10 @@ export const GUIDE: GuideRow[] = [
         name: 'snapshot diff ignores restored webpage key order and sync times but retains content changes',
       },
     ],
-    ownerChecks: ['Native host reconnect after a real daemon restart.'],
+    ownerChecks: [
+      'Native host reconnect after a real daemon restart.',
+      'On Mac, Open shows the export in a browser. Download saves usable HTML. Saving or cancelling leaves the editor intact.',
+    ],
   },
   // Rows 24–31 cover features the 0.8.2 guide predates; they were added when the guide started
   // following development (every src file is now watched by at least one row).
@@ -1428,6 +1433,7 @@ export const GUIDE: GuideRow[] = [
       'A reopened Mac prompt keeps its edited instruction and retry ID until confirmed, then clears only on its own board.',
       'Pi reports no image without a live authorized Mac viewport. Sharing requires one preview approval per image.',
       'Outside resources, retained viewer documents and stale Mermaid diagrams prevent image sharing through fetch, failure and retry until a safe replacement paints.',
+      'Local Mac Share appears only for the verified owner of the displayed board and never opens hosted access or session sharing.',
       'Active turns refuse binding drift; cancelled receipt calls cannot begin writes after discovery.',
       'Filtered workbenches can remove local cards and dissolve groups, but cannot remove private pins or either endpoint of a cross-board link.',
       'Board images use a fresh offline render. Single-card requests exclude siblings, and Pi and hosted reads refuse private targets.',
@@ -1441,6 +1447,7 @@ export const GUIDE: GuideRow[] = [
       'plugins/pi-roam/**',
       'scripts/mac/**',
       'src/client/canvas/viewport-capture.ts',
+      'src/client/canvas/TopBar.tsx',
       'src/client/nodes/PromptNode.tsx',
       'src/server/board-local.ts',
       'src/server/board-image.ts',
@@ -1467,6 +1474,7 @@ export const GUIDE: GuideRow[] = [
     e2e: [
       'bound board writes stay off the human view and appear when that board is opened',
       'board images render interactive pixels and isolate Pi cards',
+      'Mac Share follows the verified local board and disappears when its grant is removed',
     ],
     unit: [
       'tests/client/viewport-capture.test.ts',
@@ -1486,6 +1494,7 @@ export const GUIDE: GuideRow[] = [
     ownerChecks: [
       'In the packaged Mac app with dark system appearance, select Daylight on a local board. Compare Chat with File → Pi session → Chat. Open Share board with Chat open and closed. Switch to Midnight and Sepia on the same board and check the panel, composer and Share board follow it without changing standalone Pi preferences.',
       'On Mac, ask Pi to inspect a disposable local board through an image-capable loopback provider. Compare its PNG with a rotated viewer and blank card. Check cancellation, switching boards, private cards and the next turn send no old pixels.',
+      'On a linked local Mac board, select a card at fractional zoom with Chat open. Share opens the named board, never the session. Close with Done and verify zoom, selection and draft. Check Home, unresolved links, non-owners and hosted Share separately.',
       'On Mac with Chat closed, select Midnight, then open Settings with ⌘,. Check Boards & connections, board rows, hints and the new board form. Change the Canvas theme to Sepia while the form is open and check the colors update without losing the name. Quit and reopen for each theme and check Account → Settings.',
       'On a Mac board, compare the avatar, Your name hint and live cursor. Expect You for the automatic Pi name. Save a fallback, then set a Pi profile matching the Mac full name. Check open boards, a second board and relaunch. Switch owners and verify neither the fallback nor rename status follows. Run tests/mac/LocalDisplayNameTests.swift. Hosted boards keep their signed-in name.',
       'In the Mac app, open Account from the title bar, board avatar and Pi session username. Check Pi profile, Pi settings, Remote access and, on full boards only, Canvas settings and the original name or account action. Dismiss the sheets and verify the same board and open chat remain. Open Pi settings directly from Boards & connections too. Done must return to the same screen with an unfinished board name intact.',
@@ -1495,6 +1504,7 @@ export const GUIDE: GuideRow[] = [
       'On Apple Silicon, extract the Mac ZIP, verify its signature and create a board without a model. Edit a note, quit and reopen directly to the same board. Check the board name opens Home, Return restores themed Chat, and the logo and ⌘, open Boards & connections. Check both local servers stop on quit.',
       'On Mac, send distinct messages on two linked local boards. Check Chat, ⌘J and File → Pi session through Home → Open board, Return, Boards & connections and restart. Removing or replacing the link must close Chat and keep it unavailable after restart. Home and unlinked boards must never inherit a conversation.',
       'In the extracted Mac app, link two sessions with different readers to one board in both orders. Without a choice, Chat lists the two sessions and their Agent readers, never infers privacy, and card requests cannot send. Choose one, restart, change it with ⌘B and revoke its link. Require a fresh choice rather than sending to the other. A second board with one link opens directly.',
+      'In local Mac Chat, click New Chat twice rapidly. Check one empty numbered session opens on the same cards, with no copied draft or messages. Send a card request only to that session. Reopen the original from Boards & connections and verify its history. Switch boards during creation and check late results cannot change the recipient. Hosted Chat has no New Chat action.',
       'Upgrade with a replaced link, a transcript older than that link and a different last-opened board. Home → Open board must not offer the previous conversation on the replacement board.',
       'On a disposable linked local board, ask Pi to read the guide, remove a shared item and check Undo. Reject a deletion as a guest, cancel as owner, then approve a clear and restore the snapshot. Check a changed board refuses stale approval.',
       'On Mac, reject insecure workspace URLs. Connect hosted PMX as an owner and a viewer, verify role-filtered boards after restart and check a saved edit appears to the viewer. Disconnect one workspace without removing local boards or the other connection.',

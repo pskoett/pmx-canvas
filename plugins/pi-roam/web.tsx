@@ -1,5 +1,6 @@
 import { Button, Container, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
 import {
+	type Context,
 	defineFacet,
 	idOf,
 	mayMake,
@@ -169,6 +170,11 @@ function Canvas({ focus, path, root }: AppProps) {
 	const target = focus ?? (root ? { kind: "workspace" as const, workspace: root } : null);
 	const [visible, setVisible] = useState(false);
 	useChrome(visible);
+	const share = desktop().boardShare;
+	if (share) {
+		if (target?.kind !== "workspace" || target.workspace !== share.workspace) return <NotAvailable />;
+		return <MacShare workspace={target.workspace} board={share.board} link={share.link} />;
+	}
 	if (!target && desktop().embedded)
 		return (
 			<>
@@ -407,6 +413,8 @@ function LocalBoard({
 	const hold = useThing(BoardKind, workspace, row && idOf(BoardKind, row), [] as const);
 	const action = useAction();
 	const view = hold.kind === "ready" ? hold.held.can.view : undefined;
+	const me = useMe();
+	const canShare = me?.kind === "person" && me.owner && hold.kind === "ready" && !!hold.held.can.curate;
 	const links = useLinks();
 	const href = links.href({ kind: "workspace", workspace }, { kind: "app", app: PmxApp });
 	const link = row?.thing;
@@ -426,6 +434,7 @@ function LocalBoard({
 				board,
 				link: link ?? "",
 				state: pending ? "pending" : "ready",
+				share: board && canShare ? "owner" : "",
 			});
 		};
 		// A partial list cannot establish that another session is the only match.
@@ -444,7 +453,7 @@ function LocalBoard({
 			active = false;
 			check.current = undefined;
 		};
-	}, [workspace, href, link, view, overlap, list.kind, hold.kind]);
+	}, [workspace, href, link, view, overlap, list.kind, hold.kind, canShare]);
 	if (choosing && choosing !== linked) return null;
 	return (
 		<>
@@ -482,6 +491,8 @@ function applyPalette(colors: Record<string, string>) {
 		);
 	}
 }
+
+const StartLocalChat = createContext<((ctx: Context) => Promise<void>) | undefined>(undefined);
 
 function Welcome() {
 	const bridge = workspaceBridge();
@@ -541,10 +552,36 @@ function Welcome() {
 	const root = pi.kind === "ready" ? pi.held : undefined;
 	const create = root?.can.make;
 	const api = library.kind === "ready" ? library.held.plain : undefined;
+	async function startLocalChat(ctx: Context) {
+		if (!bridge || !api || !remote?.workspace || remote.origin || places.kind !== "ready") return;
+		const { board, key, workspace: previous } = remote;
+		const request = { action: "newLocalChat", request: uuidv7(), board, key, previous } as const;
+		await bridge.postMessage(request);
+		try {
+			const current = (await api.list({}, ctx)).find((row) => row.id === board);
+			if (!current) throw new Error("Reopen the board before starting a chat.");
+			const base = Array.from(current.name).slice(0, 50).join("");
+			let number = 2;
+			while (all.some((row) => row.name === `${base} · ${number}`)) number++;
+			const name = `${base} · ${number}`;
+			const workspace = await api.newSession({ name }, ctx);
+			const { thing } = await make(workspace, BoardKind, { name: base, input: { board } }, ctx);
+			await bridge.postMessage({ ...request, workspace, link: thing });
+		} catch (error) {
+			await bridge.postMessage({ ...request, cancel: "1" }).catch(() => {});
+			throw error;
+		}
+	}
 	function chat(remote: HostedTarget, bridge: WorkspaceBridge) {
 		const close = () => void bridge.postMessage({ action: "closeChat" });
+		if (!remote.origin && remote.workspace)
+			return (
+				<StartLocalChat.Provider value={api && create && places.kind === "ready" ? startLocalChat : undefined}>
+					<LocalChat key={remote.key} workspace={remote.workspace} remote={remote} close={close} />
+				</StartLocalChat.Provider>
+			);
 		if (remote.workspace)
-			return <HostedChat key={remote.workspace} workspace={remote.workspace} remote={remote} close={close} />;
+			return <VerifiedChat key={remote.workspace} workspace={remote.workspace} remote={remote} close={close} />;
 		return (
 			<NewChat
 				key={remote.key}
@@ -926,11 +963,6 @@ function MacSend({ item, done }: { item: MacRequest; done: () => void }) {
 	return null;
 }
 
-function HostedChat({ workspace, remote, close }: { workspace: WorkspaceId; remote: HostedTarget; close: () => void }) {
-	if (remote.origin) return <VerifiedChat workspace={workspace} remote={remote} close={close} />;
-	return <LocalChat key={remote.board} workspace={workspace} remote={remote} close={close} />;
-}
-
 function LocalChat({ workspace, remote, close }: { workspace: WorkspaceId; remote: HostedTarget; close: () => void }) {
 	const list = useThings(workspace, { kind: BoardKind, from: "here" });
 	const row = list.kind === "ready" && list.rows.length === 1 ? list.rows[0] : undefined;
@@ -1215,6 +1247,8 @@ function SessionChat({
 	workspace?: WorkspaceId;
 }) {
 	const composer = useRef<SessionComposerHandle>(null);
+	const start = useContext(StartLocalChat);
+	const creation = useAction();
 	const panel = useRef<HTMLElement>(null);
 	const place = useWorkspace(remote && !remote.origin ? workspace : undefined, ["info"]);
 	const { onShown, error } = useMarkRead(target.session);
@@ -1237,6 +1271,15 @@ function SessionChat({
 			)}
 			<div className={styles.chatHeader}>
 				<strong>{place.kind === "ready" ? place.held.data.info.name : "Session chat"}</strong>
+				{remote && !remote.origin && send && (
+					<Button
+						hierarchy="secondary"
+						disabled={!start || creation.pending}
+						onClick={() => start && void creation.run(start)}
+					>
+						{creation.pending ? "Opening…" : "New Chat"}
+					</Button>
+				)}
 				<Button hierarchy="secondary" onClick={close}>
 					Close
 				</Button>
@@ -1254,7 +1297,7 @@ function SessionChat({
 					</Button>
 				</div>
 			)}
-			<ErrorLine text={error} />
+			<ErrorLine text={creation.error ?? error} />
 			<Transcript
 				{...target}
 				onShown={onShown}
@@ -1268,6 +1311,71 @@ function SessionChat({
 				</TranscriptDock>
 			)}
 		</aside>
+	);
+}
+
+// The Mac sheet gets no conversation or workspace bridge. Resolve the captured board again
+// before mounting Share: an absent thing would make Roam share the entire session instead.
+function MacShare({ workspace, board, link }: { workspace: WorkspaceId; board: string; link: string }) {
+	const me = useMe();
+	const place = useWorkspace(workspace, ["info"]);
+	const list = useThings(workspace, { kind: BoardKind, from: "here" });
+	const row = list.kind === "ready" ? list.rows.find((item) => item.thing === link) : undefined;
+	const thing = row && idOf(BoardKind, row);
+	const hold = useThing(BoardKind, workspace, thing, [] as const);
+	const owner = me?.kind === "person" && me.owner;
+	const library = useHeld(Library, owner ? {} : undefined, [] as const);
+	const api = library.kind === "ready" ? library.held.plain : undefined;
+	const view = hold.kind === "ready" && hold.held.can.curate && owner ? hold.held.can.view : undefined;
+	const { run } = useAction();
+	const [verified, setVerified] = useState<{ view: typeof view; name: string } | null>();
+	useEffect(() => {
+		if (!view || !api) return;
+		let active = true;
+		void run(async (ctx) => {
+			if (JSON.parse(await view.status({}, ctx)).boardId !== board) return null;
+			// A Roam link can outlive its local board.
+			const current = (await api.list({}, ctx)).find((item) => item.id === board);
+			return current ? { view, name: current.name } : null;
+		}).then((result) => {
+			if (active) setVerified(result.kind === "done" ? result.value : null);
+		});
+		return () => {
+			active = false;
+		};
+	}, [view, api, board, run]);
+	if (
+		list.kind === "loading" ||
+		(row && hold.kind === "loading") ||
+		(view && (library.kind === "loading" || (api && verified === undefined)))
+	)
+		return <Text>Checking board…</Text>;
+	if (place.kind === "loading") return <Text>Checking session…</Text>;
+	if (!thing || !api || !view || verified?.view !== view || place.kind !== "ready") return <NotAvailable />;
+	return (
+		<Container>
+			<h2>Share board · {verified.name}</h2>
+			<Text>Board access through {place.held.data.info.name} only. Other sessions can grant access separately.</Text>
+			<BoardShare workspace={workspace} thing={thing} />
+		</Container>
+	);
+}
+
+function BoardShare({ workspace, thing, inSheet }: Pick<BoardProps, "workspace" | "thing"> & { inSheet?: boolean }) {
+	const links = useLinks();
+	const publicHref = usePublicHref();
+	return (
+		<>
+			<Text>After joining, guests can open this link to go straight to PMX Canvas. It grants no access.</Text>
+			{publicHref && (
+				<CopyButton
+					value={publicHref(links.href({ kind: "thing", workspace, thing }, { kind: "app", app: PmxApp }))}
+				>
+					Copy board link
+				</CopyButton>
+			)}
+			<Share inSheet={!!inSheet} workspace={workspace} thing={thing} />
+		</>
 	);
 }
 
@@ -1289,8 +1397,6 @@ function Board({ held, workspace, thing }: BoardProps) {
 	const [saved, setSaved] = useState<readonly { id: string; name: string }[]>([]);
 	const [report, setReport] = useState<{ card: string; text: string; requestId: string }>();
 	const sheet = useSheet();
-	const links = useLinks();
-	const publicHref = usePublicHref();
 	const frame = useRef<HTMLIFrameElement>(null);
 	const action = useAction(held);
 	const view = held.can.view;
@@ -1543,15 +1649,7 @@ function Board({ held, workspace, thing }: BoardProps) {
 			)}
 			{owner && sheet.isOpen("share") && (
 				<SheetFrame onClose={sheet.close} title="Share board">
-					<Text>After joining, guests can open this link to go straight to PMX Canvas. It grants no access.</Text>
-					{publicHref && (
-						<CopyButton
-							value={publicHref(links.href({ kind: "thing", workspace, thing }, { kind: "app", app: PmxApp }))}
-						>
-							Copy board link
-						</CopyButton>
-					)}
-					<Share inSheet workspace={workspace} thing={thing} />
+					<BoardShare inSheet workspace={workspace} thing={thing} />
 				</SheetFrame>
 			)}
 			{open && (

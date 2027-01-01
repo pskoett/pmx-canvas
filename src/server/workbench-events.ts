@@ -211,7 +211,12 @@ export function createWorkbenchRuntime(
       remoteEdgesChanged = signature !== remoteEdgesSignature;
       remoteEdgesSignature = signature;
     }
-    if (boardFrame || event === 'context-pins-changed') {
+    if (
+      boardFrame ||
+      event === 'context-pins-changed' ||
+      event === 'canvas-tour-step' ||
+      event === 'canvas-tour-exit'
+    ) {
       payload = {
         ...payload,
         catalogEpoch: boardCatalogEpoch,
@@ -585,7 +590,9 @@ export function createWorkbenchRuntime(
               (event === 'canvas-layout-update' ||
                 event === 'canvas-node-update' ||
                 event === 'canvas-geometry-update' ||
-                event === 'context-pins-changed')
+                event === 'context-pins-changed' ||
+                event === 'canvas-tour-step' ||
+                event === 'canvas-tour-exit')
             ? { ...payload, catalogEpoch: boardCatalogEpoch, boardGeneration: generation }
             : payload,
     }));

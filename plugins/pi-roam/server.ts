@@ -194,6 +194,7 @@ export default defineFacet((host) => {
 	}
 	// Only the owner opening a matching Mac chat can associate its agent with requested imports.
 	const linked = new Map<string, string>();
+	const recipients = new Map<string, { workspace: string; thing: string }>();
 	host.serve(
 		Library,
 		(_, owner) => ({
@@ -467,6 +468,12 @@ export default defineFacet((host) => {
 						throw forbidden("Board link changed. Reopen the board from Boards & connections.");
 					if (job) await pendingJob(job);
 					await verifyExisting(workspace, thing, ctx);
+					if (job) {
+						const recipient = recipients.get(job);
+						if (recipient && (recipient.workspace !== workspace || recipient.thing !== thing))
+							throw forbidden("Retry in the conversation that received this import.");
+						recipients.set(job, { workspace, thing });
+					}
 					linked.set(workspace, thing);
 					return thing;
 				},
@@ -475,16 +482,25 @@ export default defineFacet((host) => {
 					const reader = process.env.PMX_ROAM_EXTRACT;
 					if (!reader || caller.kind !== "agent" || linked.get(workspace) !== thing)
 						throw forbidden("Open Chat on this board in PMX for Mac first.");
+					const assigned = (job: string) => {
+						const recipient = recipients.get(job);
+						return (
+							recipient?.workspace === workspace && recipient.thing === thing && linked.get(workspace) === thing
+						);
+					};
 					const headers = { "x-pmx-visit": board, "content-type": "application/json", "x-pmx-source": "pi-roam" };
 					if (action === "list") {
 						const { imports }: { imports: { id: string; boardId: string; status: string }[] } = await (
 							await request(`/api/canvas/imports?boardId=${encodeURIComponent(board)}`, { headers })
 						).json();
 						return JSON.stringify(
-							imports.filter((j) => j.boardId === board && j.status === "requested").map((j) => ({ id: j.id })),
+							imports
+								.filter((j) => j.boardId === board && j.status === "requested" && assigned(j.id))
+								.map((j) => ({ id: j.id })),
 						);
 					}
 					if (!id) throw invalid("args", "Use list to get the import id.");
+					if (!assigned(id)) throw forbidden("Import not assigned to this chat.");
 					const file = await pendingJob(id);
 					if (action === "read") {
 						const bytes = await (
@@ -509,12 +525,12 @@ export default defineFacet((host) => {
 							child.stdin?.on("error", () => {}).end(Buffer.from(bytes));
 						});
 						await pendingJob(id);
-						if (linked.get(workspace) !== thing) throw forbidden("Board link changed");
+						if (!assigned(id)) throw forbidden("Board link changed");
 						if (page) return JSON.stringify({ name: file.name, ...JSON.parse(page) });
 						reason = "Could not extract text. Try an unlocked document, a smaller workbook or a CSV export.";
 						action = "unavailable";
 					}
-					if (linked.get(workspace) !== thing) throw forbidden("Board link changed");
+					if (!assigned(id)) throw forbidden("Board link changed");
 					await request(`/api/canvas/imports/${id}/${action}`, {
 						method: "POST",
 						headers,
@@ -525,6 +541,7 @@ export default defineFacet((host) => {
 							agentDescription: "Pi Roam · PMX document reader",
 						}),
 					});
+					recipients.delete(id);
 					return action === "submit" ? "Draft ready for human review" : `Import unavailable: ${reason}`;
 				},
 				guide: async ({ topic, offset = 0 }) => {

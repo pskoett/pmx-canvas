@@ -213,9 +213,15 @@ body:has(iframe[data-mac], .chat[data-mac]),
 }
 
 .chat[data-mac] .chatHeader strong {
+	margin-right: auto;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+
+.chat[data-mac] .chatHeader button {
+	flex-shrink: 0;
+	margin-left: 8px;
 }
 
 .chatHeader {

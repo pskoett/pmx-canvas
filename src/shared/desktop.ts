@@ -36,9 +36,27 @@ export type WorkspaceRequest<W extends string> =
   | { action: 'settingsLinks'; settings: string; radius: string; profile: string; profileOwner: string }
   | { action: 'piSettings' | 'closeChat' | 'list' | 'chats' }
   | { action: 'saveChat'; key: string; workspace: W; previous: string }
+  | {
+      action: 'newLocalChat';
+      request: string;
+      key: string;
+      board: string;
+      previous: W;
+      workspace?: W;
+      link?: string;
+      cancel?: '1';
+    }
   | { action: 'local'; href: string; workspace: W; board?: string; link?: string }
   | { action: 'roster'; workspaces: string }
-  | { action: 'binding'; workspace: W; href: string; board: string; link: string; state: 'pending' | 'ready' }
+  | {
+      action: 'binding';
+      workspace: W;
+      href: string;
+      board: string;
+      link: string;
+      state: 'pending' | 'ready';
+      share: 'owner' | '';
+    }
   | { action: 'authorize'; origin: string; project: W; href: string }
   | { action: 'open'; origin: string; board: string; key: string }
   | { action: 'open' | 'boards' | 'disconnect' | 'connect'; origin: string };
@@ -56,11 +74,16 @@ export type Channels<W extends string> = {
 };
 
 export function desktop<W extends string = string>() {
-  const host = globalThis.window as Window & { pmxDesktop?: Channels<W>; webkit?: { messageHandlers?: Channels<W> } };
+  const host = globalThis.window as Window & {
+    pmxDesktop?: Channels<W>;
+    webkit?: { messageHandlers?: Channels<W> };
+    pmxBoardShare?: Binding;
+  };
   const channels = host?.pmxDesktop ?? host?.webkit?.messageHandlers;
   return {
     embedded: !!host?.pmxDesktop || !!globalThis.navigator?.userAgent.includes('PMXDesktop/'),
     workspace: channels?.pmxWorkspace,
+    boardShare: host?.pmxBoardShare,
     localName: channels?.pmxLocalName,
     chatBoard: globalThis.document?.documentElement?.dataset.pmxChatBoard,
     audience: globalThis.document?.documentElement?.dataset.pmxAudience,
@@ -102,11 +125,15 @@ export function selectLocal(
   if (!matches.length) return { state: 'none' };
   // An unknown binding may still turn the only match into two. A stale
   // explicit choice must never fall back to a different audience.
-  const eligible = choice
-    ? matches.filter((s) => choice.length === 2 && s.workspace === choice[0] && s.link === choice[1])
-    : pendingBoards.some((pending) => !pending || pending === board)
-      ? []
-      : matches;
+  const sole = choice?.length === 3 && choice[0] === 'sole';
+  if (sole && (matches.length !== 1 || matches[0]!.workspace !== choice[1] || matches[0]!.link !== choice[2]))
+    return { state: 'choose' };
+  const eligible =
+    choice && !sole
+      ? matches.filter((s) => choice.length === 2 && s.workspace === choice[0] && s.link === choice[1])
+      : pendingBoards.some((pending) => !pending || pending === board)
+        ? []
+        : matches;
   return eligible.length === 1 ? { state: 'selected', ...eligible[0] } : { state: 'choose' };
 }
 
