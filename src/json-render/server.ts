@@ -253,17 +253,30 @@ function stripNullishDeep(value: unknown): unknown {
   );
 }
 
-function normalizeLabelArray(value: unknown): unknown {
-  if (!Array.isArray(value)) return value;
-  return value.map((item, index) => {
+/** Select and Radio options are plain strings. Reject a value that its label would replace. */
+function normalizeOptionLabels(path: string, type: string, options: unknown[]): string[] {
+  const lost: Array<{ label: string; value: string }> = [];
+  const labels = options.map((item, index) => {
     if (hasString(item)) return item;
     const record = asRecord(item);
-    if (record) {
-      if (hasString(record.label)) return record.label;
-      if (hasString(record.value)) return record.value;
-    }
-    return `Option ${index + 1}`;
+    const raw = record ? record.value : item;
+    const value = typeof raw === 'object' ? JSON.stringify(raw) : String(raw ?? '');
+    const label = [record?.label, value].find(hasString) ?? `Option ${index + 1}`;
+    if (record?.value !== undefined && value !== label) lost.push({ label, value });
+    return label;
   });
+  if (lost.length > 0) {
+    const shown = lost.slice(0, 3);
+    throw new Error(
+      `${path}: ${type} options are plain strings, so ${lost.length} option value(s) would be lost: ${shown
+        .map(({ label, value }) => `"${label}" (${JSON.stringify(value)})`)
+        .join(', ')}${lost.length > shown.length ? ', …' : ''}. ` +
+        `If the label can be the value, pass strings: "options": ${JSON.stringify(shown.map(({ label }) => label))}. ` +
+        `To keep both, use a ToggleGroup with "items": ${JSON.stringify(shown)}. ` +
+        `Its values must be non-empty strings, and its heading goes in a separate Text element.`,
+    );
+  }
+  return labels;
 }
 
 function normalizeItemArray(value: unknown): unknown {
@@ -370,9 +383,9 @@ function normalizeElementProps(
 
   if (type === 'Select' || type === 'Radio') {
     if (!Array.isArray(props.options) && Array.isArray(props.items)) {
-      props.options = normalizeLabelArray(props.items);
+      props.options = normalizeOptionLabels(`elements.${elementKey}.props.items`, type, props.items);
     } else if (Array.isArray(props.options)) {
-      props.options = normalizeLabelArray(props.options);
+      props.options = normalizeOptionLabels(`elements.${elementKey}.props.options`, type, props.options);
     }
   }
 

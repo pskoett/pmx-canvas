@@ -155,6 +155,31 @@ describe('json-render validation', () => {
     });
   });
 
+  test.each(['Radio', 'Select'])('rejects %s option values that its labels would replace', (type) => {
+    const normalize = (props: Record<string, unknown>) =>
+      normalizeAndValidateJsonRenderSpec({
+        root: 'wood',
+        elements: { wood: { type, props: { label: 'Boards', ...props }, children: [] } },
+      }).elements.wood as { props: { options: string[] } };
+    const priced = [
+      { label: 'Cedar', value: '7000' },
+      { label: 'Larch', value: '4000' },
+    ];
+
+    expect(() => normalize({ options: priced })).toThrow(
+      /elements\.wood\.props\.options: .*"Cedar" \("7000"\).*"options": \["Cedar","Larch"\].*ToggleGroup with "items": \[\{"label":"Cedar","value":"7000"\}/,
+    );
+    expect(() => normalize({ items: priced })).toThrow(/elements\.wood\.props\.items/);
+    expect(() => normalize({ options: [{ label: 'Cedar', value: 7000 }] })).toThrow(/"Cedar" \("7000"\)/);
+    expect(() => normalize({ options: [{ label: 'None', value: '' }] })).toThrow(/"None" \(""\)/);
+
+    expect(
+      normalize({
+        options: ['Cedar', { label: 'Larch', value: 'Larch' }, { label: 'Pine' }, { value: 'Oak' }, { value: 30 }, 40],
+      }).props.options,
+    ).toEqual(['Cedar', 'Larch', 'Pine', 'Oak', '30', '40']);
+  });
+
   test('accepts minimal valid specs', () => {
     const spec = normalizeAndValidateJsonRenderSpec({
       root: 'card',
