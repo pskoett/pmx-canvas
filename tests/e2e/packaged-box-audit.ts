@@ -701,7 +701,7 @@ try {
   await expect(button(owner, 'Copy board link')).toHaveCount(0);
   await capture(owner, 'connected-home');
   await expect(panel.getByLabel('Client').locator('option').filter({ hasText: 'Copilot' })).toHaveCount(1);
-  for (const client of ['GitHub Copilot', 'Claude Code', 'Claude (web/desktop)', 'ChatGPT']) {
+  for (const client of ['GitHub Copilot', 'Claude Code', 'Pi', 'Claude (web/desktop)', 'ChatGPT']) {
     await panel.getByLabel('Client').selectOption(client);
     await expect(panel.getByText('Connect MCP')).toBeVisible();
     if (client === 'GitHub Copilot') {
@@ -710,6 +710,9 @@ try {
         'https://github.com/copilot/app/launch?open=ghapp%3A%2F%2F',
       );
       await capture(owner, 'copilot-app-home');
+    } else if (client === 'Pi') {
+      await button(owner, 'Copy setup prompt').click();
+      await clipboard(owner).toContain('canvas_list_boards');
     }
   }
   await panel.getByLabel('Client').selectOption('Amp');
@@ -718,6 +721,18 @@ try {
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
   await expect(button(owner, 'Copy board link')).toBeVisible();
+  await panel.getByLabel('Client').selectOption('Pi');
+  await button(owner, 'Copy setup prompt').click();
+  const openBoard = new URL(owner.url()).searchParams.get('board')!;
+  await clipboard(owner).toContain(`read board ${openBoard} using canvas_get_layout`);
+  // Pi rejects other spellings of these names, and its agents cannot add a server themselves.
+  for (const text of [
+    'pi__things__workspace__request with a short why, kind "pi__mcp__server"',
+    `input: { transport: { kind: "http", url: "${origin}/mcp" } }`,
+    'pi__mcp__server__ask_sign_in',
+  ])
+    await clipboard(owner).toContain(text);
+  await panel.getByLabel('Client').selectOption('Amp');
   await button(owner, 'Close sessions').click();
   await expect(guest.getByText('Amp connected', { exact: true })).toBeVisible();
   await button(guest, 'Copy board link').tap();

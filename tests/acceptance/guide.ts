@@ -1631,6 +1631,7 @@ export const GUIDE: GuideRow[] = [
       'Locally, only the open workbench can start one; it runs that person’s Amp CLI with this canvas as its MCP server, appears as an attached session named after them, and later board steering continues the same thread. Without the Amp CLI the board explains it and nothing else changes.',
       'After a local turn ends, the launcher continues the same thread with its MCP config and sends the follow-up on stdin without invoking a platform shell.',
       'A shared board link offers personal Amp and Claude Code setup. The OAuth client can work on a granted board without a handoff; live roles and revocation apply on every call. Direct activity appears on the board. An optional private handoff returns instructions only to the selected connection.',
+      'Pi setup copies a prompt that names this server and the open board.',
       'A handoff keeps imports, attachment reads, and edits on one session; a board-only call stays separate even when exactly one task is open.',
       'The Box owner can create a board by name over personal OAuth MCP and add cards there. Retrying the same request returns the same board. Shared editors cannot create boards.',
       'Direct owner MCP and standalone MCP can link a new child board, file boards, rename a populated folder, pin/unpin a board and remove an empty folder without deleting boards. Hosted shared editors cannot manage the Library.',
@@ -1675,7 +1676,7 @@ export const GUIDE: GuideRow[] = [
     ],
     unit: ['tests/unit/hosted-agent-launch.test.ts', 'tests/unit/hosted-box.test.ts', 'hosted/oauth/runtime.test.ts'],
     ownerChecks: [
-      'Choose Pi in Connect agent. Authorize the MCP server in a private Roam session. Check a granted board can be edited and an ungranted board stays inaccessible.',
+      'Choose Pi in Connect agent and paste the setup prompt into a private Roam session with a real model. Make the server and sign in from Pi’s cards. Check Pi reads the open board without asking for Admin, a granted board can be edited and an ungranted board stays inaccessible.',
       'Start a local agent from a board with a real Amp login, steer it from the composer, and confirm the board change and the continued thread.',
       'On the deployed Box, a guest signed in with their own Amp account starts an agent, sends the prefilled prompt from their own session, and the agent is limited to their role.',
     ],

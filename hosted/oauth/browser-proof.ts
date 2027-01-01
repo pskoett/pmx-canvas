@@ -91,7 +91,8 @@ export async function browserProof(o: {
     await expect(viewer.getByRole('button', { name: 'Copy MCP URL' })).toBeVisible();
     await expect(viewer.getByRole('link', { name: 'Open Amp integrations' })).toBeVisible();
     await viewer.getByLabel('Client', { exact: true }).selectOption('Pi');
-    await expect(viewer.getByText('In Pi Roam', { exact: false })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Copy setup prompt' })).toBeVisible();
+    await viewer.getByText('Connect every Pi session').tap();
     await expect(viewer.getByRole('button', { name: 'Copy MCP URL' })).toBeVisible();
     await viewer.screenshot({ path: join(o.out, 'pi-setup.png'), animations: 'disabled' });
     await viewer.getByLabel('Client', { exact: true }).selectOption('Amp');

@@ -13,6 +13,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - Hosted agents leave their session open when they finish, so you can send follow-ups from the board.
 - The steering bar on hosted boards shows whether your agent has read your message. If the agent is idle, copy a prompt that gets waiting messages read.
 - **Personal connection** in **New task** names each connection instead of showing a code.
+- Connect Pi to a hosted board by pasting one setup prompt into a Pi Roam session.
 
 ### Fixed
 

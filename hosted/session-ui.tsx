@@ -220,6 +220,48 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   const command = copilot
     ? `copilot mcp add --transport http pmx-canvas ${url}`
     : `claude mcp add --transport http pmx-canvas ${url} && claude mcp login pmx-canvas`;
+  const firstRead = `${board ? `read board ${board} using canvas_get_layout` : 'list my boards using canvas_list_boards'}. Do not edit anything.`;
+  // Pi has no launch link. Its agent cannot add a server without Admin, so the prompt has it ask the person
+  // with Pi's own prefilled form and Sign in card.
+  const piSetup = (
+    <>
+      <button
+        class={clientConnected ? undefined : 'primary'}
+        onClick={() =>
+          void run(async () => {
+            await navigator.clipboard.writeText(
+              `Connect this Pi session to PMX Canvas, a remote OAuth MCP server at ${url}. If an MCP server for ${location.host} is already here, reuse it. Otherwise ask me to add it: call pi__things__workspace__request with a short why, kind "pi__mcp__server" and prefill { name: "PMX Canvas (${location.host})", input: { transport: { kind: "http", url: "${url}" } } }. Do not ask for Admin access. Once it is here, if its status is signIn, call pi__mcp__server__ask_sign_in with a short why so I can sign in from this chat. When it is connected, ${firstRead}`,
+            );
+            say('Setup prompt copied.');
+          })
+        }
+      >
+        Copy setup prompt
+      </button>
+      <small>
+        If your Pi address starts with https, choose <b>Use a local return address instead</b> when you sign in.
+      </small>
+      <details>
+        <summary>Connect every Pi session</summary>
+        <div class="task-setup">
+          <small>
+            In Pi Roam, open Global Settings (the gear) → New here → MCP server. Name it PMX Canvas ({location.host}),
+            choose Web address and paste this URL. Then choose Make and sign in.
+          </small>
+          <button
+            onClick={() =>
+              void run(async () => {
+                await navigator.clipboard.writeText(url);
+                say('MCP URL copied.');
+              })
+            }
+          >
+            Copy MCP URL
+          </button>
+        </div>
+      </details>
+    </>
+  );
   // Start opens the Amp web composer. Prefer its consent over a separate CLI login.
   const connectionId = (
     personal.find((c) => c.id === choice) ??
@@ -564,7 +606,17 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                               >
                                 Copy board link
                               </button>
-                              <small>Paste the link into any {client} thread to work on this board.</small>
+                              <small>
+                                {client === 'Pi'
+                                  ? 'Paste the link into a connected Pi session to work on this board.'
+                                  : `Paste the link into any ${client} thread to work on this board.`}
+                              </small>
+                            </div>
+                          )}
+                          {client === 'Pi' && (
+                            <div class="task-setup">
+                              <small>For a session that isn’t connected yet, paste the setup prompt there first.</small>
+                              {piSetup}
                             </div>
                           )}
                         </>
@@ -581,7 +633,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                                 class="task-action"
                                 target="_blank"
                                 rel="noreferrer"
-                                href={`https://ampcode.com/new?${new URLSearchParams({ prompt: `Connect my personal Amp account to the remote OAuth MCP server ${access.mcp.url}. Reuse my connection if it exists. After consent, ${board ? `read board ${board} using canvas_get_layout` : 'list my boards using canvas_list_boards'}. Do not edit anything.` })}`}
+                                href={`https://ampcode.com/new?${new URLSearchParams({ prompt: `Connect my personal Amp account to the remote OAuth MCP server ${access.mcp.url}. Reuse my connection if it exists. After consent, ${firstRead}` })}`}
                               >
                                 Connect in Amp ↗
                               </a>
@@ -604,19 +656,10 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                           ) : client === 'Pi' ? (
                             <>
                               <small>
-                                In Pi Roam, open the session’s Settings → New → MCP server. Choose Web address, paste
-                                this URL and sign in.
+                                Paste the setup prompt into a Pi Roam session. On the cards Pi shows, choose Make, then
+                                Sign in. Use the Canvas account you’re signed in with here.
                               </small>
-                              <button
-                                onClick={() =>
-                                  void run(async () => {
-                                    await navigator.clipboard.writeText(url);
-                                    say('MCP URL copied.');
-                                  })
-                                }
-                              >
-                                Copy MCP URL
-                              </button>
+                              {piSetup}
                             </>
                           ) : client === 'Claude (web/desktop)' || client === 'ChatGPT' || copilot ? (
                             <>
