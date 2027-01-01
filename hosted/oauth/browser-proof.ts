@@ -152,6 +152,7 @@ export async function browserProof(o: {
     const ampTab = await popup;
     await ampTab.waitForURL('https://ampcode.com/new?**');
     const prompt = new URL(ampTab.url()).searchParams.get('prompt');
+    expect(prompt).toContain('timeoutMs 900000');
     expect(prompt).toContain('timeoutMs 45000');
     expect(prompt).toContain('listen for follow-ups until End');
     await ampTab.close();

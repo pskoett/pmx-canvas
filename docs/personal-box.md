@@ -61,7 +61,7 @@ Board collaborators see activity and receipts, not other people's private instru
 
 **New task** asks the agent to listen for follow-ups after reporting its result. The launch link or initial handoff includes this instruction. There is no second prompt to copy. Opening a board directly does not start listening by default.
 
-**Listening** means the client has a `canvas_steering` claim open. Canvas asks the agent to renew the wait every 45 seconds (maximum 60 seconds per call). Repeated waits can use agent turns. End stops the wait. If the client stops calling, messages queue until it checks again. No plugin or additional credentials are required.
+**Listening** means the client has a `canvas_steering` claim open. Canvas asks the agent to wait up to 15 minutes per call. A message or End interrupts the wait immediately. An empty result starts another long wait. If the client or gateway reports a timeout, the agent is instructed to switch to 45-second waits for that session. The shorter wait replaces any long request still open on the server. A second timeout stops listening. This depends on the client returning control to the agent. Repeated waits can use agent turns. If the client stops calling, messages queue until it checks again. No plugin or additional credentials are required.
 
 To cancel a wait, close its HTTP request or use **End** on the board. A separate `notifications/cancelled` request cannot identify the chat on this stateless endpoint. If a client sends only that notification and leaves the request open, the wait may still pick up steering until it times out.
 

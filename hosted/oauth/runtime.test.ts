@@ -390,8 +390,11 @@ test(
           stop.abort();
           expect(await disconnected).toBe('AbortError');
           await expectMode(older, 'cooperative');
-          const pending = wait(5000);
+          const pending = wait(900000);
           await expectMode(older, 'listening');
+          quiet(older, 700);
+          const roster = (await (await kim(`/agent/sessions?board=${first}`)).json()).sessions;
+          expect(roster).toContainEqual(expect.objectContaining({ sessionId: older, state: 'connected' }));
           await claim(kimPi, newer);
           await say(noor, 'other person');
           await say(kim, 'other board', { boardId: second });
@@ -408,6 +411,17 @@ test(
           expect(await mode(older)).toBe('cooperative');
           expect(await claim(kimPi, newer)).toEqual([]);
           await kimPi.call('canvas_steering', { sessionId: older, action: 'mark', id: received.data[0].id });
+          // A gateway can abandon the response without closing its upstream request.
+          const abandoned = wait(900000);
+          await expectMode(older, 'listening');
+          const fallback = wait(45000);
+          expect((await Promise.race([abandoned, fallback])).data).toEqual([]);
+          await expectMode(older, 'listening');
+          await say(kim, 'after timeout');
+          const retry = await fallback;
+          expect(retry.data).toMatchObject([{ message: 'after timeout' }]);
+          await kimPi.call('canvas_steering', { sessionId: older, action: 'mark', id: retry.data[0].id });
+          expect(await mode(older)).toBe('cooperative');
         }
         {
           // They have all been open for an hour, so none of them looks like another's restart.
@@ -999,6 +1013,7 @@ test(
       expect(handoff.prompt).toContain(skillUri);
       expect(handshake.result.instructions).toContain(skillUri);
       expect(handoff.prompt).toContain('leave the session open');
+      expect(handoff.prompt).toContain('timeoutMs 900000');
       expect(handoff.prompt).toContain('timeoutMs 45000');
       expect(handoff.prompt).toContain('Repeat after an empty result');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
@@ -1014,7 +1029,7 @@ test(
       const joinTask = { sessionId, action: 'join', messageKey: crypto.randomUUID() };
       const joinedTask = (await claude.call('canvas_session', joinTask)).data;
       expect(joinedTask.instruction).toBe(body.instruction);
-      expect(joinedTask.followUp).toContain('timeoutMs 45000');
+      expect(joinedTask.followUp).toContain('timeoutMs 900000');
       expect(handoff.prompt).toContain(joinedTask.followUp);
       expect((await claude.call('canvas_session', joinTask)).data.boardId).toBe(a);
       expect(

@@ -24,7 +24,7 @@ import {
   sessionTarget,
 } from './mcp.js';
 import { boardName, commentInput, createHostedBoard, requestId, type SharedSnapshot } from './shared-board.js';
-import type { BoardSessions } from './board-sessions.js';
+import { type BoardSessions, steeringWaitMs } from './board-sessions.js';
 import type { UploadUrl } from './uploads.js';
 import { connectorInfo } from './connector-brand.js';
 import { messageDescription, messageShape } from '../src/server/peer-messages.js';
@@ -401,13 +401,13 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_steering',
     {
       description:
-        'Claim your starter’s instructions between steps. Mark each handled ID. After a Canvas handoff, or when explicitly asked to listen, claim with sessionId and timeoutMs 45000 (maximum 60000). Repeat after an empty result or handled instructions. Stop on End, a stop request, error or cancellation.',
+        'Claim your starter’s instructions between steps. Mark each handled ID. After a Canvas handoff, or when asked to listen, claim with sessionId and timeoutMs 900000. Only if that call hits a client or gateway timeout, switch to timeoutMs 45000 for this session. Repeat after empty results or handled instructions. Stop on End, a stop request, cancellation, a short-call timeout or any other error.',
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       inputSchema: z.strictObject({
         ...sessionTarget,
         action: z.enum(['claim', 'mark']),
         id: z.uuid().optional(),
-        timeoutMs: z.number().int().min(0).max(60000).optional(),
+        timeoutMs: z.number().int().min(0).max(steeringWaitMs).optional(),
       }),
     },
     async (input, ctx) => {
@@ -415,15 +415,15 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       if (timeoutMs && (action !== 'claim' || !sessionId))
         throw new OperationError('Waiting requires a claim with sessionId.', 400);
       if (action === 'mark')
-        return task(input, 'read', ({ s }) => store.inbox(s.id, connection, z.uuid().parse(input.id)));
+        return task(input, 'read', ({ s }) => store.inbox(s.id, connection, { mark: z.uuid().parse(input.id) }));
       const signal = AbortSignal.any([req.signal, ctx.mcpReq.signal]);
       const claim = () => {
         signal.throwIfAborted();
-        return admit(input, 'read', ({ s }) => store.inbox(s.id, connection), true)?.result ?? [];
+        return admit(input, 'read', ({ s }) => store.inbox(s.id, connection, { timeoutMs }), true)?.result ?? [];
       };
       const messages = claim();
       if (!timeoutMs || !sessionId || !Array.isArray(messages) || messages.length) return text(messages);
-      await store.waitForSteering(sessionId, connection, timeoutMs, signal);
+      if (!(await store.waitForSteering(sessionId, connection, timeoutMs, signal))) return text([]);
       return text(claim());
     },
   );

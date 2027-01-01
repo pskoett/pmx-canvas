@@ -19,6 +19,7 @@ import { sharedBoard, type SharedSnapshot } from './shared-board.js';
 import type { BoardActivity } from './mcp.js';
 import { clients, clientName, copilotLauncher, isClaude, type ClientName } from './oauth/clients.js';
 
+export const steeringWaitMs = 900_000;
 const roles = ['read', 'comment', 'edit'] as const;
 type Role = (typeof roles)[number];
 const start = z.strictObject({
@@ -98,13 +99,13 @@ export function boardSessions(
     db.exec('ALTER TABLE board_sessions ADD COLUMN message_key TEXT');
   const since = Date.now();
   // Only a live HTTP claim counts. Never persist a listener across a disconnect or restart.
-  const listeners = new Map<string, AbortController>();
+  const listeners = new Map<string, { wake: AbortController; timeoutMs: number }>();
   const changes = new Map<string, { version: string; wake: AbortController }>();
   function changed(board: string) {
     changes.get(board)?.wake.abort();
     changes.set(board, { version: crypto.randomUUID(), wake: new AbortController() });
   }
-  const idle = (s: Session) => !s.seen || s.seen < since || Date.now() - s.seen > 60000;
+  const idle = (s: Session) => !listeners.has(s.id) && (!s.seen || s.seen < since || Date.now() - s.seen > 60000);
   const role = (s: string, b: string): Role | null => (s === owner ? 'edit' : grants.permission(s, b));
   const epoch = (s: string, b: string) => (s === owner ? 'owner' : grants.historyWindow(s, b)?.epoch);
   const row = (id: string) => db.query<Session, [string]>('SELECT * FROM board_sessions WHERE id=?').get(id) ?? deny();
@@ -212,7 +213,7 @@ export function boardSessions(
   }
   function closeSession(id: string) {
     db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
-    listeners.get(id)?.abort();
+    listeners.get(id)?.wake.abort();
     peers.end(id);
   }
   function contact(id: string) {
@@ -246,7 +247,7 @@ export function boardSessions(
     changed(s.board);
   }
   const followUp =
-    'Report the result and leave the session open. Unless your person asks you to stop, listen for follow-ups until End: call canvas_steering with action claim, the same sessionId and timeoutMs 45000. Handle each instruction within scope and mark its ID. Repeat after an empty result or after handling messages, one wait at a time. Stop on End, cancellation, error or lost access. Never reopen the session to keep listening.';
+    'Report the result and leave the session open. Unless your person asks you to stop, listen for follow-ups until End: call canvas_steering with action claim, the same sessionId and timeoutMs 900000. If the client or gateway times out on that long call, switch to timeoutMs 45000 for the rest of this session. Handle each instruction within scope and mark its ID. Repeat after an empty result or after handling messages, one wait at a time. Stop on End, cancellation, lost access, a short-call timeout or any other error. Never reopen the session to keep listening.';
   function handoff(s: Session) {
     const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Read skill://working-on-canvas/SKILL.md if available. Generate a private messageKey UUID. Call canvas_session with action join and sessionId ${s.id}. Pass messageKey on that first join and retries; keep it for canvas_messages. Check the returned board, role and scope. Stay within the selection for selected or pinned tasks. Visible tools do not grant access. Pass that sessionId on every board tool, including uploads, imports and attachment reads. Never fall back to another board or connection. Between steps check canvas_steering, then canvas_messages claim. ${followUp} Call canvas_session with action end only when they ask you to end it, and only report it closed if it returns ok: true.`;
     return {
@@ -452,10 +453,10 @@ export function boardSessions(
         .query<Session, [string, number]>(
           "SELECT * FROM board_sessions WHERE board=? AND state='connected' AND seen>=? ORDER BY created,id",
         )
-        .all(board, Math.max(since, Date.now() - 60000));
+        .all(board, Math.max(since, Date.now() - steeringWaitMs));
       const cursors: BoardCursor[] = [];
       for (const s of live) {
-        if (refresh(s).state !== 'connected') continue;
+        if (idle(s) || refresh(s).state !== 'connected') continue;
         const latest: { stamp: number; node: string; action: BoardCursor['action']; trail?: CursorTrail } | null =
           s.cursor_trail && JSON.parse(s.cursor_trail);
         const touch =
@@ -683,7 +684,7 @@ export function boardSessions(
       const wake = new AbortController();
       const until = AbortSignal.any([signal, wake.signal]);
       const deadline = Date.now() + timeoutMs;
-      listeners.set(id, wake);
+      listeners.set(id, { wake, timeoutMs });
       try {
         // Send and End wake this session directly. Recheck revocation and expired leases
         // periodically, without holding a SQLite transaction while the client waits.
@@ -703,11 +704,12 @@ export function boardSessions(
             break;
         }
         signal.throwIfAborted();
+        return listeners.get(id)?.wake === wake;
       } finally {
-        listeners.delete(id);
+        if (listeners.get(id)?.wake === wake) listeners.delete(id);
       }
     },
-    inbox(id: string, c: string, mark?: string) {
+    inbox(id: string, c: string, { mark, timeoutMs }: { mark?: string; timeoutMs?: number }) {
       const { s } = access(id, c);
       const now = Date.now();
       if (mark) {
@@ -718,6 +720,13 @@ export function boardSessions(
         )
           deny();
         return { acknowledged: true };
+      }
+      // A gateway timeout can leave the long request open upstream. Retire it before
+      // the fallback claims anything, even when a message is already queued.
+      const previous = listeners.get(id);
+      if (timeoutMs === 45000 && previous?.timeoutMs === steeringWaitMs) {
+        listeners.delete(id);
+        previous.wake.abort();
       }
       takeOver(s);
       const pending = db
@@ -768,7 +777,7 @@ export function boardSessions(
           requestId,
           message,
         );
-        listeners.get(target.id)?.abort();
+        listeners.get(target.id)?.wake.abort();
       }
       const sent = lookup()!;
       const s = refresh(row(sent.session));
@@ -835,7 +844,7 @@ export function boardSessions(
     },
     close() {
       clearInterval(retention);
-      for (const wake of listeners.values()) wake.abort();
+      for (const { wake } of listeners.values()) wake.abort();
       db.close(true);
     },
   };
