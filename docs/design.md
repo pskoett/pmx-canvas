@@ -46,6 +46,8 @@ The [Mac launch view](design/Mac.dc.html#launch) centers the app mark, name and 
 
 The [Mac Boards switcher](design/Mac.dc.html) groups boards under On this Mac and each server hostname in one window. Board names align left. Hosted permissions align right in muted text. New board on this Mac, Connect workspace and Connect an AI are separate from board rows. A new board never requires a model.
 
+For ambiguous local Chat, reuse the switcher’s session rows for this board. Show Roam’s Agent readers below each name, or “Chat readers unavailable” when unknown. Selecting a row chooses that session. ⌘B shows all rows again.
+
 Show onboarding on first use, then restore the last linked board by location and ID. Missing local boards fall back to Home. Unverified hosted access returns to Boards & connections. The PMX logo, ⌘B and Settings (⌘,) open that same overview. The ‹ board name opens Home for this location. Home is a static heading with a return action when the prior board is visible. The native title names the current host or On this Mac. Hosted boards keep the server’s own theme and access controls. The workspace offers Pi sign-in beside its board list. Connection settings holds Open workspace and Disconnect.
 
 On Mac, File → Search & commands and ⌘K open the same PMX palette as the magnifier, including from the Chat message field. File → Pi session keeps search scoped to the embedded board. Full boards list Boards & connections once, alongside available Chat, Pi session and Account menu actions. Home stays separate from the overview.

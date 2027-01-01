@@ -18,7 +18,12 @@ import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
-import { AgentConversation, ConversationChoice, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	AgentConversation,
+	AgentKind,
+	ConversationChoice,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddThing,
 	type AppProps,
@@ -40,6 +45,7 @@ import {
 	useMakeIn,
 	useMe,
 	useMessages,
+	usePeople,
 	usePublicHref,
 	useRolePlaces,
 	useSheet,
@@ -62,7 +68,17 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { createContext, forwardRef, type SVGProps, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+	createContext,
+	forwardRef,
+	type SVGProps,
+	useCallback,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { BoardKind, BoardView, CardMention, Library, PMX_SWITCHES, PmxApp, PmxToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./navigation.module.css";
@@ -190,17 +206,26 @@ type HostedTarget = {
 type Catalog = { boards: RemoteBoard[]; key: string; project: WorkspaceId | ""; folder: string };
 type WorkspaceBridge = {
 	postMessage(request: { action: "settingsLinks"; settings: string; radius: string; profile: string }): Promise<void>;
+	postMessage(request: { action: "piSettings" }): Promise<void>;
 	postMessage(request: { action: "chats" }): Promise<string[]>;
 	postMessage(
 		request: { action: "closeChat" } | { action: "saveChat"; key: string; workspace: WorkspaceId; previous: string },
 	): Promise<unknown>;
-	postMessage(request: { action: "local"; href: string; board?: string; workspace?: WorkspaceId }): Promise<unknown>;
+	postMessage(request: {
+		action: "local";
+		href: string;
+		board?: string;
+		workspace: WorkspaceId;
+		link?: string;
+	}): Promise<unknown>;
+	postMessage(request: { action: "roster"; workspaces: string }): Promise<void>;
 	postMessage(request: {
 		action: "binding";
 		workspace: WorkspaceId;
 		href: string;
 		board: string;
 		link: string;
+		state: "pending" | "ready";
 	}): Promise<void>;
 	postMessage(request: { action: "list" }): Promise<string[]>;
 	postMessage(request: { action: "boards"; origin: string }): Promise<Catalog>;
@@ -381,14 +406,30 @@ function HostedWorkspaces({ bridge }: { bridge: WorkspaceBridge }) {
 	);
 }
 
+function ChatReaders({ workspace }: { workspace: WorkspaceId }) {
+	const agents = useThings(workspace, { kind: AgentKind, from: "here" });
+	const agent = agents.kind === "ready" ? agents.rows[0]?.thing : undefined;
+	// Share on the agent includes inherited roles. A workspace or board invitation isn't this list.
+	const people = usePeople(workspace, { thing: agent });
+	const readers =
+		agent && people.kind === "ready"
+			? people.rows.map(({ party, name }) =>
+					party.kind === "person" ? name : `${name || "Unnamed"} (${party.kind})`,
+				)
+			: [];
+	return <small>{readers.length ? `Chat readers: ${readers.join(", ")}` : "Chat readers unavailable"}</small>;
+}
+
 function LocalBoard({
 	workspace,
 	name,
+	choosing,
 	open,
 }: {
 	workspace: WorkspaceId;
 	name: string;
-	open: (workspace: WorkspaceId, board?: string) => void;
+	choosing?: string;
+	open: (workspace: WorkspaceId, board?: string, link?: string) => Promise<void>;
 }) {
 	const list = useThings(workspace, { kind: BoardKind, from: "here" });
 	const row = list.kind === "ready" ? list.rows[0] : undefined;
@@ -398,28 +439,42 @@ function LocalBoard({
 	const links = useLinks();
 	const href = links.href({ kind: "workspace", workspace }, { kind: "app", app: PmxApp });
 	const link = row?.thing;
-	const { run } = action;
-	useEffect(() => {
+	const [linked, setLinked] = useState("");
+	const { overlap } = action;
+	const check = useRef<(() => void) | undefined>(undefined);
+	useLayoutEffect(() => {
 		const bridge = workspaceBridge();
-		if (!bridge || !view || !link) return;
+		if (!bridge) return;
 		let active = true;
-		const report = (board: string) =>
-			bridge.postMessage({
+		const report = (board: string, pending = false) => {
+			setLinked(board);
+			void bridge.postMessage({
 				action: "binding",
 				workspace,
 				href: new URL(href, location.href).href,
 				board,
-				link,
+				link: link ?? "",
+				state: pending ? "pending" : "ready",
 			});
-		void run(async (ctx) => {
-			const board = JSON.parse(await view.status({}, ctx)).boardId;
-			if (active) await report(board);
-		});
+		};
+		// A partial list cannot establish that another session is the only match.
+		if (!view || !link) {
+			report("", list.kind === "loading" || (!!link && hold.kind === "loading"));
+			return;
+		}
+		check.current = () => {
+			report("", true);
+			void overlap((ctx) => view.status({}, ctx)).then((result) => {
+				if (active) report(result.kind === "done" ? JSON.parse(result.value).boardId : "");
+			});
+		};
+		check.current();
 		return () => {
 			active = false;
-			void report("");
+			check.current = undefined;
 		};
-	}, [workspace, href, link, view, run]);
+	}, [workspace, href, link, view, overlap, list.kind, hold.kind]);
+	if (choosing && choosing !== linked) return null;
 	return (
 		<>
 			<button
@@ -428,11 +483,14 @@ function LocalBoard({
 				disabled={action.pending || list.kind === "loading" || (!!row && hold.kind === "loading")}
 				onClick={() => {
 					if (!view) return open(workspace);
-					void action.run(async (ctx) => open(workspace, JSON.parse(await view.status({}, ctx)).boardId));
+					// After a failed lookup show the recovered readers before accepting a choice.
+					if (!linked) return check.current?.();
+					void action.run(async (ctx) => open(workspace, JSON.parse(await view.status({}, ctx)).boardId, link));
 				}}
 			>
-				{name}
+				{view && !linked && action.error ? `Retry ${name}` : name}
 			</button>
+			{linked && <ChatReaders workspace={workspace} />}
 			<ErrorLine text={action.error} />
 		</>
 	);
@@ -468,6 +526,7 @@ function Welcome() {
 	const saved = providers.kind === "ready" ? [...new Set(providers.rows.map((row) => row.name))] : [];
 	const [unavailable, setUnavailable] = useState("");
 	const [remote, setRemote] = useState<HostedTarget>();
+	const [choosing, setChoosing] = useState<string>();
 	const [chats, setChats] = useState<string[]>();
 	useEffect(() => {
 		void bridge?.postMessage({ action: "chats" }).then(setChats);
@@ -483,10 +542,15 @@ function Welcome() {
 		function missing(event: Event) {
 			setUnavailable(new URL((event as CustomEvent<string>).detail).host);
 		}
+		function choose(event: Event) {
+			setChoosing((event as CustomEvent<string>).detail);
+		}
+		window.addEventListener("pmx-choose", choose);
 		window.addEventListener("pmx-unavailable", missing);
 		window.addEventListener("pmx-chat", change);
 		window.addEventListener("pmx-palette", palette);
 		return () => {
+			window.removeEventListener("pmx-choose", choose);
 			window.removeEventListener("pmx-chat", change);
 			window.removeEventListener("pmx-unavailable", missing);
 			window.removeEventListener("pmx-palette", palette);
@@ -494,6 +558,10 @@ function Welcome() {
 	}, [bridge]);
 	const all = places.kind === "ready" ? places.rows.filter((row) => row.kind === SessionWorkspace.name) : [];
 	const sessions = all.filter((row) => chats && !chats.includes(row.workspace));
+	const roster = sessions.map((row) => row.workspace).join(",");
+	useLayoutEffect(() => {
+		void bridge?.postMessage({ action: "roster", workspaces: roster });
+	}, [bridge, roster]);
 	const name = draft ?? "";
 	const canCreate =
 		places.kind === "ready" &&
@@ -520,14 +588,15 @@ function Welcome() {
 			/>
 		);
 	}
-	function open(workspace: WorkspaceId, board?: string) {
+	async function open(workspace: WorkspaceId, board?: string, link?: string) {
 		setUnavailable("");
 		const href = links.href({ kind: "workspace", workspace }, { kind: "app", app: PmxApp });
-		void bridge?.postMessage({
+		await bridge?.postMessage({
 			action: "local",
 			href: new URL(href, location.href).href,
 			workspace,
 			...(board ? { board } : {}),
+			...(link ? { link } : {}),
 		});
 		setDraft(undefined);
 	}
@@ -543,9 +612,15 @@ function Welcome() {
 							Couldn’t reopen your board on {unavailable}. Sign in or choose another board.
 						</small>
 					)}
-					{sessions.length > 0 && <h2>On this Mac</h2>}
+					{sessions.length > 0 && <h2>{choosing ? "Choose a conversation for this board" : "On this Mac"}</h2>}
 					{sessions.map((row) => (
-						<LocalBoard key={row.workspace} workspace={row.workspace} name={row.name} open={open} />
+						<LocalBoard
+							key={row.workspace}
+							workspace={row.workspace}
+							name={row.name}
+							choosing={choosing}
+							open={open}
+						/>
 					))}
 					{bridge && <HostedWorkspaces bridge={bridge} />}
 					{draft === undefined ? (
@@ -567,7 +642,7 @@ function Welcome() {
 										linked = board.id;
 									} finally {
 										// An unbound session opens the board chooser so a partial setup can resume.
-										open(workspace, linked);
+										await open(workspace, linked);
 									}
 								});
 							}}
@@ -599,11 +674,8 @@ function Welcome() {
 					</small>
 					<button
 						type="button"
-						disabled={!root || !bridge}
-						onClick={() => {
-							if (!root) return;
-							void bridge?.postMessage({ action: "local", href: new URL(settings, location.href).href });
-						}}
+						disabled={!root || !bridge || !settings}
+						onClick={() => void bridge?.postMessage({ action: "piSettings" })}
 					>
 						Pi settings
 					</button>
@@ -1153,6 +1225,7 @@ function SessionChat({
 }) {
 	const composer = useRef<SessionComposerHandle>(null);
 	const panel = useRef<HTMLElement>(null);
+	const place = useWorkspace(remote && !remote.origin ? workspace : undefined, ["info"]);
 	const { onShown, error } = useMarkRead(target.session);
 	useEffect(() => {
 		panel.current?.focus();
@@ -1169,7 +1242,7 @@ function SessionChat({
 			}}
 		>
 			<div className={styles.chatHeader}>
-				<strong>Session chat</strong>
+				<strong>{place.kind === "ready" ? place.held.data.info.name : "Session chat"}</strong>
 				<Button hierarchy="secondary" onClick={close}>
 					Close
 				</Button>
