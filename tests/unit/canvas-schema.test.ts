@@ -25,6 +25,7 @@ const FROZEN_TOOL_NAMES = [
   'canvas_ax_timeline',
   'canvas_ax_work',
   'canvas_batch',
+  'canvas_board_image',
   'canvas_edge',
   'canvas_group',
   'canvas_history',

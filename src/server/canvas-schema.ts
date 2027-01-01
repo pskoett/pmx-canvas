@@ -961,7 +961,8 @@ export function describeCanvasSchema(): {
         'canvas_ax_delivery',
         'canvas_messages',
         'canvas_intent',
-        // 6 standalones
+        // Standalones
+        'canvas_board_image',
         'canvas_batch',
         'canvas_pin_nodes',
         'canvas_invoke_command',

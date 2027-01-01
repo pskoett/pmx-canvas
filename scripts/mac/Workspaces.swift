@@ -1,4 +1,5 @@
 import Cocoa
+import Network
 import WebKit
 
 private final class BoardSplit: NSView {
@@ -165,6 +166,25 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         let controller = config.userContentController
         if let canvasPort, origin == "http://127.0.0.1:\(canvasPort)" {
             controller.addScriptMessageHandler(self, contentWorld: .page, name: "pmxLocalName")
+            // Opaque viewers can display drafts. Keep their sandbox and observe only
+            // the presence of input, never its value, from WebKit's isolated world.
+            controller.addUserScript(WKUserScript(source: """
+              if (window === top) {
+                addEventListener('message', e => {
+                  if (e.data === 'pmx-private-frame') document.documentElement.setAttribute('data-private-frame', '');
+                  if (e.data === 'pmx-viewer-navigated') {
+                    for (const frame of document.querySelectorAll('.html-node-frame')) {
+                      if (frame.contentWindow === e.source) frame.setAttribute('data-private-preview', '');
+                    }
+                  }
+                });
+              } else {
+                if (location.href !== 'about:srcdoc') top.postMessage('pmx-viewer-navigated', '*');
+                addEventListener('securitypolicyviolation', () => parent.postMessage('pmx-viewer-resource', '*'), true);
+                for (const type of ['input','keydown','paste','drop','change'])
+                  addEventListener(type, e => { if (e.isTrusted) top.postMessage('pmx-private-frame', '*'); }, true);
+              }
+              """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient))
         }
         controller.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "navigation")
         let script = """
@@ -366,6 +386,91 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private var accounts: [String: String] = [:]
     private var chats = UserDefaults.standard.dictionary(forKey: "hostedChats") as? [String: String] ?? [:]
     private var chatKey: String?
+    let inspectionKey = UUID().uuidString
+    private var listener: NWListener?
+    private var inspecting = false
+
+    func startInspection() throws -> String {
+        let path = NSTemporaryDirectory() + "pmx-" + UUID().uuidString.prefix(12)
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .unix(path: path)
+        let server = try NWListener(using: parameters)
+        server.newConnectionHandler = { connection in
+            connection.start(queue: .main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { connection.cancel() }
+            func read(_ prefix: Data) {
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                    guard let data, prefix.count + data.count <= 65536 else { connection.cancel(); return }
+                    let bytes = prefix + data
+                    if bytes.last != 10 { read(bytes); return }
+                    Task { @MainActor in
+                        guard let request = try? JSONDecoder().decode([String:String].self, from: bytes),
+                              request["key"] == self.inspectionKey, let png = try? await self.inspect(request) else {
+                            connection.cancel(); return
+                        }
+                        connection.send(content: png.base64EncodedData(), contentContext: .finalMessage,
+                                        completion: .contentProcessed { _ in connection.cancel() })
+                    }
+                }
+            }
+            read(Data())
+        }
+        server.start(queue: .main)
+        listener = server
+        return path
+    }
+
+    private func inspect(_ request: [String:String]) async throws -> Data? {
+        guard !inspecting, let window, let page = current, let split = window.contentView as? BoardSplit,
+              let local, let session, session.workspace == request["workspace"], session.link == request["link"],
+              session.board == request["board"], let conversation = request["conversation"],
+              let model = request["model"], let provider = request["provider"], let account = request["account"],
+              let expected = request["expected"], let node = request["nodeId"] else { return nil }
+        inspecting = true
+        defer { inspecting = false }
+        func matches() async throws -> Bool {
+            let identity = try await local.evaluateJavaScript("JSON.parse(document.querySelector('[data-pmx-inspection]')?.dataset.pmxInspection || '[]')") as? [String]
+            return identity == [session.workspace, session.board, conversation, model, account] &&
+                self.session == session && chatKey == session.workspace && localBoard == session.board &&
+                window.contentView === split && current === page && window.isVisible && !window.isMiniaturized &&
+                NSApp.isActive && destination == nil && local.url?.port == localPort && local.url?.host == "127.0.0.1" &&
+                page.url?.host == "127.0.0.1" && page.url?.port == canvasPort && page.url?.path == "/" && !page.isLoading
+        }
+        guard try await matches(), window.attachedSheet == nil else { return nil }
+        let script = """
+          const area = document.querySelector('.canvas-viewport');
+          window.pmxShot = await area?.prepareCapture?.(board, expected, node);
+          return window.pmxShot?.rect;
+          """
+        guard let box = try await page.callAsyncJavaScript(script, arguments: ["board": session.board, "expected": expected, "node": node], in: nil, contentWorld: .page) as? [CGFloat], box.count == 4 else { return nil }
+        defer { page.evaluateJavaScript("window.pmxShot?.restore(); delete window.pmxShot", completionHandler: nil) }
+        let config = WKSnapshotConfiguration()
+        let covered = page.convert(local.bounds, from: local).intersection(page.bounds)
+        let visible = page.bounds.divided(atDistance: covered.isNull ? 0 : covered.maxX, from: .minXEdge).remainder
+        config.rect = CGRect(x: box[0], y: box[1], width: box[2], height: box[3]).intersection(visible)
+        guard !config.rect.isEmpty else { return nil }
+        config.snapshotWidth = NSNumber(value: min(config.rect.width, 1440) / (window.backingScaleFactor))
+        let image = try await page.takeSnapshot(configuration: config)
+        guard try await page.evaluateJavaScript("window.pmxShot?.finish()") as? Bool == true,
+              try await matches(), let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]), png.count <= 3_000_000 else { return nil }
+        let alert = NSAlert()
+        alert.messageText = "Share this board image?"
+        alert.informativeText = "\(session.board)\nSend once to \(model) at \(provider) in this chat. Chat readers can see the reply."
+        let preview = NSImageView(frame: NSRect(x: 0, y: 0, width: 420, height: 240))
+        preview.image = image
+        preview.imageScaling = .scaleProportionallyUpOrDown
+        alert.accessoryView = preview
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Share once")
+        let deadline = Date().addingTimeInterval(45)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak alert] in
+            if let sheet = alert?.window, sheet.sheetParent === window { window.endSheet(sheet, returnCode: .cancel) }
+        }
+        guard await alert.beginSheetModal(for: window) == .alertSecondButtonReturn, Date() < deadline,
+              try await matches(), try await page.evaluateJavaScript("window.pmxShot?.current()") as? Bool == true else { return nil }
+        return png
+    }
     private var saved = UserDefaults.standard.dictionary(forKey: "workspaces") as? [String: String] ?? [:]
     private var pages: [WKWebView] = []
     private var hostedPages: [String: [WKWebView]] = [:]

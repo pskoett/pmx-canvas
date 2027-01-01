@@ -169,7 +169,9 @@ Handlers also enforce conditional requirements. Use `tools/list` for non-registr
 | Presence/policy, work, gates, timeline, delivery | `canvas_ax_state`, `canvas_ax_work`, `canvas_ax_gate`, `canvas_ax_timeline`, `canvas_ax_delivery` |
 | Intent / native WebView | `canvas_intent` / `canvas_webview` |
 
-Standalone tools: `canvas_batch`, `canvas_pin_nodes`, `canvas_screenshot`, `canvas_ax_interaction`,
+For visual checks, use `canvas_board_image` when advertised. Pass `boardId` and optionally `nodeId` for one card. It renders offline from saved content. It cannot verify the user's live viewport or remote assets.
+
+Standalone tools: `canvas_batch`, `canvas_pin_nodes`, `canvas_board_image`, `canvas_screenshot`, `canvas_ax_interaction`,
 `canvas_ingest_activity`, `canvas_invoke_command`, `canvas_help`. Do not invent removed legacy tools.
 See [full API reference](references/full-reference.md) for payloads and
 [composite action lists](references/workbench-workflows.md#current-mcp-composites).

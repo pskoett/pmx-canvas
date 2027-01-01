@@ -3,6 +3,7 @@ export declare const VIEWER_LOAD_DEADLINE_MS = 10000;
 export type ViewerSource = {
     src?: string;
     srcdoc?: string;
+    fetching?: boolean;
     error?: boolean;
     retry?: () => void;
 };

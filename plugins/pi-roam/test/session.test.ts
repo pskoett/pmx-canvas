@@ -347,6 +347,12 @@ it("keeps both sessions on their original boards and rejects the other session's
 	}
 	const a = await link("alpha");
 	const b = await link("beta");
+	a.h.respond([
+		fauxAssistantMessage([fauxToolCall("canvas_board_image", { boardId: a.id })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("unverified")]),
+	]);
+	assert.equal((await a.h.ask("What rendered?", context)).status, "done");
+	assert.match(a.h.results().at(-1)!.text, /^No image shared\./);
 	const add = (id: string) =>
 		`return await tools.pskoett__pmx__board__add({board:"${id}",requestId:"note-1",type:"markdown",title:"Note",content:"Hello"})`;
 	assert.equal((await call(a.h, add(a.id).replace('requestId:"note-1",', ""))).isError, true);

@@ -175,6 +175,61 @@ for (const theme of CANVAS_THEMES) {
   });
 }
 
+test('board images render interactive pixels and isolate Pi cards', async ({ page, request }) => {
+  await request.post('/api/canvas/clear', { headers: HUMAN });
+  const add = async (data: object) => {
+    const response = await request.post('/api/canvas/node', { data });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).id as string;
+  };
+  const nodeId = await add({
+    type: 'html',
+    x: -420,
+    y: 80,
+    width: 360,
+    height: 260,
+    html: `<body><script>document.body.style.background='#00ff00'</script></body>`,
+  });
+  await add({
+    type: 'html',
+    x: 30,
+    y: 80,
+    width: 360,
+    height: 260,
+    html: `<body style="background:#ff0000">Sibling</body>`,
+  });
+  const hidden = await add({ type: 'markdown', content: '[[private-board]]' });
+  const { activeBoardId: boardId } = await (await request.get('/api/canvas/boards')).json();
+  const capture = (nodeId?: string) => request.post('/api/canvas/board-image', { data: { boardId, nodeId } });
+  expect((await capture(hidden)).status()).toBe(404);
+  for (const single of [false, true]) {
+    const response = await capture(single ? nodeId : undefined);
+    expect(response.ok(), await response.text()).toBe(true);
+    const { data, mimeType, text } = await response.json();
+    expect(text).toContain('Fresh offline render');
+    expect(text).toContain('3D/WebGL rendering is unverified');
+    const colors = await page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let green = 0,
+        red = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > 230 && pixels[i] < 30) green++;
+        if (pixels[i] > 230 && pixels[i + 1] < 30) red++;
+      }
+      return { green, red };
+    }, `data:${mimeType};base64,${data}`);
+    expect(colors.green).toBeGreaterThan(100);
+    if (single) expect(colors.red).toBe(0);
+    else expect(colors.red).toBeGreaterThan(100);
+  }
+});
+
 test('export a board from the top bar and open the file with no server', async ({ page, request }) => {
   await request.post('/api/canvas/clear', { headers: HUMAN });
   await request.post('/api/canvas/node', {

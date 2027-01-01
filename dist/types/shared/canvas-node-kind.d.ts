@@ -6,6 +6,10 @@ export declare const localCardTypes: Set<string>;
 export declare const embeddedRaster: RegExp;
 /** Local sharing excludes workspace sources, references and hydrated task mirrors. */
 export declare function isLocalSharedCard({ type, data }: CanvasNodeKindInput): boolean;
+/** Hide imported groups (their titles can be filenames) and all siblings in those groups. */
+export declare function localSharedCards<T extends CanvasNodeKindInput & {
+    id: string;
+}>(nodes: T[]): Map<string, T>;
 /** Authored fields only. Each host must still authorize the card, references and attachment bytes. */
 export declare const displayFields: {
     markdown: string[];

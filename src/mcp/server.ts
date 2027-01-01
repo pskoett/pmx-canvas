@@ -36,6 +36,7 @@ import {
   registerOperationHelpTool,
 } from '../server/operations/index.js';
 import { agentSourceLabel } from '../server/operations/invoker.js';
+import { boardImageDescription, boardImageReply, renderBoardImage } from '../server/board-image.js';
 import { McpMessageSession } from './message-session.js';
 import { contextReadFromPayload, pinnedBoardReads, graphReads } from '../server/context-reads.js';
 import type { MemoryGraph } from '../shared/memory-graph.js';
@@ -390,6 +391,26 @@ export async function createMcpServer(
   // (plan-008 Wave 3): src/server/operations/ops/webview.ts (via the injected
   // webview runner). canvas_screenshot stays hand-written below — it returns a
   // binary image payload, which the registry's JSON wire shape does not model.
+
+  server.registerTool(
+    'canvas_board_image',
+    {
+      description: boardImageDescription,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({
+        boardId: z.string().trim().min(1).optional(),
+        nodeId: z.string().min(1).optional(),
+      }),
+      outputSchema: z.object({ boardId: z.string(), nodeId: z.string().optional(), mimeType: z.literal('image/jpeg') }),
+    },
+    async ({ boardId, nodeId }) => {
+      const c = await ensureCanvas();
+      const id = boardId ?? (await c.prepareContextRead()).boardId;
+      if (!id) throw new Error('No board open. Supply boardId.');
+      const image = await renderBoardImage(id, await c.getLayout(id), nodeId);
+      return { ...boardImageReply(image), structuredContent: { boardId: id, nodeId, mimeType: image.mimeType } };
+    },
+  );
 
   // ── canvas_screenshot ─────────────────────────────────────────
   const screenshotResult = z.object({

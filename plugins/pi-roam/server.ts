@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import {
 	arr,
@@ -427,6 +428,36 @@ export default defineFacet((host) => {
 				return data.attachment as { id: string; name: string };
 			}
 			return {
+				screenshot: async (recipient) => {
+					const path = process.env.PMX_VIEWPORT_SOCKET;
+					if (!path || !links || caller.kind !== "agent" || linked.get(workspace) !== thing)
+						throw forbidden("Open the linked local board in Mac Chat.");
+					const board = target();
+					async function revisions() {
+						const { layout } = await snapshot(target());
+						const cards = sharedCards(layout);
+						if (cards.size !== layout.nodes.length) throw forbidden("Private cards on this board.");
+						return JSON.stringify([...cards.values()].map((n) => [n.id, n.contentRevision ?? 0]).sort());
+					}
+					const expected = await revisions();
+					const socket = createConnection({ path, signal: AbortSignal.timeout(60000) });
+					socket.write(
+						`${JSON.stringify({
+							...recipient,
+							workspace,
+							board,
+							link: thing,
+							expected,
+							key: process.env.PMX_VIEWPORT_KEY,
+						})}\n`,
+					);
+					let data = "";
+					for await (const chunk of socket) {
+						data += chunk.toString("ascii");
+						if (data.length > 4_000_000) throw forbidden("Image too large.");
+					}
+					return data && expected === (await revisions()) ? data : "";
+				},
 				linkChat: async ({ board, job }, ctx) => {
 					if (
 						caller.kind !== "person" ||

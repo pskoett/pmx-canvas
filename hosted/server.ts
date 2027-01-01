@@ -322,11 +322,18 @@ export function boxGate(
       const writer = identify();
       if (!writer)
         return new Response('Writer token required', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
-      return hostedMcp(req, writer, config.owner, grants, url.searchParams.get('board'), (save) =>
-        uploads.issue((bytes) => {
-          if (!identify()) throw new OperationError('Agent access was revoked.', 403);
-          return save(bytes);
-        }),
+      return hostedMcp(
+        req,
+        writer,
+        config.owner,
+        grants,
+        url.searchParams.get('board'),
+        (save) =>
+          uploads.issue((bytes) => {
+            if (!identify()) throw new OperationError('Agent access was revoked.', 403);
+            return save(bytes);
+          }),
+        () => !!identify(),
       );
     }
     if (connect && (path.startsWith('/agent/connect/') || path === '/agent/token')) return connect.device(req);

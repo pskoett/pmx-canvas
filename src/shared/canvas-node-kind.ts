@@ -32,6 +32,34 @@ export function isLocalSharedCard({ type, data }: CanvasNodeKindInput): boolean 
   );
 }
 
+/** Hide imported groups (their titles can be filenames) and all siblings in those groups. */
+export function localSharedCards<T extends CanvasNodeKindInput & { id: string }>(nodes: T[]) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  for (const node of nodes) {
+    if (isLocalSharedCard(node)) continue;
+    byId.delete(node.id);
+    let parent = node.data.parentGroup;
+    while (typeof parent === 'string' && byId.has(parent)) {
+      const group = byId.get(parent)!;
+      byId.delete(parent);
+      parent = group.data.parentGroup;
+    }
+  }
+  for (const node of byId.values()) {
+    const seen = new Set<string>();
+    let parent = node.data.parentGroup;
+    while (typeof parent === 'string') {
+      if (!byId.has(parent) || seen.has(parent)) {
+        byId.delete(node.id);
+        break;
+      }
+      seen.add(parent);
+      parent = byId.get(parent)!.data.parentGroup;
+    }
+  }
+  return byId;
+}
+
 /** Authored fields only. Each host must still authorize the card, references and attachment bytes. */
 export const displayFields = {
   markdown: ['content', 'display'],

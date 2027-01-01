@@ -44,6 +44,8 @@ In a Roam session, **Chat** sits just after the PMX mark in the rail. It opens t
 
 ## Home controls
 
+When Pi requests a local board image, the [Mac sheet](design/Mac.dc.html) previews the exact crop and names the board, model and provider. Cancel is the default. Share once expires after 45 seconds and applies only to this chat.
+
 The [Mac launch view](design/Mac.dc.html#launch) shows only the 96 pt Focus Field mark centered on the active display over the desktop. The main window stays hidden and uses the last visible board’s background, initially Daylight. The blue mark and tile stay on brand. The frames zoom inward from 3× over 1.08 seconds, hold the original mark for 0.4 seconds, then reverse over 1.08 seconds. Reduce Motion shows the static mark. Show the board as soon as it is ready, even mid-cycle.
 
 The [Mac Boards switcher](design/Mac.dc.html) groups boards under On this Mac and each server hostname in one window. Board names align left. Hosted permissions align right in muted text. New board on this Mac, Connect workspace and Connect an AI are separate from board rows. A new board never requires a model.

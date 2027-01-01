@@ -376,17 +376,18 @@ function HostedWorkspaces({ bridge }: { bridge: WorkspaceBridge }) {
 	);
 }
 
-function ChatReaders({ workspace }: { workspace: WorkspaceId }) {
+function useChatReaders(workspace: WorkspaceId) {
 	const agents = useThings(workspace, { kind: AgentKind, from: "here" });
-	const agent = agents.kind === "ready" ? agents.rows[0]?.thing : undefined;
+	const agent = agents.kind === "ready" && agents.rows.length === 1 ? agents.rows[0]?.thing : undefined;
 	// Share on the agent includes inherited roles. A workspace or board invitation isn't this list.
 	const people = usePeople(workspace, { thing: agent });
-	const readers =
-		agent && people.kind === "ready"
-			? people.rows.map(({ party, name }) =>
-					party.kind === "person" ? name : `${name || "Unnamed"} (${party.kind})`,
-				)
-			: [];
+	return agent && people.kind === "ready" ? people.rows : [];
+}
+
+function ChatReaders({ workspace }: { workspace: WorkspaceId }) {
+	const readers = useChatReaders(workspace).map(({ party, name }) =>
+		party.kind === "person" ? name : `${name || "Unnamed"} (${party.kind})`,
+	);
 	return <small>{readers.length ? `Chat readers: ${readers.join(", ")}` : "Chat readers unavailable"}</small>;
 }
 
@@ -1170,6 +1171,34 @@ function BoardApproval({ workspace, board }: { workspace: WorkspaceId; board?: s
 	);
 }
 
+function InspectionTarget({ workspace, target, board }: { workspace: WorkspaceId; target: ChatTarget; board: string }) {
+	const viewer = useMe();
+	const providers = useThings(PI_WORKSPACE, { kind: ModelProvider });
+	const readers = useChatReaders(workspace);
+	const choice = useHeld(ConversationChoice, target, ["model"] as const);
+	const model = choice.kind === "ready" && choice.held.data.model;
+	if (
+		viewer?.kind !== "person" ||
+		!viewer.owner ||
+		!model ||
+		providers.kind !== "ready" ||
+		!providers.rows.some((row) => row.thing === model.provider && row.kind === "pi.providers.compatible") ||
+		!readers.length ||
+		!readers.every(
+			({ party }) =>
+				(party.kind === "person" && party.person === viewer.person) ||
+				(party.kind === "agent" && party.session === target.session),
+		)
+	)
+		return null;
+	return (
+		<span
+			hidden
+			data-pmx-inspection={JSON.stringify([workspace, board, target.conversation, model.model, model.provider])}
+		/>
+	);
+}
+
 function SessionChat({
 	target,
 	send,
@@ -1201,6 +1230,9 @@ function SessionChat({
 				if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) close();
 			}}
 		>
+			{remote && !remote.origin && send && workspace && (
+				<InspectionTarget workspace={workspace} target={target} board={remote.board} />
+			)}
 			<div className={styles.chatHeader}>
 				<strong>{place.kind === "ready" ? place.held.data.info.name : "Session chat"}</strong>
 				<Button hierarchy="secondary" onClick={close}>

@@ -58,6 +58,10 @@ done
   curl -fsSL https://raw.githubusercontent.com/earendil-works/pi/v1.12.0/LICENSE -o "$r/Pi-LICENSE"
   curl -fsSL https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md -o "$r/Bun-LICENSE.md"
 )
+# Roam bundles its own transports. Patching the standalone pi-ai package misses board chat.
+for transport in "$r"/node_modules/@earendil-works/pi-roam/dist/chunks/openai-completions-*.js; do
+  "$r/node" scripts/mac/protect-image-redirects.mjs "$transport"
+done
 "$r/node" "$r/node_modules/.bin/pi-roam" plugin check "$r/plugin"
 # Resources includes both Mac targets for Pi's remote environments. The outer
 # bundle signature seals their bytes but doesn't verify their code signatures.

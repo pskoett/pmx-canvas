@@ -522,7 +522,7 @@ export function sharedBoard(
     let i = 0;
     return next.replaceAll(locked, () => originals[i++]);
   }
-  function render(s: ReturnType<typeof snapshot>) {
+  function imageLayout(s: ReturnType<typeof snapshot>, includeComments = false) {
     const nodes: CanvasNodeState[] = s.board.nodes.map((n) => ({
       id: n.id,
       type: n.type === 'board' ? 'markdown' : n.type,
@@ -542,7 +542,7 @@ export function sharedBoard(
     }));
     const left = Math.min(0, ...nodes.map((n) => n.position.x)),
       top = Math.max(0, ...nodes.map((n) => n.position.y + n.size.height)) + 32;
-    for (const [i, c] of s.comments.entries())
+    for (const [i, c] of (includeComments ? s.comments : []).entries())
       nodes.push({
         id: c.id,
         type: 'markdown',
@@ -567,7 +567,11 @@ export function sharedBoard(
           ]
         : [],
     );
-    return renderSharedBoardPage(board, s.board.name, nodes, edges, canvasState.theme, s.board.annotations ?? []);
+    return { nodes, edges, theme: canvasState.theme, annotations: s.board.annotations ?? [] };
+  }
+  function render(s: ReturnType<typeof snapshot>) {
+    const { nodes, edges, theme, annotations } = imageLayout(s, true);
+    return renderSharedBoardPage(board, s.board.name, nodes, edges, theme, annotations);
   }
   function replacePins(ids: string[]) {
     notes((store) => store.replacePins(subject, board, ids));
@@ -633,6 +637,7 @@ export function sharedBoard(
     comment,
     edit,
     render,
+    imageLayout,
   };
 }
 

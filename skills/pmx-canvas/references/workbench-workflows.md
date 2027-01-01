@@ -264,7 +264,7 @@ Use the lightest tier that communicates the result.
 
 ## Current MCP Composites
 
-The source catalog has **26 tools**: the 19 composites below plus 7 standalones. For a released package or plugin, refresh `tools/list` after connecting and use only advertised actions. See the release boundary in the entry guide.
+The source catalog has **27 tools**: the 19 composites below plus 8 standalones. For a released package or plugin, refresh `tools/list` after connecting and use only advertised actions. See the release boundary in the entry guide.
 
 Use `canvas_help {}` to list MCP registry operation names, then `canvas_help { op: "node.add" }`
 for that operation's public tool, argument schema and guidance. Help does not start or read a
@@ -305,7 +305,7 @@ Important routing:
 
 As of v0.3.0, the 57 legacy single-purpose tools from the v0.2 compatibility window are removed.
 The composites above plus the retained standalones are now the whole MCP surface: `canvas_batch`,
-`canvas_pin_nodes`, `canvas_screenshot`, `canvas_ax_interaction`, `canvas_ingest_activity`, and
+`canvas_pin_nodes`, `canvas_board_image`, `canvas_screenshot`, `canvas_ax_interaction`, `canvas_ingest_activity`, and
 `canvas_invoke_command`, plus `canvas_help`. Snapshots are the `canvas_snapshot` composite (actions
 `save | list | restore | restore-node | delete | gc | diff`); the 6 legacy snapshot standalones were removed in
 v0.4.0 after their deprecated 0.3.x window.

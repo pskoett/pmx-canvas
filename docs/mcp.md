@@ -62,7 +62,7 @@ To see what someone pinned for an assistant, read [canvas://pinned-context](#res
 
 ## Composite tools (recommended)
 
-The local MCP server in `pmx-canvas@0.15.1` exposes **26 tools**: 19 composites plus 7 standalones.
+The local MCP server in this checkout exposes **27 tools**: 19 composites plus 8 standalones.
 Each composite groups related operations under an `action` field. The [standalone tools](#standalone-tools) include pinning and batch operations.
 
 Check `tools/list` on your connection. The [portable plugin](agent-plugin.md#connect-the-workspace)
@@ -116,7 +116,12 @@ Call these tools directly, without an `action` selector. To look up an old tool 
 | `canvas_invoke_command` | Invoke a registry command (`pmx.plan`, `pmx.execute`, `pmx.promote-context`, `pmx.summarize`, `pmx.review`); records a `command` agent-event, unknown names rejected |
 | `canvas_ax_interaction` | Submit one capability-gated AX interaction envelope (`{ type, sourceNodeId, payload }`) that maps onto an AX operation; the server re-validates and clamps sandboxed surfaces to their own node |
 | `canvas_ingest_activity` | Ingest a harness-forwarded agent activity (tool/session event); the board auto-reacts with kind-driven, overridable defaults (failure → work item + review + evidence; `tool-result`+success → evidence). Makes AX bidirectional |
+| `canvas_board_image` | Get a fresh offline JPEG of a board (`boardId`, defaults to the open board) or one card (`nodeId`). No WebView session needed. |
 | `canvas_screenshot` | Capture a screenshot from the active workbench automation session |
+
+## Board images
+
+For visual checks, `canvas_board_image` fits the saved content using the offline export renderer. It runs inline HTML in sandboxed frames, blocks network requests and excludes desktop UI, remote pages and local file reads. A card shows its initial state, so this cannot verify a live interaction or a CDN-dependent widget. Use an installed Google Chrome on macOS, set `CHROME_BIN` to a Chromium executable, or install the matching browser with `npx playwright@1.58.2 install chromium`. Rendering requires the browser sandbox and does not download anything at request time.
 
 ## Operation help (0.10)
 
@@ -645,7 +650,7 @@ tool is added.
 
 ## Tool results and effect hints (0.10)
 
-All 26 tools advertise an object `outputSchema`. Registry-dispatched tools return
+All 27 tools advertise an object `outputSchema`. Registry-dispatched tools return
 `structuredContent.result = { operation, outcome, data }`. `operation` names the
 dispatched action (for example `node.add`), `outcome` is `success`, `error` or
 `partial`, and `data` is the existing compact tool result. Prose results use
@@ -654,9 +659,9 @@ dispatched action (for example `node.add`), `outcome` is `success`, `error` or
 Batch failures retain completed `results` and `refs`, with `partial` when at least
 one entry completed. Check both `isError` and the outcome before using a result.
 
-The three handwritten tools keep direct structured objects: `canvas_ax_interaction`
+The handwritten tools keep direct structured objects: `canvas_ax_interaction`
 returns its accepted interaction, `canvas_ingest_activity` its event and reaction
-records, and `canvas_screenshot` capture metadata alongside model-visible image
+records, and `canvas_board_image` and `canvas_screenshot` capture metadata alongside model-visible image
 content. Their errors are text-only `isError` replies. Existing model-facing text
 and compact/full projections remain unchanged; structured results do not introduce
 additional full-card or UI payloads. Inspect the advertised schema for each tool.

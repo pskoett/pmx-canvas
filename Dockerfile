@@ -10,6 +10,8 @@ RUN bun run build:hosted
 
 FROM oven/bun:1.5.0
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends chromium chromium-sandbox && rm -rf /var/lib/apt/lists/*
+ENV CHROME_BIN=/usr/bin/chromium
 COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile && ln -s /app/src/cli/index.ts /usr/local/bin/pmx-canvas && mkdir /data && chown bun:bun /data
 COPY src ./src

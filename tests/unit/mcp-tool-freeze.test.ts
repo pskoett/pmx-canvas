@@ -33,9 +33,9 @@
 // save | list | restore | delete | gc | diff), repurposing the freed name and
 // removing the 6 deprecated snapshot standalones the same way v0.3.0 folded
 // everything else. 0.7 added the canvas_board composite (plan 012).
-// Surface: 26 tools = 18 composites + canvas_messages, canvas_help, canvas_batch,
+// Surface: 27 tools = 18 composites + canvas_messages, canvas_help, canvas_batch,
 // canvas_pin_nodes, canvas_invoke_command, canvas_ax_interaction,
-// canvas_ingest_activity, canvas_screenshot.
+// canvas_ingest_activity, canvas_screenshot, canvas_board_image.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client';
@@ -54,6 +54,7 @@ const FROZEN_TOOL_NAMES = [
   'canvas_ax_work',
   'canvas_batch',
   'canvas_board',
+  'canvas_board_image',
   'canvas_edge',
   'canvas_group',
   'canvas_help',
@@ -120,10 +121,10 @@ afterAll(async () => {
 });
 
 describe('MCP public surface freeze', () => {
-  test('the sorted tool-name list matches the frozen 26-tool list exactly', async () => {
+  test('the sorted tool-name list matches the frozen 27-tool list exactly', async () => {
     const tools = await client.listTools();
     const sortedNames = tools.tools.map((tool) => tool.name).sort();
-    expect(FROZEN_TOOL_NAMES).toHaveLength(26);
+    expect(FROZEN_TOOL_NAMES).toHaveLength(27);
     expect(sortedNames).toEqual(FROZEN_TOOL_NAMES);
   }, 30000);
 

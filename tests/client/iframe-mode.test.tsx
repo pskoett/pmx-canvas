@@ -183,10 +183,10 @@ describe('resolveIframeMode', () => {
   });
 });
 
-function SurfaceProbe({ url }: { url: string }) {
+function SurfaceProbe({ url, paint }: { url: string; paint?: () => Promise<boolean> }) {
   const frame = useSurfaceFrame(url);
   const ref = useRef<HTMLIFrameElement>(null);
-  return <RefreshingViewerFrame title="surface-probe" iframeRef={ref} source={frame} />;
+  return <RefreshingViewerFrame title="surface-probe" iframeRef={ref} source={frame} onDocumentLoad={paint} />;
 }
 
 function surfaceIframe(): HTMLIFrameElement {
@@ -226,6 +226,37 @@ describe('useSurfaceFrame', () => {
     expect(calls).toEqual(['/api/canvas/surface/n1?theme=harbor&v=abc&inline-assets=1']);
     expect(surfaceIframe().getAttribute('srcdoc')).toContain('inline surface');
     expect(surfaceIframe().hasAttribute('src')).toBe(false);
+  });
+
+  test('retained srcdoc is unavailable for capture from fetch through failure, retry and paint', async () => {
+    iframeMode.value = 'srcdoc';
+    const next = Promise.withResolvers<Response>();
+    globalThis.fetch = (async (url) =>
+      String(url).includes('v=2') ? next.promise : new Response('<p>First</p>')) as typeof fetch;
+    const view = render(<SurfaceProbe url="/api/canvas/surface/a?v=1" />);
+    await flush();
+    const first = surfaceIframe();
+    fireEvent.load(first);
+    const blocked = () => !!view.container.querySelector('[data-viewer-stale]');
+    expect(blocked()).toBe(false);
+    const paint = Promise.withResolvers<boolean>();
+    view.rerender(<SurfaceProbe url="/api/canvas/surface/a?v=2" paint={() => paint.promise} />);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(surfaceIframe()).toBe(first);
+    expect(blocked()).toBe(true);
+    next.resolve(new Response('unavailable', { status: 503 }));
+    await flush();
+    expect(blocked()).toBe(true);
+    expect(surfaceIframe()).toBe(first);
+    globalThis.fetch = (async () => new Response('<p>Second</p>')) as unknown as typeof fetch;
+    fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+    await flush();
+    expect(blocked()).toBe(true);
+    fireEvent.load(view.container.querySelectorAll('iframe')[1]!);
+    paint.resolve(true);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(surfaceIframe().getAttribute('srcdoc')).toContain('Second');
+    expect(blocked()).toBe(false);
   });
 
   test('srcdoc mode leaves cross-origin URLs on src (cannot be fetched)', async () => {
