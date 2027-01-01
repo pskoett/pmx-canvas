@@ -1644,7 +1644,7 @@ export const GUIDE: GuideRow[] = [
       'The cursor stays at the growing stroke tip and its label avoids text annotations. Static responses, live prompt revisions, linked-board counts, full trace summaries, clean context text and webpage retargets are checked in the packaged audit.',
       'On a Box, only an agent’s starter can steer it from the workbench composer. Broadcasts and steers to another person’s agent are refused, and the agent receives addressed steering through canvas_steering.',
       'On a Box a person sees each of their agents once. A steer reaches exactly one of that person’s sessions on that board, and an unread one moves to another session of that agent when the first restarts or stays silent for five minutes. Ending a session cancels its unread messages, which no later session receives.',
-      'The Box confirms queueing without predicting a turn for a connected agent; an idle agent gets a prompt to copy, and the composer says when the message was read.',
+      'The Box distinguishes queued, picked up and received instructions. Only acknowledgement counts as received. An idle agent gets a prompt to copy. Local End warns that unread instructions remain queued.',
       'An agent that listed its tools as a viewer can comment or edit after a promotion without listing them again; until then Canvas says which access is missing.',
       'Only participating starters see agent messages. Different starters must both enable sharing and retain edit access through delivery.',
     ],

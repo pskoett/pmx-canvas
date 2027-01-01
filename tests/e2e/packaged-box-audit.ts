@@ -852,9 +852,7 @@ try {
   await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
   await guest.getByLabel('Steer the agent').fill('Private guest instruction');
   await guest.getByLabel('Steer the agent').press('Enter');
-  await expect(
-    guest.getByText('Waiting for Amp to read your message at its next step.', { exact: true }),
-  ).toBeVisible();
+  await expect(guest.getByText('Queued for Amp.', { exact: true })).toBeVisible();
   const projected = await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json();
   expect(projected.sessions[0]).toMatchObject({ mine: false, canSteer: false });
   expect(projected.sessions[0]).not.toHaveProperty('instruction');
@@ -871,6 +869,9 @@ try {
   await guest.locator('.task-chip').tap();
   await button(guest, 'Sessions & setup').tap();
   await expect(guest.getByText(/Started by you/)).toBeVisible();
+  // Wait for the panel's own refresh before confirming what End will cancel.
+  await button(guest, 'Details and End').click();
+  await expect(guest.getByText('Queued: “Private guest instruction”', { exact: true })).toBeVisible();
   await endSession(guest);
   await guest.getByText('Past sessions (1)', { exact: true }).tap();
   await guest.getByText('Session receipt · 1 touch', { exact: true }).click();
@@ -941,7 +942,8 @@ try {
     (async () => {
       await steer.fill('Add the second observation');
       await button(owner, 'Send').click();
-      await expect(owner.getByText('Amp has read your message.', { exact: true })).toBeVisible();
+      await expect(owner.getByText('Picked up by Amp, not confirmed.', { exact: true })).toBeVisible();
+      await expect(owner.locator('.context-pin-bar')).toBeHidden();
       await capture(owner, 'steer-active');
     })(),
   ]);
@@ -968,7 +970,7 @@ try {
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
   await button(owner, 'Details and End').click();
-  await expect(panel.getByText('Read: “Add the second observation”', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Received: “Add the second observation”', { exact: true })).toBeVisible();
   await expect(panel.getByText('Past sessions (1)', { exact: true })).toBeVisible();
   await expect(panel.getByText('Session receipt', { exact: false })).toBeHidden();
   await capture(owner, 'editing-panel-open');
@@ -976,13 +978,22 @@ try {
   await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
   await steer.fill('Review this on your next turn');
   await button(owner, 'Send').click();
-  await expect(owner.getByText(/^Your message is waiting\. Amp is idle and Canvas cannot wake it\./)).toBeVisible();
-  await expect(panel.getByText('Not read yet: “Review this on your next turn”', { exact: true })).toBeVisible();
+  await expect(owner.getByText(/^Queued for Amp\. Amp is idle\. Resume the agent/)).toBeVisible();
+  await expect(panel.getByText('Queued: “Review this on your next turn”', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
   // An idle agent stays in the top bar, so its person can find and end it.
   await expect(owner.locator('.top-bar .agent-chip')).toContainText('Idle');
   await capture(owner, 'steer-idle');
   await capture(owner, 'ultrawide-sessions');
+  const followUps = (await amp('canvas_steering', { sessionId, action: 'claim' })).data;
+  expect(followUps).toMatchObject([{ message: 'Review this on your next turn' }]);
+  expect((await amp('canvas_steering', { sessionId, action: 'claim' })).data).toEqual([]);
+  await expect(owner.getByText('Picked up by Amp, not confirmed.', { exact: true })).toBeVisible();
+  expect((await amp('canvas_steering', { sessionId, action: 'mark', id: followUps[0].id })).data.acknowledged).toBe(
+    true,
+  );
+  await expect(owner.getByText('Received by Amp.', { exact: true })).toBeVisible();
+  await capture(owner, 'steer-received');
   for (const pill of await owner.locator('.task-state:visible').all())
     expect(
       await pill.evaluate((e) => {

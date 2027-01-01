@@ -45,7 +45,7 @@ export function CommandBar() {
   const [sending, setSending] = useState(false);
   const [ordinaryStatus, setOrdinaryStatus] = useState('');
   const status = handoff ? handoff.status : ordinaryStatus;
-  const [sent, setSent] = useState<{ id: string; agent: string } | null>(null);
+  const [sent, setSent] = useState<SentSteer | null>(null);
   const attempt = useRef<{ target: string; message: string; requestId: string }>();
   // Addressed steering: the picker lists each CONNECTED agent once, by name, and shows only when
   // there is a real choice. Which of its sessions gets the steer is decided on send. A picked agent
@@ -121,7 +121,7 @@ export function CommandBar() {
       });
       ok = result?.state === 'queued' || result?.state === 'claimed' || result?.state === 'received';
       if (ok) {
-        setSent({ id: result!.messageId, agent: effectiveTarget });
+        setSent({ id: result!.messageId, agent: effectiveTarget, state: result!.state, roster: myBoxAgents.value });
         attempt.current = undefined;
       } else if (result?.state === 'cancelled') {
         // Only a retry can find this: the next Send is a new message.
@@ -304,24 +304,35 @@ export function CommandBar() {
   );
 }
 
-/** Whether the agent has read what its person sent, and what gets a waiting message read. */
-function SteerProgress({ target, sent }: { target: string | null; sent: { id: string; agent: string } | null }) {
+type SentSteer = {
+  id: string;
+  agent: string;
+  state: 'queued' | 'claimed' | 'received' | 'cancelled';
+  roster: typeof myBoxAgents.value;
+};
+/** Pickup is not an acknowledgement, and neither is a result. */
+function SteerProgress({ target, sent }: { target: string | null; sent: SentSteer | null }) {
   const [copied, setCopied] = useState('');
   const agents = myBoxAgents.value;
   const waiting = agents.find((a) => a.value === target && a.followUp && a.pendingSteers);
   const recipient = agents.find((a) => a.value === sent?.agent && a.latest);
-  const state = recipient?.latest?.find((m) => m.id === sent?.id)?.state;
+  // The send response bridges only the first poll. A missing history entry is not a queued message.
+  const receipt = recipient?.latest?.find((m) => m.id === sent?.id);
+  const state = receipt?.state ?? (agents === sent?.roster ? sent.state : undefined);
   const count = waiting?.pendingSteers ?? 0;
   const text = waiting
     ? waiting.idle
-      ? `${count === 1 ? 'Your message is' : `${count} messages are`} waiting. ${waiting.label} is idle and Canvas cannot wake it. Paste this prompt into ${waiting.label}:`
-      : `Waiting for ${waiting.label} to read ${count === 1 ? 'your message' : `${count} messages`} at its next step.`
+      ? `Queued for ${waiting.label}. ${waiting.label} is idle. Resume the agent to pick this up.`
+      : `${count === 1 ? 'Queued' : `${count} messages queued`} for ${waiting.label}.`
     : recipient &&
+      state &&
       (state === 'cancelled'
         ? `Your message was cancelled when you ended ${recipient.label}’s session.`
-        : state && state !== 'waiting'
-          ? `${recipient.label} has read your message.`
-          : `Queued for ${recipient.label}.`);
+        : state === 'received'
+          ? `Received by ${recipient.label}.`
+          : state === 'claimed'
+            ? `Picked up by ${recipient.label}, not confirmed.`
+            : `Queued for ${recipient.label}.`);
   if (!text) return null;
   return (
     <span class={`command-bar-chips-note${waiting ? ' is-waiting' : ''}`} role="status">

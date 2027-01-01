@@ -11,7 +11,7 @@ import { isLocalWorkbench } from '../state/workbench-transport';
 import { agentSessionsEnabled, workspaceSettings } from '../state/workspace-settings';
 import { useWorkspaceToggle } from './use-workspace-toggle';
 import { askText } from './TextPrompt';
-import { createNodeFromClient } from '../state/intent-bridge';
+import { createNodeFromClient, hasBoardChat } from '../state/intent-bridge';
 import { AgentMessages } from './AgentMessages';
 import {
   activeSession,
@@ -347,6 +347,17 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
   );
 }
 
+export async function confirmLocalEnd(name: string, count: number) {
+  const title = count > 1 ? `End all ${count} sessions for ${name}?` : `End the session for ${name}?`;
+  return (
+    (await askText(title, null, {
+      description:
+        'This detaches the agent. Unread instructions stay queued and may be picked up if the agent reconnects.',
+      confirm: count > 1 ? 'End all' : 'End',
+    })) !== null
+  );
+}
+
 function LocalAgentControls() {
   const { savingSettings, settingsError, toggleSetting } = useWorkspaceToggle();
   const board = browsingMemory.value ? null : activeBoardId.value;
@@ -372,7 +383,13 @@ function LocalAgentControls() {
     const message = await askText(`Follow up with ${name}`, 'What should the agent do next?', { confirm: 'Send' });
     if (!message?.trim()) return;
     const route = steerableAgents.value.find((agent) => agent.value === name && agent.steerable);
-    if (!board || !unchanged(name) || !route?.target || !(await sendSteering(message.trim(), route.target, board))) {
+    if (
+      !board ||
+      !unchanged(name) ||
+      !route?.target ||
+      route.target === 'pmx:board-chat' ||
+      !(await sendSteering(message.trim(), route.target, board))
+    ) {
       showToast('remove', 'Follow-up not sent', 'Check the board and agent connection.');
       return;
     }
@@ -384,7 +401,7 @@ function LocalAgentControls() {
       {[...groups].map(([name, sessions]) => (
         <div key={name} class="session-item local-agent" role="group" aria-label={name}>
           <div class="session-item-main">
-            {name}
+            {name === 'Pi' && hasBoardChat() ? 'Pi (local attachment)' : name}
             {sessions.length > 1 && <div class="session-item-detail">{sessions.length} sessions</div>}
           </div>
           {steerableAgents.value.some((agent) => agent.value === name && agent.steerable) && (
@@ -396,12 +413,7 @@ function LocalAgentControls() {
             type="button"
             class="session-end"
             onClick={async () => {
-              if (
-                sessions.length > 1 &&
-                (await askText(`End all ${sessions.length} sessions for ${name}?`, null, { confirm: 'End all' })) ===
-                  null
-              )
-                return;
+              if (!(await confirmLocalEnd(name, sessions.length))) return;
               if (!unchanged(name)) {
                 showToast('remove', 'Connections changed', 'Check the agents and try again.');
                 return;

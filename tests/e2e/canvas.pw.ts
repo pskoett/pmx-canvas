@@ -8949,6 +8949,8 @@ test('human-started session: start from the quiet board, steer from the command 
 
   // End it from the panel → quiet board + receipt.
   await page.locator('.session-panel').getByRole('button', { name: 'End' }).click();
+  await expect(page.locator('.text-prompt-description')).toContainText('Unread instructions stay queued');
+  await page.locator('.text-prompt-confirm').click();
   await expect(shell).toHaveAttribute('data-session-active', 'false');
   await expect(page.locator('.session-panel')).toHaveCount(0);
   await expect(page.locator('.command-bar')).toHaveCount(0);
@@ -10591,12 +10593,14 @@ test.describe('workspace beta settings', () => {
     expect(await pending('amp-0100a1')).toEqual([]);
     expect(await pending('amp-0100c3')).toEqual([]);
     await row.getByText('End').click();
+    await expect(page.locator('.text-prompt-description')).toContainText('Unread instructions stay queued');
     await page.locator('.text-prompt-cancel').click();
     await expect(row).toContainText('2 sessions');
     await row.getByText('End').click();
     await page.locator('.text-prompt-confirm').click();
     await expect(row).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Amp · Morgan' })).toBeVisible();
+    expect(await pending('amp-0100b2')).toMatchObject([{ message: 'Check the plan' }]);
     await request.post('/api/canvas/ax/presence', { data: { source: 'sdk', agentId: 'amp-0100c3', attached: false } });
   });
 

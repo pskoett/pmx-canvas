@@ -23,6 +23,7 @@ export type CursorTrail = {
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
   sessionId: string;
+  starterKey?: string;
   trail?: CursorTrail;
   provider: string;
   ownerLabel: string;

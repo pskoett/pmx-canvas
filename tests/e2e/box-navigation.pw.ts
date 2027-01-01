@@ -860,7 +860,7 @@ for (const width of [1440, 2560, 390])
           const steer = page.getByRole('textbox', { name: 'Steer the agent' });
           await steer.fill('Review this reference');
           await steer.press('Enter');
-          await expect(page.getByText('Waiting for Amp to read your message at its next step.')).toBeVisible();
+          await expect(page.getByText('Queued for Amp.')).toBeVisible();
         } else {
           await expect(sessions).not.toContainText('Private fixture instruction');
           await expect(page.locator('.command-bar')).toHaveCount(0);
@@ -1162,7 +1162,7 @@ test('Hosted agent messages show only in the starter’s session details', async
       await preview.getByRole('button', { name: 'End 1 session', exact: true }).click();
       await expect(sessions.getByText(/Sessions or messages changed. Nothing was ended/)).toBeVisible();
       await expect(sessions.locator('.task-note')).toBeInViewport();
-      await expect(agent.getByText('Not read yet: “Rename the cards”')).toBeVisible();
+      await expect(agent.getByText('Queued: “Rename the cards”')).toBeVisible();
       await page.screenshot({ path: test.info().outputPath('end-conflict.png'), animations: 'disabled' });
       await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
       // An unread message is cancelled with its session, and the preview says so first.

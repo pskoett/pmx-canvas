@@ -46,6 +46,7 @@ import { accountName, humanName, isMacBoard, setHumanName } from '../state/human
 import { tabAgentKey } from '../state/intent-bridge';
 import { HUMAN_NAME_MAX_LENGTH } from '../../shared/human-presence.js';
 import { askText } from './TextPrompt';
+import { confirmLocalEnd } from './SessionPanel';
 
 const PRESENT_DESCRIPTION = (
   <span style={{ whiteSpace: 'pre-line' }}>
@@ -150,16 +151,16 @@ function AgentChip() {
   const byAgent = new Map<string, typeof cursors>();
   if (box)
     for (const c of cursors) {
-      const label = `${c.provider} · ${c.ownerLabel}`;
-      byAgent.set(label, [...(byAgent.get(label) ?? []), c]);
+      const key = JSON.stringify([c.provider, c.starterKey ?? c.ownerLabel]);
+      byAgent.set(key, [...(byAgent.get(key) ?? []), c]);
     }
   const roster = box
     ? [
-        ...[...byAgent].map(([label, group]) => {
+        ...[...byAgent].map(([key, group]) => {
           const { action } = group.find((c) => c.action !== 'Connected') ?? group[0]!;
           return {
-            sessionId: label,
-            label,
+            sessionId: key,
+            label: `${group[0]!.provider} · ${group[0]!.ownerLabel}`,
             count: group.length,
             phase: action === 'Connected' ? 'idle' : 'tooling',
             activity: action as string,
@@ -263,10 +264,23 @@ function AgentChip() {
                     type="button"
                     class="agent-chip-end"
                     aria-label={`End ${session.label} session`}
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       // The chip sits inside a tap-to-open hint — ending a session
                       // must not also open it.
                       e.stopPropagation();
+                      const board = activeBoardId.value;
+                      if (
+                        isLocalWorkbench() &&
+                        (!(await confirmLocalEnd(session.label, 1)) ||
+                          board !== activeBoardId.value ||
+                          !attachedSessions.value.some(
+                            (s) =>
+                              s.sessionId === local.sessionId &&
+                              s.session?.startedAt === local.session?.startedAt &&
+                              s.label === local.label,
+                          ))
+                      )
+                        return;
                       void endSession({ source: local.source, agentId: local.agentId });
                     }}
                   >

@@ -125,12 +125,12 @@ searches together, keep visible edits ordered and verify the result. For placeme
    veto window; automatic ghosts are not a substitute. Skip signals for trivial/high-frequency churn.
 7. Reuse an adapter-owned session. Inspect `canvas_ax_state { action: "presence" }` first.
    Copilot's `copilot` identity is not a new task-named agent. Put task descriptions in `detail`.
-   Attach only if needed, and detach only sessions you own when finished.
+   Attach only if needed. Leave ongoing sessions open for follow-ups. Detach only your own one-off sessions on completion, or your own ongoing session when asked. Respect End and revoked access. Never reattach to bypass either.
 8. Create or update in place as each card is ready so the human can follow and steer.
    Use `canvas_batch` when the changes should appear together. Validate layout and [frame the result](#place-output-where-the-human-can-read-it).
    Inspect rendered content, sizes and relations before reporting success. A stored payload or
    `panned: true` is not evidence of what the human sees.
-9. Read steering as your own consumer, act, verify the visible result, then mark that message
+9. Check human steering as your own consumer on resume, between steps and before finishing. Act, verify the visible result, then mark that message
    delivered. With the Amp plugin, first `receive` the supplied token, then `acknowledge` only
    after verified action; receiving a context map is not a full card read or completion.
    Remove owned temporary nodes when the task calls for leaving the board unchanged.

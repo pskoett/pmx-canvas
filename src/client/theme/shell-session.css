@@ -1435,6 +1435,10 @@
    The human's steering surface while a session is attached: the design's
    floating composer, centered at the bottom of the canvas region, with the
    pinned-context chips floating above it. */
+/* The visible composer already shows the pins. Keep the quiet footer when tools are hidden. */
+.canvas-region:has(> .command-bar:not([hidden])) > .context-pin-bar {
+  display: none;
+}
 .command-bar {
   position: absolute;
   left: 50%;

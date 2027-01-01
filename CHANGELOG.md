@@ -12,7 +12,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - On local boards, open **Settings → Agent controls** to follow up with an agent, end its attachments or show the optional session tools.
 - Hosted boards no longer show session codes. The top bar and **Sessions & setup** list each person's agent once. Choose **Details and End** to see your agent's sessions and tasks, then end one or all of them after a preview of what stops. Ending a session also cancels the messages it has not read.
 - Hosted agents leave their session open when they finish, so you can send follow-ups from the board.
-- The steering bar on hosted boards shows whether your agent has read your message. If the agent is idle, copy a prompt that gets waiting messages read.
+- Hosted boards show when an instruction is queued, picked up or acknowledged. If the agent is idle, copy a prompt to resume it.
 - **Personal connection** in **New task** names each connection instead of showing a code.
 - Connect Pi to a hosted board by pasting one setup prompt into a Pi Roam session.
 

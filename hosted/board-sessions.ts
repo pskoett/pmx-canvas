@@ -79,6 +79,12 @@ export function boardSessions(
   origin: string,
 ) {
   const db = new Database(join(directory, 'grants.sqlite'));
+  // Group live agents without exposing an account identifier across boards or past receipts.
+  const salt = crypto.randomUUID();
+  const starterKey = (s: Session) =>
+    createHash('sha256')
+      .update(JSON.stringify([salt, s.board, s.subject]))
+      .digest('base64url');
   db.exec('PRAGMA busy_timeout=1000');
   db.exec(`CREATE TABLE IF NOT EXISTS board_sessions(id TEXT PRIMARY KEY,board TEXT NOT NULL,subject TEXT NOT NULL,provider TEXT NOT NULL,epoch TEXT NOT NULL,generation TEXT NOT NULL,instruction TEXT NOT NULL,selection TEXT NOT NULL,connection TEXT,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER,request TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(subject,request)) STRICT;
     CREATE TABLE IF NOT EXISTS session_inbox(id TEXT PRIMARY KEY,session TEXT NOT NULL,request TEXT NOT NULL,message TEXT NOT NULL,lease INTEGER,acked INTEGER,UNIQUE(session,request)) STRICT;
@@ -299,6 +305,7 @@ export function boardSessions(
       boardId: s.board,
       provider: s.provider,
       starterLabel,
+      ...((live || s.state === 'waiting') && { starterKey: starterKey(s) }),
       mine,
       state: live && idle(s) ? 'idle' : s.state,
       lastSeenAt: s.seen,
@@ -453,6 +460,7 @@ export function boardSessions(
         cursors.push({
           sessionId: s.id,
           provider: s.provider,
+          starterKey: starterKey(s),
           ownerLabel: grants.profile(s.subject).label,
           focusNodeId,
           ...(touch?.trail ? { trail: touch.trail } : {}),
@@ -734,7 +742,10 @@ export function boardSessions(
         return { messageId: sent.id, state: sent.lease === null ? 'cancelled' : 'claimed' };
       // Never report an instruction as waiting in a queue that has closed.
       if (sent.acked === null && (s.state === 'revoked' || s.state === 'expired')) deny();
-      return { messageId: sent.id, state: sent.acked === null ? 'queued' : 'received' };
+      return {
+        messageId: sent.id,
+        state: sent.acked !== null ? 'received' : sent.lease !== null ? 'claimed' : 'queued',
+      };
     },
     start(subject: string, input: unknown) {
       const task = start.parse(input),

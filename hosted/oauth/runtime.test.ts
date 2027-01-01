@@ -889,8 +889,17 @@ test(
       const live = (await (await owner('/agent/presence?board=' + b)).json()).cursors;
       expect(live[0].ownerLabel).toBe(otherView.starterLabel);
       expect(live.map((c: { sessionId: string }) => c.sessionId).sort()).toEqual([direct.sessionId, parallel].sort());
-      for (const cursor of live)
-        expect(Object.keys(cursor).sort()).toEqual(['action', 'focusNodeId', 'ownerLabel', 'provider', 'sessionId']);
+      for (const cursor of live) {
+        expect(cursor.starterKey).toBe(otherView.starterKey);
+        expect(Object.keys(cursor).sort()).toEqual([
+          'action',
+          'focusNodeId',
+          'ownerLabel',
+          'provider',
+          'sessionId',
+          'starterKey',
+        ]);
+      }
       {
         using db = new Database(join(directory, 'grants.sqlite'));
         db.run("DELETE FROM profiles WHERE subject='Alex'");
@@ -1004,6 +1013,7 @@ test(
       const steer = await sendInstruction();
       expect(steer).toMatchObject({ state: 'queued' });
       expect((await claude.call('canvas_steering', { sessionId, action: 'claim' })).data[0].id).toBe(steer.messageId);
+      expect(await sendInstruction()).toMatchObject({ state: 'claimed', messageId: steer.messageId });
       expect(
         (await claude.call('canvas_steering', { sessionId, action: 'mark', id: steer.messageId })).data.acknowledged,
       ).toBe(true);

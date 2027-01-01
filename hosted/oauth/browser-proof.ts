@@ -116,7 +116,7 @@ export async function browserProof(o: {
     await expect(viewer.getByLabel('Steer the agent')).toBeVisible();
     await viewer.getByLabel('Steer the agent').fill('Read only.');
     await viewer.getByRole('button', { name: 'Send', exact: true }).tap();
-    await expect(viewer.getByRole('status').filter({ hasText: 'Waiting for Amp to read your message' })).toBeVisible();
+    await expect(viewer.getByRole('status').filter({ hasText: 'Queued for Amp.' })).toBeVisible();
     expect((await robin.call('canvas_steering', { boardId: o.board, action: 'claim' })).data).toMatchObject([
       { message: 'Read only.' },
     ]);
@@ -175,7 +175,7 @@ export async function browserProof(o: {
     await viewer.screenshot({ path: join(o.out, 'session-viewer-mobile.png') });
     await editor.getByLabel('Steer the agent').fill('Check the final paragraph.');
     await editor.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(editor.getByRole('status').filter({ hasText: 'Waiting for Amp to read your message' })).toBeVisible();
+    await expect(editor.getByRole('status').filter({ hasText: 'Queued for Amp.' })).toBeVisible();
     await editor.getByRole('button', { name: 'New task', exact: true }).click();
     await editor.getByRole('button', { name: 'Sessions & setup' }).click();
     await endSession(editor);

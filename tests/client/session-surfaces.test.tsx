@@ -12,7 +12,7 @@ import {
   viewport,
 } from '../../src/client/state/canvas-store.ts';
 import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/presence-store.ts';
-import { myBoxAgents } from '../../src/client/state/box-agents.ts';
+import { boardCursors, myBoxAgents } from '../../src/client/state/box-agents.ts';
 import { activeBoardId, boardList } from '../../src/client/state/boards-store.ts';
 import {
   activityLens,
@@ -352,10 +352,29 @@ describe('command bar', () => {
     }
   });
 
-  test('a hosted message shows whether the agent has read it, and how to get a waiting one read', async () => {
+  test('two people with the same display name keep separate agent chips', () => {
     document.documentElement.setAttribute('data-personal-box', '');
     try {
-      const amp = (state: 'waiting' | 'received' | 'cancelled' | null, idle: boolean) => [
+      boardCursors.value = ['first', 'second', 'first'].map((starterKey, index) => ({
+        sessionId: String(index),
+        starterKey,
+        provider: 'Pi',
+        ownerLabel: 'Alex',
+        action: 'Connected',
+        focusNodeId: null,
+      }));
+      const { container } = render(<TopBar />);
+      expect(container.querySelectorAll('.agent-chip')).toHaveLength(2);
+    } finally {
+      boardCursors.value = [];
+      document.documentElement.removeAttribute('data-personal-box');
+    }
+  });
+
+  test('hosted steering separates queuing, pickup, acknowledgement and cancellation', async () => {
+    document.documentElement.setAttribute('data-personal-box', '');
+    try {
+      const amp = (state: 'waiting' | 'claimed' | 'received' | 'cancelled' | null, idle: boolean) => [
         {
           value: 'Amp',
           label: 'Amp',
@@ -382,19 +401,31 @@ describe('command bar', () => {
       expect(input.value).toBe('');
       expect(getByRole('status').textContent).toBe('Queued for Amp.');
       act(() => {
+        myBoxAgents.value = amp(null, false);
+      });
+      expect(queryByRole('status')).toBeNull();
+      act(() => {
         myBoxAgents.value = amp('waiting', false);
       });
-      expect(getByRole('status').textContent).toBe('Waiting for Amp to read your message at its next step.');
+      expect(getByRole('status').textContent).toBe('Queued for Amp.');
       expect(queryByRole('button', { name: 'Copy prompt' })).toBeNull();
       act(() => {
         myBoxAgents.value = amp('waiting', true);
       });
-      expect(getByRole('status').textContent).toContain('Amp is idle and Canvas cannot wake it.');
+      expect(getByRole('status').textContent).toContain('Amp is idle. Resume the agent to pick this up.');
       expect(getByRole('button', { name: 'Copy prompt' })).toBeTruthy();
+      act(() => {
+        myBoxAgents.value = amp('claimed', false);
+      });
+      expect(getByRole('status').textContent).toBe('Picked up by Amp, not confirmed.');
       act(() => {
         myBoxAgents.value = amp('received', false);
       });
-      expect(getByRole('status').textContent).toBe('Amp has read your message.');
+      expect(getByRole('status').textContent).toBe('Received by Amp.');
+      act(() => {
+        myBoxAgents.value = amp(null, false);
+      });
+      expect(queryByRole('status')).toBeNull();
       act(() => {
         myBoxAgents.value = amp('cancelled', false);
       });

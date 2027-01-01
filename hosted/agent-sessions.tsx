@@ -4,6 +4,7 @@ export type Row = {
   sessionId: string;
   provider: string;
   starterLabel: string;
+  starterKey?: string;
   ownerLabel?: string;
   mine: boolean;
   state: string;
@@ -60,7 +61,7 @@ const audience: Record<Mode, string> = {
 
 /** What a person gives their agent's client, in an open or a new conversation, so it reads what is waiting. */
 export const followUpPrompt = (board: string) =>
-  `Open my PMX Canvas board ${location.origin}/?${new URLSearchParams({ board })} and check it for my messages. Claim canvas_steering, carry out what is waiting and mark each one.`;
+  `Open my PMX Canvas board ${location.origin}/?${new URLSearchParams({ board })} and check it for my messages. Reuse this conversation's session on that board. In a new conversation, call canvas_get_layout with the board ID and a fresh threadKey UUID. Use the returned sessionId to claim canvas_steering, carry out what is waiting within scope and mark each one.`;
 
 export async function request<T>(url: string, body?: object): Promise<T> {
   const res = await fetch(url, {
@@ -85,7 +86,7 @@ export function groupAgents(rows: Row[]) {
   const agents = new Map<string, Row[]>();
   for (const r of rows)
     if (!isPast(r)) {
-      const key = JSON.stringify([r.provider, r.mine, r.starterLabel]);
+      const key = JSON.stringify([r.provider, r.mine, r.starterKey ?? r.starterLabel]);
       agents.set(key, [...(agents.get(key) ?? []), r]);
     }
   return [...agents].sort(([, [a]], [, [b]]) => Number(b!.mine) - Number(a!.mine));
@@ -270,7 +271,7 @@ function Instructions({ row }: { row: Row }) {
     ...latest.filter((m) => m.state !== 'received'),
     ...latest.filter((m) => m.state === 'received').slice(0, 1),
   ];
-  const says = { waiting: 'Not read yet', claimed: 'Picked up, not confirmed', received: 'Read' };
+  const says = { waiting: 'Queued', claimed: 'Picked up, not confirmed', received: 'Received' };
   return (
     <>
       {shown.map((m) => (
@@ -288,8 +289,8 @@ function FollowUp({ board, busy, run, say, provider, idle }: PanelActions & { pr
     <div class="agent-follow-up">
       <small>
         {idle
-          ? `${provider} is idle and Canvas cannot wake it. Paste this prompt into its conversation, or a new one, to have your messages read.`
-          : `${provider} reads your messages at its next step on the board. If it has already finished, paste this prompt into its conversation.`}
+          ? `${provider} is idle. Resume the agent to pick this up. Paste this prompt into its conversation or a new one.`
+          : `Canvas cannot wake ${provider}. If it has stopped working, paste this prompt into its conversation.`}
       </small>
       <button
         type="button"
