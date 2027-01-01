@@ -31,25 +31,31 @@ export declare const sessionActive: import("@preact/signals-core").ReadonlySigna
 export declare const sessionChromeActive: import("@preact/signals-core").ReadonlySignal<boolean>;
 /** With session UI off, attached agents still appear as ordinary live writers. */
 export declare const externalWriterPresences: import("@preact/signals-core").ReadonlySignal<AgentPresence[]>;
-/**
- * Connected agents the human can ADDRESS from the composer: every live
- * presence (attached sessions first). `label` is the display name; `value` is
- * the CONSUMER key the steer must be targeted at — the identity the agent
- * claims deliveries with. For an adapter session that is its source key
- * (Copilot attaches as source "copilot" labelled "GitHub Copilot"); for an
- * adopted human-started session the sessionId is "browser", so the writer's
- * label IS its consumer key. Addressing the display label instead would
- * produce steering nobody can ever claim. The un-adopted placeholder is
- * excluded: no consumer will ever claim as "Agent session".
- */
-export declare const steerableAgents: import("@preact/signals-core").ReadonlySignal<{
+/** An agent the human can ADDRESS from the composer, however many sessions it has open. */
+export interface SteerableAgent {
+    /** The agent's name: what the picker shows and remembers. */
     value: string;
     label: string;
+    /** The session a steer goes to now, as the CONSUMER key it claims deliveries with. */
+    target: string;
     attached: boolean;
     steerable: boolean;
+    /** Unclaimed steers in that session's queue; a broadcast waits in every session's. */
     pendingSteers: number;
     polling: boolean;
-}[]>;
+}
+/**
+ * The connected-agent ROSTER: one row per agent and person, attached first. Each row routes to one session:
+ * one that can receive, then one working on this board, then one whose loop claimed in the last
+ * 5 minutes (attached alone does not mean anyone reads the inbox), then an attached one, then the
+ * newest. An agent with no inbox (curl, the CLI under Codex) is listed but not selectable. The
+ * un-adopted placeholder is excluded: no consumer will ever claim as "Agent session".
+ */
+export declare const steerableAgents: import("@preact/signals-core").ReadonlySignal<SteerableAgent[]>;
+/** How many sessions a broadcast would reach: more than one keeps "All agents" on offer. */
+export declare const steerableSessionCount: import("@preact/signals-core").ReadonlySignal<number>;
+/** The name behind a steer's target, for the timeline. A session that has left keeps its host's name. */
+export declare function steerTargetName(target: string): string;
 /** The attached session's presence (first if several hosts attached). */
 /** Every attached session, in presence order — the top bar shows one chip each. */
 export declare const attachedSessions: import("@preact/signals-core").ReadonlySignal<AgentPresence[]>;

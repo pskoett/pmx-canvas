@@ -1777,11 +1777,7 @@ body,
   flex: none;
   max-width: 12ch;
 }
-.agent-cursor-id {
-  flex: none;
-}
-.agent-cursor-who,
-.agent-cursor-id {
+.agent-cursor-who {
   font: var(--fs-meta) var(--font-code);
   font-weight: 400;
   color: var(--c-muted);
@@ -2539,6 +2535,23 @@ body,
 .command-bar-chips-note {
   font-size: var(--fs-meta);
   color: var(--c-dim);
+}
+.command-bar-chips-note.is-waiting {
+  color: var(--c-text-soft);
+}
+.command-bar-copy {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  background: var(--c-panel);
+  color: var(--c-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.command-bar-copy:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
 }
 .command-bar-handoff {
   width: min(700px, calc(100% - 48px));
