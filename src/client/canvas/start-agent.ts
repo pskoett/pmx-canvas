@@ -6,6 +6,9 @@ import { boxBoard, isBoxWorkbench } from '../state/workbench-transport';
 import { askText } from './TextPrompt';
 import { h } from 'preact';
 
+// The Mac board already has Pi Chat in its rail.
+export const showAgentLauncher = !navigator.userAgent.includes('PMXDesktop/');
+
 interface LaunchResult {
   ok: boolean;
   error?: string;

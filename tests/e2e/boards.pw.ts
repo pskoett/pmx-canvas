@@ -178,6 +178,34 @@ test('board paste on Home does not create a board', async ({ page, request }) =>
   expect((await boards(request)).boards).toHaveLength(0);
 });
 
+for (const app of [true, false]) {
+  test.describe(app ? 'Mac app' : 'Mac browser', () => {
+    test.use({ userAgent: `Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 ${app ? 'PMXDesktop/1' : 'Safari/605.1.15'}` });
+
+    test('only standalone browsers offer the CLI launcher on selections and in search', async ({ page, request }) => {
+      await note(request, 'Project notes');
+      await page.goto('/workbench');
+      await page.locator('.node-titlebar .node-type-icon').click();
+      await expect(page.getByRole('button', { name: 'Pin as context' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Start agent', exact: true })).toHaveCount(app ? 0 : 1);
+      await page.evaluate(() => {
+        document.documentElement.dataset.macCommands = 'Boards & connections|Chat|Pi session';
+      });
+      await page.keyboard.press('Control+k');
+      const palette = page.locator('.command-palette-results');
+      await expect(palette.getByText('Fit view', { exact: true })).toBeVisible();
+      await expect(palette.getByText('Start agent…', { exact: true })).toHaveCount(app ? 0 : 1);
+      await expect(palette.locator('[data-mac-command]')).toHaveCount(app ? 3 : 0);
+      if (app) {
+        await page.locator('.command-palette-input').fill('connections');
+        await expect(palette.locator('.selected')).toHaveAttribute('data-mac-command', 'Boards & connections');
+        await page.keyboard.press('Enter');
+        await expect(palette).toHaveCount(0);
+      }
+    });
+  });
+}
+
 test('command palette selects every registered theme on Home and an open board', async ({ page, request }) => {
   for (const onHome of [true, false]) {
     if (!onHome) await note(request, 'Theme reference');
@@ -1710,12 +1738,14 @@ test('switch boards from the top bar, go Home, delete with a confirm, and reopen
   await page.goto('/workbench');
   const switcher = page.getByRole('button', { name: /^Board: E2E First/ });
   await expect(switcher).toBeVisible();
+  await expect(switcher).toHaveAttribute('data-current-board', first);
   await expect(page.locator('.canvas-node').filter({ hasText: 'First board note' })).toBeVisible();
 
   // Switch to the second board: the canvas is that board now.
   await switcher.click();
   await page.getByRole('menuitem', { name: /E2E Second/ }).click();
   await expect(page.getByRole('button', { name: /^Board: E2E Second/ })).toBeVisible();
+  await expect(page.locator('.board-switcher-button')).toHaveAttribute('data-current-board', second);
   await expect(page.locator('.canvas-node')).toHaveCount(0);
   await expect(page.getByTestId('empty-state')).toBeVisible();
   expect((await boards(request)).activeBoardId).toBe(second);
@@ -1731,6 +1761,7 @@ test('switch boards from the top bar, go Home, delete with a confirm, and reopen
   const home = page.getByTestId('home-view');
   await expect(home).toBeVisible();
   await expect(page.getByRole('button', { name: /^Board: Home/ })).toBeVisible();
+  await expect(page.locator('.board-switcher-button')).not.toHaveAttribute('data-current-board');
   const secondRow = home.getByTestId('home-board').filter({ hasText: 'E2E Second' });
   await expect(secondRow).toBeInViewport();
 

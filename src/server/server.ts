@@ -270,7 +270,13 @@ function gated(gate: BoxGate | undefined, serve: (req: Request) => Promise<Respo
         (data) => listener.upgrade(req, { data }),
       );
   return async (req: Request) => {
-    const board = req.headers.get('x-pmx-visit');
+    let board = req.headers.get('x-pmx-visit');
+    if (!board && (req.method === 'GET' || req.method === 'HEAD') && req.url.includes('visit=')) {
+      const url = new URL(req.url);
+      if (url.pathname.startsWith('/api/canvas/surface/') || url.pathname === '/api/canvas/json-render/view') {
+        board = url.searchParams.get('visit');
+      }
+    }
     if (!board) return serve(req);
     try {
       return await canvasState.withBoard(board, () =>

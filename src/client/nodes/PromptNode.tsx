@@ -1,15 +1,29 @@
+import { signal, type Signal } from '@preact/signals';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { IconClose } from '../icons';
 import { activeBoardId } from '../state/boards-store';
 import { nodes, updateNodeData } from '../state/canvas-store';
-import { fetchSlashCommands, renderMarkdown, submitCanvasPrompt, submitThreadReply } from '../state/intent-bridge';
+import {
+  askBoardChat,
+  boardAction,
+  hasBoardChat,
+  fetchSlashCommands,
+  renderMarkdown,
+  submitCanvasPrompt,
+  submitThreadReply,
+} from '../state/intent-bridge';
 import type { CanvasNodeState } from '../types';
 import { sanitizeMarkdownHtml } from './markdown-sanitize';
 
 // Multiple inline/focus renderers may own inputs for the same qualified card.
-const unsentInputs = new Set<{ boardId: string | null; nodeId: string; dirty: boolean; reply: string }>();
+type PromptInput = { draft: string | null; reply: string; cleared?: string };
+const linkedInputs = signal(new Map<string, Signal<PromptInput>>());
+const unsentInputs = new Set<{ boardId: string | null; nodeId: string; text: Signal<PromptInput> }>();
 export function hasUnsavedPrompt(boardId: string, nodeId: string): boolean {
-  return [...unsentInputs].some((input) => input.boardId === boardId && input.nodeId === nodeId);
+  return [...unsentInputs].some((input) => {
+    const { draft, reply } = input.text.peek();
+    return input.boardId === boardId && input.nodeId === nodeId && (draft !== null || !!reply);
+  });
 }
 
 // Cached slash commands — fetched once on first use.
@@ -125,31 +139,25 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
   const isAnswered = threadStatus === 'answered';
 
   const savedContent = typeof node.data.content === 'string' ? node.data.content : '';
-  const [localDraft, updateDraft] = useState<string | null>(null);
-  const draft = localDraft ?? savedContent;
-  const [replyDraft, updateReplyDraft] = useState('');
   const boardId = activeBoardId.value;
-  const input = useMemo(() => ({ boardId, nodeId: node.id, dirty: false, reply: '' }), [boardId, node.id]);
-  const remember = () => {
-    if (input.dirty || input.reply) unsentInputs.add(input);
-    else unsentInputs.delete(input);
-  };
+  const key = JSON.stringify([boardId, node.id]);
+  const local = useMemo(() => signal<PromptInput>({ draft: null, reply: '' }), [key]);
+  const text = linkedInputs.value.get(key) ?? local;
+  const input = useMemo(() => ({ boardId, nodeId: node.id, text }), [boardId, node.id, text]);
+  const { draft: localDraft, reply: replyDraft, cleared } = input.text.value;
+  const draft = localDraft ?? (cleared === savedContent ? '' : savedContent);
   const setDraft = (text: string | null) => {
-    input.dirty = text !== null && text !== savedContent;
-    remember();
-    updateDraft(input.dirty ? text : null);
+    input.text.value = { reply: input.text.peek().reply, draft: text === savedContent ? null : text };
   };
   const setReplyDraft = (text: string) => {
-    input.reply = text;
-    remember();
-    updateReplyDraft(text);
+    input.text.value = { ...input.text.peek(), reply: text };
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    unsentInputs.add(input);
+    return () => {
       unsentInputs.delete(input);
-    },
-    [input],
-  );
+    };
+  }, [input]);
   const [error, setError] = useState<string | null>(null);
   const [renderedTurns, setRenderedTurns] = useState<Map<number, string>>(new Map());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -241,11 +249,28 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
     };
   }, [turns]);
 
+  const action = useMemo(() => boardAction('prompt', node.id), [boardId, node.id]);
+  const sending = action.pending;
+  const sendDirect = useCallback(
+    (message: string) =>
+      action.send(message, (id) => {
+        // Only submitted Pi inputs outlive their renderer. A late acknowledgement updates the reopened card.
+        if (!linkedInputs.peek().has(key)) linkedInputs.value = new Map(linkedInputs.peek()).set(key, text);
+        return askBoardChat(message, boardId, undefined, id);
+      }),
+    [action, boardId, key, text],
+  );
   const handleSubmit = useCallback(async () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
     const savedDraft = draft;
     setError(null);
+    if (hasBoardChat()) {
+      input.text.value = { ...input.text.peek(), draft: savedDraft };
+      if (await sendDirect(trimmed))
+        input.text.value = { draft: null, cleared: savedContent, reply: input.text.peek().reply };
+      return;
+    }
     // Transition to turns-based model on first submit
     updateNodeData(node.id, {
       turns: [{ role: 'user', text: trimmed, status: 'pending' }],
@@ -260,13 +285,17 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
       setDraft(savedDraft);
       setError('Failed to send prompt. Your draft has been restored.');
     }
-  }, [draft, node.id, node.position, node.data.contextNodeIds]);
+  }, [draft, node.id, node.position, node.data.contextNodeIds, sendDirect, input, savedContent]);
 
   const handleReplySubmit = useCallback(async () => {
     const trimmed = replyDraft.trim();
     if (!trimmed) return;
     const savedReply = replyDraft;
     setError(null);
+    if (hasBoardChat()) {
+      if (await sendDirect(trimmed)) setReplyDraft('');
+      return;
+    }
     // Optimistically add user turn
     const currentTurns = Array.isArray(node.data.turns) ? (node.data.turns as ThreadTurn[]) : [];
     updateNodeData(node.id, {
@@ -291,7 +320,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
       setReplyDraft(savedReply);
       setError('Failed to send reply. Your draft has been restored.');
     }
-  }, [replyDraft, node.id, node.data.turns]);
+  }, [replyDraft, node.id, node.data.turns, sendDirect]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -347,6 +376,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
         <textarea
           ref={textareaRef}
           value={draft}
+          readOnly={sending}
           onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
           onKeyDown={handleKeyDown}
           placeholder="Ask the agent something…"
@@ -370,7 +400,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={!draft.trim()}
+            disabled={sending || !draft.trim()}
             style={{
               padding: '5px 14px',
               fontSize: '12px',
@@ -545,6 +575,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
           <div class="thread-reply-area">
             <textarea
               value={replyDraft}
+              readOnly={sending}
               onInput={(e) => setReplyDraft((e.target as HTMLTextAreaElement).value)}
               onKeyDown={handleReplyKeyDown}
               placeholder="Reply…"
@@ -576,7 +607,7 @@ export function PromptNode({ node, expanded = false }: { node: CanvasNodeState; 
               <button
                 type="button"
                 onClick={handleReplySubmit}
-                disabled={!replyDraft.trim()}
+                disabled={sending || !replyDraft.trim()}
                 style={{
                   padding: '3px 10px',
                   fontSize: '11px',

@@ -135,6 +135,76 @@ test('Roam 0.15.1 card signatures bind the voter, role and vote without acceptin
   }
 });
 
+test('shared removal supports Undo and owner clear checks the revision and saves a restorable snapshot', async () => {
+  const board = canvasState.createBoard('Approval')!;
+  try {
+    const target = { targetBoardId: board.id, expectedBoardId: board.id };
+    const { body } = await call('POST', '/api/canvas/node', HUMAN, { ...target, type: 'markdown', content: 'keep' });
+    const id = String(body.id);
+    const revision = canvasState.withBoard(board.id, () => canvasState.getNode(id)!.contentRevision)!;
+    const remove = (expectedContentRevision: number, agentId = 'roam:unrestricted') =>
+      call('POST', `/api/canvas/node/${id}/remove-shared`, AGENT, {
+        ...target,
+        agentId,
+        expectedType: 'markdown',
+        expectedContentRevision,
+      });
+    const lane = await call('POST', '/api/canvas/node', HUMAN, { ...target, type: 'markdown', x: 9000, y: 9000 });
+    const policy = await call('POST', '/api/canvas/ax/policy', HUMAN, {
+      ...target,
+      agentScopes: { 'roam:limited': { nodeIds: [lane.body.id], padding: 20 } },
+    });
+    expect(policy.status).toBe(200);
+    expect((await remove(revision, 'roam:limited')).status).toBe(403);
+    expect((await remove(revision + 1)).status).toBe(409);
+    expect((await remove(revision)).status).toBe(200);
+    expect(canvasState.withBoard(board.id, () => canvasState.getNode(id))).toBeUndefined();
+    await call('POST', '/api/canvas/undo', HUMAN, target);
+    expect(canvasState.withBoard(board.id, () => canvasState.getNode(id)?.data.content)).toBe('keep');
+    const approval = async () => (await call('GET', `/api/canvas/boards/${board.id}/approval`, HUMAN)).body.stamp;
+    const before = await approval();
+    expect(typeof before).toBe('string');
+    const clear = (stamp: unknown, headers: Record<string, string>) =>
+      call('POST', '/api/canvas/clear-with-snapshot', headers, {
+        ...target,
+        confirmName: board.name,
+        stamp,
+      });
+    expect((await clear(before, AGENT)).status).toBe(403);
+    canvasState.withBoard(board.id, () =>
+      canvasState.addAnnotation({
+        id: 'new-mark',
+        type: 'freehand',
+        points: [
+          { x: 10, y: 20 },
+          { x: 40, y: 80 },
+        ],
+        bounds: { x: 10, y: 20, width: 30, height: 60 },
+        color: '#f97316',
+        width: 4,
+        createdAt: new Date().toISOString(),
+      }),
+    );
+    const drop = (stamp: unknown, headers: Record<string, string>) =>
+      call('POST', `/api/canvas/boards/${board.id}/delete-confirmed`, headers, { stamp, confirmName: board.name });
+    expect((await clear(before, HUMAN)).status).toBe(409);
+    expect((await drop(before, HUMAN)).status).toBe(409);
+    const result = await clear(await approval(), HUMAN);
+    expect(result.status).toBe(200);
+    canvasState.withBoard(board.id, () => {
+      expect(canvasState.getLayout().nodes).toHaveLength(0);
+      expect(canvasState.restoreSnapshot(String(result.body.snapshot))).toBe(true);
+      expect(canvasState.getNode(id)?.data.content).toBe('keep');
+    });
+    const latest = await approval();
+    expect((await drop(latest, AGENT)).status).toBe(403);
+    expect((await drop(latest, HUMAN)).status).toBe(200);
+    expect(canvasState.readBoard(board.id)).toBeNull();
+  } finally {
+    canvasState.deleteBoard(board.id);
+  }
+});
+
 test('local removal dissolves groups but refuses private pins and both ends of cross-board links', async () => {
   const a = canvasState.createBoard('Shared')!;
   const b = canvasState.createBoard('Private')!;

@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { canvasArea, canvasFitInsets } from '../canvas/canvas-area';
 import { showToast } from './attention-bridge';
 import {
@@ -16,6 +17,65 @@ import { activeBoardId, boardsLoaded } from './boards-store';
 import { humanClientId } from './human-store';
 function logRequestError(action: string, error: unknown): void {
   console.error(`[intent-bridge] ${action} failed`, error);
+}
+
+/** Direct user actions only. Never call from layout reconciliation, steering playback or iframe messages. */
+export function hasBoardChat(): boolean {
+  const board = document.documentElement.dataset.pmxMac;
+  return !!board && !tabAgentKey && board === activeBoardId.value && (!visitBoard || board === visitBoard);
+}
+
+// A card may be expanded, collapsed or remounted while its delivery is still pending.
+const attempts = signal(new Map<string, { id: string; message: string; pending: boolean }>());
+export function boardAction(surface: string, source: string) {
+  const key = JSON.stringify([activeBoardId.value, surface, source]);
+  return {
+    get pending() {
+      return attempts.value.get(key)?.pending ?? false;
+    },
+    async send(message: string, deliver: (id: string) => Promise<boolean>) {
+      const previous = attempts.peek().get(key);
+      if (previous?.pending) return false;
+      const id = previous?.message === message ? previous.id : crypto.randomUUID();
+      attempts.value = new Map(attempts.peek()).set(key, { id, message, pending: true });
+      let sent = false;
+      try {
+        sent = await deliver(id);
+        return sent;
+      } finally {
+        const next = new Map(attempts.peek());
+        if (sent) next.delete(key);
+        else next.set(key, { id, message, pending: false });
+        attempts.value = next;
+      }
+    },
+  };
+}
+
+export async function askBoardChat(
+  message: string,
+  board = activeBoardId.value,
+  job?: string,
+  requestId?: string,
+): Promise<boolean> {
+  if (!hasBoardChat() || !board || board !== activeBoardId.value) {
+    showToast('remove', 'Pi not started', 'Reopen the original board from Boards & connections.');
+    return false;
+  }
+  const id = job ? `pmx-import:${job}` : (requestId ?? crypto.randomUUID());
+  const error = await new Promise<string>((resolve) => {
+    const reply = `pmx-agent-reply-${id}`;
+    const finish = (event?: Event) => {
+      clearTimeout(timer);
+      window.removeEventListener(reply, finish);
+      resolve(event ? (event as CustomEvent<string>).detail : 'Check Chat before retrying.');
+    };
+    const timer = setTimeout(finish, 20000);
+    window.addEventListener(reply, finish);
+    window.dispatchEvent(new CustomEvent('pmx-agent-request', { detail: JSON.stringify({ id, board, message, job }) }));
+  });
+  if (error && activeBoardId.value === board) showToast('remove', 'Pi did not confirm', error);
+  return !error;
 }
 
 /**

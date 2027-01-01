@@ -1662,6 +1662,35 @@ describe('canvas server HTTP API: surfaces', () => {
     }
   });
 
+  test('Open in tab keeps a visited graph through the viewer redirect without changing boards', async () => {
+    const visible = canvasState.visibleBoardId;
+    const board = canvasState.createBoard('Graph visit');
+    if (!board) throw new Error('Missing visit board');
+    const headers = { 'Content-Type': 'application/json', 'x-pmx-visit': board.id };
+    const graph = await jsonRequest<{ id: string }>('/api/canvas/graph', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        graphType: 'bar',
+        data: [{ label: 'Visited series', value: 7 }],
+        xKey: 'label',
+        yKey: 'value',
+      }),
+    });
+    const path = `/api/canvas/surface/${graph.id}`;
+    const { url } = await jsonRequest<{ url: string }>('/api/canvas/open-external', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ nodeId: graph.id, url: `${path}?theme=daylight&visit=wrong` }),
+    });
+    const tab = await fetch(baseUrl + url);
+    expect(tab.status).toBe(200);
+    expect(await tab.text()).toContain('Visited series');
+    expect(new URL(tab.url).searchParams.get('theme')).toBe('daylight');
+    expect((await fetch(baseUrl + path)).status).toBe(404);
+    expect(canvasState.visibleBoardId).toBe(visible);
+  });
+
   test('POST /api/canvas/open-external opens a node surface and validates input', async () => {
     const node = await jsonRequest<{ id: string }>('/api/canvas/node', {
       method: 'POST',

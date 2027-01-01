@@ -162,6 +162,9 @@ export function handleNodeSurface(pathname: string, url: URL, projected?: Canvas
 
   if (node.type === 'json-render' || node.type === 'graph') {
     const params = new URLSearchParams({ nodeId, theme });
+    if (!projected && url.searchParams.has('visit') && canvasState.activeBoardId) {
+      params.set('visit', canvasState.activeBoardId);
+    }
     // "Open as site" is a standalone browser tab, so the viewer should fill the
     // viewport (report #65) — distinct from the in-canvas expand overlay, which hits
     // the viewer route directly with display=expanded.

@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import type { AppCommand, AppView, CardApp } from '../../shared/card-app.js';
-import { requestJson } from '../state/intent-bridge';
+import { hasBoardChat, requestJson } from '../state/intent-bridge';
 import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 import { handoffPlan } from '../state/session-store';
 import { agentSessionsEnabled } from '../state/workspace-settings';
@@ -225,7 +225,7 @@ export function AppControls({
       {state && (
         <>
           {controls(state)}
-          {(roam || (!isHostedWorkbench() && (box || agentSessionsEnabled.value))) && (
+          {(roam || (!isHostedWorkbench() && (box || agentSessionsEnabled.value || hasBoardChat()))) && (
             <button
               type="button"
               style={button}

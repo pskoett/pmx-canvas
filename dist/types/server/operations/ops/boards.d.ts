@@ -1,17 +1,3 @@
-/**
- * Many boards (plan 012): board.list / board.get / board.create /
- * board.update / board.open / board.delete, plus board.pin / board.unpin
- * (vision move 0a: the working set across boards).
- *
- * Agents can explicitly open boards as well as list, read and create them.
- * The workbench confirms deletion in-page; Library agents confirm the named board.
- * Every change broadcasts `boards-changed` with the full list.
- *
- * Route-order note: board.open (POST /api/canvas/boards/open) is registered
- * before any `/api/canvas/boards/:id` POST route so ':id' cannot swallow it.
- *
- * This module must never import server.ts or index.ts.
- */
 import { z } from 'zod';
 import { type CanvasLayout } from '../../canvas-state.js';
 import { type Operation } from '../types.js';
@@ -21,6 +7,11 @@ export declare function readTargetBoard(boardId?: unknown, includeBlobs?: boolea
     boardId: string | null;
     layout: CanvasLayout;
     pinnedNodeIds: Set<string>;
+};
+export declare function boardApproval(id: string): {
+    id: string;
+    name: string;
+    stamp: string;
 };
 export declare const libraryInput: z.ZodObject<{
     operation: z.ZodEnum<{

@@ -2,8 +2,11 @@
 <style>
 body{margin:0;background:#f6f7f9;color:#0b1726;font:13px system-ui}header,section{display:flex;align-items:center;gap:12px}header{height:44px;background:#fff;padding:0 14px}button,input{border:1px solid #dde2e9;background:transparent;color:inherit;border-radius:6px;padding:6px 10px}aside{float:right;width:min(360px,100%);box-sizing:border-box;background:white;color:#0b1726;padding:18px;min-height:calc(100vh - 44px)}aside button,aside input{border-color:#c9d1dc}small{color:#55657a}hr{border:0;border-top:1px solid #dde2e9;margin:18px 0}b{margin-right:auto}h3{font-size:14px}
 nav{float:left;box-sizing:border-box;width:52px;min-height:100vh;background:#fff;border-right:1px solid #dde2e9;text-align:center}nav button{display:grid;place-items:center;width:44px;height:44px;margin:4px auto;padding:0;border:none}nav button:hover{background:#edf1f6}
+.chat{float:left;display:flex;flex-direction:column;padding:0;width:min(400px,100%);height:100vh;border-right:1px solid #dde2e9}.chat section{height:48px;border-bottom:1px solid #dde2e9;padding:0 16px}.chat p{margin:16px}.chat input{margin:auto 16px 16px;padding:16px}nav .toggle{font:11px system-ui;gap:2px;background:#edf1f6}
+@media(max-width:1023px){.chat{position:absolute;left:0;top:0}}
 </style>
-<nav><button aria-label="Show Pi navigation"><img src="PluginLogo.svg" width="28" alt="PMX"></button><hr></nav>
+<aside class="chat"><section><b>Session chat</b><button>Close</button></section><p>Update the launch brief with the vote.</p><p>I added the result to the launch brief.</p><input placeholder="Message Pi…"></aside>
+<nav><button aria-label="Show Pi navigation"><img src="PluginLogo.svg" width="28" alt="PMX"></button><button class="toggle">◯<span>Chat</span></button><hr></nav>
 <header><b>Decision lab</b> 2 in context <button>Review</button><button>↥ Share</button> 100% </header>
 <aside><section><b>Review</b><button>Close</button></section><small>Editor · 2 online · Shared cards only</small>
 <hr><h3>Launch brief</h3><section><button>Pin for me</button><button>Vote · 2</button></section>

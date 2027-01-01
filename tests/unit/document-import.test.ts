@@ -30,6 +30,7 @@ describe('document imports', () => {
 
   test('requires bounded nonempty attachments and explicit trusted human requests', async () => {
     const { sdk, boardId } = setup();
+    const base = startCanvasServer({ workspaceRoot: workspace, port: 0 });
     expect(() => sdk.attachDocument({ boardId, name: '', bytes: new Uint8Array([1]) })).toThrow();
     expect(() => sdk.attachDocument({ boardId, name: 'empty.pdf', bytes: new Uint8Array() })).toThrow();
 
@@ -41,6 +42,17 @@ describe('document imports', () => {
     );
     await expect(sdk.requestImport(attached.import.id, true, 'not-trusted')).rejects.toThrow('trusted human');
     expect((await sdk.requestImport(attached.import.id, true, workbenchToken)).status).toBe('requested');
+    const before = canvasState.getPendingSteering({ consumer: 'external' });
+    expect(before.some((s) => s.message.includes(attached.import.id))).toBe(true);
+    const direct = sdk.attachDocument({ boardId, name: 'direct.xlsx', bytes: new Uint8Array([4]) });
+    const response = await fetch(`${base}/api/canvas/imports/${direct.import.id}/request`, {
+      method: 'POST',
+      headers: { 'x-pmx-workbench': '1', 'x-pmx-workbench-token': workbenchToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ consent: true, direct: true }),
+    });
+    expect(response.ok, await response.text()).toBe(true);
+    expect(sdk.readImport(direct.import.id)?.import.status).toBe('requested');
+    expect(canvasState.getPendingSteering({ consumer: 'external' })).toEqual(before);
   });
 
   test('agent storage limits count all originals on this board, including duplicate bytes', () => {

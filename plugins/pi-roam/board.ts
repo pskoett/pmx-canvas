@@ -154,7 +154,7 @@ export function editRequest(
 		input.targetBoardId !== undefined ||
 		input.destinationBoardId !== undefined ||
 		input.toBoardId !== undefined ||
-		input.boardId !== undefined
+		(input.boardId !== undefined && (method !== "POST" || route !== "/api/canvas/node" || input.boardId !== board))
 	)
 		deny();
 	const cards = sharedCards(layout);

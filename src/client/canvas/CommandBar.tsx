@@ -6,7 +6,7 @@ import { activeContextPinnedNodeIds } from '../state/knowledge-store';
 import { activeSession, steerableAgents } from '../state/presence-store';
 import { handoffPlan, pausedHandoffs, sendSteering } from '../state/session-store';
 import { activeBoardId } from '../state/boards-store';
-import { requestJson } from '../state/intent-bridge';
+import { askBoardChat, boardAction, hasBoardChat, requestJson } from '../state/intent-bridge';
 import { modChord } from '../utils/platform';
 import { ChoiceMenu } from './ChoiceMenu';
 import { agentSessionsEnabled } from '../state/workspace-settings';
@@ -29,7 +29,8 @@ export function CommandBar() {
   // A Box steers only the agents its sender started, without the local sessions beta, and never broadcasts.
   const box = isBoxWorkbench();
   const handoff = handoffPlan.value;
-  const enabled = agentSessionsEnabled.value || box;
+  const direct = hasBoardChat();
+  const enabled = agentSessionsEnabled.value || box || direct;
   const [ordinaryDraft, setOrdinaryDraft] = useState('');
   const draft = handoff?.text ?? ordinaryDraft;
   const setDraft = (text: string) => {
@@ -49,10 +50,19 @@ export function CommandBar() {
   // sessions first) and shows only when there is a real choice. A picked agent
   // that detaches or expires falls back to "All agents" — presence is the
   // source of truth for who can still claim a delivery.
-  const agents = box ? myBoxAgents.value : steerableAgents.value;
+  const agents = box ? myBoxAgents.value : [...steerableAgents.value];
+  if (direct)
+    agents.unshift({
+      value: 'pmx:board-chat',
+      label: 'Pi',
+      attached: true,
+      steerable: true,
+      pendingSteers: 0,
+      polling: false,
+    });
   const disconnected = !!handoff && !agents.some((a) => a.steerable);
-  const [ordinaryTarget, setOrdinaryTarget] = useState<string | null>(null);
-  const target = handoff ? handoff.target : ordinaryTarget;
+  const [ordinaryTarget, setOrdinaryTarget] = useState<string | null>(direct ? 'pmx:board-chat' : null);
+  const target = handoff ? (handoff.target ?? (direct ? 'pmx:board-chat' : null)) : ordinaryTarget;
   // The picker only earns its place when the roster offers a real choice or
   // real information: two or more rows. A LONE steerable agent needs no
   // dropdown — steers auto-address it (the placeholder names it), which also
@@ -74,7 +84,7 @@ export function CommandBar() {
 
   const submit = async () => {
     const message = draft.trim();
-    if (!enabled || !message || sending || stale || ((box || handoff) && !effectiveTarget)) return;
+    if (!enabled || !message || sending || stale || ((box || handoff || direct) && !effectiveTarget)) return;
     setSending(true);
     let ok: boolean;
     let receipt = '';
@@ -96,6 +106,11 @@ export function CommandBar() {
       else if (result?.state === 'received') receipt = 'Received by the agent.';
       else receipt = 'Not confirmed. Check your connection and try again.';
       if (ok) attempt.current = undefined;
+    } else if (effectiveTarget === 'pmx:board-chat') {
+      ok = await boardAction('command', handoff?.id ?? '').send(message, (id) =>
+        askBoardChat(message, handoff?.board, undefined, id),
+      );
+      receipt = ok ? 'Sent to Pi.' : 'Check Chat before retrying.';
     } else {
       ok = await sendSteering(message, effectiveTarget, handoff?.board);
       if (handoff)
@@ -192,7 +207,7 @@ export function CommandBar() {
               else setOrdinaryTarget(value || null);
             }}
             options={[
-              ...(handoff
+              ...(handoff || direct
                 ? [{ value: '', label: 'Choose agent', disabled: true }]
                 : box
                   ? []
@@ -250,7 +265,7 @@ export function CommandBar() {
         <button
           type="button"
           class="command-bar-send"
-          disabled={sending || stale || !draft.trim() || ((box || !!handoff) && !effectiveTarget)}
+          disabled={sending || stale || !draft.trim() || ((box || !!handoff || direct) && !effectiveTarget)}
           onClick={() => void submit()}
         >
           {sending ? 'Sending…' : handoff && effective ? `Send to ${effective.label}` : 'Send'}

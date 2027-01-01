@@ -1,7 +1,7 @@
 import type { DocumentImport } from '../../server/document-import';
 import { showToast } from '../state/attention-bridge';
 import { activeBoardId } from '../state/boards-store';
-import { requestJson } from '../state/intent-bridge';
+import { askBoardChat, hasBoardChat, requestJson } from '../state/intent-bridge';
 import { downloadThroughHost, isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 import { readDataUrl, usesHostTransport } from './use-workbench-asset';
@@ -93,6 +93,7 @@ export async function changeImport(
   action: 'request' | 'cancel' | 'commit',
   requestId: string,
 ): Promise<DocumentImport | null> {
+  const direct = action === 'request' && hasBoardChat();
   const result = await requestJson<{ import?: DocumentImport } | null>(
     `import.${action}`,
     `/api/canvas/imports/${job.id}/${action}`,
@@ -100,10 +101,18 @@ export async function changeImport(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ consent: true, ...(isBoxWorkbench() ? { requestId, expectedStatus: job.status } : {}) }),
+      body: JSON.stringify({
+        consent: true,
+        ...(direct ? { direct } : {}),
+        ...(isBoxWorkbench() ? { requestId, expectedStatus: job.status } : {}),
+      }),
     },
   );
-  return result?.import ?? null;
+  const next = result?.import ?? null;
+  if (direct && next?.status === 'requested') {
+    void askBoardChat('', next.boardId, next.id);
+  }
+  return next;
 }
 
 /** The card menu's import request. The card itself then shows its progress. */

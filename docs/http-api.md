@@ -998,7 +998,7 @@ curl -X POST http://localhost:4313/api/canvas/imports/<import-id>/commit \
 `GET /api/canvas/imports?boardId=...` lists jobs. An agent that cannot access or
 interpret the source posts `{ "reason": "..." }` to
 `/api/canvas/imports/:id/unavailable`; a human may later request a new attempt.
-Humans can cancel requested or drafted jobs at `/cancel`. There is no bundled
+Humans can cancel requested or drafted jobs at `/cancel`. A human workbench that delivers the request itself can include `direct: true` with consent to skip the steering broadcast. The Mac app uses this for its linked local chat. Standalone Canvas has no bundled
 converter, OCR, automatic agent launch, or guarantee for charts, scans, and
 host-specific formats. A remote agent may need the human/host to transfer the
 bytes before it can submit a draft.

@@ -24,7 +24,7 @@ For multiplayer card apps, build the daemon from the same checkout with `bun run
 ## Try it with two people
 
 1. In a private session, press Ctrl+K and choose **Switch app… → PMX Canvas**. As the owner, select a board or choose **Create board**, then **Open**. Review the projected cards before granting access. Existing session members can already see the board according to their roles.
-2. In Coding, ask Pi to add a Markdown checklist and a Mermaid flowchart to the session's PMX board. Return to Canvas. Drag, resize, connect and group cards, add annotations, or edit a work card. Fit changes your view. The owner’s Undo and Redo act on the whole linked board, including other people's changes.
+2. Choose **Chat** and ask Pi to add a Markdown checklist and a Mermaid flowchart to the session's PMX board. Drag, resize, connect and group cards, add annotations, or edit a work card. Fit changes your view. The owner’s Undo and Redo act on the whole linked board, including other people's changes.
 3. Pin a card using **Add to context**, or select cards and choose **Share selection with Pi**. Ask Pi to read the pins or selection. The tools return titles and up to 700 characters per card, not attachments or chart specifications. Standalone pins stay separate.
 4. Choose **Share** in the Canvas toolbar to manage native Pi grants. A Viewer can look around. A Participant can also comment and vote under **Review**. An Editor can change cards and share context. The owner can undo and redo from **Review → Board history**. Close the panel with **Close** or Escape while it has focus. Remove grants at their source to revoke access, including any inherited workspace access.
 5. Open a different board in a second session. A board mention opens its thing. The agent must belong to the original session. Tools use the thing ID from `pi__things__workspace__things` (kind `pskoett__pmx__board`), then `pskoett__pmx__board__add`, `pskoett__pmx__board__pinned` or `pskoett__pmx__board__selection`.
@@ -38,6 +38,8 @@ For the full PMX app, use **Share → Copy board link**. This points to the exac
 Removing the last grant hides the board immediately. A signed-in guest sees **Not available**. Revoking the invitation with **Also revoke access** can sign out a guest whose only sign-in came from that invitation. Revoking just the link stops future joins.
 
 ## Work beside chat
+
+In the full app, **Chat** opens Roam’s main session transcript next to the board or over it on small screens. Roam supplies the composer and model picker. Session Read lets you see the conversation and Send lets you write. A board grant alone gives neither. Projects without a session and hosts without the transcript plugin show the board without Chat.
 
 In Coding, choose **Add a view → PMX Canvas**. In **Review**, paste a conversation excerpt and choose **Make card**. To send a direction instead, select a card, enter the direction and choose **Steer Pi with card**. This submits the direction and IDs to the current conversation, never form values. A model must be configured to answer. **Pin for me** saves a personal bookmark. **Add to context** changes the session’s shared pins. Review also opens native HTML widgets from the current session in Pi’s own sandbox, under their own permissions.
 

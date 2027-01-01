@@ -42,7 +42,11 @@ export async function handleOpenExternalSurface(req: Request, port: number | nul
     return responseJson({ ok: false, error: 'url must target the requested node surface.' }, 400);
   }
   const theme = normalizeSurfaceTheme(parsedUrl.searchParams.get('theme'));
-  const surfacePath = `${defaultSurfacePath}?theme=${encodeURIComponent(theme)}`;
+  const params = new URLSearchParams({ theme });
+  // A system browser cannot send the workbench's visit header. Use the board
+  // that resolved the node, never a board supplied in the requested URL.
+  if (req.headers.has('x-pmx-visit') && canvasState.activeBoardId) params.set('visit', canvasState.activeBoardId);
+  const surfacePath = `${defaultSurfacePath}?${params}`;
   const opened = openUrlInExternalBrowser(`http://localhost:${port}${surfacePath}`);
   return responseJson({ ok: true, opened, url: surfacePath });
 }

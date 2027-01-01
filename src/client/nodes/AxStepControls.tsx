@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { BarHint } from '../canvas/BarHint';
 import { readAxFlow, readAxStep, type AxFlowStamp } from '../../shared/ax-flow.js';
 import { nodes, updateNodeData } from '../state/canvas-store';
-import { updateNodeFromClient } from '../state/intent-bridge';
+import { boardAction, updateNodeFromClient } from '../state/intent-bridge';
 import type { CanvasNodeState } from '../types';
 import { axNodeActionButtonStyle, runNodeAxInteraction } from './ax-node-actions';
 
@@ -71,6 +71,7 @@ function mirroredStatus(data: Record<string, unknown> | undefined): string {
 
 function FlowLoopControls({ node, flow }: { node: CanvasNodeState; flow: AxFlowStamp }) {
   const [message, setMessage] = useState('');
+  const steer = boardAction('flow', node.id);
   const { running, run, maxRuns } = flow.loop;
 
   const handleRun = async () => {
@@ -95,8 +96,8 @@ function FlowLoopControls({ node, flow }: { node: CanvasNodeState; flow: AxFlowS
   const handleSteer = async () => {
     const text = message.trim();
     if (!text) return;
-    await runNodeAxInteraction(node, 'ax.steer', { message: text }, 'Steering sent');
-    setMessage('');
+    if (await steer.send(text, (id) => runNodeAxInteraction(node, 'ax.steer', { message: text }, 'Steering sent', id)))
+      setMessage('');
   };
 
   return (
@@ -147,6 +148,7 @@ function FlowLoopControls({ node, flow }: { node: CanvasNodeState; flow: AxFlowS
       <span style={{ display: 'flex', gap: '6px', flex: '1 1 140px', minWidth: 0 }}>
         <input
           class="ax-flow-steer-input"
+          readOnly={steer.pending}
           value={message}
           placeholder="Steer the agent…"
           aria-label="Steer the agent"
@@ -178,6 +180,7 @@ function FlowLoopControls({ node, flow }: { node: CanvasNodeState; flow: AxFlowS
             type="button"
             class="ax-node-action"
             style={axNodeActionButtonStyle}
+            disabled={steer.pending}
             onClick={(e) => {
               e.stopPropagation();
               void handleSteer();

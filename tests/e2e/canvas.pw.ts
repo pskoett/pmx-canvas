@@ -9122,6 +9122,31 @@ test('polling collaborators follow cursor motion promptly in both directions wit
   await expect(senderCursor).toHaveCount(0, { timeout: 650 });
 });
 
+test('Mac board avatar and live cursor follow the app name instead of browser storage', async ({ page, request }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('pmx-canvas-human-name', 'Browser label');
+    Object.defineProperty(window, 'webkit', {
+      value: {
+        messageHandlers: { pmxLocalName: { postMessage: async () => sessionStorage.getItem('profile') ?? 'You' } },
+      },
+    });
+  });
+  await page.goto('/?name=Link');
+  await expect(page.getByRole('button', { name: 'Your name: You' })).toHaveText('Y');
+  await page.evaluate(() => {
+    sessionStorage.setItem('profile', 'Sky');
+    window.dispatchEvent(new Event('pmx-name-changed'));
+  });
+  const avatar = page.getByRole('button', { name: 'Your name: Sky' });
+  await expect(avatar).toHaveText('S');
+  await avatar.hover();
+  await expect(page.getByText('Shown on your cursor: Sky')).toBeVisible();
+  await expect
+    .poll(async () => (await (await request.get('/api/canvas/human-presence')).json()).humans)
+    .toContainEqual(expect.objectContaining({ name: 'Sky' }));
+  await expect(page.evaluate(() => localStorage.getItem('pmx-canvas-human-name'))).resolves.toBe('Browser label');
+});
+
 test('guest names survive reload and reconnect without merging visitors or changing access markers', async ({
   browser,
   request,

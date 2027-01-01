@@ -13,14 +13,24 @@ import { saveCanvasTheme } from '../state/intent-bridge';
 import { createNodeInView } from './create-in-view';
 import { sessionActive } from '../state/presence-store';
 import { startSession } from '../state/session-store';
-import { startAmpAgent } from './start-agent';
+import { showAgentLauncher, startAmpAgent } from './start-agent';
 import { agentSessionsEnabled } from '../state/workspace-settings';
 import { TYPE_LABELS, type CanvasNodeState } from '../types';
 import { invalidateTokenCache } from '../theme/tokens';
 import { clearThemeOverride } from '../state/theme-override';
 import { canManageLibrary } from '../state/workbench-transport';
 import { CANVAS_THEMES, CANVAS_THEME_META } from '../../shared/themes.js';
-import { getNodeIcon, IconArrange, IconFitAll, IconMinimap, IconMoon, IconNodeMarkdown, IconSteer } from '../icons';
+import {
+  getNodeIcon,
+  IconArrange,
+  IconExternalLink,
+  IconFitAll,
+  IconMinimap,
+  IconMoon,
+  IconNodeMarkdown,
+  IconNodeResponse,
+  IconSteer,
+} from '../icons';
 import { activeBoardId, browsingMemory, openMemoryTarget } from '../state/boards-store';
 import { requestJson } from '../state/intent-bridge';
 
@@ -32,6 +42,7 @@ interface PaletteItem {
   id: string;
   kind: 'node' | 'action' | 'library';
   label: string;
+  macCommand?: string;
   description?: string;
   /** Keyboard shortcut shown as a kbd on action rows. */
   shortcut?: string;
@@ -192,6 +203,25 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
       });
     }
 
+    // The isolated Mac host handles trusted clicks and Enter on these rows.
+    const commands = document.documentElement.dataset.macCommands;
+    if (!showAgentLauncher && commands) {
+      for (const label of commands.split('|')) {
+        if (onHome && (label === 'Chat' || label === 'Pi session')) continue;
+        const boards = label === 'Boards & connections';
+        items.push({
+          id: `mac:${label}`,
+          kind: 'action',
+          label,
+          macCommand: label,
+          shortcut: boards ? '⌘B' : label === 'Chat' ? '⌘J' : undefined,
+          icon: boards ? getNodeIcon('board') : label === 'Chat' ? IconNodeResponse : IconExternalLink,
+          iconTone: 'muted',
+          action: onClose,
+        });
+      }
+    }
+
     if (document.documentElement.hasAttribute('data-single-board')) return items;
 
     // Action items
@@ -222,15 +252,19 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
           onClose();
         },
       },
-      {
-        label: 'Start agent…',
-        icon: IconSteer,
-        iconTone: 'purple' as const,
-        action: () => {
-          onClose();
-          void startAmpAgent(Array.from(selectedNodeIds.value));
-        },
-      },
+      ...(showAgentLauncher
+        ? [
+            {
+              label: 'Start agent…',
+              icon: IconSteer,
+              iconTone: 'purple' as const,
+              action: () => {
+                onClose();
+                void startAmpAgent(Array.from(selectedNodeIds.value));
+              },
+            },
+          ]
+        : []),
       ...(!agentSessionsEnabled.value || sessionActive.value
         ? []
         : [
@@ -497,6 +531,7 @@ export function CommandPalette({ onClose, onToggleMinimap }: { onClose: () => vo
                 {heading && <div class="command-palette-group">{heading}</div>}
                 <button
                   type="button"
+                  data-mac-command={item.macCommand}
                   class={`command-palette-item${i === clampedIndex ? ' selected' : ''}`}
                   onMouseEnter={() => setSelectedIndex(i)}
                   onClick={() => item.action()}

@@ -42,7 +42,7 @@ import {
 } from '../state/session-store';
 import { formatCountdown, gateRemainingMs } from '../../shared/approval-gates.js';
 import { agentSessionsEnabled } from '../state/workspace-settings';
-import { accountName, humanName, setHumanName } from '../state/human-store';
+import { accountName, humanName, isMacBoard, setHumanName } from '../state/human-store';
 import { tabAgentKey } from '../state/intent-bridge';
 import { HUMAN_NAME_MAX_LENGTH } from '../../shared/human-presence.js';
 import { askText } from './TextPrompt';
@@ -740,8 +740,9 @@ export function TopBar() {
                       initial: humanName.value,
                       confirm: 'Save name',
                       maxLength: HUMAN_NAME_MAX_LENGTH,
-                      description:
-                        'Shown on your cursor. Self-reported, not a verified identity or an access grant. Saved in this browser.',
+                      description: isMacBoard
+                        ? 'Shown on your cursor across local boards. Saved on this Mac. This name grants no access.'
+                        : 'Shown on your cursor. Self-reported, not a verified identity or an access grant. Saved in this browser.',
                     });
                     if (name !== null) setHumanName(name);
                     button.focus({ preventScroll: true });
