@@ -245,8 +245,10 @@ export function boardSessions(
     ).run(s.id, node, kind, stamp, title ?? null);
     changed(s.board);
   }
+  const followUp =
+    'Report the result and leave the session open. Unless your person asks you to stop, listen for follow-ups until End: call canvas_steering with action claim, the same sessionId and timeoutMs 45000. Handle each instruction within scope and mark its ID. Repeat after an empty result or after handling messages, one wait at a time. Stop on End, cancellation, error or lost access. Never reopen the session to keep listening.';
   function handoff(s: Session) {
-    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Read skill://working-on-canvas/SKILL.md if available. Generate a private messageKey UUID. Call canvas_session with action join and sessionId ${s.id}. Pass messageKey on that first join and retries; keep it for canvas_messages. Check the returned board, role and scope. Stay within the selection for selected or pinned tasks. Visible tools do not grant access. Pass that sessionId on every board tool, including uploads, imports and attachment reads. Never fall back to another board or connection. Between steps check canvas_steering, then canvas_messages claim. When finished, check canvas_steering once more and leave the session open, so your person can send follow-ups from the board. Whenever they ask you to continue or to check the board, claim canvas_steering with the same sessionId first. Call canvas_session with action end only when they ask you to end it, and only report it closed if it returns ok: true.`;
+    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Read skill://working-on-canvas/SKILL.md if available. Generate a private messageKey UUID. Call canvas_session with action join and sessionId ${s.id}. Pass messageKey on that first join and retries; keep it for canvas_messages. Check the returned board, role and scope. Stay within the selection for selected or pinned tasks. Visible tools do not grant access. Pass that sessionId on every board tool, including uploads, imports and attachment reads. Never fall back to another board or connection. Between steps check canvas_steering, then canvas_messages claim. ${followUp} Call canvas_session with action end only when they ask you to end it, and only report it closed if it returns ok: true.`;
     return {
       prompt,
       ...(s.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
@@ -556,6 +558,7 @@ export function boardSessions(
         boardId: s.board,
         role: effective,
         instruction: s.instruction,
+        ...(s.body && { followUp }),
         // selected holds the cards of the starter's chosen scope; a board scope sends none.
         scope,
         selected: ids.map((id) => {

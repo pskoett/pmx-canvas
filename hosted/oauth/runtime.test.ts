@@ -359,6 +359,9 @@ test(
         const elsewhere = await open(kimPi, second);
         const kimsAmp = await open(kimAmp, first);
         const noors = await open(noorPi, first);
+        const direct = (await kimAmp.call('canvas_session', { sessionId: kimsAmp, action: 'join' })).data;
+        expect(direct.boardId).toBe(first);
+        expect(direct.followUp).toBeUndefined();
         const mode = async (sessionId: string) => {
           const rows = (await (await kim(`/agent/sessions?board=${first}`)).json()).sessions;
           return rows.find((r: { sessionId: string }) => r.sessionId === sessionId)?.deliveryMode;
@@ -996,6 +999,8 @@ test(
       expect(handoff.prompt).toContain(skillUri);
       expect(handshake.result.instructions).toContain(skillUri);
       expect(handoff.prompt).toContain('leave the session open');
+      expect(handoff.prompt).toContain('timeoutMs 45000');
+      expect(handoff.prompt).toContain('Repeat after an empty result');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
       const web = await connect('Alex', claudeWeb),
@@ -1007,7 +1012,10 @@ test(
         data: null,
       });
       const joinTask = { sessionId, action: 'join', messageKey: crypto.randomUUID() };
-      expect((await claude.call('canvas_session', joinTask)).data.instruction).toBe(body.instruction);
+      const joinedTask = (await claude.call('canvas_session', joinTask)).data;
+      expect(joinedTask.instruction).toBe(body.instruction);
+      expect(joinedTask.followUp).toContain('timeoutMs 45000');
+      expect(handoff.prompt).toContain(joinedTask.followUp);
       expect((await claude.call('canvas_session', joinTask)).data.boardId).toBe(a);
       expect(
         (await claude.call('canvas_messages', { sessionId, messageKey: joinTask.messageKey, action: 'claim' })).data,

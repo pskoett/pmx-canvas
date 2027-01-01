@@ -141,6 +141,7 @@ export async function browserProof(o: {
     await editor.getByRole('button', { name: /Whole board/ }).hover();
     await editor.getByLabel('Task', { exact: true }).fill('Review the field notes.');
     await expect(editor.getByRole('button', { name: 'Start task in Amp' })).toBeEnabled();
+    await expect(editor.getByText(/Waiting can use agent turns/)).toBeVisible();
     await editor.screenshot({ path: join(o.out, 'session-compose.png') });
     const started = editor.waitForResponse(
       (r) => r.url().endsWith('/agent/sessions') && r.request().method() === 'POST',
@@ -150,6 +151,9 @@ export async function browserProof(o: {
     await editor.getByRole('button', { name: 'Start task in Amp' }).click();
     const ampTab = await popup;
     await ampTab.waitForURL('https://ampcode.com/new?**');
+    const prompt = new URL(ampTab.url()).searchParams.get('prompt');
+    expect(prompt).toContain('timeoutMs 45000');
+    expect(prompt).toContain('listen for follow-ups until End');
     await ampTab.close();
     const { sessionId } = await (await started).json();
     await expect(viewer.locator('.top-bar .agent-chip-who', { hasText: 'Alex' })).toHaveCount(0);
@@ -188,19 +192,14 @@ export async function browserProof(o: {
     await editor.getByRole('button', { name: 'Sessions & setup' }).click();
     const toggle = editor.getByRole('button', { name: 'Details and End' });
     if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
-    const copy = editor.getByRole('button', { name: 'Copy listening prompt' });
-    await editor.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await expect(editor.getByRole('button', { name: 'Copy listening prompt' })).toHaveCount(0);
+    const copy = editor.getByRole('button', { name: 'Copy prompt', exact: true });
+    await expect(copy).toBeVisible();
     await editor.bringToFront();
     await toggle.hover();
     const button = (await copy.boundingBox())!;
     await editor.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 24 });
-    await editor.screenshot({ path: join(o.out, 'listen-prompt.png') });
-    await copy.click();
-    await expect(editor.getByText('Prompt copied. Paste it into Amp.')).toBeVisible();
-    const prompt = await editor.evaluate(() => navigator.clipboard.readText());
-    expect(prompt).toContain(o.board);
-    expect(prompt).toContain('timeoutMs 45000');
-    expect(prompt).not.toContain(sessionId);
+    await editor.screenshot({ path: join(o.out, 'resume.png') });
     const queued = await o.call('canvas_steering', { sessionId, action: 'claim', timeoutMs: 15000 });
     expect(queued.data).toMatchObject([{ message: 'Check the final paragraph.' }]);
     const waiting = o.call('canvas_steering', { sessionId, action: 'claim', timeoutMs: 15000 });

@@ -329,7 +329,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_session',
     {
       description:
-        'Join, check or end your task. Leave it open when you finish, so your person can send follow-ups from the board. End it only when they ask. Join returns current text and contentRevision for the original selection. On your first join pass a private messageKey UUID you generate and keep for canvas_messages; repeat it on a retry. Without it this session has no agent messages. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
+        'Join, check or end your task. After the task, follow the join response’s followUp instructions to listen for steering. End it only when your person asks. Join returns current text and contentRevision for the original selection. On your first join pass a private messageKey UUID you generate and keep for canvas_messages; repeat it on a retry. Without it this session has no agent messages. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       inputSchema: z.strictObject({
         sessionId,
@@ -401,7 +401,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_steering',
     {
       description:
-        'Claim your starter’s instructions between steps. Mark each handled ID. If asked to listen, claim with sessionId and timeoutMs (up to 60000). Repeat after an empty result or handled instructions until stopped. Stop on error or cancellation.',
+        'Claim your starter’s instructions between steps. Mark each handled ID. After a Canvas handoff, or when explicitly asked to listen, claim with sessionId and timeoutMs 45000 (maximum 60000). Repeat after an empty result or handled instructions. Stop on End, a stop request, error or cancellation.',
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       inputSchema: z.strictObject({
         ...sessionTarget,

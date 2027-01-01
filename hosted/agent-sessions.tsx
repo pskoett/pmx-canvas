@@ -249,28 +249,6 @@ export function AgentRow(
                 </li>
               ))}
             </ul>
-            {live.length > 0 && r.deliveryMode !== 'listening' && (
-              <div class="agent-follow-up">
-                <small>
-                  Paste this prompt into your current {r.provider} chat to listen until End. Waiting can use agent
-                  turns.
-                </small>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await navigator.clipboard.writeText(
-                        `Listen for my steering on ${location.origin}/?${new URLSearchParams({ board: props.board })} in this conversation's existing session. If you don't have that session, stop. Call canvas_steering with action claim, that sessionId and timeoutMs 45000. Handle each instruction within the original scope and mark its ID. Repeat after handling messages or an empty result until I stop you or end the session. Stop on cancellation, error or lost access. Do not reopen the session.`,
-                      );
-                      say(`Prompt copied. Paste it into ${r.provider}.`);
-                    })
-                  }
-                >
-                  Copy listening prompt
-                </button>
-              </div>
-            )}
             {unread > 0 && <FollowUp {...props} provider={r.provider} idle={r.state === 'idle'} />}
             {sessions.filter((x) => x.canEnd).length > 1 && (
               <button
@@ -319,7 +297,7 @@ function FollowUp({ board, busy, run, say, provider, idle }: PanelActions & { pr
       <small>
         {idle
           ? `${provider} is idle. Resume the agent to pick this up. Paste this prompt into its conversation or a new one.`
-          : `For a one-time check, paste this prompt into ${provider}.`}
+          : `If ${provider} has stopped, paste this prompt into its conversation to resume.`}
       </small>
       <button
         type="button"

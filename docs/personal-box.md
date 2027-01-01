@@ -59,7 +59,9 @@ For placement, `canvas_get_layout` accepts `compact: true` to omit card bodies a
 
 Board collaborators see activity and receipts, not other people's private instructions or steering. The board composer lists each of your agents once. Canvas sends each new instruction to the most recently active listening session of your agent on this board. If none is listening, it uses the session it heard from last. If that session restarts or stays silent for five minutes before pickup, another session of your agent on this board can pick it up. Ending a session cancels its unread messages, and the preview lists them first.
 
-For live follow-ups, open **Sessions & setup → Details and End → Copy listening prompt**. Paste it into the existing conversation. **Listening** means the client has a `canvas_steering` claim open. Each wait lasts up to 60 seconds. Repeating waits can use agent turns. End stops the wait. If the client stops calling, messages queue until it checks again. No plugin or additional credentials are required.
+**New task** asks the agent to listen for follow-ups after reporting its result. The launch link or initial handoff includes this instruction. There is no second prompt to copy. Opening a board directly does not start listening by default.
+
+**Listening** means the client has a `canvas_steering` claim open. Canvas asks the agent to renew the wait every 45 seconds (maximum 60 seconds per call). Repeated waits can use agent turns. End stops the wait. If the client stops calling, messages queue until it checks again. No plugin or additional credentials are required.
 
 To cancel a wait, close its HTTP request or use **End** on the board. A separate `notifications/cancelled` request cannot identify the chat on this stateless endpoint. If a client sends only that notification and leaves the request open, the wait may still pick up steering until it times out.
 

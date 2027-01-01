@@ -509,6 +509,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                 )}
                 {invalidScope && <p role="status">Choose between 1 and 100 cards, or use the whole board.</p>}
                 {msg && <p role="status">{msg}</p>}
+                <p>Canvas asks {client} to listen for follow-ups until you choose End. Waiting can use agent turns.</p>
                 <footer>
                   {clientPicker}
                   {/* Any of the person's Claude connections can join a Claude task, so there is nothing to choose. */}
