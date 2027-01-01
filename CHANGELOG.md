@@ -21,6 +21,7 @@ All notable changes to `pmx-canvas` are documented here. This project follows
 - On hosted boards, an unread instruction now reaches your agent after it restarts or ends its session. Agents are told about waiting instructions while they work and read them before ending a session.
 - Agents started from a local board keep receiving instructions after 30 quiet minutes, and return after the Canvas server restarts.
 - Task cards no longer show an Edit button to people who can only view or comment on a board.
+- Editors can save changes to task cards on hosted boards.
 
 ### Breaking
 

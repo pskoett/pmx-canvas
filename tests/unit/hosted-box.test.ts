@@ -1044,6 +1044,54 @@ test('owner uploads and pins; a named MCP writer reads bytes and edits; restart 
         workItems: [{ id: linked, status: 'todo' }],
         elicitations: [],
       });
+      canvasState.withBoard(boardId, () => {
+        const task = { ...note, type: 'status' as const };
+        canvasState.addNode({
+          ...task,
+          id: 'authored-task',
+          data: { title: 'Pricing', workState: 'todo', detail: 'Ask [[Hidden plan]] owner', progress: 20 },
+        });
+        canvasState.addNode({ ...task, id: 'step-task', data: { workState: 'todo', axStep: { workItemId: 'step' } } });
+      });
+      canvasState.flushToDisk();
+      const authored = () => canvasState.withBoard(boardId, () => canvasState.getNode('authored-task')!);
+      const taskEdit = (data: object, id = 'authored-task') =>
+        planEdit(
+          `node/${id}`,
+          { title: 'Pricing v2', data, expectedBoardId: boardId, expectedContentRevision: authored().contentRevision },
+          'PATCH',
+        );
+      const fields = { workState: 'done', detail: 'Asked Locked board owner', progress: null };
+      expect((await taskEdit({ ...fields, detail: 'Dropped the reference' })).status).toBe(409);
+      expect((await taskEdit({ ...fields, workState: 'finished' })).status).toBe(400);
+      expect((await taskEdit({ ...fields, workItemId: linked })).status).toBe(400);
+      expect((await taskEdit(fields, 'step-task')).status).toBe(400);
+      grants.set('verified-guest', `board:${boardId}`, 'comment');
+      expect((await taskEdit(fields)).status).toBe(403);
+      grants.set('verified-guest', `board:${boardId}`, 'edit');
+      await editorClient.close();
+      await connectEditor();
+      const agentEdit = await editorClient.callTool({
+        name: 'canvas_edit_board',
+        arguments: {
+          operation: 'node.update',
+          args: { id: 'authored-task', title: 'Agent', data: fields },
+          requestId: crypto.randomUUID(),
+          expectedContentRevision: authored().contentRevision,
+        },
+      });
+      expect(JSON.stringify(agentEdit.content)).toContain('Unrecognized keys');
+      expect(authored().data).toMatchObject({ title: 'Pricing', workState: 'todo', progress: 20 });
+      expect((await taskEdit(fields)).status).toBe(200);
+      // The editor saw a locked placeholder. Saving it must not replace the private reference.
+      expect(authored().data).toMatchObject({
+        title: 'Pricing v2',
+        workState: 'done',
+        detail: 'Asked [[Hidden plan]] owner',
+        progress: null,
+      });
+      expect((await historyWrite('undo', await revision())).status).toBe(200);
+      expect(authored().data).toMatchObject({ title: 'Pricing', workState: 'todo', progress: 20 });
       // A move and Undo can cancel out on the server while the guest still shows its optimistic drag.
       const beforeDrag = await guestPoll();
       const proposal = guestLayout(beforeDrag).nodes.find((n: { type: string }) => n.type === 'markdown');

@@ -477,7 +477,7 @@ export function sharedBoard(
                   if (input.action === 'text') {
                     if (input.expectedContentRevision !== (node.contentRevision ?? 0))
                       conflict(node.contentRevision ?? 0);
-                    const content = editableText(node, input.content);
+                    const content = editableText(node, input.content, node.data.content);
                     canvasState.updateNode(node.id, buildNodePatch(node, { content }).patch);
                   } else {
                     if (input.action === 'delete' || node.type === 'group' || node.data.parentGroup) {
@@ -506,11 +506,11 @@ export function sharedBoard(
   }
   // Restore hidden references only where their displayed placeholders survive unchanged.
   // Never allow a projected label to silently replace the private source text.
-  function editableText(node: CanvasNodeState, next: string) {
-    if ((subject === owner && !taskBound) || typeof node.data.content !== 'string') return next;
+  function editableText(node: CanvasNodeState, next: string, source: unknown) {
+    if ((subject === owner && !taskBound) || typeof source !== 'string') return next;
     const bindings = wikiLinksFromData(node.data);
     const originals: string[] = [];
-    const before = node.data.content.replace(/\[\[([^\]\n]+)\]\]/g, (raw, ref: string) => {
+    const before = source.replace(/\[\[([^\]\n]+)\]\]/g, (raw, ref: string) => {
       const target = bindings.find((link) => link.ref === ref.split('|')[0].trim())?.target;
       if (target && level(target.boardId)) return raw;
       originals.push(raw);
