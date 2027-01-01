@@ -1,8 +1,17 @@
-import { chromium, expect, devices } from '@playwright/test';
+import { chromium, expect, devices, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { EncryptJWT } from 'jose';
+
+/** End the person's one session of an agent from its details, after the preview. */
+async function endSession(page: Page) {
+  const row = page.locator('.session-panel-body > article.task-row').filter({ hasText: 'Started by you' });
+  const toggle = row.getByRole('button', { name: 'Details and End' });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await row.getByRole('button', { name: /^(End|Cancel): / }).click();
+  await row.getByRole('button', { name: /^(End 1 session( and cancel \d+ messages?)?|Cancel 1 task)$/ }).click();
+}
 
 /** Disposable identities only. Both browser contexts talk to the real gate and served JS. */
 export async function browserProof(o: {
@@ -82,7 +91,8 @@ export async function browserProof(o: {
     await expect(viewer.getByRole('button', { name: 'Copy MCP URL' })).toBeVisible();
     await expect(viewer.getByRole('link', { name: 'Open Amp integrations' })).toBeVisible();
     await viewer.getByLabel('Client', { exact: true }).selectOption('Pi');
-    await expect(viewer.getByText('In Pi Roam', { exact: false })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Copy setup prompt' })).toBeVisible();
+    await viewer.getByText('Connect every Pi session').tap();
     await expect(viewer.getByRole('button', { name: 'Copy MCP URL' })).toBeVisible();
     await viewer.screenshot({ path: join(o.out, 'pi-setup.png'), animations: 'disabled' });
     await viewer.getByLabel('Client', { exact: true }).selectOption('Amp');
@@ -106,13 +116,13 @@ export async function browserProof(o: {
     await expect(viewer.getByLabel('Steer the agent')).toBeVisible();
     await viewer.getByLabel('Steer the agent').fill('Read only.');
     await viewer.getByRole('button', { name: 'Send', exact: true }).tap();
-    await expect(viewer.getByRole('status').filter({ hasText: 'Added to the agent’s queue.' })).toBeVisible();
+    await expect(viewer.getByRole('status').filter({ hasText: 'Queued for Amp.' })).toBeVisible();
     expect((await robin.call('canvas_steering', { boardId: o.board, action: 'claim' })).data).toMatchObject([
       { message: 'Read only.' },
     ]);
     await viewer.locator('.task-chip').tap();
     await viewer.getByRole('button', { name: 'Sessions & setup' }).tap();
-    await viewer.getByRole('button', { name: 'End session' }).tap();
+    await endSession(viewer);
     await expect(viewer.getByLabel('Steer the agent')).toHaveCount(0);
     await viewer.getByLabel('Close sessions').tap();
     await editor.bringToFront();
@@ -165,10 +175,10 @@ export async function browserProof(o: {
     await viewer.screenshot({ path: join(o.out, 'session-viewer-mobile.png') });
     await editor.getByLabel('Steer the agent').fill('Check the final paragraph.');
     await editor.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(editor.getByRole('status').filter({ hasText: 'Added to the agent’s queue.' })).toBeVisible();
+    await expect(editor.getByRole('status').filter({ hasText: 'Queued for Amp.' })).toBeVisible();
     await editor.getByRole('button', { name: 'New task', exact: true }).click();
     await editor.getByRole('button', { name: 'Sessions & setup' }).click();
-    await editor.getByRole('button', { name: 'End session' }).click();
+    await endSession(editor);
     await viewer.getByText(/^Past sessions \(/).click();
     const receipt = viewer
       .locator('article')

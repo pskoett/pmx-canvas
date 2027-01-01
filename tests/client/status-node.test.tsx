@@ -59,6 +59,25 @@ describe('StatusNode render', () => {
     expect(view.queryByLabelText('Title')).toBeNull();
   });
 
+  test('work card offers Edit only to people who can change the board', () => {
+    const node = makeStatusNode({ title: 'Verify', workState: 'todo', detail: 'Ask finance' });
+    try {
+      for (const [role, buttons] of [
+        ['read', 0],
+        ['comment', 0],
+        ['edit', 1],
+      ] as const) {
+        document.documentElement.dataset.boardRole = role;
+        const view = render(<StatusNode node={node} />);
+        expect(view.getByText('Ask finance')).toBeTruthy();
+        expect(view.queryAllByRole('button', { name: 'Edit' })).toHaveLength(buttons);
+        cleanup();
+      }
+    } finally {
+      delete document.documentElement.dataset.boardRole;
+    }
+  });
+
   test('renders the phase with its detail text', () => {
     const { getByText } = render(
       <StatusNode node={makeStatusNode({ phase: 'running', detail: 'compiling client' })} />,

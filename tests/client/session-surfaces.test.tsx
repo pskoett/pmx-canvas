@@ -12,7 +12,7 @@ import {
   viewport,
 } from '../../src/client/state/canvas-store.ts';
 import { applyPresenceSnapshot, resetPresence } from '../../src/client/state/presence-store.ts';
-import { myBoxAgents } from '../../src/client/state/box-agents.ts';
+import { boardCursors, myBoxAgents } from '../../src/client/state/box-agents.ts';
 import { activeBoardId, boardList } from '../../src/client/state/boards-store.ts';
 import {
   activityLens,
@@ -285,9 +285,9 @@ describe('command bar', () => {
       ]),
     ).toEqual([
       ['', 'All agents', false],
-      ['claude-code', 'claude-code', false],
-      ['copilot', 'GitHub Copilot', false],
-      ['codex', 'codex · writer · polling · 2 queued', false],
+      ['Claude Code', 'Claude Code', false],
+      ['GitHub Copilot', 'GitHub Copilot', false],
+      ['Codex', 'Codex · writer · polling · 2 queued', false],
       ['api', 'api · no inbox', true],
       ['codex-cli', 'codex-cli · no inbox', true],
     ]);
@@ -315,12 +315,12 @@ describe('command bar', () => {
     expect((getByLabelText('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer the agent');
   });
 
-  test('a Box draft cannot follow a different session when its target leaves', () => {
+  test('a Box draft survives a reconnect of its agent but never moves to a different agent', () => {
     document.documentElement.setAttribute('data-personal-box', '');
     try {
       const first = {
-        value: 'first',
-        label: 'Claude Code · first',
+        value: 'Claude Code',
+        label: 'Claude Code',
         attached: true,
         steerable: true,
         pendingSteers: 0,
@@ -329,22 +329,237 @@ describe('command bar', () => {
       myBoxAgents.value = [first];
       const { getByRole, getByLabelText } = render(<CommandBar />);
       fireEvent.input(getByLabelText('Steer the agent'), { target: { value: 'Private instruction' } });
-      const second = { ...first, value: 'second', label: 'Claude Code · second' };
+      const second = { ...first, value: 'Pi', label: 'Pi' };
       act(() => {
         myBoxAgents.value = [second, first];
       });
       const picker = getByRole('button', { name: 'Steer which agent' });
       expect(picker.textContent).toBe(first.label);
       act(() => {
+        myBoxAgents.value = [second, { ...first }];
+      });
+      expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
+      act(() => {
         myBoxAgents.value = [second];
       });
       expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(true);
+      const input = getByLabelText('Steer the agent') as HTMLInputElement;
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      expect(calls).toHaveLength(0);
+      expect(input.value).toBe('Private instruction');
       fireEvent.click(picker);
       fireEvent.click(getByRole('menuitemradio', { name: second.label }));
       expect(getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
     } finally {
       document.documentElement.removeAttribute('data-personal-box');
       myBoxAgents.value = [];
+    }
+  });
+
+  test('two people with the same display name keep separate agent chips', () => {
+    document.documentElement.setAttribute('data-personal-box', '');
+    try {
+      boardCursors.value = ['first', 'second', 'first'].map((starterKey, index) => ({
+        sessionId: String(index),
+        starterKey,
+        provider: 'Pi',
+        ownerLabel: 'Alex',
+        action: 'Connected',
+        focusNodeId: null,
+      }));
+      const { container } = render(<TopBar />);
+      expect(container.querySelectorAll('.agent-chip')).toHaveLength(2);
+    } finally {
+      boardCursors.value = [];
+      document.documentElement.removeAttribute('data-personal-box');
+    }
+  });
+
+  test('hosted steering separates queuing, pickup, acknowledgement and cancellation', async () => {
+    document.documentElement.setAttribute('data-personal-box', '');
+    try {
+      const amp = (state: 'waiting' | 'claimed' | 'received' | 'cancelled' | null, idle: boolean) => [
+        {
+          value: 'Amp',
+          label: 'Amp',
+          attached: true,
+          steerable: true,
+          pendingSteers: state === 'waiting' ? 1 : 0,
+          polling: false,
+          idle,
+          latest: state ? [{ id: 'm1', state }] : [],
+          followUp: 'Read my messages',
+        },
+      ];
+      myBoxAgents.value = amp(null, false);
+      respond = () => Response.json({ messageId: 'm1', state: 'queued' });
+      const { getByLabelText, getByRole, queryByRole } = render(<CommandBar />);
+      // A page never changes this. Set before the first render, it would stay cached for the tests after this one.
+      document.documentElement.setAttribute('data-task-sessions', '');
+      const input = getByLabelText('Steer the agent') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: 'Use short titles' } });
+      await act(async () => {
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await Bun.sleep(20);
+      });
+      expect(input.value).toBe('');
+      expect(getByRole('status').textContent).toBe('Queued for Amp.');
+      act(() => {
+        myBoxAgents.value = amp(null, false);
+      });
+      expect(queryByRole('status')).toBeNull();
+      act(() => {
+        myBoxAgents.value = amp('waiting', false);
+      });
+      expect(getByRole('status').textContent).toBe('Queued for Amp.');
+      expect(queryByRole('button', { name: 'Copy prompt' })).toBeNull();
+      act(() => {
+        myBoxAgents.value = amp('waiting', true);
+      });
+      expect(getByRole('status').textContent).toContain('Amp is idle. Resume the agent to pick this up.');
+      expect(getByRole('button', { name: 'Copy prompt' })).toBeTruthy();
+      act(() => {
+        myBoxAgents.value = amp('claimed', false);
+      });
+      expect(getByRole('status').textContent).toBe('Picked up by Amp, not confirmed.');
+      act(() => {
+        myBoxAgents.value = amp('received', false);
+      });
+      expect(getByRole('status').textContent).toBe('Received by Amp.');
+      act(() => {
+        myBoxAgents.value = amp(null, false);
+      });
+      expect(queryByRole('status')).toBeNull();
+      act(() => {
+        myBoxAgents.value = amp('cancelled', false);
+      });
+      expect(getByRole('status').textContent).toBe('Your message was cancelled when you ended Amp’s session.');
+      act(() => {
+        myBoxAgents.value = [];
+      });
+      expect(queryByRole('status')).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-personal-box');
+      document.documentElement.removeAttribute('data-task-sessions');
+      myBoxAgents.value = [];
+    }
+  });
+
+  test('several sessions of one agent are one choice, routed to this board, with broadcast still explicit', async () => {
+    const launch = (id: string, onBoard: boolean) => ({
+      ...presence(`amp-${id}`, true),
+      source: 'sdk',
+      agentId: `amp-${id}`,
+      label: 'Amp · guest-x1y2',
+      onBoard,
+    });
+    act(() =>
+      applyPresenceSnapshot({ presences: [launch('0000a1', true), launch('0000b2', true), launch('0000c3', false)] }),
+    );
+    const { getByRole, getAllByRole, getByLabelText, container } = render(<CommandBar />);
+    const input = getByLabelText('Steer the agent') as HTMLInputElement;
+    const send = async (message: string) => {
+      calls = [];
+      fireEvent.input(input, { target: { value: message } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(input.value).toBe(''));
+      return JSON.parse(String(calls.find((call) => call.url === '/api/canvas/ax/steer')!.init?.body)).target;
+    };
+    // Untouched, it goes to one session: the newest on this board, not the newest anywhere.
+    expect(input.placeholder).toContain('Steer Amp,');
+    expect(await send('one of you')).toBe('amp-0000b2');
+
+    fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+    expect(getAllByRole('menuitemradio').map((option) => option.textContent?.replace('✓', '').trim())).toEqual([
+      'All agents',
+      'Amp',
+    ]);
+    fireEvent.click(getByRole('menuitemradio', { name: /All agents/ }));
+    expect(await send('everyone')).toBeUndefined();
+
+    fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+    fireEvent.click(getByRole('menuitemradio', { name: 'Amp' }));
+    // The routed session leaves and another takes over without a new choice.
+    act(() => applyPresenceSnapshot({ presences: [launch('0000a1', true), launch('0000c3', false)] }));
+    expect(await send('still Amp')).toBe('amp-0000a1');
+    expect(container.textContent).not.toMatch(/amp-|0000/);
+  });
+
+  test('an addressed local draft cannot switch to another agent or broadcast on disconnect', async () => {
+    act(() => applyPresenceSnapshot({ presences: [presence('amp', true)] }));
+    const { getByRole, getByLabelText, rerender } = render(<CommandBar />);
+    const input = getByLabelText('Steer the agent') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: 'Amp only' } });
+    act(() => applyPresenceSnapshot({ presences: [] }));
+    rerender(<CommandBar active={false} />);
+    for (const presences of [[], [presence('copilot', true)], [presence('copilot', true), presence('codex', true)]]) {
+      act(() => applyPresenceSnapshot({ presences }));
+      fireEvent.keyDown(input, { key: 'Enter' });
+      const send = getByRole('button', { name: 'Send' });
+      fireEvent.click(send);
+      expect(send.hasAttribute('disabled')).toBe(true);
+      expect(calls).toHaveLength(0);
+      expect(input.value).toBe('Amp only');
+    }
+    fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+    fireEvent.click(getByRole('menuitemradio', { name: 'GitHub Copilot' }));
+    fireEvent.click(getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(JSON.parse(String(calls[0]!.init?.body)).target).toBe('copilot');
+  });
+
+  test('in the Mac app Pi is the board chat: listed once, and never reached through a second session', async () => {
+    const asked: { board: string; message: string }[] = [];
+    const reply = (event: Event) => {
+      const request = JSON.parse((event as CustomEvent<string>).detail);
+      asked.push({ board: request.board, message: request.message });
+      window.dispatchEvent(new CustomEvent(`pmx-agent-reply-${request.id}`, { detail: '' }));
+    };
+    window.addEventListener('pmx-agent-request', reply);
+    document.documentElement.dataset.pmxChatBoard = 'orders';
+    activeBoardId.value = 'orders';
+    try {
+      const pi = (id: string) => ({ ...presence(id, true), source: 'pi', agentId: id, label: id });
+      act(() =>
+        applyPresenceSnapshot({
+          presences: [pi('pi-0000a1'), pi('pi-0000b2'), { ...pi('amp-0000c3'), source: 'amp' }],
+        }),
+      );
+      const { getByRole, getAllByRole, getByLabelText } = render(<CommandBar />);
+      const input = getByLabelText('Steer the agent') as HTMLInputElement;
+      fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+      expect(getAllByRole('menuitemradio').map((option) => option.textContent?.replace('✓', '').trim())).toEqual([
+        'Choose agent',
+        'Pi',
+        'Amp',
+      ]);
+      fireEvent.click(getByRole('menuitemradio', { name: 'Pi' }));
+      fireEvent.input(input, { target: { value: 'hello' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(input.value).toBe(''));
+      expect(asked).toEqual([{ board: 'orders', message: 'hello' }]);
+      document.documentElement.dataset.pmxAudience = 'blue';
+      fireEvent.input(input, { target: { value: 'Blue only' } });
+      document.documentElement.dataset.pmxAudience = 'gold';
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(asked).toHaveLength(1);
+      expect(input.value).toBe('Blue only');
+      expect(getByRole('button', { name: 'Steer which agent' }).textContent).toBe('Choose agent');
+      fireEvent.click(getByRole('button', { name: 'Steer which agent' }));
+      fireEvent.click(getByRole('menuitemradio', { name: 'Amp' }));
+      fireEvent.input(input, { target: { value: 'Amp only' } });
+      act(() => applyPresenceSnapshot({ presences: [pi('pi-0000a1')] }));
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      expect(asked).toHaveLength(1);
+      expect(input.value).toBe('Amp only');
+      expect(getByRole('button', { name: 'Steer which agent' }).textContent).toBe('Choose agent');
+      expect(calls.some((call) => call.url === '/api/canvas/ax/steer')).toBe(false);
+    } finally {
+      window.removeEventListener('pmx-agent-request', reply);
+      delete document.documentElement.dataset.pmxChatBoard;
+      delete document.documentElement.dataset.pmxAudience;
     }
   });
 
@@ -355,7 +570,7 @@ describe('command bar', () => {
     act(() => applyPresenceSnapshot({ presences: [presence('claude-code', true)] }));
     const { container: one, getByLabelText: byLabel } = render(<CommandBar />);
     expect(one.querySelector('.command-bar-target')).toBeNull();
-    expect((byLabel('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer claude-code');
+    expect((byLabel('Steer the agent') as HTMLInputElement).placeholder).toContain('Steer Claude Code');
     cleanup();
     act(() =>
       applyPresenceSnapshot({

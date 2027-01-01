@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import type { AppCommand, AppView, CardApp } from '../../shared/card-app.js';
 import { hasBoardChat, requestJson } from '../state/intent-bridge';
+import { desktop } from '../../shared/desktop.js';
 import { isBoxWorkbench, isHostedWorkbench } from '../state/workbench-transport';
 import { handoffPlan } from '../state/session-store';
 import { agentSessionsEnabled } from '../state/workspace-settings';
@@ -235,6 +236,7 @@ export function AppControls({
                 else
                   handoffPlan.value = {
                     id: card,
+                    audience: desktop().audience,
                     board,
                     revision,
                     text: `Review card ${card} · shared data: ${state.report}`,

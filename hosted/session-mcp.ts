@@ -70,6 +70,28 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     sessionId = z.uuid();
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const deliveryChecks: (() => unknown)[] = [() => store.connected(connection)];
+  // Agents forget to poll. Say so on any reply when the person's instructions are waiting.
+  let current: string | null = null;
+  const register = server.registerTool.bind(server) as (name: string, config: object, run: ToolRun) => unknown;
+  type ToolRun = (...args: unknown[]) => unknown;
+  server.registerTool = ((name: string, config: object, run: ToolRun) =>
+    register(name, config, async (...args) => {
+      const reply = (await run(...args)) as { content: object[] };
+      const id = current;
+      const waiting = id && name !== 'canvas_steering' ? store.admit(() => store.waiting(id, connection)) : 0;
+      return waiting
+        ? {
+            ...reply,
+            content: [
+              ...reply.content,
+              {
+                type: 'text',
+                text: `Your person sent ${waiting} new instruction${waiting === 1 ? '' : 's'} from the board. Before your next step, call canvas_steering with action claim and sessionId ${id}, carry out each one, then mark it by id.`,
+              },
+            ],
+          }
+        : reply;
+    })) as typeof server.registerTool;
   function admit<T>(
     input: BoardTarget & { threadKey?: string },
     need: 'read' | 'comment' | 'edit',
@@ -81,7 +103,9 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       if (!input.sessionId && !board) throw new OperationError('Specify a boardId or a handoff sessionId.', 400);
       if (input.expectedBoardId && input.expectedBoardId !== board)
         throw new OperationError('Board IDs do not match.', 400);
-      const id = input.sessionId ?? store.direct(board!, connection, !emptyPoll, input.threadKey);
+      const id =
+        input.sessionId ??
+        store.direct(board!, connection, !emptyPoll || store.leftBehind(board!, connection), input.threadKey);
       if (!id) return null;
       const access = () => {
         const ctx = store.access(id, connection);
@@ -104,6 +128,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       }
       const result = fn(ctx);
       store.contact(id);
+      current = id;
       return { result, id };
     });
   }
@@ -304,7 +329,7 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
     'canvas_session',
     {
       description:
-        'Join, check or end your task. Join returns current text and contentRevision for the original selection. On your first join pass a private messageKey UUID you generate and keep for canvas_messages; repeat it on a retry. Without it this session has no agent messages. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
+        'Join, check or end your task. Leave it open when you finish, so your person can send follow-ups from the board. End it only when they ask. Join returns current text and contentRevision for the original selection. On your first join pass a private messageKey UUID you generate and keep for canvas_messages; repeat it on a retry. Without it this session has no agent messages. Rejoin once to verify several selected edits together. For board scope use canvas_get_layout.',
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       inputSchema: z.strictObject({
         sessionId,
@@ -316,15 +341,18 @@ export async function sessionMcp(req: Request, store: BoardSessions, connection:
       store.admit(() => {
         if (action === 'join') {
           deliveryChecks.push(() => store.access(id, connection));
-          return text(store.join(id, connection, messageKey));
+          const joined = store.join(id, connection, messageKey);
+          current = id;
+          return text(joined);
         }
         const { s, effective } = store.access(id, connection);
         if (action === 'status') {
           store.contact(id);
+          current = id;
           deliveryChecks.push(() => store.access(id, connection));
         }
         return text(
-          action === 'end' ? store.end(id, s.subject) : { state: s.state, boardId: s.board, role: effective },
+          action === 'end' ? store.finish(id, connection) : { state: s.state, boardId: s.board, role: effective },
         );
       }),
   );

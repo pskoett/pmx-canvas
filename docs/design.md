@@ -78,7 +78,7 @@ Click a card or empty canvas to dismiss Settings. For Share and Access, the back
 
 Hosted boards use the floating Amp composer as the reference for private tasks: a centered prompt, a narrow header, and client, connection, context and send controls below. One top-bar button reads **Connect agent**, **New task**, or **Resume draft**. The selection toolbar and command palette open the same composer for a connected client. Context defaults to the selected cards if there are any, otherwise the board. The scope control shows the card count and reveals the included titles. Enter sends, Shift+Enter inserts a line, and Escape dismisses. Opening and closing are immediate for keyboard users.
 
-Home, disconnected clients and access requests use the setup drawer. From the composer, **Sessions & setup** opens it for connection management, existing conversations and session receipts. The drawer never hosts a second task form. Live board sessions use the same phase chips as local, with the hosted client's name and its owner's display name. Above three sessions the count opens the full roster. At phone widths (480px or less), two or more sessions share a single count so the adjacent controls remain reachable.
+Home, disconnected clients and access requests use the setup drawer. From the composer, **Sessions & setup** opens it for connection management, existing conversations and session receipts. Pi has no launch link, so its setup copies a prompt and stays visible after connecting, because each Pi session connects separately. The drawer never hosts a second task form. The drawer has one row per person's agent. **Details and End** opens its sessions and waiting tasks, and ending any of them first previews what stops and what is not affected. Other people's agents show only a count. Live agents use the same phase chips as local, with the hosted client's name and its owner's display name. Above three agents the count opens the full roster. At phone widths (480px or less), two or more agents share a single count so the adjacent controls remain reachable.
 
 [Agent messages](design/AgentMessages.dc.html) sit beside session activity, separate from the human steering composer and the shared timeline. The audience caption explains who can read the exchange. Local sessions can turn messages off. Hosted sessions default to the starter’s agents and require both editors to opt in before their agents can exchange messages. Show the two agents, plain text, an optional card and a word for delivery status. Received means the recipient acknowledged the message, not that it followed a request.
 
@@ -316,9 +316,11 @@ only that card.
 
 **Version & updates.** Chrome §7 starts with the edition (Local or Hosted) on Home and boards. Use the Theme submenu layout with Settings captions, a status line and an explicit check. A changed build gets a toast and a persistent “Reload” hint. Open the current URL in a new tab so even drafts in embedded viewers survive. Embedded MCP apps have their own host lifecycle and omit this row.
 
-**Workspace UI opt-ins (owner decision, 2026-10-16).** Main rail **Settings** contains
-**Agent sessions (Beta)** and **Knowledge lifecycle (Beta)**, each with a small switch,
-both **OFF by default**. These preferences persist workspace-wide across reloads and
+**Workspace UI opt-ins.** Local **Settings → Agent controls → Show session tools**
+reveals the composer, timeline, tasks and receipts. Follow up and End stay beside
+each attached agent regardless of this preference. Hosted owners retain **Agent sessions (Beta)**.
+Both session tools and **Knowledge lifecycle (Beta)** are **OFF by default**.
+These preferences persist workspace-wide across reloads and
 board changes: they are library-wide settings, never board snapshot state. Restoring a
 board snapshot must not change them. Chrome §7 is the chosen settings drawing; this
 decision gates the session and lifecycle surfaces described elsewhere in this guide.

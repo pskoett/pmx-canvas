@@ -702,6 +702,9 @@ adapter that uses the app's native follow-up channel.
   `--once` exits after one successful execution, not after skipping startup history.
   It may therefore wait for a new steer; use `--backlog=deliver --once` when you
   intend to execute one reviewed, already-queued instruction.
+- Canvas uses `--keep-session --board <id>` for agents it launches. After a restart,
+  the pump reconnects only if the original board session is still open. End stops
+  the pump and leaves unread instructions queued.
 - Survives daemon restarts; backs off against pre-0.4.9 servers that ignore
   `waitMs`.
 

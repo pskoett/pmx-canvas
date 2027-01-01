@@ -23,6 +23,7 @@ export type CursorTrail = {
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
     sessionId: string;
+    starterKey?: string;
     trail?: CursorTrail;
     provider: string;
     ownerLabel: string;
@@ -56,6 +57,8 @@ export interface AgentPresence {
     /** True when steering addressed to this writer can actually reach it: it is
      * an attached session, or its consumer key has claimed deliveries before. */
     steerable?: boolean;
+    /** This writer last worked on the board being viewed. Steering prefers it over the same agent elsewhere. */
+    onBoard?: boolean;
     /** Steers sitting unclaimed in this writer's delivery queue (pump-health:
      * a growing count means the writer is not polling). Only set for steerable rows. */
     pendingSteers?: number;
@@ -142,6 +145,13 @@ export declare const TRANSPORT_SOURCES: readonly string[];
  * whichever agent comes next, so the first identified writer names it.
  */
 export declare const HUMAN_STARTED_SESSION_LABEL = "Agent session";
+/** The agent behind a consumer key: `amp`, a board launch (`amp-3fa9c1`) or a bound thread (`amp:T-…`). */
+export declare function agentHostName(key: string): string | undefined;
+/**
+ * What a person calls this agent when steering it. Sessions of one host share its name; an agent
+ * that goes by its own name (a reviewer, a fleet worker) keeps it.
+ */
+export declare function agentName(presence: Pick<AgentPresence, 'sessionId' | 'source' | 'agentId' | 'label' | 'parentAgentId'>): string;
 /** The one selector every agent surface reads. */
 export declare function isSessionActive(presences: readonly AgentPresence[]): boolean;
 /** Writers that are live but not attached — the External Steering mode. */

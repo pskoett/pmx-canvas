@@ -82,10 +82,7 @@ for (const [binary, label] of [
       await expect(page.locator('.canvas-node').filter({ hasText: 'Initial result' })).toBeVisible({ timeout: 15000 });
       await expect(page.getByTestId('context-chip')).toContainText('Nothing in context');
       await page.getByLabel('Steer which agent').click();
-      await page
-        .getByRole('menuitemradio')
-        .filter({ hasText: `${label} ·` })
-        .click();
+      await page.getByRole('menuitemradio').filter({ hasText: label }).click();
       await page.getByLabel('Steer the agent', { exact: true }).fill('Record the follow-up');
       await page.getByTestId('command-bar').getByRole('button', { name: 'Send', exact: true }).click();
       const followUp = page.locator('.canvas-node').filter({ hasText: 'Steered result' });

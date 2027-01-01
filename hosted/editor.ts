@@ -71,6 +71,12 @@ const planCreate = z.strictObject({
   title: z.string().trim().min(1),
   data: z.strictObject({ workState: z.literal('todo'), detail: z.string() }),
 });
+// People edit the whole task form. Agents keep the strict update schema.
+const taskPatch = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  data: z.strictObject({ workState: z.string(), detail: z.string(), progress: z.number().nullable() }),
+});
 const nodePatch = z.strictObject({
   ...fields,
   id: z.string(),
@@ -368,7 +374,14 @@ export async function editOperation(
       !String(input.content ?? '').trim()
     )
       throw new OperationError('Supply the self-contained MCP app viewer document in content.');
-    if (node && typeof input.content === 'string') return { ...input, content: view.editableText(node, input.content) };
+    if (node && typeof input.content === 'string')
+      return { ...input, content: view.editableText(node, input.content, node.data.content) };
+    if (name === 'node.update' && node?.type === 'status' && data.success && typeof data.data.detail === 'string')
+      return {
+        ...input,
+        title: view.editableText(node, String(input.title), node.data.title),
+        data: { ...data.data, detail: view.editableText(node, data.data.detail, node.data.detail) },
+      };
     return input;
   }
   const preconditions = {
@@ -416,7 +429,10 @@ export async function editOperation(
     const arrange = !agent && name === 'canvas.apply-updates' && body.arrange === true;
     if (arrange) delete body.arrange;
     const plan = !agent && name === 'node.add' ? planCreate.safeParse(body) : undefined;
-    const data = plan?.success ? plan.data : parseEdit(name, body);
+    const task = !agent && name === 'node.update' ? taskPatch.safeParse(body) : undefined;
+    const card = task?.success ? canvasState.getNode(task.data.id) : undefined;
+    const authoredTask = card?.type === 'status' && card.data.workState !== undefined && !card.data.axStep;
+    const data = plan?.success ? plan.data : task?.success && authoredTask ? task.data : parseEdit(name, body);
     if (name === 'board.update' && ('folder' in data || 'mapPosition' in data) && !view.mayManageLibrary)
       throw new OperationError('Library management requires the owner’s direct connection.', 403);
     return executeOperation(

@@ -4,7 +4,7 @@
 
 ## Render the locally shared board
 
-The Pi bridge calls `POST /api/canvas/board-image` with `{boardId, nodeId?}` after checking the session's read grant. The local server applies Pi's sharing filter, including hidden groups, and returns `{data, mimeType, text}` with a base64 JPEG. A private or missing card returns 404. This route is for the trusted local server only. Hosted agents use `canvas_board_image` through authenticated MCP.
+On the trusted local server, `POST /api/canvas/board-image` accepts `{boardId, nodeId?}` and returns `{data, mimeType, text}` with a base64 JPEG. The server applies Pi's sharing filter, including hidden groups. A private or missing card returns 404. The endpoint does not authorize Pi sessions. A bridge must check the session's read grant for the bound board before requesting the image and again before delivering it. Hosted agents use `canvas_board_image` through authenticated MCP.
 
 ## Add a card without switching boards
 
@@ -1429,7 +1429,7 @@ The board is a `json-render` node tagged `data.workboard: true`. Repeat calls
 are idempotent (`created: false`) and the board refreshes itself whenever a
 work item changes — no polling needed.
 
-Hosted board editors can create either card, report tasks and ask questions. Send the board ID (`X-PMX-Board`), current revision (`X-PMX-Board-Revision`) and a fresh UUID (`Idempotency-Key`) from the same-origin workbench. Reuse the same request and key on retry. Only human editors can record an answer. The first valid answer wins, even if unrelated cards changed. Readers and commenters cannot see saved answers. Neither saving a plan nor answering a question sends work to an agent.
+Hosted board editors can create either card, report tasks and ask questions. In the workbench they can also edit authored work cards. Agents cannot change a work card's state, detail or progress. Send the board ID (`X-PMX-Board`), current revision (`X-PMX-Board-Revision`) and a fresh UUID (`Idempotency-Key`) from the same-origin workbench. Reuse the same request and key on retry. Only human editors can record an answer. The first valid answer wins, even if unrelated cards changed. Readers and commenters cannot see saved answers. Neither saving a plan nor answering a question sends work to an agent.
 
 ## Start an agent (local)
 

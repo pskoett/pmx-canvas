@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import {
+  PRESENCE_ACTIVITY_TTL_MS,
   PRESENCE_TOOLING_SETTLE_MS,
   type BoardCursor,
   type CursorPoint,
@@ -28,6 +29,26 @@ const start = z.strictObject({
   scope: z.enum(['selected', 'pinned', 'board']),
   selectedNodeIds: z.array(z.string().min(1)).max(100),
   connectionId: z.string().min(1),
+});
+// People address an agent by name on a board; only the server knows its sessions.
+const steer = z.strictObject({
+  boardId: z.string().min(1),
+  provider: start.shape.provider,
+  message: z.string().trim().min(1).max(4000),
+  requestId: z.uuid(),
+});
+const confirmation = z.strictObject({
+  boardId: start.shape.boardId,
+  provider: start.shape.provider,
+  sessions: z
+    .array(
+      z.strictObject({
+        sessionId: z.string(),
+        state: z.enum(['waiting', 'connected', 'idle']),
+        unread: z.array(z.uuid()),
+      }),
+    )
+    .min(1),
 });
 type Session = {
   id: string;
@@ -58,6 +79,12 @@ export function boardSessions(
   origin: string,
 ) {
   const db = new Database(join(directory, 'grants.sqlite'));
+  // Group live agents without exposing an account identifier across boards or past receipts.
+  const salt = crypto.randomUUID();
+  const starterKey = (s: Session) =>
+    createHash('sha256')
+      .update(JSON.stringify([salt, s.board, s.subject]))
+      .digest('base64url');
   db.exec('PRAGMA busy_timeout=1000');
   db.exec(`CREATE TABLE IF NOT EXISTS board_sessions(id TEXT PRIMARY KEY,board TEXT NOT NULL,subject TEXT NOT NULL,provider TEXT NOT NULL,epoch TEXT NOT NULL,generation TEXT NOT NULL,instruction TEXT NOT NULL,selection TEXT NOT NULL,connection TEXT,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER,request TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(subject,request)) STRICT;
     CREATE TABLE IF NOT EXISTS session_inbox(id TEXT PRIMARY KEY,session TEXT NOT NULL,request TEXT NOT NULL,message TEXT NOT NULL,lease INTEGER,acked INTEGER,UNIQUE(session,request)) STRICT;
@@ -147,6 +174,44 @@ export function boardSessions(
     const effective = role(s.subject, s.board)!;
     return { s, effective, view: sharedBoard(s.subject, owner, grants, s.board, s.body !== '') };
   }
+  /** Every session one person's agent has opened on one board. */
+  const siblings = (board: string, subject: string, provider: string) =>
+    db
+      .query<Session, [string, string, string]>(
+        'SELECT * FROM board_sessions WHERE board=? AND subject=? AND provider=? ORDER BY seen DESC,rowid DESC',
+      )
+      .all(board, subject, provider)
+      .map(refresh);
+  /**
+   * An instruction is addressed to the agent, not to the session picked for it. A session takes
+   * what was never handed out from one that went quiet before this one started (a restart) or has
+   * been silent for five minutes. Ending a session or revoking its grant closes its queue for good.
+   */
+  const leftFor = (s: Pick<Session, 'board' | 'subject' | 'provider' | 'epoch' | 'generation' | 'created'>) =>
+    siblings(s.board, s.subject, s.provider).filter((old) => {
+      if (old.epoch !== s.epoch || old.generation !== s.generation) return false;
+      const seen = old.seen ?? 0;
+      const quiet = Date.now() - seen;
+      return old.state === 'connected' && idle(old) && (s.created > seen || quiet > PRESENCE_ACTIVITY_TTL_MS);
+    });
+  const unread = (id: string) =>
+    db
+      .query<{ n: number }, [string]>(
+        'SELECT count(*) AS n FROM session_inbox WHERE session=? AND lease IS NULL AND acked IS NULL',
+      )
+      .get(id)!.n;
+  function takeOver(s: Session) {
+    for (const old of leftFor(s))
+      if (old.id !== s.id)
+        db.query('UPDATE session_inbox SET session=? WHERE session=? AND lease IS NULL AND acked IS NULL').run(
+          s.id,
+          old.id,
+        );
+  }
+  function closeSession(id: string) {
+    db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
+    peers.end(id);
+  }
   function contact(id: string) {
     db.query('UPDATE board_sessions SET seen=? WHERE id=?').run(Date.now(), id);
   }
@@ -178,7 +243,7 @@ export function boardSessions(
     changed(s.board);
   }
   function handoff(s: Session) {
-    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Read skill://working-on-canvas/SKILL.md if available. Generate a private messageKey UUID. Call canvas_session with action join and sessionId ${s.id}. Pass messageKey on that first join and retries; keep it for canvas_messages. Check the returned board, role and scope. Stay within the selection for selected or pinned tasks. Visible tools do not grant access. Pass that sessionId on every board tool, including uploads, imports and attachment reads. Never fall back to another board or connection. Between steps check canvas_steering, then canvas_messages claim. When finished, call canvas_session with action end and the same sessionId. Only report the session closed if it returns ok: true. Otherwise report the error.`;
+    const prompt = `Use your personal PMX Canvas MCP connection at ${origin}/mcp. Read skill://working-on-canvas/SKILL.md if available. Generate a private messageKey UUID. Call canvas_session with action join and sessionId ${s.id}. Pass messageKey on that first join and retries; keep it for canvas_messages. Check the returned board, role and scope. Stay within the selection for selected or pinned tasks. Visible tools do not grant access. Pass that sessionId on every board tool, including uploads, imports and attachment reads. Never fall back to another board or connection. Between steps check canvas_steering, then canvas_messages claim. When finished, check canvas_steering once more and leave the session open, so your person can send follow-ups from the board. Whenever they ask you to continue or to check the board, claim canvas_steering with the same sessionId first. Call canvas_session with action end only when they ask you to end it, and only report it closed if it returns ok: true.`;
     return {
       prompt,
       ...(s.provider === 'Amp' ? { url: `https://ampcode.com/new?${new URLSearchParams({ prompt })}` } : {}),
@@ -187,24 +252,22 @@ export function boardSessions(
         : {}),
     };
   }
-  // For the starter only: name their own sessions by the suffix their session heading shows.
+  // For the starter only: their own agents go by name, another person's carries its starter.
   // Agents see routes alone; this browser projection never reaches MCP.
   function transcript(s: Session, titles: Map<string, string>) {
     const { mode, messages } = peers.view(s.board, s.id);
-    const own = new Map(
+    const own = new Set(
       db
-        .query<{ route: string; session: string }, [string, string]>(
-          'SELECT r.route,r.session FROM peer_routes r JOIN board_sessions b ON b.id=r.session WHERE r.board=? AND b.subject=?',
+        .query<{ route: string }, [string, string]>(
+          'SELECT r.route FROM peer_routes r JOIN board_sessions b ON b.id=r.session WHERE r.board=? AND b.subject=?',
         )
         .all(s.board, s.subject)
-        .map((r) => [r.route, r.session]),
+        .map((r) => r.route),
     );
-    const party = ({ id, label, starterLabel }: { id: string; label: string; starterLabel?: string }) => {
-      const session = own.get(id);
-      return session
-        ? { label, suffix: session.slice(0, 6), mine: true }
-        : { label, suffix: id.slice(0, 6), mine: false, ...(starterLabel && { starterLabel }) };
-    };
+    const party = ({ id, label, starterLabel }: { id: string; label: string; starterLabel?: string }) => ({
+      label,
+      ...(starterLabel && !own.has(id) && { starterLabel }),
+    });
     return {
       mode,
       messages: messages.map(({ from, to, ...m }) => ({
@@ -242,9 +305,11 @@ export function boardSessions(
       boardId: s.board,
       provider: s.provider,
       starterLabel,
+      ...((live || s.state === 'waiting') && { starterKey: starterKey(s) }),
       mine,
       state: live && idle(s) ? 'idle' : s.state,
       lastSeenAt: s.seen,
+      createdAt: s.created,
       activity: active ? last.kind : null,
       focusNodeId: active && titles.has(last.node) ? last.node : null,
       focusTitle: active ? (titles.get(last.node) ?? null) : null,
@@ -258,6 +323,7 @@ export function boardSessions(
       deliveryMode: 'cooperative',
       ...(mine
         ? {
+            ownerLabel: grants.profile(s.subject).label,
             instruction: s.instruction,
             ...(s.state === 'waiting' ? { handoff: handoff(s) } : {}),
             ...(s.message_key || (s.body === '' && s.request.startsWith('['))
@@ -268,11 +334,24 @@ export function boardSessions(
                   },
                 }
               : {}),
-            steering: db
-              .query<{ queued: number; received: number }, [string]>(
-                'SELECT count(*) FILTER(WHERE acked IS NULL) AS queued,count(acked) AS received FROM session_inbox WHERE session=?',
-              )
-              .get(s.id),
+            steering: {
+              ...db
+                .query<{ queued: number; claimed: number; received: number }, [string]>(
+                  `SELECT count(*) FILTER(WHERE acked IS NULL AND lease IS NULL) AS queued,
+                          count(lease) FILTER(WHERE acked IS NULL) AS claimed,count(acked) AS received FROM session_inbox WHERE session=?`,
+                )
+                .get(s.id)!,
+              // End must preview every unread request. Only the history is bounded.
+              latest: db
+                .query<{ id: string; message: string; state: 'waiting' | 'claimed' | 'received' }, [string]>(
+                  `SELECT id,message,CASE WHEN acked IS NOT NULL THEN 'received' WHEN lease IS NOT NULL THEN 'claimed' ELSE 'waiting' END AS state
+                   FROM session_inbox WHERE session=?1 AND ((lease IS NULL AND acked IS NULL) OR rowid IN (
+                     SELECT rowid FROM session_inbox WHERE session=?1 AND (lease IS NOT NULL OR acked IS NOT NULL)
+                     ORDER BY acked IS NOT NULL,rowid DESC LIMIT 20
+                   )) ORDER BY acked IS NOT NULL,rowid DESC`,
+                )
+                .all(s.id),
+            },
           }
         : {}),
     };
@@ -381,6 +460,7 @@ export function boardSessions(
         cursors.push({
           sessionId: s.id,
           provider: s.provider,
+          starterKey: starterKey(s),
           ownerLabel: grants.profile(s.subject).label,
           focusNodeId,
           ...(touch?.trail ? { trail: touch.trail } : {}),
@@ -483,15 +563,80 @@ export function boardSessions(
         }),
       };
     },
+    // The browser route holds one IMMEDIATE transaction across validation and every close.
+    confirmEnd(subject: string, input: unknown) {
+      const { boardId, provider, sessions } = confirmation.parse(input);
+      if (!role(subject, boardId)) deny();
+      const ids = new Set<string>();
+      let taskCount = 0,
+        messageCount = 0;
+      for (const { sessionId, state, unread } of sessions) {
+        const s = row(sessionId);
+        if (s.subject !== subject || s.board !== boardId || s.provider !== provider || ids.has(sessionId)) deny();
+        ids.add(sessionId);
+        refresh(s);
+        const pending = db
+          .query<{ id: string }, [string]>(
+            'SELECT id FROM session_inbox WHERE session=? AND lease IS NULL AND acked IS NULL ORDER BY rowid DESC',
+          )
+          .all(sessionId);
+        if (
+          s.state !== (state === 'idle' ? 'connected' : state) ||
+          pending.length !== unread.length ||
+          pending.some((m, i) => m.id !== unread[i])
+        )
+          throw new OperationError(
+            'Sessions or messages changed. Nothing was ended. Review the details and try again.',
+            409,
+          );
+        if (s.state === 'waiting') taskCount++;
+        messageCount += pending.length;
+      }
+      for (const id of ids) closeSession(id);
+      changed(boardId);
+      return { sessionCount: ids.size - taskCount, taskCount, messageCount };
+    },
     end(id: string, subject: string) {
       const s = refresh(row(id));
       if (subject !== s.subject || !role(subject, s.board)) deny();
-      if (s.state === 'waiting' || s.state === 'connected') {
-        db.query("UPDATE board_sessions SET state='ended' WHERE id=?").run(id);
-        peers.end(id);
-      }
+      if (s.state === 'waiting' || s.state === 'connected') closeSession(id);
       changed(s.board);
       return { ok: true };
+    },
+    /** An agent that finishes as an instruction arrives reads it first. People end a session outright. */
+    finish(id: string, c: string) {
+      const { s } = access(id, c);
+      const waiting = unread(id);
+      if (!waiting) return this.end(id, s.subject);
+      return {
+        ok: false,
+        waiting,
+        next: 'Your person sent instructions you have not read. Claim canvas_steering, carry them out and mark each one. The session is still open.',
+      };
+    },
+    /** Instructions this session has not been handed yet, including those left by the agent's earlier ones. */
+    waiting(id: string, c: string) {
+      const { s } = access(id, c);
+      takeOver(s);
+      return unread(s.id);
+    },
+    /** True when the agent has instructions on this board that only a new session of it can read. */
+    leftBehind(board: string, connection: string) {
+      const c = connected(connection);
+      const window = epoch(c.subject, board);
+      const provider = clientName(c.client);
+      return (
+        !!window &&
+        !!provider &&
+        leftFor({
+          board,
+          subject: c.subject,
+          provider,
+          epoch: window,
+          generation: c.generation,
+          created: Date.now(),
+        }).some((s) => unread(s.id) > 0)
+      );
     },
     // Resolve the caller's mailbox from a proof, never from a sessionId alone.
     messageSession(
@@ -528,7 +673,7 @@ export function boardSessions(
       return peers.setMode(s.board, s.id, mode);
     },
     inbox(id: string, c: string, mark?: string) {
-      access(id, c);
+      const { s } = access(id, c);
       const now = Date.now();
       if (mark) {
         if (
@@ -539,6 +684,7 @@ export function boardSessions(
           deny();
         return { acknowledged: true };
       }
+      takeOver(s);
       const pending = db
         .query<{ id: string; message: string }, [string, number]>(
           'SELECT id,message FROM session_inbox WHERE session=? AND acked IS NULL AND (lease IS NULL OR lease<?) ORDER BY rowid LIMIT 50',
@@ -550,7 +696,11 @@ export function boardSessions(
     list(subject: string, board: string) {
       if (!role(subject, board) || !canvasState.readBoard(board)) deny();
       const all = db
-        .query<Session, [string]>('SELECT * FROM board_sessions WHERE board=? ORDER BY created DESC LIMIT 100')
+        .query<Session, [string]>(
+          `SELECT * FROM board_sessions WHERE board=?1 AND (state IN ('connected','waiting') OR id IN (
+             SELECT id FROM board_sessions WHERE board=?1 AND state NOT IN ('connected','waiting') ORDER BY created DESC LIMIT 100
+           )) ORDER BY created DESC`,
+        )
         .all(board)
         .filter((s) => subject === owner || s.created > (grants.historyWindow(subject, board)?.openedAt ?? Infinity));
       if (!all.length) return [];
@@ -561,25 +711,41 @@ export function boardSessions(
       );
       return all.map((s) => project(s, subject, titles));
     },
-    steer(id: string, subject: string, input: unknown) {
-      const { message, requestId } = z
-        .strictObject({ message: z.string().trim().min(1).max(4000), requestId: z.uuid() })
-        .parse(input);
-      const s = refresh(row(id));
-      if (s.subject !== subject || s.state !== 'connected') deny();
-      db.query('INSERT OR IGNORE INTO session_inbox VALUES(?,?,?,?,NULL,NULL)').run(
-        crypto.randomUUID(),
-        id,
-        requestId,
-        message,
-      );
-      const sent = db
-        .query<{ id: string; message: string; acked: number | null }, [string, string]>(
-          'SELECT id,message,acked FROM session_inbox WHERE session=? AND request=?',
-        )
-        .get(id, requestId)!;
-      if (sent.message !== message) throw new OperationError('Request already used.', 409);
-      return { messageId: sent.id, state: sent.acked === null ? 'queued' : 'received', idle: idle(s) };
+    steer(subject: string, input: unknown) {
+      const { boardId, provider, message, requestId } = steer.parse(input);
+      if (!role(subject, boardId)) deny();
+      // Look the request up across sessions: a retry must not reach a second one because the choice changed.
+      const lookup = () =>
+        db
+          .query<
+            { id: string; message: string; acked: number | null; lease: number | null; session: string },
+            [string, string]
+          >(
+            'SELECT i.id,i.message,i.acked,i.lease,i.session FROM session_inbox i JOIN board_sessions s ON s.id=i.session WHERE s.subject=? AND i.request=?',
+          )
+          .get(subject, requestId);
+      if (!lookup()) {
+        // The session heard from last is the likeliest to read it.
+        const target = siblings(boardId, subject, provider).find((s) => s.state === 'connected');
+        db.query('INSERT INTO session_inbox VALUES(?,?,?,?,NULL,NULL)').run(
+          crypto.randomUUID(),
+          (target ?? deny()).id,
+          requestId,
+          message,
+        );
+      }
+      const sent = lookup()!;
+      const s = refresh(row(sent.session));
+      if (sent.message !== message || s.board !== boardId || s.provider !== provider)
+        throw new OperationError('Request already used.', 409);
+      if (sent.acked === null && s.state === 'ended')
+        return { messageId: sent.id, state: sent.lease === null ? 'cancelled' : 'claimed' };
+      // Never report an instruction as waiting in a queue that has closed.
+      if (sent.acked === null && (s.state === 'revoked' || s.state === 'expired')) deny();
+      return {
+        messageId: sent.id,
+        state: sent.acked !== null ? 'received' : sent.lease !== null ? 'claimed' : 'queued',
+      };
     },
     start(subject: string, input: unknown) {
       const task = start.parse(input),

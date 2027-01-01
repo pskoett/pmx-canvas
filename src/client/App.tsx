@@ -183,7 +183,7 @@ function Workbench() {
   const sessionIsActive = sessionChromeActive.value;
   const sessionsEnabled = agentSessionsEnabled.value;
   const hasAgentControls =
-    (boardOpen && sessionPanelOpened.value && !isBoxWorkbench() && !isHostedWorkbench()) ||
+    (sessionPanelOpened.value && !isBoxWorkbench() && !isHostedWorkbench()) ||
     sessionActive.value ||
     pendingGates.value.length > 0 ||
     heldGates.value.length > 0 ||
@@ -581,9 +581,14 @@ function Workbench() {
                 ? isTouchDevice() && selectedNodeIds.value.size === 1
                 : selectedNodeIds.value.size > 0) && <SelectionBar onMore={openNodeMenu} />}
             {!onHome && !sessionsEnabled && <ContextPinBar />}
-            {!onHome &&
-              (handoffPlan.value || sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)) &&
-              !isHostedWorkbench() && <CommandBar />}
+            {!onHome && !isHostedWorkbench() && (
+              <CommandBar
+                key={activeBoardId.value}
+                active={
+                  !!handoffPlan.value || sessionActive.value || (isBoxWorkbench() && myBoxAgents.value.length > 0)
+                }
+              />
+            )}
             {!onHome && <SessionReceipt onOpenSnapshots={() => setSnapshotOpen(true)} />}
             <TextPrompt />
             <BoardMoveDialog />

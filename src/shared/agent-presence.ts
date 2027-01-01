@@ -23,6 +23,7 @@ export type CursorTrail = {
 /** Public spatial presence only. Never a session receipt or steering target. */
 export interface BoardCursor {
   sessionId: string;
+  starterKey?: string;
   trail?: CursorTrail;
   provider: string;
   ownerLabel: string;
@@ -55,6 +56,8 @@ export interface AgentPresence {
   /** True when steering addressed to this writer can actually reach it: it is
    * an attached session, or its consumer key has claimed deliveries before. */
   steerable?: boolean;
+  /** This writer last worked on the board being viewed. Steering prefers it over the same agent elsewhere. */
+  onBoard?: boolean;
   /** Steers sitting unclaimed in this writer's delivery queue (pump-health:
    * a growing count means the writer is not polling). Only set for steerable rows. */
   pendingSteers?: number;
@@ -147,6 +150,36 @@ export const TRANSPORT_SOURCES: readonly string[] = ['api', 'mcp', 'sdk', 'cli']
  * whichever agent comes next, so the first identified writer names it.
  */
 export const HUMAN_STARTED_SESSION_LABEL = 'Agent session';
+
+const AGENT_HOSTS: Record<string, string> = {
+  amp: 'Amp',
+  claude: 'Claude Code',
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  copilot: 'GitHub Copilot',
+  pi: 'Pi',
+};
+
+/** The agent behind a consumer key: `amp`, a board launch (`amp-3fa9c1`) or a bound thread (`amp:T-…`). */
+export function agentHostName(key: string): string | undefined {
+  return AGENT_HOSTS[key.replace(/-[\da-f]{6}$|:.*$/, '')];
+}
+
+/**
+ * What a person calls this agent when steering it. Sessions of one host share its name; an agent
+ * that goes by its own name (a reviewer, a fleet worker) keeps it.
+ */
+export function agentName(
+  presence: Pick<AgentPresence, 'sessionId' | 'source' | 'agentId' | 'label' | 'parentAgentId'>,
+): string {
+  const { agentId, source, label, parentAgentId } = presence;
+  if (!agentId) return agentHostName(presence.sessionId === 'browser' ? label : source) ?? label;
+  const named = label !== agentId;
+  if (parentAgentId && named) return label;
+  // A chosen id such as impl-auth is a name. A generated one says nothing, so the host stands in.
+  const generated = !named && /^[\da-f-]{8,}$/i.test(agentId);
+  return agentHostName(agentId) ?? (generated ? (agentHostName(source) ?? source) : label);
+}
 
 /** The one selector every agent surface reads. */
 export function isSessionActive(presences: readonly AgentPresence[]): boolean {

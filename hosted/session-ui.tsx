@@ -1,43 +1,18 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { workbenchFetch } from '../src/client/state/workbench-transport.js';
 import { clients, copilotId, copilotLauncher, isClaude } from './oauth/clients.js';
+import {
+  AgentRow,
+  followUpPrompt,
+  groupAgents,
+  isPast,
+  label,
+  MessageList,
+  request,
+  type Row,
+} from './agent-sessions.js';
 
-type Row = {
-  sessionId: string;
-  provider: string;
-  starterLabel: string;
-  mine: boolean;
-  state: string;
-  activity: 'edit' | 'read' | 'comment' | 'delete' | null;
-  focusTitle: string | null;
-  canEnd: boolean;
-  canSteer: boolean;
-  visibleTouches: { node: string; kind: string; title: string }[];
-  instruction?: string;
-  handoff?: { prompt: string; url?: string };
-  steering?: { queued: number; received: number };
-  messages?: { mode: Mode; canShare: boolean; messages: PeerMessage[] };
-};
-type Mode = 'off' | 'own' | 'shared';
-type Peer = { label: string; suffix: string; mine: boolean; starterLabel?: string };
-type PeerMessage = {
-  id: string;
-  from: Peer;
-  to: Peer;
-  message: string;
-  cardTitle?: string;
-  createdAt: number;
-  status: 'queued' | 'received' | 'expired';
-};
-// Your sessions carry their heading suffix; another person's agent carries its starter.
-const peer = (p: Peer) => `${p.label} · ${p.suffix}${!p.mine && p.starterLabel ? ` (${p.starterLabel})` : ''}`;
-const audience: Record<Mode, string> = {
-  off: 'Off. Other agents cannot message this session.',
-  own: 'Your other agents on this board can message it. Only you and those agents can read the exchange.',
-  shared: 'Both editors must opt in. Only the two agents and the people who started them can see each exchange.',
-};
 type Access = {
   manage: boolean;
   myAgentPolicy: { enabled: boolean };
@@ -55,29 +30,22 @@ type Access = {
   }[];
   mcp: { url: string };
 };
-const label = (r: Row) =>
-  r.state === 'connected'
-    ? r.activity
-      ? { read: 'Reading', edit: 'Editing', comment: 'Commenting', delete: 'Deleting' }[r.activity]
-      : 'Connected'
-    : ({ waiting: 'Waiting for client', idle: 'Idle', ended: 'Ended', expired: 'Expired', revoked: 'Access revoked' }[
-        r.state
-      ] ?? r.state);
-async function request<T>(url: string, body?: object): Promise<T> {
-  const res = await workbenchFetch(url, {
-    method: body ? 'POST' : 'GET',
-    cache: 'no-store',
-    headers: body ? { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' } : {},
-    body: body ? JSON.stringify(body) : undefined,
+// Two connections of one client from the same place differ only in when the person approved them.
+function connectionName(c: Access['connections'][number], all: Access['connections']) {
+  const name = (o: typeof c) =>
+    o.clientOrigin === 'https://ampcode.com'
+      ? 'Amp web'
+      : o.clientOrigin.startsWith('https://')
+        ? new URL(o.clientOrigin).host
+        : 'App or CLI';
+  if (!all.some((o) => o !== c && name(o) === name(c))) return name(c);
+  const connected = new Date(c.grantedAt).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   });
-  if (res.status === 409 && url === '/agent/sessions') throw Error((await res.json()).error);
-  if (!res.ok)
-    throw Error(
-      res.status === 403
-        ? 'Access changed. Reopen the board to check your permissions.'
-        : `Request unavailable (${res.status}).`,
-    );
-  return res.json();
+  return `${name(c)} · ${connected}`;
 }
 type TaskCard = { id: string; title: string; pinned: boolean };
 type TaskSlot = HTMLElement & { readTaskCards?: () => TaskCard[] };
@@ -97,7 +65,8 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     [handoff, setHandoff] = useState<Row['handoff']>(),
     [msg, say] = useState(''),
     [busy, lock] = useState(false),
-    [newTask, compose] = useState(false);
+    [newTask, compose] = useState(false),
+    [details, setDetails] = useState<string | null>(null);
   const startKey = useRef(crypto.randomUUID());
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -179,18 +148,46 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     return () => window.removeEventListener('pmx-task-session', onTask);
   }, [draft]);
   useEffect(() => {
-    const agents = rows
-      .filter((r) => r.canSteer)
-      .map((r) => ({
-        value: r.sessionId,
-        label: `${r.provider} · ${r.sessionId.slice(0, 6)}`,
-        attached: true,
-        steerable: true,
-        pendingSteers: r.steering?.queued ?? 0,
-        polling: false,
-      }));
+    // One entry per agent, however many sessions it has here. The server picks the session.
+    const agents = groupAgents(rows.filter((r) => r.canSteer))
+      .map(([, sessions]) => {
+        const latest = sessions.flatMap((r) => r.steering?.latest ?? []);
+        const { provider, ownerLabel } = sessions[0]!;
+        // Ending a session cancels only requests that were never picked up.
+        const ended = rows
+          .filter((r) => r.mine && r.provider === provider && r.state === 'ended')
+          .flatMap((r) => r.steering?.latest ?? [])
+          .map((m) => (m.state === 'waiting' ? { ...m, state: 'cancelled' as const } : m));
+        return {
+          value: provider,
+          label: provider,
+          attached: true,
+          steerable: true,
+          pendingSteers: latest.filter((m) => m.state === 'waiting').length,
+          polling: false,
+          owner: ownerLabel,
+          idle: sessions.every((r) => r.state === 'idle'),
+          sessions: sessions.map((r) => r.sessionId),
+          latest: [...latest, ...ended],
+          followUp: followUpPrompt(board),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
     window.dispatchEvent(new CustomEvent('pmx-personal-agents', { detail: { board, agents } }));
   }, [board, rows]);
+  useEffect(() => {
+    // The top bar opens an agent here, whether or not the panel already shows another.
+    const onAgent = (e: Event) => {
+      const { sessionId } = (e as CustomEvent<{ sessionId: string | null }>).detail;
+      const agent = groupAgents(rows).find(([, sessions]) => sessions.some((r) => r.sessionId === sessionId));
+      setDetails(agent?.[0] ?? null);
+      say('');
+      compose(false);
+      show(true);
+    };
+    window.addEventListener('pmx-agent-details', onAgent);
+    return () => window.removeEventListener('pmx-agent-details', onAgent);
+  }, [rows]);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     lock(true);
@@ -205,7 +202,6 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   };
   const title = access?.boards.find((b) => b.id === board)?.name ?? 'This board';
   const allowed = board ? access?.board?.canStart : access?.myAgentPolicy.enabled;
-  const isPast = (r: Row) => ['ended', 'expired', 'revoked'].includes(r.state);
   const past = rows.filter(isPast);
   const client =
     preferred ??
@@ -229,6 +225,48 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
   const command = copilot
     ? `copilot mcp add --transport http pmx-canvas ${url}`
     : `claude mcp add --transport http pmx-canvas ${url} && claude mcp login pmx-canvas`;
+  const firstRead = `${board ? `read board ${board} using canvas_get_layout` : 'list my boards using canvas_list_boards'}. Do not edit anything.`;
+  // Pi has no launch link. Its agent cannot add a server without Admin, so the prompt has it ask the person
+  // with Pi's own prefilled form and Sign in card.
+  const piSetup = (
+    <>
+      <button
+        class={clientConnected ? undefined : 'primary'}
+        onClick={() =>
+          void run(async () => {
+            await navigator.clipboard.writeText(
+              `Connect this Pi session to PMX Canvas, a remote OAuth MCP server at ${url}. If an MCP server for ${location.host} is already here, reuse it. Otherwise ask me to add it: call pi__things__workspace__request with a short why, kind "pi__mcp__server" and prefill { name: "PMX Canvas (${location.host})", input: { transport: { kind: "http", url: "${url}" } } }. Do not ask for Admin access. Once it is here, if its status is signIn, call pi__mcp__server__ask_sign_in with a short why so I can sign in from this chat. When it is connected, ${firstRead}`,
+            );
+            say('Setup prompt copied.');
+          })
+        }
+      >
+        Copy setup prompt
+      </button>
+      <small>
+        If your Pi address starts with https, choose <b>Use a local return address instead</b> when you sign in.
+      </small>
+      <details>
+        <summary>Connect every Pi session</summary>
+        <div class="task-setup">
+          <small>
+            In Pi Roam, open Global Settings (the gear) → New here → MCP server. Name it PMX Canvas ({location.host}),
+            choose Web address and paste this URL. Then choose Make and sign in.
+          </small>
+          <button
+            onClick={() =>
+              void run(async () => {
+                await navigator.clipboard.writeText(url);
+                say('MCP URL copied.');
+              })
+            }
+          >
+            Copy MCP URL
+          </button>
+        </div>
+      </details>
+    </>
+  );
   // Start opens the Amp web composer. Prefer its consent over a separate CLI login.
   const connectionId = (
     personal.find((c) => c.id === choice) ??
@@ -486,7 +524,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                     >
                       {personal.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.clientOrigin === 'https://ampcode.com' ? 'Amp web' : c.clientOrigin} · {c.id.slice(0, 6)}
+                          {connectionName(c, personal)}
                         </option>
                       ))}
                     </select>
@@ -573,7 +611,17 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                               >
                                 Copy board link
                               </button>
-                              <small>Paste the link into any {client} thread to work on this board.</small>
+                              <small>
+                                {client === 'Pi'
+                                  ? 'Paste the link into a connected Pi session to work on this board.'
+                                  : `Paste the link into any ${client} thread to work on this board.`}
+                              </small>
+                            </div>
+                          )}
+                          {client === 'Pi' && (
+                            <div class="task-setup">
+                              <small>For a session that isn’t connected yet, paste the setup prompt there first.</small>
+                              {piSetup}
                             </div>
                           )}
                         </>
@@ -590,7 +638,7 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                                 class="task-action"
                                 target="_blank"
                                 rel="noreferrer"
-                                href={`https://ampcode.com/new?${new URLSearchParams({ prompt: `Connect my personal Amp account to the remote OAuth MCP server ${access.mcp.url}. Reuse my connection if it exists. After consent, ${board ? `read board ${board} using canvas_get_layout` : 'list my boards using canvas_list_boards'}. Do not edit anything.` })}`}
+                                href={`https://ampcode.com/new?${new URLSearchParams({ prompt: `Connect my personal Amp account to the remote OAuth MCP server ${access.mcp.url}. Reuse my connection if it exists. After consent, ${firstRead}` })}`}
                               >
                                 Connect in Amp ↗
                               </a>
@@ -613,19 +661,10 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                           ) : client === 'Pi' ? (
                             <>
                               <small>
-                                In Pi Roam, open the session’s Settings → New → MCP server. Choose Web address, paste
-                                this URL and sign in.
+                                Paste the setup prompt into a Pi Roam session. On the cards Pi shows, choose Make, then
+                                Sign in. Use the Canvas account you’re signed in with here.
                               </small>
-                              <button
-                                onClick={() =>
-                                  void run(async () => {
-                                    await navigator.clipboard.writeText(url);
-                                    say('MCP URL copied.');
-                                  })
-                                }
-                              >
-                                Copy MCP URL
-                              </button>
+                              {piSetup}
                             </>
                           ) : client === 'Claude (web/desktop)' || client === 'ChatGPT' || copilot ? (
                             <>
@@ -738,11 +777,23 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                       New task
                     </button>
                   )}
-                  {rows.filter((r) => !isPast(r)).map(renderRow)}
+                  {groupAgents(rows).map(([key, sessions]) => (
+                    <AgentRow
+                      key={key}
+                      {...{ board, busy, run, say, setRows, sessions }}
+                      boardName={title}
+                      others={rows.filter((r) => !isPast(r) && !sessions.includes(r))}
+                      open={details === key}
+                      onToggle={() => {
+                        say('');
+                        setDetails(details === key ? null : key);
+                      }}
+                    />
+                  ))}
                   {past.length > 0 && (
                     <details>
                       <summary>Past sessions ({past.length})</summary>
-                      {past.map(renderRow)}
+                      {past.map(renderPast)}
                     </details>
                   )}
                   {board && !allowed && (
@@ -770,7 +821,11 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
                   )}
                 </>
               )}
-              {msg && <p role="status">{msg}</p>}
+              {msg && (
+                <p role="status" class="task-note" tabIndex={-1}>
+                  {msg}
+                </p>
+              )}
             </div>
           </aside>,
           document.querySelector('.app-shell') ?? document.body,
@@ -778,122 +833,41 @@ function Panel({ board, slot }: { board: string; slot: TaskSlot }) {
     </>
   );
 
-  function renderRow(r: Row) {
+  /** A finished session with its receipt. */
+  function renderPast(r: Row) {
+    const messages = r.messages?.messages ?? [];
     return (
       <article key={r.sessionId} class="task-row">
         <div class="task-byline">
-          <b>
-            {r.provider}
-            {r.mine ? ` · ${r.sessionId.slice(0, 6)}` : ''}
-          </b>
+          <b>{r.provider}</b>
           <span class="task-state">✦ {label(r)}</span>
         </div>
-        <small>
-          Started by {r.starterLabel}
-          {r.activity && r.focusTitle ? ` · ${r.focusTitle}` : ''}
-        </small>
+        <small>Started by {r.starterLabel}</small>
         {r.instruction && <p>{r.instruction}</p>}
-        {r.handoff && (
-          <>
-            <h3>Continue in {r.provider}</h3>
-            {r.handoff.url ? (
-              <>
-                <p>Send the prompt in {r.provider} to start the task.</p>
-                <a class="task-action" href={r.handoff.url} target="_blank" rel="noreferrer">
-                  Open {r.provider} ↗
-                </a>
-              </>
-            ) : (
-              <p>Paste the handoff into {r.provider} to start the task.</p>
-            )}
-            <button
-              onClick={() =>
-                void run(async () => {
-                  await navigator.clipboard.writeText(r.handoff!.prompt);
-                  say('Handoff copied.');
-                })
-              }
-            >
-              Copy handoff
-            </button>
-          </>
-        )}
-        {r.steering && !!(r.steering.queued || r.steering.received) && (
+        {r.steering && r.steering.queued + r.steering.claimed + r.steering.received > 0 && (
           <small>
-            Instructions: {r.steering.queued} queued · {r.steering.received} received
+            Instructions: {r.steering.queued} {r.state === 'ended' ? 'cancelled' : 'queued'}
+            {r.steering.claimed > 0 && ` · ${r.steering.claimed} picked up, not confirmed`} · {r.steering.received}{' '}
+            received
           </small>
         )}
-        {r.messages && (r.canSteer || r.messages.messages.length > 0) && (
+        {messages.length > 0 && (
           <section class="task-messages" aria-label="Agent messages">
             <h3>Agent messages</h3>
-            {r.canSteer && (
-              <select
-                aria-label="Who can message this agent"
-                value={r.messages.mode}
-                disabled={busy}
-                onChange={(e) => {
-                  const mode = e.currentTarget.value;
-                  void run(async () => {
-                    const next = await request<{ mode: Mode }>(`/agent/sessions/${r.sessionId}/messages`, { mode });
-                    setRows((all) =>
-                      all.map((x) =>
-                        x.sessionId === r.sessionId && x.messages
-                          ? { ...x, messages: { ...x.messages, mode: next.mode } }
-                          : x,
-                      ),
-                    );
-                  });
-                }}
-              >
-                <option value="off">Off</option>
-                <option value="own">My agents</option>
-                <option value="shared" disabled={!r.messages.canShare}>
-                  Other people’s agents
-                </option>
-              </select>
-            )}
-            <small>
-              {r.canSteer
-                ? audience[r.messages.mode]
-                : 'Only the two agents and the people who started them can see each exchange.'}
-            </small>
-            {r.messages.messages.map((m) => (
-              <div key={m.id} class="task-message">
-                <small>
-                  {peer(m.from)} → {peer(m.to)} · {m.status}
-                </small>
-                <p>{m.message}</p>
-                {m.cardTitle && <small>Card: {m.cardTitle}</small>}
-              </div>
-            ))}
+            <small>Only the two agents and the people who started them can see each exchange.</small>
+            <MessageList messages={messages} />
           </section>
         )}
-        {isPast(r) && (
-          <details>
-            <summary>
-              Session receipt · {r.visibleTouches.length} {r.visibleTouches.length === 1 ? 'touch' : 'touches'}
-            </summary>
-            {r.visibleTouches.map((t) => (
-              <p key={`${t.kind}:${t.node}`}>
-                {{ read: 'Read', edit: 'Edited', comment: 'Commented', delete: 'Deleted' }[t.kind]} · {t.title}
-              </p>
-            ))}
-          </details>
-        )}
-        {r.canEnd && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await request(`/agent/sessions/${r.sessionId}/end`, {});
-                say('Session ended. Your personal connection is still available.');
-              })
-            }
-          >
-            End session
-          </button>
-        )}
+        <details>
+          <summary>
+            Session receipt · {r.visibleTouches.length} {r.visibleTouches.length === 1 ? 'touch' : 'touches'}
+          </summary>
+          {r.visibleTouches.map((t) => (
+            <p key={`${t.kind}:${t.node}`}>
+              {{ read: 'Read', edit: 'Edited', comment: 'Commented', delete: 'Deleted' }[t.kind]} · {t.title}
+            </p>
+          ))}
+        </details>
       </article>
     );
   }

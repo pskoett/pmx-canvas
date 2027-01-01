@@ -8378,15 +8378,17 @@ test('Copilot adapter and task-named MCP attach share one polling steering recip
   await trigger.click();
   const picker = page.getByRole('menu', { name: 'Steer which agent' });
   // Delivery queues outlive a board clear; prior tests may leave queued messages.
-  await expect(picker.locator('[data-value="copilot"]')).toHaveText(
-    /^Copilot – team overview · polling(?: · \d+ queued)?$/,
+  await expect(picker.locator('[data-value="GitHub Copilot"]')).toHaveText(
+    /^GitHub Copilot · polling(?: · \d+ queued)?$/,
   );
   await expect(picker.locator('[data-value="mcp"]')).toHaveCount(0);
-  await expect(picker.locator('[data-value="reviewer"]')).toHaveText(/^Independent reviewer(?: · \d+ queued)?$/);
-  await picker.locator('[data-value="reviewer"]').click();
+  await expect(picker.locator('[data-value="Independent reviewer"]')).toHaveText(
+    /^Independent reviewer(?: · \d+ queued)?$/,
+  );
+  await picker.locator('[data-value="Independent reviewer"]').click();
   await expect(trigger).toContainText('Independent reviewer');
   await trigger.click();
-  await picker.locator('[data-value="copilot"]').click();
+  await picker.locator('[data-value="GitHub Copilot"]').click();
   await expect(page.locator('.selection-bar')).toBeVisible();
   await page.getByLabel('Steer the agent').fill('Continue the team overview');
   await page.getByLabel('Steer the agent').press('Enter');
@@ -8468,18 +8470,18 @@ test('addressed steering: the composer lists connected agents, the picked one al
       const at = (prefix: string) => options.findIndex((option) => option.startsWith(prefix));
       return (
         at('All agents') >= 0 &&
-        at('claude-code') >= 0 &&
-        at('copilot') >= 0 &&
-        at('codex · writer') >= 0 &&
-        at('claude-code') < at('codex · writer') &&
-        at('copilot') < at('codex · writer')
+        at('Claude Code') >= 0 &&
+        at('GitHub Copilot') >= 0 &&
+        at('Codex · writer') >= 0 &&
+        at('Claude Code') < at('Codex · writer') &&
+        at('GitHub Copilot') < at('Codex · writer')
       );
     })
     .toBe(true);
 
-  await picker.locator('[data-value="copilot"]').click();
+  await picker.locator('[data-value="GitHub Copilot"]').click();
   const input = page.getByLabel('Steer the agent');
-  await expect(input).toHaveAttribute('placeholder', /Steer copilot/);
+  await expect(input).toHaveAttribute('placeholder', /Steer GitHub Copilot/);
   await input.fill('own the CI flake, ignore the rest');
   await page.keyboard.press('Enter');
 
@@ -8493,7 +8495,7 @@ test('addressed steering: the composer lists connected agents, the picked one al
   await expect.poll(() => claim('copilot')).toBe(true);
   expect(await claim('codex')).toBe(false);
   expect(await claim('claude-code')).toBe(false);
-  await expect(page.locator('.session-timeline')).toContainText('→ copilot · own the CI flake, ignore the rest');
+  await expect(page.locator('.session-timeline')).toContainText('→ GitHub Copilot · own the CI flake, ignore the rest');
 
   // The context chip opens its details on click (docs/design/ContextChip.dc.html).
   await page.getByTestId('context-chip').click();
@@ -8603,6 +8605,80 @@ test('addressed steering: the composer lists connected agents, the picked one al
   });
   await expect(input).toHaveAttribute('placeholder', /Steer the agent/);
   await expect(page.getByRole('button', { name: 'Steer which agent' })).toHaveText('All agents');
+});
+
+test('one agent with sessions on two boards is one choice per person, and the session on the open board receives', async ({
+  page,
+  request,
+}) => {
+  await setWorkspaceFeatures(request, { agentSessions: true });
+  const boards: string[] = [];
+  // The person switches boards. An agent-less open would be booked as the attached session's own move.
+  const show = (id: string) =>
+    request.post('/api/canvas/boards/open', { data: { id }, headers: { 'x-pmx-workbench': '1' } });
+  const attach = (agentId: string, person: string) =>
+    request.post('/api/canvas/ax/presence', {
+      data: { source: 'sdk', agentId, label: `Amp · ${person}`, attached: true },
+    });
+  for (const [name, agentId] of [
+    ['Steer here', 'amp-0000a1'],
+    ['Steer there', 'amp-0000b2'],
+  ] as const) {
+    const { board } = await (
+      await request.post('/api/canvas/boards', { data: { name }, headers: { 'x-pmx-workbench': '1' } })
+    ).json();
+    boards.push(board.id);
+    await show(board.id);
+    await attach(agentId, 'Robin');
+  }
+  // Newest and on the open board, so only the person boundary keeps Robin's message away from it.
+  await attach('amp-0000c3', 'Morgan');
+  try {
+    const claims = async (consumer: string) =>
+      (
+        await (await request.get(`/api/canvas/ax/delivery/pending?consumer=${consumer}&addressedOnly=true`)).json()
+      ).pending.map((entry: { message: string }) => entry.message);
+    await page.goto('/workbench?name=Robin');
+    const picker = page.getByRole('button', { name: 'Steer which agent' });
+    const input = page.getByLabel('Steer the agent', { exact: true });
+    const amp = page.locator('[role="menuitemradio"][data-value="Amp"]');
+    const others = page.locator('[role="menuitemradio"][data-value^="Amp · "]');
+    await picker.click();
+    await expect(amp).toHaveCount(1);
+    await expect(others).toHaveText([/^Amp · Morgan/]);
+    await amp.click();
+    const send = async (message: string) => {
+      await input.fill(message);
+      await input.press('Enter');
+      await expect(input).toHaveValue('');
+    };
+    await send('for the second board');
+    expect(await claims('amp-0000b2')).toEqual(['for the second board']);
+    expect(await claims('amp-0000a1')).toEqual([]);
+
+    await show(boards[0]!);
+    await expect(page.locator('.top-bar')).toContainText('Steer here');
+    await expect(input).toHaveAttribute('placeholder', /Steer (?:Amp|the agent),/);
+    await picker.click();
+    await amp.click();
+    await send('for the first board');
+    expect(await claims('amp-0000a1')).toEqual(['for the first board']);
+    expect(await claims('amp-0000b2')).toEqual(['for the second board']);
+    await expect(page.getByTestId('command-bar')).not.toContainText('0000');
+    expect(await claims('amp-0000c3')).toEqual([]);
+
+    await page.goto('/workbench?name=Morgan');
+    await picker.click();
+    await expect(others).toHaveText([/^Amp · Robin/]);
+    await amp.click();
+    await send('from Morgan');
+    expect(await claims('amp-0000c3')).toEqual(['from Morgan']);
+    expect(await claims('amp-0000a1')).toEqual(['for the first board']);
+    expect(await claims('amp-0000b2')).toEqual(['for the second board']);
+  } finally {
+    for (const agentId of ['amp-0000a1', 'amp-0000b2', 'amp-0000c3'])
+      await request.post('/api/canvas/ax/presence', { data: { source: 'sdk', agentId, attached: false } });
+  }
 });
 
 test('five standalone stdio MCP cursor labels clear cards and viewport edges', async ({ page, request }) => {
@@ -8895,6 +8971,8 @@ test('human-started session: start from the quiet board, steer from the command 
 
   // End it from the panel → quiet board + receipt.
   await page.locator('.session-panel').getByRole('button', { name: 'End' }).click();
+  await expect(page.locator('.text-prompt-description')).toContainText('Unread instructions stay queued');
+  await page.locator('.text-prompt-confirm').click();
   await expect(shell).toHaveAttribute('data-session-active', 'false');
   await expect(page.locator('.session-panel')).toHaveCount(0);
   await expect(page.locator('.command-bar')).toHaveCount(0);
@@ -10491,13 +10569,62 @@ test('a delayed review does not dismiss a reopened review or discard its new not
 });
 
 test.describe('workspace beta settings', () => {
-  const sessions = 'Agent sessions (Beta)';
+  const tools = (page: Page) => page.getByRole('checkbox', { name: /Show session tools/ });
   const lifecycle = 'Knowledge lifecycle (Beta)';
   const toggle = (page: Page, name: string) => page.getByRole('menuitemcheckbox', { name, exact: true });
   const open = async (page: Page) => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(toggle(page, sessions)).toBeEnabled();
+    await expect(toggle(page, lifecycle)).toBeEnabled();
+    await expect(toggle(page, 'Agent sessions (Beta)')).toHaveCount(0);
   };
+  const controls = async (page: Page) => {
+    await page.getByRole('menuitem', { name: 'Agent controls', exact: true }).click();
+    await expect(tools(page)).toBeEnabled();
+  };
+
+  test('Agent controls follows up once and ends only the selected person’s attachments with tools off', async ({
+    page,
+    request,
+  }) => {
+    await request.post('/api/canvas/node', {
+      headers: { 'x-pmx-workbench': '1' },
+      data: { type: 'markdown', title: 'Plan' },
+    });
+    for (const [agentId, person] of [
+      ['amp-0100a1', 'Robin'],
+      ['amp-0100b2', 'Robin'],
+      ['amp-0100c3', 'Morgan'],
+    ]) {
+      await request.post('/api/canvas/ax/presence', {
+        data: { source: 'sdk', agentId, label: `Amp · ${person}`, attached: true },
+      });
+    }
+    await page.goto('/workbench?name=Robin');
+    await open(page);
+    await controls(page);
+    await expect(tools(page)).not.toBeChecked();
+    const row = page.getByRole('group', { name: 'Amp', exact: true });
+    await expect(row).toContainText('2 sessions');
+    await row.getByText('Follow up').click();
+    await page.locator('.text-prompt-input').fill('Check the plan');
+    await page.locator('.text-prompt-confirm').click();
+    const pending = async (consumer: string) =>
+      (await (await request.get(`/api/canvas/ax/delivery/pending?consumer=${consumer}&addressedOnly=true`)).json())
+        .pending;
+    await expect.poll(() => pending('amp-0100b2')).toMatchObject([{ message: 'Check the plan' }]);
+    expect(await pending('amp-0100a1')).toEqual([]);
+    expect(await pending('amp-0100c3')).toEqual([]);
+    await row.getByText('End').click();
+    await expect(page.locator('.text-prompt-description')).toContainText('Unread instructions stay queued');
+    await page.locator('.text-prompt-cancel').click();
+    await expect(row).toContainText('2 sessions');
+    await row.getByText('End').click();
+    await page.locator('.text-prompt-confirm').click();
+    await expect(row).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Amp · Morgan' })).toBeVisible();
+    expect(await pending('amp-0100b2')).toMatchObject([{ message: 'Check the plan' }]);
+    await request.post('/api/canvas/ax/presence', { data: { source: 'sdk', agentId: 'amp-0100c3', attached: false } });
+  });
 
   test('sessions off restores the bottom context pill without the composer', async ({ page, request }) => {
     await page.goto('/workbench');
@@ -10602,7 +10729,7 @@ test.describe('workspace beta settings', () => {
     ).json();
     const { activeBoardId } = await (await request.get('/api/canvas/boards')).json();
     await page.goto('/workbench');
-    await expect(page.getByRole('button', { name: 'Start agent session beta', exact: true })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Start agent session', exact: true })).toBeHidden();
     await expect(page.getByLabel('Steer the agent', { exact: true })).toBeHidden();
     await expect(page.getByTestId('session-receipt')).toBeHidden();
     const card = page.locator(`[data-node-id="${id}"]`);
@@ -10615,15 +10742,16 @@ test.describe('workspace beta settings', () => {
     await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeHidden();
     await request.post('/api/canvas/boards/open', { data: { id: activeBoardId } });
     await open(page);
-    await expect(toggle(page, sessions)).toHaveAttribute('aria-checked', 'false');
     await expect(toggle(page, lifecycle)).toHaveAttribute('aria-checked', 'false');
+    await controls(page);
+    await expect(tools(page)).not.toBeChecked();
     const peer = await context.newPage();
     await peer.goto('/workbench');
     await open(peer);
     const checkPeerFeatures = async (sessionsOn: boolean, lifecycleOn: boolean) => {
       await peer.bringToFront();
       await peer.keyboard.press('Escape');
-      const start = peer.getByRole('button', { name: 'Start agent session beta', exact: true });
+      const start = peer.getByRole('button', { name: 'Start agent session', exact: true });
       if (sessionsOn) await expect(start).toBeVisible();
       else await expect(start).toBeHidden();
       const peerCard = peer.locator(`[data-node-id="${id}"]`);
@@ -10637,8 +10765,9 @@ test.describe('workspace beta settings', () => {
     };
     await checkPeerFeatures(false, false);
 
-    await toggle(page, sessions).click();
-    await expect(toggle(peer, sessions)).toHaveAttribute('aria-checked', 'true');
+    await tools(page).click();
+    await expect(tools(page)).toBeChecked();
+    await open(page);
     await expect(toggle(peer, lifecycle)).toHaveAttribute('aria-checked', 'false');
     await checkPeerFeatures(true, false);
     await toggle(peer, lifecycle).click();
@@ -10646,10 +10775,12 @@ test.describe('workspace beta settings', () => {
     await checkPeerFeatures(true, true);
     await page.reload();
     await open(page);
-    await expect(toggle(page, sessions)).toHaveAttribute('aria-checked', 'true');
     await expect(toggle(page, lifecycle)).toHaveAttribute('aria-checked', 'true');
-    await toggle(page, sessions).click();
-    await expect(toggle(peer, sessions)).toHaveAttribute('aria-checked', 'false');
+    await controls(page);
+    await expect(tools(page)).toBeChecked();
+    await tools(page).click();
+    await expect(tools(page)).toBeHidden();
+    await open(page);
     await expect(toggle(peer, lifecycle)).toHaveAttribute('aria-checked', 'true');
     await checkPeerFeatures(false, true);
     await toggle(peer, lifecycle).click();
@@ -10887,13 +11018,17 @@ test.describe('workspace beta settings', () => {
       if (route.request().method() !== 'POST') return route.continue();
       await route.fulfill({ status: 500, json: { error: 'Settings storage unavailable' } });
     });
-    for (const name of [sessions, lifecycle]) {
-      await toggle(page, name).click();
-      await expect(page.getByRole('alert')).toContainText('Could not save settings');
-      await expect(toggle(page, sessions)).toHaveAttribute('aria-checked', 'false');
-      await expect(toggle(page, lifecycle)).toHaveAttribute('aria-checked', 'false');
-      await expect(toggle(page, name)).toBeFocused();
-    }
+    await controls(page);
+    await tools(page).click();
+    await expect(page.getByRole('alert')).toContainText('Could not save settings');
+    await expect(tools(page)).not.toBeChecked();
+    await expect(tools(page)).toBeFocused();
+    await page.getByLabel('Collapse agent controls').click();
+    await open(page);
+    await toggle(page, lifecycle).click();
+    await expect(page.getByRole('alert')).toContainText('Could not save settings');
+    await expect(toggle(page, lifecycle)).toHaveAttribute('aria-checked', 'false');
+    await expect(toggle(page, lifecycle)).toBeFocused();
     expect((await (await request.get('/api/canvas/settings')).json()).workspaceSettings).toEqual({
       agentSessions: false,
       knowledgeLifecycle: false,

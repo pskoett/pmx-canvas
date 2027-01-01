@@ -5,7 +5,7 @@ import type { AxApprovalStatus, AxEventKind, AxWorkItemStatus } from '../../shar
 import { HUMAN_STARTED_SESSION_LABEL } from '../../shared/agent-presence.js';
 import { axSurfaceState, nodes } from './canvas-store';
 import { askBoardChat, hasBoardChat, requestBestEffort, requestJson, requestOk } from './intent-bridge';
-import { agentActivity, agentPresences } from './presence-store';
+import { agentActivity, agentPresences, steerTargetName } from './presence-store';
 import { activeBoardId, boardIncarnation } from './boards-store';
 import { agentSessionsEnabled } from './workspace-settings';
 
@@ -20,6 +20,7 @@ interface HandoffDraft {
   text: string;
   edited?: boolean;
   target?: string;
+  audience?: string;
   status?: string;
 }
 export const handoffPlan = signal<HandoffDraft | null>(null);
@@ -284,11 +285,14 @@ export function mergeTimeline(
       // Prefer the per-agent identity: transport enums ("api", "mcp") tell the
       // human nothing about WHICH agent spoke.
       const from = steer.agentId ?? (steer.source && steer.source !== 'browser' ? steer.source : null);
-      const to = steer.target ? `→ ${steer.target} · ` : from ? '→ all · ' : '';
+      const to = steer.target ? `→ ${steerTargetName(steer.target)} · ` : from ? '→ all · ' : '';
       // Steering is pull-based: an addressed steer sits queued until the
       // target agent next runs against the canvas. Say so — a silent queued
       // row reads as "nothing happened".
-      const waiting = steer.target && steer.delivered === false ? ` — waiting for ${steer.target} to pick it up` : '';
+      const waiting =
+        steer.target && steer.delivered === false
+          ? ` — waiting for ${steerTargetName(steer.target)} to pick it up`
+          : '';
       return {
         id: `steer-${steer.id}`,
         kind: 'steer' as const,

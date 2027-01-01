@@ -6,8 +6,10 @@ import {
   externalWriterPresences,
   resetPresence,
   sessionActive,
+  steerableAgents,
 } from '../../src/client/state/presence-store.ts';
 import type { AgentPresence } from '../../src/shared/agent-presence.ts';
+import { humanName } from '../../src/client/state/human-store.ts';
 import { workspaceSettings } from '../../src/client/state/workspace-settings.ts';
 
 function presence(overrides: Partial<AgentPresence>): AgentPresence {
@@ -35,6 +37,67 @@ beforeEach(() => {
 afterEach(() => (workspaceSettings.value = null));
 
 describe('presence store', () => {
+  test('the steering roster merges sessions of one host and keeps agents that have their own name', () => {
+    const agent = (sessionId: string, overrides: Partial<AgentPresence> = {}) =>
+      presence({ sessionId, agentId: sessionId, label: sessionId, source: 'mcp', attached: true, ...overrides });
+    applyPresenceSnapshot({
+      presences: [
+        agent('claude-code', { agentId: null, source: 'claude-code' }),
+        agent('claude-3fa9c1', { source: 'sdk', label: 'Claude Code · guest-x1y2' }),
+        agent('9b2f6c1e-77aa-4c0e-9d1b-0f3e5a6b7c8d', { source: 'claude-code' }),
+        agent('amp:T-019d01b5', { source: 'mcp' }),
+        agent('impl-auth', { source: 'claude-code' }),
+        agent('amp-0000a1', { label: 'Builder', parentAgentId: 'claude-code' }),
+        agent('browser', { agentId: null, source: 'browser', label: 'codex' }),
+      ],
+    });
+    expect(steerableAgents.value.map((a) => a.label)).toEqual(['Claude Code', 'Amp', 'impl-auth', 'Builder', 'Codex']);
+    // An adopted session's consumer key is the writer's own label, never "browser" or the shown name.
+    expect(steerableAgents.value.at(-1)?.target).toBe('codex');
+  });
+
+  test('agents that different people started on one canvas stay separate', () => {
+    const before = humanName.value;
+    const launch = (sessionId: string, starter: string) =>
+      presence({ sessionId, agentId: sessionId, source: 'sdk', label: `Amp · ${starter}`, attached: true });
+    applyPresenceSnapshot({
+      presences: [
+        launch('amp-0000a1', 'River'),
+        launch('amp-0000b2', 'Morgan'),
+        launch('amp-0000c3', 'guest-x1y2'),
+        launch('amp-0000d4', 'River'),
+      ],
+    });
+    const roster = () => steerableAgents.value.map((a) => [a.label, a.target]);
+    try {
+      humanName.value = 'River';
+      expect(roster()).toEqual([
+        ['Amp', 'amp-0000d4'],
+        ['Amp · Morgan', 'amp-0000b2'],
+      ]);
+      humanName.value = 'Morgan';
+      expect(roster()).toEqual([
+        ['Amp · River', 'amp-0000d4'],
+        ['Amp', 'amp-0000c3'],
+      ]);
+    } finally {
+      humanName.value = before;
+    }
+  });
+
+  test('a steer prefers an inbox that is read over a newer session that never claims', () => {
+    const session = (sessionId: string, overrides: Partial<AgentPresence>) =>
+      presence({ sessionId, agentId: sessionId, source: 'sdk', onBoard: true, ...overrides });
+    applyPresenceSnapshot({
+      presences: [
+        session('amp-0000a1', { attached: true, lastClaimAt: new Date().toISOString() }),
+        session('amp-0000b2', { attached: true }),
+        session('amp-0000c3', { attached: false, steerable: false }),
+      ],
+    });
+    expect(steerableAgents.value).toMatchObject([{ value: 'Amp', target: 'amp-0000a1', steerable: true }]);
+  });
+
   test('attachments remain writers with beta off and use session chrome only after opt-in', () => {
     applyPresenceSnapshot({ presences: [presence({ sessionId: 'mcp', source: 'mcp', opCount: 3 })] });
     expect(sessionActive.value).toBe(false);

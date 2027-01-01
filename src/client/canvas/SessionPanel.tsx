@@ -5,10 +5,22 @@ import { useNow } from './use-now';
 import { agentPhaseLabel } from '../../shared/agent-presence.js';
 import { formatCountdown, gateRemainingMs } from '../../shared/approval-gates.js';
 import { focusNode, nodes, selectedNodeIds } from '../state/canvas-store';
-import { activeBoardId } from '../state/boards-store';
-import { createNodeFromClient } from '../state/intent-bridge';
+import { activeBoardId, browsingMemory } from '../state/boards-store';
+import { showToast } from '../state/attention-bridge';
+import { isLocalWorkbench } from '../state/workbench-transport';
+import { agentSessionsEnabled, workspaceSettings } from '../state/workspace-settings';
+import { useWorkspaceToggle } from './use-workspace-toggle';
+import { askText } from './TextPrompt';
+import { createNodeFromClient, hasBoardChat } from '../state/intent-bridge';
 import { AgentMessages } from './AgentMessages';
-import { activeSession, agentPresences, attachedSessions, writerColor } from '../state/presence-store';
+import {
+  activeSession,
+  agentPresences,
+  attachedSessions,
+  rosterName,
+  steerableAgents,
+  writerColor,
+} from '../state/presence-store';
 import {
   type ApprovalGateView,
   endSession,
@@ -19,6 +31,7 @@ import {
   reopenGate,
   resolveGate,
   scopeFence,
+  sendSteering,
   setScopeFence,
   sessionPanelOpened,
   sessionWorkItems,
@@ -334,6 +347,112 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
   );
 }
 
+export async function confirmLocalEnd(name: string, count: number) {
+  const title = count > 1 ? `End all ${count} sessions for ${name}?` : `End the session for ${name}?`;
+  return (
+    (await askText(title, null, {
+      description:
+        'This detaches the agent. Unread instructions stay queued and may be picked up if the agent reconnects.',
+      confirm: count > 1 ? 'End all' : 'End',
+    })) !== null
+  );
+}
+
+function LocalAgentControls() {
+  const { savingSettings, settingsError, toggleSetting } = useWorkspaceToggle();
+  const board = browsingMemory.value ? null : activeBoardId.value;
+  const groups = new Map<string, typeof attachedSessions.value>();
+  for (const session of attachedSessions.value) {
+    if (!board || session.onBoard === false) continue;
+    const name = rosterName(session);
+    groups.set(name, [...(groups.get(name) ?? []), session]);
+  }
+  function unchanged(name: string) {
+    const current = attachedSessions.value.filter((s) => s.onBoard !== false && rosterName(s) === name);
+    const previous = groups.get(name);
+    return (
+      board === activeBoardId.value &&
+      !browsingMemory.value &&
+      previous?.length === current.length &&
+      previous.every((s) =>
+        current.some((entry) => entry.sessionId === s.sessionId && entry.session?.startedAt === s.session?.startedAt),
+      )
+    );
+  }
+  async function followUp(name: string) {
+    const message = await askText(`Follow up with ${name}`, 'What should the agent do next?', { confirm: 'Send' });
+    if (!message?.trim()) return;
+    const route = steerableAgents.value.find((agent) => agent.value === name && agent.steerable);
+    if (
+      !board ||
+      !unchanged(name) ||
+      !route?.target ||
+      route.target === 'pmx:board-chat' ||
+      !(await sendSteering(message.trim(), route.target, board))
+    ) {
+      showToast('remove', 'Follow-up not sent', 'Check the board and agent connection.');
+      return;
+    }
+    showToast('context', `Follow-up queued for ${name}`);
+  }
+  return (
+    <section class="session-list" aria-label="Local agents">
+      {board && !groups.size && <div class="session-empty">No agents attached to this board.</div>}
+      {[...groups].map(([name, sessions]) => (
+        <div key={name} class="session-item local-agent" role="group" aria-label={name}>
+          <div class="session-item-main">
+            {name === 'Pi' && hasBoardChat() ? 'Pi (local attachment)' : name}
+            {sessions.length > 1 && <div class="session-item-detail">{sessions.length} sessions</div>}
+          </div>
+          {steerableAgents.value.some((agent) => agent.value === name && agent.steerable) && (
+            <button type="button" class="session-show-work" onClick={() => void followUp(name)}>
+              Follow up
+            </button>
+          )}
+          <button
+            type="button"
+            class="session-end"
+            onClick={async () => {
+              if (!(await confirmLocalEnd(name, sessions.length))) return;
+              if (!unchanged(name)) {
+                showToast('remove', 'Connections changed', 'Check the agents and try again.');
+                return;
+              }
+              const results = await Promise.all(sessions.map(endSession));
+              if (results.includes(false))
+                showToast('remove', 'Could not end every attachment', 'Check the remaining connections.');
+            }}
+          >
+            End
+          </button>
+        </div>
+      ))}
+      <label class="session-item local-tools">
+        <input
+          type="checkbox"
+          checked={agentSessionsEnabled.value}
+          aria-disabled={savingSettings || !workspaceSettings.value}
+          onClick={(event) => {
+            event.preventDefault();
+            void toggleSetting('agentSessions');
+          }}
+        />
+        <span>
+          Show session tools
+          <span class="session-item-detail">
+            Show tasks, timeline, composer and receipts across this workspace. Agent access stays the same.
+          </span>
+        </span>
+      </label>
+      {settingsError && (
+        <p class="settings-error" role="alert">
+          Could not save settings. Try again.
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Approvals and write scope are safety controls, not an optional beta. */
 export function AgentControls() {
   const gates = pendingGates.value;
@@ -354,7 +473,7 @@ export function AgentControls() {
           <IconChevronRight />
         </button>
       </header>
-      <ScopeRow />
+      {(!isLocalWorkbench() || (activeBoardId.value && !browsingMemory.value)) && <ScopeRow />}
       <div class="session-panel-body">
         <ul class="session-list" aria-label="Approvals">
           {gates.map((gate) => (
@@ -367,15 +486,19 @@ export function AgentControls() {
             <ResolvedGateRow key={gate.id} gate={gate} />
           ))}
         </ul>
-        <AgentMessages key={activeBoardId.value} />
-        {attachedSessions.value.map((session) => (
-          <div key={session.sessionId} class="session-item">
-            <span class="session-item-main">{session.label}</span>
-            <button type="button" class="session-end" onClick={() => void endSession(session)}>
-              End attachment
-            </button>
-          </div>
-        ))}
+        {isLocalWorkbench() && <LocalAgentControls />}
+        {(!isLocalWorkbench() || (activeBoardId.value && !browsingMemory.value)) && (
+          <AgentMessages key={activeBoardId.value} />
+        )}
+        {!isLocalWorkbench() &&
+          attachedSessions.value.map((session) => (
+            <div key={session.sessionId} class="session-item">
+              <span class="session-item-main">{session.label}</span>
+              <button type="button" class="session-end" onClick={() => void endSession(session)}>
+                End attachment
+              </button>
+            </div>
+          ))}
       </div>
     </aside>
   );
@@ -451,7 +574,7 @@ export function SessionPanel() {
           </BarHint>
         )}
         <span class="top-bar-spacer" />
-        {session && (
+        {session && !isLocalWorkbench() && (
           <BarHint label="End this session" body="A receipt and a snapshot of the board follow." align="end">
             <button type="button" class="session-end" onClick={() => void endSession(session)}>
               End
@@ -558,6 +681,7 @@ export function SessionPanel() {
           })()}
         </section>
 
+        {isLocalWorkbench() && <LocalAgentControls />}
         <AgentMessages key={activeBoardId.value} />
         <section class="session-section">
           <h3 class="session-section-title">Timeline</h3>

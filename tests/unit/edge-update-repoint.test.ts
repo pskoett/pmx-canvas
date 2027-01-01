@@ -210,4 +210,28 @@ describe('roster pump health', () => {
     expect(row?.pendingSteers).toBe(0);
     expect(typeof row?.lastClaimAt).toBe('string');
   });
+
+  test('marking a steer while another board is open does not move the agent to that board', async () => {
+    const here = canvasState.createBoard('Agent works here')!.id;
+    const there = canvasState.createBoard('Person moved on')!.id;
+    canvasState.withBoard(here, () => agentPresence.touch({ source: 'sdk', agentId: 'amp-0000a1', attached: true }));
+    await executeOperation(
+      'ax.steer',
+      { message: 'finish', target: 'amp-0000a1' },
+      { humanAuthor: true, suppressAutoGhost: true },
+    );
+    const { pending } = (await executeOperation('ax.delivery.pending', { consumer: 'amp-0000a1' })) as {
+      pending: Array<{ id: string }>;
+    };
+    await canvasState.withBoard(there, () =>
+      executeOperation('ax.delivery.mark', { id: pending[0]!.id, consumer: 'amp-0000a1' }),
+    );
+    const onBoard = (id: string) =>
+      canvasState.withBoard(
+        id,
+        () => agentPresence.snapshot().presences.find((p) => p.sessionId === 'amp-0000a1')?.onBoard,
+      );
+    expect(onBoard(here)).toBe(true);
+    expect(onBoard(there)).toBe(false);
+  });
 });

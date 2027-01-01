@@ -6,4 +6,6 @@
  * posts an AX steering message to the session. What is in the agent's
  * context is summarised in the top bar's context chip (`ContextChip`).
  */
-export declare function CommandBar(): import("preact/src").JSX.Element;
+export declare function CommandBar({ active }: {
+    active?: boolean;
+}): import("preact/jsx-runtime").JSX.Element | null;

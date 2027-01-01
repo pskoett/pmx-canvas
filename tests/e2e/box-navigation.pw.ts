@@ -714,7 +714,6 @@ test('Hosted editing cursors use the signed-in names in both directions', async 
       await expect(editor.locator('.human-cursor-tag', { hasText: 'Morgan Lee' })).toHaveCount(0);
       await expect(page.locator('.human-cursor-tag', { hasText: 'River Lin' })).toHaveCount(0);
       await expect(editor.locator('.agent-cursor:visible')).toContainText('Amp · River Lin');
-      await expect(editor.locator('.agent-cursor-id')).toHaveCount(0);
       const who = editor.locator('.agent-cursor-who');
       expect(await who.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.screenshot({ path: test.info().outputPath('editor-name.png') });
@@ -855,12 +854,13 @@ for (const width of [1440, 2560, 390])
         await sessions.getByText('Session receipt · 1 touch', { exact: true }).click();
         await expect(sessions.getByText('Read · Reference', { exact: true })).toBeVisible();
         if (role === 'owner') {
+          await sessions.getByRole('button', { name: 'Details and End' }).click();
           await expect(sessions.getByText('Private fixture instruction')).toBeVisible();
           await sessions.getByRole('button', { name: 'Close sessions' }).click();
           const steer = page.getByRole('textbox', { name: 'Steer the agent' });
           await steer.fill('Review this reference');
           await steer.press('Enter');
-          await expect(page.getByText('Added to the agent’s queue.')).toBeVisible();
+          await expect(page.getByText('Queued for Amp.')).toBeVisible();
         } else {
           await expect(sessions).not.toContainText('Private fixture instruction');
           await expect(page.locator('.command-bar')).toHaveCount(0);
@@ -912,7 +912,10 @@ for (const width of [1440, 2560, 390])
           await expect(sessions).toHaveCount(0);
           await page.getByRole('button', { name: 'New task', exact: true }).click();
           await composer.getByRole('button', { name: 'Sessions & setup' }).click();
-          await expect(sessions.getByText('Continue in Amp')).toBeVisible();
+          await expect(sessions.getByText('A task has not started yet.')).toBeVisible();
+          await sessions.getByRole('button', { name: 'Details and End' }).click();
+          await expect(sessions.getByText(/^Send the prepared prompt in Amp to start this task\./)).toBeVisible();
+          await expect(sessions.getByRole('link', { name: 'Open Amp ↗' })).toBeVisible();
         }
         if (role === 'commenter') await expect(sessions.getByRole('link', { name: 'Connect in Amp' })).toBeVisible();
         if (role === 'viewer') {
@@ -1056,51 +1059,125 @@ test('Hosted agent messages show only in the starter’s session details', async
         return tab.getByRole('complementary', { name: 'Session', exact: true });
       };
       const sessions = await open(page);
-      const rows = sessions
-        .locator('article.task-row')
-        .filter({ has: page.getByRole('region', { name: 'Agent messages' }) });
-      await expect(rows).toHaveCount(2);
-      const suffix = async (row: typeof rows) => (await row.locator('.task-byline b').innerText()).split(' · ')[1]!;
-      const [asker, answerer] = [
-        rows.filter({ hasText: 'Browser check' }),
-        rows.filter({ hasText: 'Private fixture instruction' }),
-      ];
-      const [a, b] = [await suffix(asker), await suffix(answerer)];
-      const first = asker.getByRole('region', { name: 'Agent messages' });
-      await expect(first.getByRole('heading', { name: 'Agent messages' })).toBeVisible();
-      // Both ends of an exchange between your own agents use their session headings' suffixes.
-      await expect(first.getByText(`Amp · ${a} → Amp · ${b} · received`, { exact: true })).toBeVisible();
-      await expect(first.getByText(`Amp · ${b} → Amp · ${a} · queued`, { exact: true })).toBeVisible();
-      await expect(first).toContainText('Does the failure survive a hard reload?');
-      await expect(first.getByText('Card: Reference').first()).toBeVisible();
-      // Another person's agent is named with its starter.
-      const shared = answerer.getByRole('region', { name: 'Agent messages' });
-      await expect(shared.getByText(new RegExp(`^Amp · \\w{6} \\(Morgan Lee\\) → Amp · ${b} · queued$`))).toBeVisible();
-      const mode = first.getByRole('combobox', { name: 'Who can message this agent' });
-      await expect(mode).toHaveValue('own');
-      await expect(first.getByText(/Only you and those agents can read the exchange/)).toBeVisible();
-      await expect(shared.getByRole('combobox', { name: 'Who can message this agent' })).toHaveValue('shared');
-      await shared.scrollIntoViewIfNeeded();
+      // One person's two sessions of an agent are one entry in the top bar, apart from another person's.
+      await expect(page.locator('.top-bar .agent-chip')).toHaveCount(2);
+      // So are they here. The row stays quiet about sessions until its details open from the top bar.
+      const agent = sessions.locator('.session-panel-body > article').filter({ hasText: 'Started by you' });
+      await expect(agent).toHaveCount(1);
+      await expect(agent.locator('.task-byline b')).toHaveText('Amp');
+      await expect(agent).not.toContainText('2 sessions');
+      // The initials that open Details appear only in the compact top bar.
+      const desktop = page.viewportSize()!;
+      await page.setViewportSize({ ...desktop, width: 760 });
+      await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
+      await expect(agent).toContainText('2 sessions on this board');
+      // A second press keeps them open.
+      await page.getByRole('button', { name: 'Amp · River Lin session details' }).click();
+      await page.setViewportSize(desktop);
+      await expect(agent).toContainText('Browser check');
+      await expect(agent).toContainText('Private fixture instruction');
+      const messages = agent.getByRole('region', { name: 'Agent messages' });
+      await expect(messages.getByRole('heading', { name: 'Agent messages' })).toBeVisible();
+      await expect(messages.locator('.task-message small:first-child')).toHaveText([
+        'Amp → Amp · received',
+        'Amp → Amp · queued',
+        // Another person's agent is named with its starter.
+        'Amp (Morgan Lee) → Amp · queued',
+      ]);
+      await expect(messages).toContainText('Does the failure survive a hard reload?');
+      await expect(messages.getByText('Card: Reference').first()).toBeVisible();
+      // One session allows other people's agents and one does not, so neither setting is claimed for both.
+      const mode = messages.getByRole('combobox', { name: 'Who can message this agent' });
+      await expect(mode).toHaveValue('mixed');
+      await expect(messages.getByText(/sessions have different settings/)).toBeVisible();
+      await messages.scrollIntoViewIfNeeded();
       await page.screenshot({ path: test.info().outputPath('agent-messages-owner.png'), animations: 'disabled' });
       await mode.selectOption('off');
-      await expect(first.getByText('Off. Other agents cannot message this session.')).toBeVisible();
-      // Opting out closes the pending reply instead of holding it.
-      await expect(first.getByText(` · ${a} · expired`, { exact: false })).toBeVisible();
-      await first.scrollIntoViewIfNeeded();
+      await expect(messages.getByText('Off. Other agents cannot message this agent.')).toBeVisible();
+      // Opting out covers both sessions and closes their pending messages instead of holding them.
+      await expect(messages.locator('.task-message small:first-child')).toHaveText([
+        'Amp → Amp · received',
+        'Amp → Amp · expired',
+        'Amp (Morgan Lee) → Amp · expired',
+      ]);
+      await messages.scrollIntoViewIfNeeded();
       await page.screenshot({ path: test.info().outputPath('agent-messages-off.png'), animations: 'disabled' });
 
       await other.addCookies([{ name: 'fixture-subject', value: 'Editor', url: origin }]);
       const editor = await other.newPage();
       const theirs = await open(editor);
       // The editor reads only their own agent's exchange, never the owner's agents talking to each other.
+      await theirs.getByRole('button', { name: 'Details', exact: true }).click();
+      await expect(
+        theirs
+          .getByText('Only the owner can see its tasks or end it.')
+          .or(theirs.getByText('Only River Lin can see its tasks or end it.')),
+      ).toBeVisible();
+      await theirs.getByRole('button', { name: 'Details and End' }).click();
       const own = theirs.getByRole('region', { name: 'Agent messages' });
       await expect(own).toHaveCount(1);
-      await expect(own.getByText(/^Amp · \w{6} → Amp · \w{6} \(River Lin\) · queued$/)).toBeVisible();
+      await expect(own.getByText('Amp → Amp (River Lin) · expired', { exact: true })).toBeVisible();
       await expect(theirs).not.toContainText('hard reload');
       const leaked = await editor.evaluate(async (id) => (await fetch(`/agent/sessions?board=${id}`)).text(), board);
       expect(leaked).not.toContain('hard reload');
       await own.scrollIntoViewIfNeeded();
       await editor.screenshot({ path: test.info().outputPath('agent-messages-editor.png'), animations: 'disabled' });
+
+      // The preview names what ends and what does not. Ending one leaves the other, then all ends the rest.
+      await page.bringToFront();
+      await agent.getByRole('button', { name: 'End: Browser check' }).click();
+      const preview = agent.getByRole('group', { name: 'End this Amp session?' });
+      await expect(preview.locator('.agent-keep')).toContainText('Private fixture instruction');
+      await expect(preview.locator('.agent-keep')).toContainText('Morgan Lee’s Amp');
+      await expect(preview.locator('#end-preview')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(agent.getByRole('button', { name: 'End: Browser check' })).toBeFocused();
+      await agent.getByRole('button', { name: 'End all…' }).click();
+      const all = agent.getByRole('group', { name: 'End all your Amp sessions on Research?' });
+      await expect(all.locator('ul').first().getByRole('listitem')).toHaveCount(2);
+      await page.screenshot({ path: test.info().outputPath('end-all-preview.png'), animations: 'disabled' });
+      await all.getByRole('button', { name: 'Keep them' }).click();
+      await agent.getByRole('button', { name: 'End: Browser check' }).click();
+      await preview.getByRole('button', { name: 'End 1 session' }).click();
+      await expect(sessions.getByText('1 session ended. Your Amp connection still works.')).toBeVisible();
+      await expect(agent).toContainText('1 session on this board');
+      await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
+      const unread = await page.evaluate(
+        async (boardId) =>
+          (
+            await fetch('/agent/steer', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-PMX-Workbench': '1' },
+              body: JSON.stringify({
+                boardId,
+                provider: 'Amp',
+                message: 'Rename the cards',
+                requestId: crypto.randomUUID(),
+              }),
+            })
+          ).status,
+        board,
+      );
+      expect(unread).toBe(200);
+      // Polling must not silently add another message to an open confirmation.
+      await page.waitForResponse((response) => response.url().includes('/agent/sessions?board='));
+      await preview.getByRole('button', { name: 'End 1 session', exact: true }).click();
+      await expect(sessions.getByText(/Sessions or messages changed. Nothing was ended/)).toBeVisible();
+      await expect(sessions.locator('.task-note')).toBeInViewport();
+      await expect(agent.getByText('Queued: “Rename the cards”')).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath('end-conflict.png'), animations: 'disabled' });
+      await agent.getByRole('button', { name: 'End: Private fixture instruction' }).click();
+      // An unread message is cancelled with its session, and the preview says so first.
+      await expect(preview.getByText('Cancels your unread message: “Rename the cards”')).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath('end-cancels-message.png'), animations: 'disabled' });
+      await preview.getByRole('button', { name: 'End 1 session and cancel 1 message' }).click();
+      await expect(
+        sessions.getByText('1 session ended, 1 message cancelled. Your Amp connection still works.'),
+      ).toBeVisible();
+      await expect(agent).toHaveCount(0);
+      await expect(sessions.getByText('Past sessions (3)', { exact: true })).toBeVisible();
+      await expect(sessions.locator('article.task-row').filter({ hasText: 'Started by Morgan Lee' })).toBeVisible();
+      await expect(theirs.getByRole('button', { name: /^End: / })).toBeVisible();
     } finally {
       await other.close();
     }

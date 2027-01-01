@@ -93,9 +93,9 @@ describe('mergeTimeline', () => {
       10,
     );
     expect(agentToAgent.map((entry) => entry.body)).toEqual([
-      '→ codex · from the composer',
+      '→ Codex · from the composer',
       'codex → all · pausing writes',
-      'claude-code → copilot · lane 2 is yours',
+      'claude-code → GitHub Copilot · lane 2 is yours',
     ]);
     expect(merged.every((entry) => entry.id.length > 0)).toBe(true);
   });

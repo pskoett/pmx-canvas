@@ -169,7 +169,6 @@ describe('tool rail tooltips', () => {
       'Snapshots',
       'Minimap',
       'Keyboard shortcuts',
-      'Agent sessions (Beta)',
       'Knowledge lifecycle (Beta)',
       'Agent controls',
       'Trace',

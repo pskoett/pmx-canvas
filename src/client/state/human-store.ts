@@ -123,6 +123,8 @@ function connectCursor(board: string, token: string, delay = 1000): void {
   const url = new URL('/api/canvas/cursor-socket', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   url.search = new URLSearchParams({ board, tab: humanClientId }).toString();
+  const account = document.documentElement.dataset.workbenchAccount;
+  if (account) url.searchParams.set('account', account);
   let ws: WebSocket;
   try {
     ws = new WebSocket(url);

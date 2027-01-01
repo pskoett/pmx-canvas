@@ -6,7 +6,7 @@ const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const browser = await chromium
   .launch({
     executablePath: process.env.CHROME_BIN || (existsSync(macChrome) ? macChrome : undefined),
-    headless: !process.env.DISPLAY,
+    headless: true,
     chromiumSandbox: true,
     // Playwright opts into this lower-security fallback by default, even for untrusted cards.
     ignoreDefaultArgs: ['--enable-unsafe-swiftshader'],

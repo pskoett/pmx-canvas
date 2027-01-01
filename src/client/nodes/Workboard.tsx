@@ -5,6 +5,7 @@ import { useNow } from '../canvas/use-now';
 import { activeBoardId } from '../state/boards-store';
 import { axSurfaceState, collapseExpandedNode, edges, expandNode, nodes } from '../state/canvas-store';
 import { createNodeFromClient, hasBoardChat, requestOk } from '../state/intent-bridge';
+import { desktop } from '../../shared/desktop.js';
 import { relativeAge } from '../state/presence-store';
 import {
   createOverviewDraft,
@@ -363,7 +364,7 @@ function Overview({
             </h3>
             <small>
               {writable && !agentSessionsEnabled.value && !isBoxWorkbench() && !hasBoardChat()
-                ? 'Enable Agent sessions in workspace settings to prepare a handoff.'
+                ? 'Turn on Show session tools in Settings → Agent controls to prepare a handoff.'
                 : 'Saving a plan sends nothing.'}
             </small>
             {!plans.length && <p>No open work cards.</p>}
@@ -383,6 +384,7 @@ function Overview({
                       if (drafts.delete(n.id)) pausedHandoffs.value = drafts;
                       handoffPlan.value = saved ?? {
                         id: n.id,
+                        audience: desktop().audience,
                         board,
                         revision: n.contentRevision ?? 0,
                         text: n.data.detail ? `${title(n)}: ${String(n.data.detail)}` : title(n),

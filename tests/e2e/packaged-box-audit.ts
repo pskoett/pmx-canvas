@@ -133,6 +133,14 @@ const browser = await chromium.launch({ headless: false, executablePath: process
 const callback = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('Client connected.') });
 const redirect = new URL('/oauth/callback', callback.url).href;
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+/** End the person's one session of an agent from its details, after the preview. */
+async function endSession(page: Page) {
+  const row = page.locator('.session-panel-body > article.task-row').filter({ hasText: 'Started by you' });
+  const toggle = row.getByRole('button', { name: 'Details and End' });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await row.getByRole('button', { name: /^(End|Cancel): / }).click();
+  await row.getByRole('button', { name: /^(End 1 session( and cancel \d+ messages?)?|Cancel 1 task)$/ }).click();
+}
 // Copy buttons write asynchronously, so a read straight after the click can return the previous text.
 const clipboard = (p: Page) => expect.poll(() => p.evaluate(() => navigator.clipboard.readText()));
 async function open(who: string, phone = false) {
@@ -693,7 +701,7 @@ try {
   await expect(button(owner, 'Copy board link')).toHaveCount(0);
   await capture(owner, 'connected-home');
   await expect(panel.getByLabel('Client').locator('option').filter({ hasText: 'Copilot' })).toHaveCount(1);
-  for (const client of ['GitHub Copilot', 'Claude Code', 'Claude (web/desktop)', 'ChatGPT']) {
+  for (const client of ['GitHub Copilot', 'Claude Code', 'Pi', 'Claude (web/desktop)', 'ChatGPT']) {
     await panel.getByLabel('Client').selectOption(client);
     await expect(panel.getByText('Connect MCP')).toBeVisible();
     if (client === 'GitHub Copilot') {
@@ -702,6 +710,9 @@ try {
         'https://github.com/copilot/app/launch?open=ghapp%3A%2F%2F',
       );
       await capture(owner, 'copilot-app-home');
+    } else if (client === 'Pi') {
+      await button(owner, 'Copy setup prompt').click();
+      await clipboard(owner).toContain('canvas_list_boards');
     }
   }
   await panel.getByLabel('Client').selectOption('Amp');
@@ -710,6 +721,18 @@ try {
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
   await expect(button(owner, 'Copy board link')).toBeVisible();
+  await panel.getByLabel('Client').selectOption('Pi');
+  await button(owner, 'Copy setup prompt').click();
+  const openBoard = new URL(owner.url()).searchParams.get('board')!;
+  await clipboard(owner).toContain(`read board ${openBoard} using canvas_get_layout`);
+  // Pi rejects other spellings of these names, and its agents cannot add a server themselves.
+  for (const text of [
+    'pi__things__workspace__request with a short why, kind "pi__mcp__server"',
+    `input: { transport: { kind: "http", url: "${origin}/mcp" } }`,
+    'pi__mcp__server__ask_sign_in',
+  ])
+    await clipboard(owner).toContain(text);
+  await panel.getByLabel('Client').selectOption('Amp');
   await button(owner, 'Close sessions').click();
   await expect(guest.getByText('Amp connected', { exact: true })).toBeVisible();
   await button(guest, 'Copy board link').tap();
@@ -829,16 +852,16 @@ try {
   await expect(owner.getByLabel('Steer the agent')).toHaveCount(0);
   await guest.getByLabel('Steer the agent').fill('Private guest instruction');
   await guest.getByLabel('Steer the agent').press('Enter');
-  await expect(guest.getByText('Added to the agent’s queue.', { exact: true })).toBeVisible();
+  await expect(guest.getByText('Queued for Amp.', { exact: true })).toBeVisible();
   const projected = await (await owner.request.get(`${origin}/agent/sessions?board=${board}`)).json();
   expect(projected.sessions[0]).toMatchObject({ mine: false, canSteer: false });
   expect(projected.sessions[0]).not.toHaveProperty('instruction');
   expect(projected.sessions[0]).not.toHaveProperty('steering');
   expect(
     (
-      await owner.request.post(`${origin}/agent/sessions/${projected.sessions[0].sessionId}/steer`, {
+      await owner.request.post(`${origin}/agent/steer`, {
         headers: { origin },
-        data: { requestId: crypto.randomUUID(), message: 'Not my agent' },
+        data: { boardId: board, provider: 'Amp', requestId: crypto.randomUUID(), message: 'Not my agent' },
       })
     ).status(),
   ).toBe(403);
@@ -846,7 +869,10 @@ try {
   await guest.locator('.task-chip').tap();
   await button(guest, 'Sessions & setup').tap();
   await expect(guest.getByText(/Started by you/)).toBeVisible();
-  await button(guest, 'End session').tap();
+  // Wait for the panel's own refresh before confirming what End will cancel.
+  await button(guest, 'Details and End').click();
+  await expect(guest.getByText('Queued: “Private guest instruction”', { exact: true })).toBeVisible();
+  await endSession(guest);
   await guest.getByText('Past sessions (1)', { exact: true }).tap();
   await guest.getByText('Session receipt · 1 touch', { exact: true }).click();
   await expect(guest.locator('article details p')).toHaveText(['Read · Field notes']);
@@ -859,7 +885,7 @@ try {
   await owner.getByLabel('Task', { exact: true }).fill('Review this note privately');
   await capture(owner, 'connected-task');
   await expect(button(owner, 'Start task in Amp')).toBeEnabled();
-  await expect(picker.locator('option:checked')).toContainText('Amp web');
+  await expect(picker.locator('option:checked')).toHaveText('Amp web');
   await expect(picker.locator('option')).toHaveCount(2);
   expect(await picker.evaluate((e) => e.getBoundingClientRect().right <= innerWidth)).toBe(true);
   const sessions = async () =>
@@ -916,7 +942,8 @@ try {
     (async () => {
       await steer.fill('Add the second observation');
       await button(owner, 'Send').click();
-      await expect(owner.getByText('Added to the agent’s queue.', { exact: true })).toBeVisible();
+      await expect(owner.getByText('Picked up by Amp, not confirmed.', { exact: true })).toBeVisible();
+      await expect(owner.locator('.context-pin-bar')).toBeHidden();
       await capture(owner, 'steer-active');
     })(),
   ]);
@@ -942,7 +969,8 @@ try {
   await owner.setViewportSize({ width: 2560, height: 1000 });
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
-  await expect(owner.getByText('Instructions: 0 queued · 1 received')).toBeVisible();
+  await button(owner, 'Details and End').click();
+  await expect(panel.getByText('Received: “Add the second observation”', { exact: true })).toBeVisible();
   await expect(panel.getByText('Past sessions (1)', { exact: true })).toBeVisible();
   await expect(panel.getByText('Session receipt', { exact: false })).toBeHidden();
   await capture(owner, 'editing-panel-open');
@@ -950,10 +978,22 @@ try {
   await expect(owner.locator('.task-state').filter({ hasText: 'Idle' })).toBeVisible({ timeout: 70000 });
   await steer.fill('Review this on your next turn');
   await button(owner, 'Send').click();
-  await expect(owner.getByText('Queued for next turn.', { exact: true })).toBeVisible();
-  await expect(owner.getByText('Instructions: 1 queued · 1 received')).toBeVisible();
+  await expect(owner.getByText(/^Queued for Amp\. Amp is idle\. Resume the agent/)).toBeVisible();
+  await expect(panel.getByText('Queued: “Review this on your next turn”', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
+  // An idle agent stays in the top bar, so its person can find and end it.
+  await expect(owner.locator('.top-bar .agent-chip')).toContainText('Idle');
   await capture(owner, 'steer-idle');
   await capture(owner, 'ultrawide-sessions');
+  const followUps = (await amp('canvas_steering', { sessionId, action: 'claim' })).data;
+  expect(followUps).toMatchObject([{ message: 'Review this on your next turn' }]);
+  expect((await amp('canvas_steering', { sessionId, action: 'claim' })).data).toEqual([]);
+  await expect(owner.getByText('Picked up by Amp, not confirmed.', { exact: true })).toBeVisible();
+  expect((await amp('canvas_steering', { sessionId, action: 'mark', id: followUps[0].id })).data.acknowledged).toBe(
+    true,
+  );
+  await expect(owner.getByText('Received by Amp.', { exact: true })).toBeVisible();
+  await capture(owner, 'steer-received');
   for (const pill of await owner.locator('.task-state:visible').all())
     expect(
       await pill.evaluate((e) => {
@@ -961,10 +1001,10 @@ try {
         return e.contains(document.elementFromPoint(b.right - 1, b.top + b.height / 2));
       }),
     ).toBe(true);
-  await button(owner, 'End session').click();
+  await endSession(owner);
   await panel.getByText('Past sessions (2)', { exact: true }).click();
   const row = owner.locator('article').filter({ hasText: 'Started by you' });
-  await expect(panel.locator('details article').first()).toContainText(sessionId.slice(0, 6));
+  await expect(panel.locator('details article').first()).toContainText('Review this note privately');
   await row.locator('summary').click();
   await expect(row.locator('details p')).toHaveText(['Edited · Field notes', 'Read · Field notes']);
   await capture(owner, 'receipt');
@@ -982,17 +1022,19 @@ try {
     { times: 1 },
   );
   await button(owner, 'New task').click();
-  await picker.selectOption({ label: await picker.locator('option').filter({ hasText: 'Native client' }).innerText() });
+  await picker.selectOption({ label: 'App or CLI' });
   await owner.getByLabel('Task', { exact: true }).fill('Recover this handoff');
-  await expect(picker.locator('option:checked')).toContainText('Native client');
+  await expect(picker.locator('option:checked')).toHaveText('App or CLI');
   await button(owner, 'Start task in Amp').click();
   await button(owner, 'Sessions & setup').click();
+  // The Amp row is still open from the session ended above.
   const recover = owner.getByRole('link', { name: 'Open Amp' });
   await expect(recover).toBeVisible();
   const original = await recover.getAttribute('href');
   await owner.reload();
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
+  await button(owner, 'Details and End').click();
   await owner.getByLabel('Client', { exact: true }).selectOption('Claude Code');
   await expect(recover).toHaveAttribute('href', original!);
   await owner.getByLabel('Client', { exact: true }).selectOption('Amp');
@@ -1005,7 +1047,7 @@ try {
   const joined = await otherAmp('canvas_session', { sessionId: recoveredId, action: 'join' });
   expect(joined.data, joined.error).toMatchObject({ instruction: 'Recover this handoff' });
   expect(await sessions()).toHaveLength(priorCount + 1);
-  await button(owner, 'End session').click();
+  await endSession(owner);
   console.log('Recovered the original task after blocked popup, lost response, reload and client switch');
   await button(owner, 'Close sessions').click();
   console.log('Selected-card task, active steer, resulting edit, acknowledgement and receipt passed');
@@ -1209,10 +1251,8 @@ try {
   await expect(directCard).toHaveAttribute('data-task-focus', 'Amp · Editing');
   await owner.locator('.task-chip').click();
   await button(owner, 'Sessions & setup').click();
-  const own = owner.locator('article').filter({ has: button(owner, 'End session') });
-  const directLabel = await own.locator('.task-byline b').innerText();
-  await button(owner, 'End session').click();
-  const direct = owner.locator('article').filter({ hasText: directLabel });
+  await endSession(owner);
+  const direct = owner.locator('article').filter({ hasText: 'Direct client result' });
   await owner.getByText(/^Past sessions \(/).click();
   await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Owner' })).toHaveCount(0);
   await expect(owner.locator('.agent-cursor').filter({ hasText: 'Audit Guest' })).toBeVisible();
@@ -1707,6 +1747,7 @@ try {
       await owner.bringToFront();
       await button(owner, 'New task').click();
       await button(owner, 'Sessions & setup').click();
+      await button(owner, 'Details and End').click();
     }
     await button(owner, 'Copy handoff').click();
     if (provider !== 'GitHub Copilot') {
@@ -1741,7 +1782,9 @@ try {
     expect(joined.data).toMatchObject({ instruction: 'Review the selected card', selected: [{ id }] });
     const card = (await call('canvas_get_layout', { sessionId, id })).data;
     expect(card.id).toBe(id);
-    await post(owner, `/agent/sessions/${sessionId}/steer`, {
+    await post(owner, '/agent/steer', {
+      boardId: auditBoard,
+      provider,
       requestId: crypto.randomUUID(),
       message: 'Update this card',
     });

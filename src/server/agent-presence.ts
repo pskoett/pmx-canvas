@@ -384,6 +384,12 @@ export class AgentPresenceRegistry {
     if (!consumer) return;
     const isNew = !this.steeringConsumers.has(consumer);
     this.steeringConsumers.set(consumer, Date.now());
+    // An agent still waiting for messages is reachable: do not time its session out while idle.
+    const session = this.presences.get(this.aliases.get(consumer) ?? consumer);
+    if (session?.attached) {
+      session.lastSeenMs = Date.now();
+      session.lastSeenAt = new Date(session.lastSeenMs).toISOString();
+    }
     if (isNew) this.scheduleEmit();
   }
 
@@ -717,6 +723,8 @@ export class AgentPresenceRegistry {
 
   /** Remove a writer (session-end). */
   private endSession(stored: StoredPresence, endedBy: 'human' | 'agent' | 'idle-timeout', now: number): void {
+    const binding = `pump:${stored.sessionId}`;
+    if (canvasState.readWorkspaceMeta(binding)) canvasState.writeWorkspaceMeta(binding, null);
     const id = stored.sessionBoardId;
     if (id && !canvasState.listBoards().some((board) => board.id === id)) return;
     const finish = () =>
@@ -821,20 +829,19 @@ export class AgentPresenceRegistry {
     // that has claimed deliveries this server-run. A one-shot writer (curl,
     // the CLI) is presence without an inbox — offering it as a steer target
     // reads as steerable while the steer would sit unclaimed forever.
-    const steerable =
-      presence.attached ||
-      this.steeringConsumers.has(presence.sessionId) ||
-      this.steeringConsumers.has(presence.source);
+    // Only its OWN key counts: a claim by another session of the same host does not read this queue.
+    const steerable = presence.attached || this.steeringConsumers.has(presence.sessionId);
     // Pump health: how many steers sit unclaimed in this writer's queue (a
     // growing count on a steerable row means its loop is not actually polling)
     // plus when its consumer key last claimed — attached ≠ polling (a desktop
     // session can present as steerable while nothing reads its inbox).
     const pendingSteers = steerable ? canvasState.getPendingSteeringCount(presence.sessionId) : undefined;
-    const lastClaimMs = this.steeringConsumers.get(presence.sessionId) ?? this.steeringConsumers.get(presence.source);
+    const lastClaimMs = this.steeringConsumers.get(presence.sessionId);
     return {
       ...presence,
       phase,
       detail,
+      onBoard: spatialBoardId === canvasState.activeBoardId,
       steerable,
       ...(pendingSteers !== undefined ? { pendingSteers } : {}),
       ...(lastClaimMs !== undefined ? { lastClaimAt: new Date(lastClaimMs).toISOString() } : {}),

@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
 /** Keep floating canvas controls clear when their content wraps or is hidden. */
-export function useChromeHeight(property: string) {
+export function useChromeHeight(property: string, visible = true) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (!visible) return;
     const element = ref.current;
     const shell = element?.closest<HTMLElement>('.app-shell');
     if (!element || !shell) return;
@@ -15,6 +16,6 @@ export function useChromeHeight(property: string) {
       observer.disconnect();
       shell.style.removeProperty(property);
     };
-  }, [property]);
+  }, [property, visible]);
   return ref;
 }

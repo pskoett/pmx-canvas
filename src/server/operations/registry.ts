@@ -449,7 +449,8 @@ function notePresence(
             },
           }
         : {}),
-      op: true,
+      // Marking a steer is not board work: it must not move the agent to the board that happens to be open.
+      op: !isDeliveryOp,
       ...(isDeliveryOp ? {} : { activity: { op: name, summary, nodeId, mutationId } }),
     });
   } catch {

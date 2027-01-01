@@ -3,6 +3,7 @@ import { useMemo } from 'preact/hooks';
 import { WORK_CARD_STATES, type AxWorkItemStatus } from '../../shared/ax-kinds.js';
 import { activeBoardId } from '../state/boards-store';
 import { updateNodeFromClient } from '../state/intent-bridge';
+import { isReadOnlyBoard } from '../state/workbench-transport';
 import type { CanvasNodeState } from '../types';
 
 type WorkDraft = {
@@ -163,7 +164,7 @@ export function WorkCard({ node, state }: { node: CanvasNodeState; state: AxWork
           </div>
         </div>
       )}
-      {typeof node.data.workItemId !== 'string' && (
+      {typeof node.data.workItemId !== 'string' && !isReadOnlyBoard() && (
         <footer>
           <button type="button" onClick={edit}>
             Edit

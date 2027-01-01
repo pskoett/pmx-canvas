@@ -4,6 +4,7 @@ type WorkbenchFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<
 export declare function installWorkbenchTransport(transport: WorkbenchFetch | undefined): void;
 export declare function isHostedWorkbench(): boolean;
 export declare function isBoxWorkbench(): boolean;
+export declare function isLocalWorkbench(): boolean;
 export declare function boxBoard(): string | null;
 export declare let visitBoard: string | null;
 export declare function bindPortalVisit(): void;

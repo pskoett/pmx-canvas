@@ -7,6 +7,8 @@ export function BoardViewers({ board, self }: { board: string; self: string }) {
     const url = new URL('/api/canvas/board-viewers', location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     url.searchParams.set('board', board);
+    const account = document.documentElement.dataset.workbenchAccount;
+    if (account) url.searchParams.set('account', account);
     let ws: WebSocket;
     let retry: ReturnType<typeof setTimeout>;
     let delay = 1000;

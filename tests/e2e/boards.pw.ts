@@ -1328,7 +1328,7 @@ test('board switching refreshes approval labels and discards stale approval read
     await request.post(`/api/canvas/ax/approval/${approvalGate.id}/resolve`, { data: { decision: 'approved' } });
   }
   await page.goto('/workbench');
-  await page.getByRole('button', { name: 'Start agent session', exact: true }).click();
+  await page.getByTestId('empty-state').getByRole('button', { name: 'Start agent session', exact: true }).click();
   await page.getByLabel('Expand session panel').click();
   await page.getByRole('button', { name: /Work items/i }).click();
   const list = page.getByRole('list', { name: 'Work items and gates' });

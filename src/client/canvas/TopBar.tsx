@@ -4,7 +4,7 @@ import { BoardSwitcher } from './BoardSwitcher';
 import { BoardViewers } from './BoardViewers';
 import { BoardPinButton } from './BoardPinButton';
 import { ContextChip } from './ContextChip';
-import { isBoxWorkbench, isHostedWorkbench, workbenchFetch } from '../state/workbench-transport';
+import { isBoxWorkbench, isHostedWorkbench, isLocalWorkbench, workbenchFetch } from '../state/workbench-transport';
 import type { ComponentChildren } from 'preact';
 import { startPresentation } from '../state/presentation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -31,7 +31,7 @@ import { ExternalWriterIndicator } from './ExternalWriters';
 import { useNow } from './use-now';
 import { type AgentPresence, agentPhaseLabel } from '../../shared/agent-presence.js';
 import { activeSession, agentPresences, attachedSessions, writerColor, writerInitial } from '../state/presence-store';
-import { boardCursors } from '../state/box-agents';
+import { boardCursors, myBoxAgents } from '../state/box-agents';
 import {
   activityLens,
   endSession,
@@ -46,6 +46,7 @@ import { accountName, humanName, isMacBoard, setHumanName } from '../state/human
 import { tabAgentKey } from '../state/intent-bridge';
 import { HUMAN_NAME_MAX_LENGTH } from '../../shared/human-presence.js';
 import { askText } from './TextPrompt';
+import { confirmLocalEnd } from './SessionPanel';
 
 const PRESENT_DESCRIPTION = (
   <span style={{ whiteSpace: 'pre-line' }}>
@@ -119,10 +120,21 @@ function AgentChip() {
   const box = isBoxWorkbench();
   const allSessions = attachedSessions.value;
   const cursors = boardCursors.value;
+  // With personal connections the agent panel lists every session, so an agent opens there.
+  const personal = box && document.documentElement.hasAttribute('data-task-sessions');
+  // A person's own agents stay here while idle, so they can be found, steered and ended.
+  const resting = myBoxAgents.value.filter(
+    (a) => a.sessions && !cursors.some((c) => a.sessions!.includes(c.sessionId)),
+  );
   useEffect(() => {
     if (opened && !opened.button.isConnected) setOpened(null);
   }, [allSessions, cursors, opened]);
-  if (box ? browsingMemory.value || !cursors.length : !agentSessionsEnabled.value || !allSessions.length) return null;
+  if (
+    box
+      ? browsingMemory.value || !(cursors.length + resting.length)
+      : !agentSessionsEnabled.value || !allSessions.length
+  )
+    return null;
   // Attached workers are represented by their orchestrator's roll-up, not a
   // second top-level chip of their own. Orphans remain visible.
   const sessions = allSessions.filter(
@@ -135,19 +147,44 @@ function AgentChip() {
           (candidate.sessionId === session.parentAgentId || candidate.source === session.parentAgentId),
       ),
   );
+  // On a Box each person's agent is one entry, showing what its busiest session does.
+  const byAgent = new Map<string, typeof cursors>();
+  if (box)
+    for (const c of cursors) {
+      const key = JSON.stringify([c.provider, c.starterKey ?? c.ownerLabel]);
+      byAgent.set(key, [...(byAgent.get(key) ?? []), c]);
+    }
   const roster = box
-    ? cursors.map((c) => ({
-        sessionId: c.sessionId,
-        label: `${c.provider} · ${c.ownerLabel}`,
-        phase: c.action === 'Connected' ? 'idle' : 'tooling',
-        activity: c.action,
-        local: undefined,
-      }))
+    ? [
+        ...[...byAgent].map(([key, group]) => {
+          const { action } = group.find((c) => c.action !== 'Connected') ?? group[0]!;
+          return {
+            sessionId: key,
+            label: `${group[0]!.provider} · ${group[0]!.ownerLabel}`,
+            count: group.length,
+            phase: action === 'Connected' ? 'idle' : 'tooling',
+            activity: action as string,
+            panelId: group[0]!.sessionId,
+            local: undefined,
+          };
+        }),
+        ...resting.map((a) => ({
+          sessionId: `${a.label} · ${a.owner}`,
+          label: `${a.label} · ${a.owner}`,
+          count: a.sessions!.length,
+          phase: 'idle',
+          activity: 'Idle',
+          panelId: a.sessions![0],
+          local: undefined,
+        })),
+      ]
     : sessions.map((s) => ({
         sessionId: s.sessionId,
         label: s.label,
+        count: 1,
         phase: s.phase,
         activity: agentPhaseLabel(s),
+        panelId: undefined,
         local: s,
       }));
   const ranked = roster.sort((a, b) => (AGENT_PHASE_RANK[a.phase] ?? 4) - (AGENT_PHASE_RANK[b.phase] ?? 4));
@@ -155,6 +192,10 @@ function AgentChip() {
   const visible = ranked.slice(0, limit);
   const overflow = ranked.slice(limit);
   const toggle = (id: string | null, button: HTMLButtonElement) => setOpened(opened?.id === id ? null : { id, button });
+  const openPanel = (sessionId: string | null) => {
+    setOpened(null);
+    window.dispatchEvent(new CustomEvent('pmx-agent-details', { detail: { sessionId } }));
+  };
   const showAll = opened?.id === null;
   const details = showAll ? ranked : ranked.filter((s) => s.sessionId === opened?.id);
   return (
@@ -198,11 +239,12 @@ function AgentChip() {
                   type="button"
                   class="agent-chip-initial"
                   aria-label={`${session.label} session details`}
-                  aria-expanded={opened?.id === session.sessionId}
-                  aria-haspopup="dialog"
+                  aria-expanded={personal ? undefined : opened?.id === session.sessionId}
+                  aria-haspopup={personal ? undefined : 'dialog'}
                   onClick={(event) => {
                     event.stopPropagation();
-                    toggle(session.sessionId, event.currentTarget);
+                    if (personal) openPanel(session.panelId!);
+                    else toggle(session.sessionId, event.currentTarget);
                   }}
                 >
                   {writerInitial(session.label)}
@@ -222,10 +264,23 @@ function AgentChip() {
                     type="button"
                     class="agent-chip-end"
                     aria-label={`End ${session.label} session`}
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       // The chip sits inside a tap-to-open hint — ending a session
                       // must not also open it.
                       e.stopPropagation();
+                      const board = activeBoardId.value;
+                      if (
+                        isLocalWorkbench() &&
+                        (!(await confirmLocalEnd(session.label, 1)) ||
+                          board !== activeBoardId.value ||
+                          !attachedSessions.value.some(
+                            (s) =>
+                              s.sessionId === local.sessionId &&
+                              s.session?.startedAt === local.session?.startedAt &&
+                              s.label === local.label,
+                          ))
+                      )
+                        return;
                       void endSession({ source: local.source, agentId: local.agentId });
                     }}
                   >
@@ -268,13 +323,16 @@ function AgentChip() {
               <div key={session.sessionId} class={`agent-session-popover-head phase-${session.phase}`}>
                 <span class="agent-chip-dot" aria-hidden="true" />
                 <strong>
-                  {session.label} · {session.activity}
-                  {box &&
-                    ranked.some((s) => s !== session && s.label === session.label) &&
-                    ` · ${session.sessionId.slice(0, 6)}`}
+                  {session.label}
+                  {session.count > 1 && ` · ${session.count} sessions`} · {session.activity}
                 </strong>
               </div>
             ))}
+            {personal && (
+              <button type="button" class="session-receipt-link" onClick={() => openPanel(null)}>
+                Details and End
+              </button>
+            )}
             {!showAll && details[0]!.local && (
               <>
                 <SessionTouches session={details[0]!.local} popover />
@@ -370,7 +428,7 @@ function GateBadge() {
   return (
     <BarHint
       label="Approval gates waiting on you"
-      body="Open agent controls to approve or reject. Unanswered gates auto-hold when the countdown runs out, even with the session beta off."
+      body="Open agent controls to approve or reject. Unanswered gates auto-hold when the countdown runs out."
     >
       <button type="button" class="gate-badge" onClick={() => (sessionPanelOpened.value = true)}>
         {count} gate{count === 1 ? '' : 's'}
@@ -415,7 +473,7 @@ function StartSessionButton() {
       <button
         type="button"
         class="start-session-btn"
-        aria-label="Start agent session beta"
+        aria-label={isLocalWorkbench() ? 'Start agent session' : 'Start agent session beta'}
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -424,7 +482,7 @@ function StartSessionButton() {
       >
         <span class="start-session-dot" aria-hidden="true" />
         <span class="start-session-label">Start agent session</span>
-        <span class="beta-tag">beta</span>
+        {!isLocalWorkbench() && <span class="beta-tag">beta</span>}
       </button>
     </BarHint>
   );

@@ -323,6 +323,202 @@ test(
         expect(added.data?.nodeId ?? added.data?.id).toBeString();
         expect((await roam.call('canvas_get_layout', { boardId: piBoard })).text).toContain('Shared');
       }
+      {
+        // A person steers an agent by name; the server picks one of its sessions on this board.
+        const [first, second] = ['Hack day', 'Follow-up'].map((name) => canvasState.createBoard(name)!.id) as [
+          string,
+          string,
+        ];
+        for (const who of ['Kim', 'Noor'])
+          for (const board of [first, second]) grants.set(who, `board:${board}`, 'edit', null, true);
+        const kim = await browser('Kim'),
+          noor = await browser('Noor');
+        const kimPi = await connect('Kim', pi),
+          kimAmp = await connect('Kim', 'amp-cli'),
+          noorPi = await connect('Noor', pi);
+        type Agent = typeof kimPi;
+        const open = async (agent: Agent, boardId: string): Promise<string> =>
+          (await agent.call('canvas_get_layout', { boardId, threadKey: crypto.randomUUID() })).data.sessionId;
+        const claim = async (agent: Agent, sessionId: string) =>
+          (await agent.call('canvas_steering', { sessionId, action: 'claim' })).data.map(
+            (m: { message: string }) => m.message,
+          );
+        const say = async (who: typeof kim, message: string, extra: object = {}) => {
+          const body = { boardId: first, provider: 'Pi', message, requestId: crypto.randomUUID(), ...extra };
+          return { body, status: (await who('/agent/steer', body)).status };
+        };
+        // Quiet for longer than the 60 second activity window, without waiting for it.
+        const quiet = (sessionId: string, seconds: number) => {
+          using db = new Database(join(directory, 'grants.sqlite'));
+          db.run('UPDATE board_sessions SET seen=? WHERE id=?', [Date.now() - seconds * 1000, sessionId]);
+        };
+
+        const older = await open(kimPi, first);
+        const newer = await open(kimPi, first);
+        const elsewhere = await open(kimPi, second);
+        const kimsAmp = await open(kimAmp, first);
+        const noors = await open(noorPi, first);
+        {
+          // They have all been open for an hour, so none of them looks like another's restart.
+          using db = new Database(join(directory, 'grants.sqlite'));
+          db.run("UPDATE board_sessions SET created=created-3600000 WHERE subject IN ('Kim','Noor')");
+        }
+        const others = async () => [
+          await claim(kimPi, elsewhere),
+          await claim(kimAmp, kimsAmp),
+          await claim(noorPi, noors),
+        ];
+
+        // Both of Kim's Pi sessions are active: only the one heard from last receives, once.
+        await claim(kimPi, newer);
+        const stale = { boardId: first, provider: 'Pi', message: 'stale', requestId: crypto.randomUUID() };
+        expect((await kim('/agent/steer', stale, 'different-account')).status).toBe(409);
+        for (const path of ['cursor-socket', 'board-viewers']) {
+          const socket = `/api/canvas/${path}?board=${first}&tab=${crypto.randomUUID()}`;
+          expect((await kim(socket)).status).toBe(426);
+          expect((await kim(`${socket}&account=different-account`)).status).toBe(409);
+        }
+        const sent = await say(kim, 'one');
+        expect(sent.status).toBe(200);
+        expect(await claim(kimPi, older)).toEqual([]);
+        expect(await others()).toEqual([[], [], []]);
+        // A retry after the choice would have changed still reports the first delivery.
+        quiet(newer, 120);
+        expect((await (await kim('/agent/steer', sent.body)).json()).state).toBe('queued');
+        expect(await claim(kimPi, older)).toEqual([]);
+        expect(await claim(kimPi, newer)).toEqual(['one']);
+        expect((await kim('/agent/steer', { ...sent.body, boardId: second })).status).toBe(409);
+
+        // A session busy for two minutes keeps its queue. New messages go to the one still calling.
+        await say(kim, 'for the newer session');
+        quiet(newer, 120);
+        await claim(kimPi, older);
+        expect((await say(kim, 'two')).status).toBe(200);
+        expect(await claim(kimPi, older)).toEqual(['two']);
+        expect(await claim(kimPi, newer)).toEqual(['for the newer session']);
+
+        // The picked session dies without a word: after five minutes the other one picks the message up.
+        await say(kim, 'to a dead session');
+        quiet(newer, 240);
+        expect(await claim(kimPi, older)).toEqual([]);
+        quiet(newer, 360);
+        expect(await claim(noorPi, noors)).toEqual([]);
+        expect(await claim(kimPi, older)).toEqual(['to a dead session']);
+        expect(await claim(kimPi, newer)).toEqual([]);
+
+        // Restart: both sessions go quiet, a message waits, and a session opened later takes it at once.
+        quiet(older, 150);
+        quiet(newer, 120);
+        await say(kim, 'three');
+        expect(await claim(noorPi, noors)).toEqual([]);
+        expect(await claim(kimPi, older)).toEqual([]);
+        const restarted = await open(kimPi, first);
+        expect(await claim(kimPi, restarted)).toEqual(['three']);
+        expect(await claim(kimPi, newer)).toEqual([]);
+
+        const preview = async (...ids: string[]) => {
+          const rows = (await (await kim(`/agent/sessions?board=${first}`)).json()).sessions;
+          return ids.map((sessionId) => {
+            const row = rows.find((s: { sessionId: string }) => s.sessionId === sessionId);
+            const unread = row.steering.latest
+              .filter((m: { state: string }) => m.state === 'waiting')
+              .map((m: { id: string }) => m.id);
+            return { sessionId, state: row.state, unread };
+          });
+        };
+        const end = (sessions: Awaited<ReturnType<typeof preview>>) =>
+          kim('/agent/sessions/end', { boardId: first, provider: 'Pi', sessions });
+        await claim(kimPi, restarted);
+        const batch = Array.from({ length: 21 }, (_, i) => `request ${i}`);
+        for (const message of batch) await say(kim, message);
+        const companion = await open(kimPi, first);
+        const beforeClaim = await preview(companion, restarted);
+        expect(beforeClaim[1]!.unread).toHaveLength(21);
+        expect(await claim(kimPi, restarted)).toEqual(batch);
+        expect((await end(beforeClaim)).status).toBe(409);
+        expect(await claim(kimPi, companion)).toEqual([]);
+        await say(kim, 'taken over');
+        const beforeMove = await preview(companion);
+        expect(beforeMove[0]!.unread).toHaveLength(1);
+        quiet(companion, 360);
+        expect(await claim(kimPi, restarted)).toEqual(['taken over']);
+        expect((await end(beforeMove)).status).toBe(409);
+        expect(await (await end(await preview(companion))).json()).toEqual({
+          sessionCount: 1,
+          taskCount: 0,
+          messageCount: 0,
+        });
+
+        await claim(kimPi, restarted);
+        const pickedUp = await say(kim, 'read before the end');
+        expect(await claim(kimPi, restarted)).toEqual(['read before the end']);
+        const beforeArrival = await preview(restarted);
+        const stopped = await say(kim, 'unread at the end');
+        expect((await end(beforeArrival)).status).toBe(409);
+        // An agent that finishes just as a message arrives keeps its session and is told about it, on every reply.
+        const finishing = await kimPi.call('canvas_session', { sessionId: restarted, action: 'end' });
+        expect(finishing.data).toMatchObject({ ok: false, waiting: 1 });
+        const notices = async (agent: Agent, args: object) =>
+          JSON.stringify(
+            (await (await agent.rpc('tools/call', { name: 'canvas_get_layout', arguments: args })).json()).result,
+          );
+        expect(await notices(kimPi, { sessionId: restarted })).toContain('1 new instruction from the board');
+        expect(await notices(kimPi, { sessionId: elsewhere })).not.toContain('from the board');
+        expect(await notices(noorPi, { sessionId: noors })).not.toContain('from the board');
+        // Its person can still end it at once, which cancels what it had not read, and only that.
+        await say(kim, 'kept on the second board', { boardId: second });
+        await say(kim, 'kept for Amp', { provider: 'Amp' });
+        await say(noor, 'kept for Noor');
+        const confirmation = await preview(restarted);
+        for (const sessionId of [noors, elsewhere, kimsAmp, restarted])
+          expect((await end([...confirmation, { sessionId, state: 'connected', unread: [] }])).status).toBe(403);
+        expect(await (await end(confirmation)).json()).toEqual({ sessionCount: 1, taskCount: 0, messageCount: 1 });
+        expect((await end(confirmation)).status).toBe(409);
+        expect((await (await kim('/agent/steer', pickedUp.body)).json()).state).toBe('claimed');
+        await claim(kimPi, older);
+        await say(kim, 'kept for the other session');
+        quiet(restarted, 3600);
+        const reconnected = await open(kimPi, first);
+        expect(await claim(kimPi, reconnected)).toEqual([]);
+        expect((await kimPi.call('canvas_steering', { boardId: first, action: 'claim' })).data).toEqual([]);
+        expect(await claim(kimPi, older)).toEqual(['kept for the other session']);
+        expect(await others()).toEqual([['kept on the second board'], ['kept for Amp'], ['kept for Noor']]);
+        // Retrying the send after a lost reply must not queue it again for the session that is left.
+        expect((await (await kim('/agent/steer', stopped.body)).json()).state).toBe('cancelled');
+        expect(await claim(kimPi, older)).toEqual([]);
+        expect(await claim(kimPi, reconnected)).toEqual([]);
+        for (const sessionId of [newer, older, reconnected])
+          expect((await kimPi.call('canvas_session', { sessionId, action: 'end' })).data.ok).toBe(true);
+
+        // A new conversation that only knows the board claims what the last session never read.
+        const last = await open(kimPi, first);
+        await say(kim, 'for the next conversation');
+        quiet(last, 120);
+        expect((await noorPi.call('canvas_steering', { boardId: first, action: 'claim' })).data).toEqual([]);
+        expect(
+          (await kimPi.call('canvas_steering', { boardId: first, action: 'claim' })).data.map(
+            (m: { message: string }) => m.message,
+          ),
+        ).toEqual(['for the next conversation']);
+
+        // Boards and people: each name reaches only that person's agent on the board it was sent from.
+        await say(kim, 'on the second board', { boardId: second });
+        await say(noor, 'from Noor');
+        await say(kim, 'for Amp', { provider: 'Amp' });
+        expect(await claim(kimPi, last)).toEqual([]);
+        expect(await others()).toEqual([['on the second board'], ['for Amp'], ['from Noor']]);
+        expect((await say(noor, 'not mine', { provider: 'Amp' })).status).toBe(403);
+        expect((await say(owner, 'not mine either')).status).toBe(403);
+        expect((await say(kim, 'nobody', { provider: undefined })).status).toBe(400);
+
+        // Access lost and granted again is a new start: what was queued before stays closed.
+        await say(kim, 'before removal');
+        grants.revoke('Kim', `board:${first}`);
+        expect((await say(kim, 'without access')).status).toBe(403);
+        grants.set('Kim', `board:${first}`, 'edit', null, true);
+        expect((await say(kim, 'no session yet')).status).toBe(403);
+        expect(await claim(kimPi, await open(kimPi, first))).toEqual([]);
+      }
       // All pre-existing Amp connections must keep working after adding GitHub.
       gate = boxGate(config, { oauthDirectory: directory }, grants);
       const signIn = await (await send('/oauth/authorize?client_id=amp-cli')).text();
@@ -548,6 +744,10 @@ test(
       });
       const file = (await (await claude.modern('resources/read', { uri: skillUri })).json()).result.contents[0];
       expect(file.text).toContain('canvas_steering');
+      expect(file.text).toContain('leave the OAuth session open for follow-ups');
+      expect(file.text).toContain('`action: end` only when the person asks');
+      expect(file.text).toContain('24 hours of inactivity');
+      expect(file.text).toContain('access is revoked, stop using that session');
       expect(fetched.result.skill.resources).toEqual([
         {
           uri: skillUri,
@@ -696,8 +896,17 @@ test(
       const live = (await (await owner('/agent/presence?board=' + b)).json()).cursors;
       expect(live[0].ownerLabel).toBe(otherView.starterLabel);
       expect(live.map((c: { sessionId: string }) => c.sessionId).sort()).toEqual([direct.sessionId, parallel].sort());
-      for (const cursor of live)
-        expect(Object.keys(cursor).sort()).toEqual(['action', 'focusNodeId', 'ownerLabel', 'provider', 'sessionId']);
+      for (const cursor of live) {
+        expect(cursor.starterKey).toBe(otherView.starterKey);
+        expect(Object.keys(cursor).sort()).toEqual([
+          'action',
+          'focusNodeId',
+          'ownerLabel',
+          'provider',
+          'sessionId',
+          'starterKey',
+        ]);
+      }
       {
         using db = new Database(join(directory, 'grants.sqlite'));
         db.run("DELETE FROM profiles WHERE subject='Alex'");
@@ -731,7 +940,7 @@ test(
       expect(handoff.prompt).not.toContain(body.instruction);
       expect(handoff.prompt).toContain(skillUri);
       expect(handshake.result.instructions).toContain(skillUri);
-      expect(handoff.prompt).toContain('canvas_session with action end');
+      expect(handoff.prompt).toContain('leave the session open');
       expect((await (await alex('/agent/sessions', body)).json()).sessionId).toBe(sessionId);
       expect((await amp.call('canvas_session', { sessionId, action: 'join' })).status).toBe(403);
       const web = await connect('Alex', claudeWeb),
@@ -783,7 +992,14 @@ test(
       expect(layout.data.id).toBe(a);
       expect(layout.text).not.toContain(b);
       expect(
-        (await owner(`/agent/sessions/${sessionId}/steer`, { message: 'no', requestId: crypto.randomUUID() })).status,
+        (
+          await owner('/agent/steer', {
+            boardId: a,
+            provider: 'Claude Code',
+            message: 'no',
+            requestId: crypto.randomUUID(),
+          })
+        ).status,
       ).toBe(403);
       const peek = await (await owner('/agent/sessions?board=' + a)).json();
       expect(peek.sessions[0].activity).toBe('read');
@@ -798,11 +1014,17 @@ test(
       const before = [a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion);
       expect((await claude.call('canvas_edit_board', { ...taskEdit, expectedBoardId: b })).status).toBe(400);
       expect([a, b].map((board) => canvasState.readBoard(board)!.state.storageVersion)).toEqual(before);
-      const instruction = { message: 'Read the brief', requestId: crypto.randomUUID() };
-      const sendInstruction = async () => (await alex(`/agent/sessions/${sessionId}/steer`, instruction)).json();
+      const instruction = {
+        boardId: a,
+        provider: 'Claude Code',
+        message: 'Read the brief',
+        requestId: crypto.randomUUID(),
+      };
+      const sendInstruction = async () => (await alex('/agent/steer', instruction)).json();
       const steer = await sendInstruction();
-      expect(steer).toMatchObject({ state: 'queued', idle: false });
+      expect(steer).toMatchObject({ state: 'queued' });
       expect((await claude.call('canvas_steering', { sessionId, action: 'claim' })).data[0].id).toBe(steer.messageId);
+      expect(await sendInstruction()).toMatchObject({ state: 'claimed', messageId: steer.messageId });
       expect(
         (await claude.call('canvas_steering', { sessionId, action: 'mark', id: steer.messageId })).data.acknowledged,
       ).toBe(true);
@@ -817,7 +1039,12 @@ test(
           expect.objectContaining({ kind: 'comment', title: 'Board' }),
         ]),
       );
-      expect(afterComment.steering).toEqual({ queued: 0, received: 1 });
+      expect(afterComment.steering).toEqual({
+        queued: 0,
+        claimed: 0,
+        received: 1,
+        latest: [{ id: steer.messageId, message: 'Read the brief', state: 'received' }],
+      });
       grants.set('Alex', `board:${a}`, 'read');
       expect((await claude.call('canvas_comment', comment)).text).toContain('You can only view this board');
       const second = await (await alex('/agent/sessions', { ...body, requestId: crypto.randomUUID() })).json();

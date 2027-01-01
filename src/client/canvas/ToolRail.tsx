@@ -2,13 +2,14 @@ import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { BarPortal } from './BarHint';
 import { observeBuild, packageStatus, reloadAvailable } from '../state/version';
 import { agentSessionsEnabled, knowledgeLifecycleEnabled, workspaceSettings } from '../state/workspace-settings';
-import type { WorkspaceSettings } from '../../shared/workspace-settings.js';
+import { useWorkspaceToggle } from './use-workspace-toggle';
 import { attachedSessions } from '../state/presence-store';
 import { heldGates, pendingGates, scopeFence, sessionPanelOpened } from '../state/session-store';
 import {
   canManageLibrary,
   isBoxWorkbench,
   isHostedWorkbench,
+  isLocalWorkbench,
   isReadOnlyBoard,
   workbenchFetch,
 } from '../state/workbench-transport';
@@ -38,7 +39,7 @@ import {
 } from '../state/canvas-store';
 import { importFiles } from './import-files';
 import { canvasArea } from './canvas-area';
-import { requestJson, saveCanvasTheme } from '../state/intent-bridge';
+import { saveCanvasTheme } from '../state/intent-bridge';
 import { activeBoardId, browsingMemory, createAndOpenBoard, openBoard } from '../state/boards-store';
 import { createNodeInView } from './create-in-view';
 import { askText } from './TextPrompt';
@@ -340,29 +341,7 @@ export function ToolRail({
   const traceNodeCount = Array.from(nodes.value.values()).filter((n) => n.type === 'trace').length;
   const edgeCount = edges.value.size;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [settingsError, setSettingsError] = useState(false);
-  const setBeta = async (key: keyof WorkspaceSettings) => {
-    if (savingSettings || !workspaceSettings.value) return;
-    setSavingSettings(true);
-    setSettingsError(false);
-    try {
-      const result = await requestJson<{ ok: boolean }>(
-        'saveWorkspaceSettings',
-        '/api/canvas/settings',
-        { ok: false },
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [key]: !workspaceSettings.value[key] }),
-        },
-      );
-      // Ordered SSE/poll frames, never a late POST acknowledgement, own the switches.
-      setSettingsError(result.ok !== true);
-    } finally {
-      setSavingSettings(false);
-    }
-  };
+  const { savingSettings, settingsError, toggleSetting } = useWorkspaceToggle();
   // The Settings menu (docs/design/Chrome.dc.html §7) and the view it shows.
   const [openMenu, setOpenMenu] = useState<null | 'settings' | 'theme' | 'version'>(null);
   const signedIn = document.documentElement.hasAttribute('data-board-role');
@@ -699,21 +678,23 @@ export function ToolRail({
                 <>
                   <div class="toolbar-menu-divider" role="separator" />
                   <span class="settings-caption">Beta features · workspace-wide · off by default</span>
-                  <SettingsItem
-                    label="Agent sessions"
-                    beta
-                    checked={agentSessionsEnabled.value}
-                    disabled={!workspaceSettings.value || savingSettings}
-                    description="Show session chips, tasks, timeline, steering composer, and receipts. Turning off hides these without ending attached agents. Approvals and edit protections remain available. Saved for this workspace."
-                    onClick={() => void setBeta('agentSessions')}
-                  />
+                  {!isLocalWorkbench() && (
+                    <SettingsItem
+                      label="Agent sessions"
+                      beta
+                      checked={agentSessionsEnabled.value}
+                      disabled={!workspaceSettings.value || savingSettings}
+                      description="Show session chips, tasks, timeline, steering composer, and receipts. Turning off hides these without ending attached agents. Approvals and edit protections remain available. Saved for this workspace."
+                      onClick={() => void toggleSetting('agentSessions')}
+                    />
+                  )}
                   <SettingsItem
                     label="Knowledge lifecycle"
                     beta
                     checked={knowledgeLifecycleEnabled.value}
                     disabled={!workspaceSettings.value || savingSettings}
                     description="This turns on context lifecycle, where boards and cards decay over time as their relevance fades. Includes Review, review policies, categories, and due or retired indicators. Turning off hides lifecycle tools without deleting their data or drafts. Saved for this workspace."
-                    onClick={() => void setBeta('knowledgeLifecycle')}
+                    onClick={() => void toggleSetting('knowledgeLifecycle')}
                   />
                   {settingsError && (
                     <p class="settings-error" role="alert">
@@ -723,17 +704,25 @@ export function ToolRail({
                 </>
               )}
               {!isReadOnlyBoard() &&
-                ((!onHome && !isHostedWorkbench() && !isBoxWorkbench() && !attachedSessions.value.length) ||
+                (isLocalWorkbench() ||
+                  (!onHome && !isHostedWorkbench() && !isBoxWorkbench() && !attachedSessions.value.length) ||
                   (!agentSessionsEnabled.value &&
                     (attachedSessions.value.length > 0 ||
                       pendingGates.value.length > 0 ||
                       heldGates.value.length > 0 ||
                       scopeFence.value))) && (
-                  <SettingsItem
-                    label="Agent controls"
-                    description="Review agent messages and approvals, change the write scope or end an attachment."
-                    onClick={choose(() => (sessionPanelOpened.value = true))}
-                  />
+                  <>
+                    {isLocalWorkbench() && <div class="toolbar-menu-divider" role="separator" />}
+                    <SettingsItem
+                      label="Agent controls"
+                      description={
+                        isLocalWorkbench()
+                          ? 'Follow up with an agent, end an attachment, review approvals or show session tools.'
+                          : 'Review agent messages and approvals, change the write scope or end an attachment.'
+                      }
+                      onClick={choose(() => (sessionPanelOpened.value = true))}
+                    />
+                  </>
                 )}
               <div class="toolbar-menu-divider" role="separator" />
               {!isHostedWorkbench() && !isReadOnlyBoard() && !browsingMemory.value && (
