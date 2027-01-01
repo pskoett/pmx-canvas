@@ -5,7 +5,7 @@ the data and evidence behind your work. Curate that material into context for
 your agent's next step, then bring the results back onto the board to review
 and build on. You both add and edit material on the same board, in real time.
 
-**[See a demo](https://pmxcanvas.com/)**. This short interactive demo uses prepared replies. No account or installation needed.
+**[See a short demo](https://pmxcanvas.com/)**
 
 [![See the PMX Canvas demo: two agents turn a photo and a wish list into a connected cabin plan, budget and schedule.](docs/screenshots/cabin-walkthrough.gif)](https://pmxcanvas.com/)
 
