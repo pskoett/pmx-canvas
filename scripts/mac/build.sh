@@ -58,8 +58,13 @@ done
   curl -fsSL https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md -o "$r/Bun-LICENSE.md"
 )
 "$r/node" "$r/node_modules/.bin/pi-roam" plugin check "$r/plugin"
-for executable in "$r/node" "$r/bun" "$r/node_modules/@esbuild/darwin-arm64/bin/esbuild"; do
+# Resources includes both Mac targets for Pi's remote environments. The outer
+# bundle signature seals their bytes but doesn't verify their code signatures.
+for executable in "$r/node" "$r/bun" "$r/node_modules/@esbuild/darwin-arm64/bin/esbuild" \
+  "$r"/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-*/pi-env \
+  "$r/extraction/node_modules/@napi-rs/canvas-darwin-arm64/skia.darwin-arm64.node"; do
   codesign -f -s - "$executable"
+  codesign --verify --strict "$executable"
 done
 codesign -f -s - "$app"
 codesign --verify --deep --strict "$app"
