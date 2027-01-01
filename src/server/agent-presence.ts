@@ -723,6 +723,8 @@ export class AgentPresenceRegistry {
 
   /** Remove a writer (session-end). */
   private endSession(stored: StoredPresence, endedBy: 'human' | 'agent' | 'idle-timeout', now: number): void {
+    const binding = `pump:${stored.sessionId}`;
+    if (canvasState.readWorkspaceMeta(binding)) canvasState.writeWorkspaceMeta(binding, null);
     const id = stored.sessionBoardId;
     if (id && !canvasState.listBoards().some((board) => board.id === id)) return;
     const finish = () =>

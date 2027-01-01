@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runAgentCli } from '../../src/cli/agent.ts';
 import { renderExecTemplate } from '../../src/cli/commands/pump.ts';
+import { agentPresence } from '../../src/server/agent-presence.ts';
 import { canvasState } from '../../src/server/canvas-state.ts';
 import { startCanvasServer, stopCanvasServer } from '../../src/server/server.ts';
 import { workbenchToken } from '../../src/server/workbench-auth.ts';
@@ -180,12 +181,18 @@ describe('pmx-canvas pump', () => {
 
   test('a board agent stays listed after a server restart, and its pump stops when the session ends', async () => {
     let pid = 1;
+    const original = canvasState.createBoard('Launch')!.id;
+    canvasState.switchBoard(original);
+    canvasState.writeWorkspaceMeta('pump:pumpkeep', original);
+    const other = canvasState.createBoard('Other')!;
+    const parked = Promise.withResolvers<void>();
     const proxy = Bun.serve({
       port: 0,
       hostname: '127.0.0.1',
       fetch: (request) => {
         const url = new URL(request.url);
         if (url.pathname === '/health') return Response.json({ ok: true, pid });
+        if (pid === 2 && url.pathname.endsWith('/pending')) parked.resolve();
         return fetch(baseUrl + url.pathname + url.search, {
           method: request.method,
           headers: request.headers,
@@ -195,6 +202,7 @@ describe('pmx-canvas pump', () => {
     });
     onTestFinished(() => {
       process.env.PMX_CANVAS_URL = baseUrl;
+      canvasState.switchBoard(original);
       proxy.stop(true);
     });
     process.env.PMX_CANVAS_URL = proxy.url.origin;
@@ -211,20 +219,44 @@ describe('pmx-canvas pump', () => {
       '--exec',
       'true',
       '--keep-session',
+      '--board',
+      original,
       '--wait-ms',
       '1100',
     ]);
     await Bun.sleep(400);
     expect(await attached()).toBe(false);
+    canvasState.switchBoard(other.id);
+    agentPresence.reset();
+    // A late MCP call can register the launch source without an agentId before the pump returns.
+    agentPresence.set({ phase: 'idle' }, 'pumpkeep');
     pid = 2;
     for (let i = 0; i < 50 && !(await attached()); i++) await Bun.sleep(50);
     expect(await attached()).toBe(true);
+    await parked.promise;
+    const onBoard = agentPresence.snapshot().presences.find((p) => p.sessionId === 'pumpkeep')?.onBoard;
     await fetch(`${baseUrl}/api/canvas/ax/presence`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source: 'sdk', agentId: 'pumpkeep', attached: false }),
     });
+    await steer('After End');
     await pump;
+    expect(await attached()).toBe(false);
+    expect({ onBoard, pending: await pendingFor('pumpkeep') }).toEqual({ onBoard: false, pending: 1 });
+    agentPresence.reset();
+    const resume = await fetch(`${baseUrl}/api/canvas/ax/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'sdk',
+        agentId: 'pumpkeep',
+        attached: true,
+        targetBoardId: original,
+        resumePump: true,
+      }),
+    });
+    expect(resume.status).toBe(409);
     expect(await attached()).toBe(false);
   }, 20_000);
 

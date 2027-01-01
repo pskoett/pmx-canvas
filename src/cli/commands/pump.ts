@@ -17,16 +17,8 @@
  */
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
-import { HttpOperationInvoker } from '../../server/operations/index.js';
-import {
-  cmd,
-  getBaseUrl,
-  getStringFlag,
-  invokeOperation,
-  parseFlags,
-  requireFlag,
-  showCommandHelp,
-} from '../shared.js';
+import { HttpOperationInvoker, OperationError } from '../../server/operations/index.js';
+import { cmd, getBaseUrl, getStringFlag, parseFlags, requireFlag, showCommandHelp } from '../shared.js';
 
 interface PendingSteer {
   id: string;
@@ -116,7 +108,7 @@ function runExec(command: string | [string, ...string[]], steer: PendingSteer, c
 
 async function setPresence(consumer: string, label: string, parent: string | null, patch: Record<string, unknown>) {
   try {
-    await invokeOperation('ax.presence.set', {
+    await new HttpOperationInvoker(getBaseUrl(), 'cli').invoke('ax.presence.set', {
       source: 'sdk',
       agentId: consumer,
       label,
@@ -193,6 +185,7 @@ cmd(
       : requireFlag(flags, 'exec', `pmx-canvas pump --consumer <key> --exec '<command>'`);
     const once = flags.once === true;
     const keepSession = flags['keep-session'] === true;
+    const board = keepSession ? requireFlag(flags, 'board', 'Board sessions require --board <id>') : undefined;
     const waitMsRaw = Number(getStringFlag(flags, 'wait-ms') ?? 120_000);
     const waitMs = Number.isFinite(waitMsRaw) && waitMsRaw >= 0 ? Math.min(waitMsRaw, 120_000) : 120_000;
     const label = getStringFlag(flags, 'label') ?? consumer;
@@ -242,20 +235,31 @@ cmd(
         if (keepSession) {
           const pid = await serverPid();
           if (pid !== server) {
-            server = pid;
-            watching = true;
-            await setPresence(consumer, label, parent, {
+            // Only remember the new server after it accepts the original board binding.
+            await new HttpOperationInvoker(getBaseUrl(), 'cli').invoke('ax.presence.set', {
+              source: 'sdk',
+              agentId: consumer,
+              label,
+              targetBoardId: board,
+              resumePump: true,
+              focusNodeId: null,
+              cursor: null,
               attached: true,
               phase: 'idle',
               detail: 'Waiting for steering',
             });
+            server = pid;
+            watching = true;
           } else if (watching && !(await sessionOpen(consumer))) {
             console.log('[pump] session ended, stopping');
             return;
           }
         }
         ({ pending, tookMs } = await claimPending(consumer, watching ? Math.min(waitMs, 5_000) : waitMs));
+        // End can happen while the long poll is parked. Leave the instruction unread.
+        if (keepSession && pending.length && !(await sessionOpen(consumer))) return;
       } catch (error) {
+        if (error instanceof OperationError && error.details?.sessionEnded) return;
         // Daemon roll or network blip: back off and re-park, never exit.
         console.error(`[pump] claim retrying: ${error instanceof Error ? error.message : String(error)}`);
         await new Promise((resolve) => setTimeout(resolve, 10_000));

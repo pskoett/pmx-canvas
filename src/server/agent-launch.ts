@@ -220,6 +220,8 @@ Agent messages: generate a private threadKey UUID for this session. Pass it and 
   // Keep draining output so a full pipe never stalls the agent. The pipes belong to this
   // server: if it stops mid-turn that turn ends, and later steering resumes the thread.
   child.stdout.resume();
+  // End removes this binding even if a restart interrupts the launcher's watchdog.
+  canvasState.writeWorkspaceMeta(`pump:${consumer}`, input.task.boardId);
   agentPresence.set(
     {
       source: 'sdk',
@@ -232,6 +234,7 @@ Agent messages: generate a private threadKey UUID for this session. Pass it and 
     'sdk',
   );
   child.once('exit', (code) => {
+    if (canvasState.readWorkspaceMeta(`pump:${consumer}`) !== input.task.boardId) return;
     if (code !== 0) {
       try {
         agentPresence.set({ source: 'sdk', agentId: consumer, attached: false }, 'sdk');
@@ -257,6 +260,8 @@ Agent messages: generate a private threadKey UUID for this session. Pass it and 
         label,
         '--backlog=deliver',
         '--keep-session',
+        '--board',
+        input.task.boardId,
         '--exec-argv',
         // Amp reads the steer from stdin. Keep paths and per-turn MCP config out of the shell on every OS.
         JSON.stringify(

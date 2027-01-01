@@ -7,7 +7,8 @@
  */
 import { z } from 'zod';
 import { agentPresence, SOURCE_LABEL_RE, PRESENCE_SET_SHAPE } from '../../agent-presence.js';
-import { defineOperation, type Operation, type OperationContext } from '../types.js';
+import { canvasState } from '../../canvas-state.js';
+import { defineOperation, type Operation, type OperationContext, OperationError } from '../types.js';
 
 const emptyShape = {};
 const emptySchema = z.looseObject(emptyShape);
@@ -56,6 +57,13 @@ const presenceSetOperation = defineOperation<z.infer<typeof presenceSetSchema>, 
   },
   handler: (input, _ctx: OperationContext) => {
     const { source, ...rest } = input;
+    if (
+      input.resumePump === true &&
+      (!input.agentId ||
+        !canvasState.activeBoardId ||
+        canvasState.readWorkspaceMeta(`pump:${input.agentId}`) !== canvasState.activeBoardId)
+    )
+      throw new OperationError('The board agent has ended.', 409, { sessionEnded: true });
     // The presence label is a WRITER label, not an AX source enum value: an
     // adapter or an MCP server running with PMX_CANVAS_AGENT_SOURCE=claude-code
     // must attach under the same label its writes carry (SOURCE_LABEL_RE), or
