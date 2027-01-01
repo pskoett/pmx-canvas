@@ -168,7 +168,7 @@ function Workbench() {
   const [boardLinkSource, setBoardLinkSource] = useState<{ sourceNodeId?: string; wikiRef?: string }>({});
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [annotationTool, setAnnotationTool] = useState<AnnotationTool>(null);
-  const [ink, setInk] = useState('currentColor');
+  const [annotationInk, setAnnotationInk] = useState('currentColor');
   const snapshotBtnRef = useRef<HTMLButtonElement>(null);
   const canvasRegionRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState(canvasArea);
@@ -546,7 +546,7 @@ function Workbench() {
         <div class={`workspace${reviewOpen ? ' is-reviewing' : ''}`}>
           <div class="canvas-region" ref={handleCanvasRegion}>
             {!onHome && !isReadOnlyBoard() && (annotationTool === 'pen' || annotationTool === 'text') && (
-              <InkPicker color={ink} onChange={setInk} />
+              <InkPicker color={annotationInk} onChange={setAnnotationInk} />
             )}
             {!browsingMemory.value && (
               <CanvasViewport
@@ -556,7 +556,7 @@ function Workbench() {
                 onCloseMenu={closeMenu}
                 annotationMode={annotationTool !== null}
                 annotationTool={annotationTool}
-                ink={ink}
+                ink={annotationInk}
               />
             )}
             {(onHome || !expandedNodeId.value) && <AttentionToast />}
