@@ -55,12 +55,7 @@ with `PMX_CANVAS_DISABLE_BROWSER_OPEN=1 bun run src/cli/index.ts --no-open --por
 
 ## Agent Skill Pipeline
 
-This repo ships an agent-facing skill pipeline under `.agents/skills/`, `.claude/skills/`, and `.opencode/skills/`.
-
-- Use `skill-pipeline` to classify coding tasks and route them through the right depth.
-- For larger implementation work, prefer the pipeline of `plan-interview`, `intent-framed-agent`, `context-surfing`, `verify-gate`, `simplify-and-harden`, and `self-improvement`.
-- Use `learning-aggregator` and `eval-creator` for cross-session improvement loops.
-- Use the `*-ci` variants for headless CI workflows only.
+Follow [AGENTS.md](../AGENTS.md) for project requirements. If `skill-pipeline` is available, follow its current routing. Use `plan-interview` only on explicit request.
 
 ## Learnings
 
@@ -70,4 +65,4 @@ After solving non-obvious issues, consider logging to `.learnings/` using the `s
 - Failures and debugging outcomes: `.learnings/ERRORS.md`
 - Missing capabilities: `.learnings/FEATURE_REQUESTS.md`
 
-Promote broadly reusable patterns into `CLAUDE.md`, `AGENTS.md`, or this file when they should guide future sessions.
+Keep durable project guidance in `AGENTS.md` when automated checks cannot capture it.

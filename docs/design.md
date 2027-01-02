@@ -23,7 +23,7 @@ contract and the schedule.
 
 **Acceptance ownership, clarified 2026-11-09.** Agents review the implementation,
 exercise the affected workflows and inspect the visual evidence as part of completion,
-following [AGENTS.md](../AGENTS.md#testing-conventions). Older "owner acceptance pending"
+following [AGENTS.md](../AGENTS.md#testing-and-acceptance). Older "owner acceptance pending"
 notes below record historical coverage, not a requirement for Peter to personally review
 or approve again. Keep unperformed checks unverified; an approval does not prove them.
 [Release authorization](RELEASE.md#review-evidence-and-authorization) remains separate.

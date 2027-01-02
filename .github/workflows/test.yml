@@ -67,16 +67,6 @@ jobs:
 
       # Agent-skill mirror validation (validate:agent-skills) is local-only by design (plan-009 C2): the skill trees are gitignored, so in CI the check could only ever skip.
 
-      # CLAUDE.md and AGENTS.md are hand-maintained twins; a one-line drift
-      # between them has already happened once (plan-009 M9).
-      - name: CLAUDE.md / AGENTS.md must stay identical
-        run: |
-          if ! diff -q CLAUDE.md AGENTS.md; then
-            echo "::error::CLAUDE.md and AGENTS.md have drifted — edit both identically."
-            diff CLAUDE.md AGENTS.md | head -20
-            exit 1
-          fi
-
       # Full typecheck including the test files (tsconfig.tests.json) — the
       # dist/types staleness step only type-checks src via declaration emit.
       - name: Typecheck (src + tests)

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-// CLAUDE.md, "No native browser UI in client flows": a `title` tooltip is a
+// AGENTS.md, "Browser and rendering": a `title` tooltip is a
 // silent no-op in the embedded panes (Claude, Copilot, Codex) the workbench
 // runs in. Hints use BarHint. A frame's `title` is its accessible name, not a
 // tooltip, so iframes keep theirs. Components (capitalised) take a `title`

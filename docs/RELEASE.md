@@ -5,7 +5,7 @@ rather than the README so end-user agents and humans driving the canvas
 aren't distracted by maintainer-only flow. Agents working **on** this
 repo (improving the canvas itself) should treat this file as the
 single source of truth for the release dance — see also
-[`AGENTS.md`](../AGENTS.md) and [`CLAUDE.md`](../CLAUDE.md).
+[`AGENTS.md`](../AGENTS.md).
 
 ## Pi Roam ships separately
 
@@ -148,7 +148,7 @@ boundary:
 
 Breaking changes have no deprecation window or compatibility aliases. Update the affected docs, skills and plugin descriptions in the same minor release. The Home `{boardContext}` response replacing a context error or `node list` array is a breaking change, so it cannot ship as a 0.13.x patch.
 
-CLAUDE.md architecture rule #5 keeps public surfaces aligned through registry-owned operations, generated HTTP/MCP dispatch, CLI invocations and the explicit SDK facade. Check the affected transport contracts as well as shared handlers.
+Follow [Operations and interfaces](../AGENTS.md#operations-and-interfaces) to keep registry-owned operations, generated HTTP/MCP dispatch, CLI invocations and the explicit SDK facade aligned. Check the affected transport contracts as well as shared handlers.
 
 ## CHANGELOG
 

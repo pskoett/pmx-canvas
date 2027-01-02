@@ -133,7 +133,7 @@ Four ways a test silently stops discriminating in this repo:
   as well as fresh. Guard generated fixtures by rebuilding from the generator's INPUT and
   byte-comparing against the current renderer.
 - **Absolute assertions about globally-wired side effects are order-dependent.** Anything flowing
-  through a single-slot listener (architecture rule 8 in `CLAUDE.md`) is wired or not depending on
+  through a global listener (see [State ownership and consistency](../../AGENTS.md#state-ownership-and-consistency)) is wired or not depending on
   whether an earlier test file booted a server — so the test passes alone and fails in the suite,
   or vice versa. Assert DIFFERENTIALLY: run the action disarmed and armed, require the deltas to
   match. Always run the full suite before trusting a new test; a single-file run hides this.

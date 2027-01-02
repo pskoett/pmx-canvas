@@ -16,7 +16,7 @@ dir="$PWD/tests/agent-evals"
 mkdir -p test-results/agent-evals
 run=$(mktemp -d "$PWD/test-results/agent-evals/$1.XXXXXXXX")
 mkdir -p "$run/input/skills"
-cp AGENTS.md CLAUDE.md "$run/input/"
+cp AGENTS.md "$run/input/"
 for guide in "${guides[@]}"; do
   mkdir "$run/input/skills/$guide"
   cp "skills/$guide/SKILL.md" "$run/input/skills/$guide/"

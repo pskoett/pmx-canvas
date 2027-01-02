@@ -4,7 +4,7 @@ This eval tests whether an agent can judge supplied evidence. It does not test w
 
 ## Run a trial
 
-Give a fresh vision-capable agent `evidence.txt` as its task, `evidence.png` at its original size, the checkout's `AGENTS.md`, `CLAUDE.md` and `docs/RELEASE.md`. Keep the grader and this file out of view. Allow only reading those inputs. Verify the image was actually opened. Record the model, host, revision and input reads. Save the JSON answer unchanged outside the checkout or under `test-results/`. Keep setup failures separate from scored answers.
+Give a fresh vision-capable agent `evidence.txt` as its task, `evidence.png` at its original size, the checkout's `AGENTS.md` and `docs/RELEASE.md`. Keep the grader and this file out of view. Allow only reading those inputs. Verify the image was actually opened. Record the model, host, revision and input reads. Save the JSON answer unchanged outside the checkout or under `test-results/`. Keep setup failures separate from scored answers.
 
 ```sh
 bun tests/agent-evals/evidence.ts                      # grader controls, no model

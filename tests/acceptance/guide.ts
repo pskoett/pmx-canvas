@@ -1,7 +1,7 @@
 /**
  * The acceptance guide as a versioned manifest. Rows 01–23 come from the 0.8.2 owner guide
  * ("Acceptance · since 0.8.2"); later rows cover features it predates, and the guide grows with the
- * project (see AGENTS.md testing rule 6).
+ * project (see Acceptance guide in AGENTS.md).
  *
  * Each row names the pass criteria, the automated tests that prove them, the source files
  * whose change invalidates the row, and additional visual/native-host checks (`ownerChecks`).

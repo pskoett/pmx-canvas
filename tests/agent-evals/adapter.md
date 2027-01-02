@@ -12,7 +12,7 @@ bun tests/agent-evals/adapter.ts test-results/agent-evals/adapter.*/answer.json
 bun tests/agent-evals/react.ts test-results/agent-evals/react.*/answer.json
 ```
 
-The local launcher needs a subscription login and a Claude Code CLI with `--restricted` and `--safe-mode`. It saves each run's inputs and answer separately. It passes `AGENTS.md` as extra system instructions, makes `CLAUDE.md` and the relevant guides available to read, and restricts tools to file reads and searches. Edit the `.txt` tasks, guide files or launcher in a disposable checkout. Never include transcripts, private boards or credentials.
+The local launcher needs a subscription login and a Claude Code CLI with `--restricted` and `--safe-mode`. It saves each run's inputs and answer separately. It passes `AGENTS.md` as extra system instructions, makes that file and the relevant guides available to read, and restricts tools to file reads and searches. Edit the `.txt` tasks, guide files or launcher in a disposable checkout. Never include transcripts, private boards or credentials.
 
 In Amp, start a fresh Claude Code agent with Sonnet 5.5 for each sample. Send `adapter.txt` or `react.txt` verbatim, pointing the React agent at `skills/json-render-react/SKILL.md`. Amp supplies its own system prompt, tools and `AGENTS.md`. Verify which files it read and save just the answer's JSON object without correcting it. Pass the saved file paths to the matching Bun command. Keep Amp and CLI scores separate.
 

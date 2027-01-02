@@ -202,7 +202,7 @@ for (const result of toRun) {
     writeFileSync(resolve(OUT, log), out.stdout + out.stderr);
     result.unit.push({ ref: ref.name ? `${ref.file} -t "${ref.name}"` : ref.file, exitCode: out.exitCode, log });
   }
-  // A test that passed only on retry ('flaky') is not evidence: AGENTS.md testing rule 7.
+  // A test that passed only on retry ('flaky') is not evidence: see Verification in AGENTS.md.
   const failedTests = result.tests.filter((test) => test.status !== 'expected');
   const failedUnit = result.unit.filter((unit) => unit.exitCode !== 0);
   result.status = result.problems.length || failedTests.length || failedUnit.length ? 'fail' : 'pass';
