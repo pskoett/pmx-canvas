@@ -535,7 +535,7 @@ body,
 }
 
 /* Dot-grid canvas background */
-#app {
+.canvas-viewport {
   background-image:
     var(--c-canvas-wash),
     radial-gradient(circle, var(--c-dot-grid) 1px, transparent 1px);
